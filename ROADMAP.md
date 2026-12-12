@@ -114,14 +114,23 @@ Otto 2026-12-12: man ska kunna ha tre olika sparningar.
 - [x] Tidigare sparningar hamnar i plats 1.
 - **Klart när:** man kan ha tre företag igång och växla mellan dem utan att något skrivs över.
 
-### Next 7c – Fria föremål och inventory ✅
-Otto 2026-12-12: varje potatis ska vara ett eget föremål som man kan lägga var som helst, men man måste hålla den i handen vid stationen. Det som hamnade på bordet ska hamna i inventoryn.
+### Next 7c – Fria föremål och Q/E-loopen ✅
+Otto 2026-12-12: varje potatis ska vara ett eget föremål. Q = plocka upp och lägg ned, E = interagera. Samma loop vid varje station.
 - [x] Inventory för varor (senare även reservdelar): 1 i händerna från start, korg (5), trälåda (12). HUD visar "Hands 1/1".
-- [x] Håll E vid intaget: potatisen hamnar i handen (är händerna fulla läggs den på bordet). Handarbete tar varan ur handen och den färdiga varan hamnar i handen igen.
-- [x] **G** lägger ned: vid en station hamnar passande varor på bordet före den, annars på golvet framför spelaren.
-- [x] **Q** plockar upp: från bordet efter stationen, annars lösa föremål på golvet inom räckhåll.
-- [x] Tydligare bord (Ottos val): blå IN-skylt före stationen och grön OUT-skylt efter, prompter som säger vilket bord Q och G gäller, och ett meddelande när potatisen hamnar på OUT-bordet för att händerna är fulla.
-- **Klart när:** man kan ta en potatis, lägga den på golvet, plocka upp den och skala den genom att stå vid skalningen med den i handen.
+- [x] Q vid säcken på golvet vid intaget tar en potatis ur lagret.
+- [x] Q vid en station lägger varan på bänken, håll E bearbetar den, Q tar upp den färdiga varan. Fritösen: Q i korgen, håll E i oljan, släpp för att lyfta, Q tar upp.
+- [x] Q vid försäljningen lägger påsarna i lådan, håll E säljer lådan.
+- [x] Q någon annanstans plockar upp det närmaste på golvet, eller lägger ned det man håller.
+- [x] IN- och OUT-borden (blå och grön skylt) finns bara vid maskiner utan band.
+- [x] Spelarens armar pekar framåt när man bär något.
+- **Klart när:** man kan ta en potatis ur säcken och föra den genom alla stationer med bara Q och E, och sälja påsen.
+
+### Next 7d – Fysiskt lager
+Otto 2026-12-12: potatisen i lagret ska synas. Har man 10 potatisar i lager ska 10 potatisar ligga där.
+- [ ] Varje potatis i lagret syns som ett föremål på en lagerplats (säck, pall eller hylla).
+- [ ] Lagerkapaciteten byggs ut genom att köpa säckar, pallar och hyllor på datorn. De placeras automatiskt på fasta platser i lokalen, spelaren placerar inte själv.
+- [ ] Leveranser fylls på synligt och potatisen tas från lagret när man tar ur säcken vid intaget.
+- **Klart när:** man ser hur mycket potatis man har genom att titta i lagret, och måste köpa förvaring för att kunna lagra mer.
 
 ### Next 8 – Egen potatisodling
 - [ ] Uppgradering som låser upp ett fält utanför fabriken.

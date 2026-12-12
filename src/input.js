@@ -39,8 +39,7 @@ export function initInput() {
       // vid stationerna håller man in E, det sköts i player.js
     }
     const st = t && t !== 'office' && !t.pack ? t : null; // stationen man står vid, om någon
-    if (e.code === 'KeyQ' && !session.panel) act('pick', { s: st }); // plocka upp
-    if (e.code === 'KeyG' && !session.panel) act('drop', { s: st }); // lägg ned
+    if (e.code === 'KeyQ' && !session.panel) act('q', { s: st }); // Q: plocka upp och lägg ned
     if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack) openPanel(t); }
     if (e.code === 'Escape') closePanel();
   });

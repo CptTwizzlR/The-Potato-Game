@@ -6,6 +6,7 @@ import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
 import { setTier } from './machines.js';
 import { lineRecipe } from './recipes.js';
+import { loadModel, prepare } from './models.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
@@ -49,6 +50,7 @@ function sheet(w, h, base, ribs) {
 
 export function buildPremises() {
   const P = PLACE, hw = P.w / 2, hd = P.d / 2, st = P.style;
+  const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
 
   // golv: plankor i skjulet, betong i verkstaden och hallen
   const ft = st === 'wood' ? planks(256, 256, 1, 8, false) : concrete(256, 256, st === 'factory');
@@ -75,7 +77,7 @@ export function buildPremises() {
     box(bay[1] - bay[0], 0.04, 0.3, stripe, (bay[0] + bay[1]) / 2, 0.02, -hd + 0.2);
     // grusplan utanför lastporten
     const yard = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), M(0x6b6458, { roughness: 1 }));
-    yard.rotation.x = -Math.PI / 2; yard.position.set((bay[0] + bay[1]) / 2, -0.01, -hd - 3.5); scene.add(yard);
+    yard.rotation.x = -Math.PI / 2; yard.position.set((bay[0] + bay[1]) / 2, -0.01, -hd - 3.5); yard.userData.keep = true; scene.add(yard);
   } else box(P.w, P.wallH, 0.3, wm, 0, P.wallH / 2, -hd - 0.15);
   // framväggen har en öppning för ytterdörren (Next 8: dörren leder ut till potatisfältet)
   const dx = -hw + 7, dl = dx - 1 - -hw, dr = hw - (dx + 1);
@@ -132,7 +134,7 @@ export function buildPremises() {
     }
     // blått dagsljus som faller in genom fönstren
     const win = new THREE.PointLight(0x9cc4f0, 0.35, 7, 2);
-    for (let x = -hw + 6; x < hw - 3; x += 9) { const w = win.clone(); w.position.set(x, 2.6, -hd + 1.2); scene.add(w); }
+    for (let x = -hw + 6; x < hw - 3; x += 9) { const w = win.clone(); w.position.set(x, 2.6, -hd + 1.2); w.userData.window = true; scene.add(w); }
   }
   const rows = st === 'wood' ? [] : P.lineZ.map((z) => z + 1);
   for (const lz of rows) for (let x = -hw + 5; x < hw; x += 8) {
@@ -146,10 +148,16 @@ export function buildPremises() {
   // små fönster och en dörr
   const glass = M(0x9ec8e8, { emissive: 0x6a9cc4, emissiveIntensity: 0.7, roughness: 0.2 });
   for (let x = -hw + 6; x < hw - 3; x += 9) if (!bay || x + 0.9 < bay[0] || x - 0.9 > bay[1]) box(1.6, 1, 0.05, glass, x, 2.8, -hd + 0.02).castShadow = false;
-  if (P.style === 'wood') buildShedProps(hw, hd);
   DOOR.mesh = new THREE.Group(); DOOR.mesh.position.set(dx - 1, 0, hd); scene.add(DOOR.mesh); // gångjärn i vänsterkanten
   box(2, 3, 0.06, M(0x3a2616, { roughness: 1 }), 1, 1.5, 0, DOOR.mesh);
   box(0.12, 0.12, 0.12, mat.yel, 1.7, 1.5, -0.1, DOOR.mesh);
+  const shell = scene.children.filter((o) => !shellStart.has(o) && !o.isLight && !o.userData.keep);
+  if (P.style === 'wood') {
+    const propStart = new Set(scene.children);
+    buildShedProps(hw, hd);
+    const props = scene.children.filter((o) => !propStart.has(o) && !o.isLight);
+    useShedModels(shell, props, hw, hd);
+  }
 
   // namnskylt
   const sg = ctex(1024, 160, (g, w, h) => {
@@ -384,6 +392,39 @@ export function buildOfficeExtras() {
     add(box(0.42, 0.45, 0.4, mat.dark, cx, 0.45, cz - 0.5));
     if (!buildOfficeExtras.col) { addCollider(cx - 0.5, cx + 0.5, cz - 0.75, cz + 0.35); buildOfficeExtras.col = true; }
   }
+}
+
+// Next 7f: byt skjulets procedurella skal och rekvisita mot Blender-modellerna (shed.glb, shed_props.glb).
+// Krockrutorna ligger kvar, bara utseendet byts. Om en fil inte laddar syns de procedurella delarna som förut.
+function useShedModels(shell, props, hw, hd) {
+  loadModel('shed').then((g) => {
+    const root = prepare(g.scene);
+    scene.add(root);
+    for (const o of shell) o.visible = false;
+    const door = root.getObjectByName('Door');
+    if (door) { door.rotation.y = DOOR.mesh ? DOOR.mesh.rotation.y : 0; DOOR.mesh = door; }
+    // flytta det blå fönsterljuset till modellens fönster
+    const wins = [0, 1, 2].map((i) => root.getObjectByName('Window' + i)).filter(Boolean);
+    const wl = scene.children.filter((o) => o.isLight && o.userData.window);
+    wl.forEach((l, i) => {
+      const w = wins[i]; if (!w) { l.visible = false; return; }
+      const p = new THREE.Vector3(); w.getWorldPosition(p); l.position.set(p.x, p.y, -hd + 1.2);
+    });
+  }).catch((e) => console.warn('shed.glb kunde inte laddas, behåller det procedurella skjulet', e));
+  loadModel('shed_props').then((g) => {
+    const root = g.scene;
+    const place = {
+      Bucket: [hw - 0.7, hd - 0.7, 0], Broom: [hw - 1.45, hd - 0.2, Math.PI], Stool: [hw - 0.7, -0.2, 0],
+      JacketHook: [-hw + 4.6, hd, Math.PI], ShelfCans: [hw, 3.2, -Math.PI / 2], Poster: [hw, 1.6, -Math.PI / 2],
+      CrateStack: [hw - 0.6, -hd + 0.5, 0],
+    };
+    for (const [name, [x, z, ry]] of Object.entries(place)) {
+      const o = root.getObjectByName(name); if (!o) continue;
+      o.position.set(x, 0, z); o.rotation.set(0, ry, 0);
+    }
+    scene.add(prepare(root));
+    for (const o of props) o.visible = false;
+  }).catch((e) => console.warn('shed_props.glb kunde inte laddas, behåller den procedurella rekvisitan', e));
 }
 
 // Rekvisita som gör skjulet levande (Ottos önskemål): skurhink och mopp, kvast, pall, jacka på krok,

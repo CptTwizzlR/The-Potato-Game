@@ -86,7 +86,7 @@ def build():
                potato, root, scale=(1.2, 0.9, 0.85)).rotation_euler = (random.uniform(0, 3), random.uniform(0, 3), random.uniform(0, 3))
 
     # ---------------- transportband ut åt +X
-    belt_len, belt_z, x0 = 2.2, 0.91, 1.35  # bandytan på ca 1,0 m, samma som spelets band
+    belt_len, belt_z, x0 = 2.2, 0.66, 1.35  # bandytan på 0,75 m, samma som BELT_Y i spelet
     bx = x0 + belt_len / 2
     for y in (-0.42, 0.42):
         box("BeltSide", (belt_len + 0.2, 0.06, 0.22), (bx, y, belt_z), dark, root)
@@ -105,9 +105,9 @@ def build():
         sphere("PotatoClean", 0.11, (x, y, belt_z + 0.19), material("PotatoClean", 0xe0c08a, rough=0.6), root,
                scale=(1.2, 0.9, 0.85))
     # ränna från rumman ner till bandet
-    box("Chute", (1.45, 0.7, 0.05), (1.05, 0, 1.6), brushed, root, rot=(0, math.radians(52), 0))
+    box("Chute", (1.7, 0.7, 0.05), (1.0, 0, 1.52), brushed, root, rot=(0, math.radians(55), 0))
     for y in (-0.36, 0.36):
-        box("ChuteSide", (1.45, 0.04, 0.16), (1.05, y, 1.66), brushed, root, rot=(0, math.radians(52), 0))
+        box("ChuteSide", (1.7, 0.04, 0.16), (1.0, y, 1.58), brushed, root, rot=(0, math.radians(55), 0))
 
     # ---------------- växellåda med lucka (framsidan = -Y)
     gb_x, gb_y, gb_z = -0.45, -1.32, 1.35

@@ -27,7 +27,7 @@ uv venv -p 3.11 .blenv && uv pip install --python .blenv/bin/python bpy
 
 - 1 enhet = 1 meter, samma som i spelet. Blender är Z-upp, exporten vänder till Y-upp.
 - Framsidan och serviceluckor pekar mot -Y i Blender, vilket blir +Z i Three.js (där spelaren står).
-- Produktionslinjen går längs X. Bandytan ligger på cirka 1,0 m och potatisen har radie cirka 0,11 m.
+- Produktionslinjen går längs X. Bandytan ligger på 0,75 m (BELT_Y i spelet) och potatisen har radie cirka 0,11 m.
 
 ## Namn som spelkoden kan använda
 

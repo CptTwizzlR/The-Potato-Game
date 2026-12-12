@@ -185,6 +185,17 @@ export const OFFICE_LEVELS = [ // wage = lön per speldag
   { n: 'Purchasing clerk', d: 'A hired buyer who follows your auto-buy rules, so storage never runs dry.', price: 900, wage: 30 },
 ];
 export const CONTRACT = { discount: 0.12, sizes: [20, 50, 100], max: 3 }; // daglig leverans till rabatterat pris
+// Next 8: egen potatisodling på ett fält utanför ytterdörren.
+export const FARM = {
+  price: 500, // låser upp fältet (dörren öppnas)
+  plots: 6, expandPlots: 6, expandPrice: 400, // rutor från start och utbyggnad
+  seedPack: 5, seedPrice: 10, // 5 sättpotatisar, en per ruta
+  yield: 12, // potatisar per skördad ruta
+  grow: 240, // sekunder från sättning till skörd (Farmer: 10 % snabbare)
+  plantHold: 1.5, harvestHold: 2.5, // sekunder man håller E
+  planter: { price: 450, every: 5 }, harvester: { price: 650, every: 5 }, // maskiner som sätter och skördar själva
+  plot: 2, gap: 0.7, // rutans storlek och mellanrum i meter
+};
 export const AUTO_BUY = { maxRules: 4, every: 10 }; // inköparen tittar på lagret var 10:e sekund
 
 // Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.
@@ -215,5 +226,5 @@ export const bagPrice = (q, mult = 1) => Math.round((4 + 6 * q) * mult); // mult
 export const CLASSES = {
   worker: { n: 'Worker', d: 'Does all factory work 15% faster: hand work at the stations and repairs.', work: 1 / 1.15 },
   manager: { n: 'Manager', d: 'Gets 10% better prices: everything you buy is 10% cheaper and every sale pays 10% more.', buy: 0.9, sell: 1.1 },
-  farmer: { n: 'Farmer', d: 'Works 10% faster with everything on the farm and pays 10% less for seeds. The farm is built in a later update.', farm: 1 / 1.1, seeds: 0.9 },
+  farmer: { n: 'Farmer', d: 'Works 10% faster with everything on the farm and pays 10% less for seeds. ', farm: 1 / 1.1, seeds: 0.9 },
 };

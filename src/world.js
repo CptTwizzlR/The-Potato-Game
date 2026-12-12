@@ -1,13 +1,14 @@
 // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
 import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd } from './engine.js';
-import { addCollider } from './collision.js';
+import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
 import { setTier } from './machines.js';
 import { lineRecipe } from './recipes.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
+export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
 export let beltTex = null;
 export let bagMats = [];
 
@@ -62,7 +63,11 @@ export function buildPremises() {
   const wt2 = wt.clone(); wt2.needsUpdate = true; wt2.repeat.set(P.d / 5, 1);
   const wm2 = M(0xffffff, { map: wt2, roughness: 0.95 });
   box(P.w, P.wallH, 0.3, wm, 0, P.wallH / 2, -hd - 0.15);
-  box(P.w, P.wallH, 0.3, wm, 0, P.wallH / 2, hd + 0.15);
+  // framväggen har en öppning för ytterdörren (Next 8: dörren leder ut till potatisfältet)
+  const dx = -hw + 7, dl = dx - 1 - -hw, dr = hw - (dx + 1);
+  box(dl, P.wallH, 0.3, wm, -hw + dl / 2, P.wallH / 2, hd + 0.15);
+  box(dr, P.wallH, 0.3, wm, hw - dr / 2, P.wallH / 2, hd + 0.15);
+  box(2, P.wallH - 3, 0.3, wm, dx, 3 + (P.wallH - 3) / 2, hd + 0.15);
   box(0.3, P.wallH, P.d, wm2, -hw - 0.15, P.wallH / 2, 0);
   box(0.3, P.wallH, P.d, wm2, hw + 0.15, P.wallH / 2, 0);
   // gavlar (trianglar ovanför kortväggarna)
@@ -72,7 +77,9 @@ export function buildPremises() {
     gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
   }
   addCollider(-hw - 5, -hw, -hd - 5, hd + 5); addCollider(hw, hw + 5, -hd - 5, hd + 5);
-  addCollider(-hw - 5, hw + 5, -hd - 5, -hd); addCollider(-hw - 5, hw + 5, hd, hd + 5);
+  addCollider(-hw - 5, hw + 5, -hd - 5, -hd);
+  addCollider(-hw - 5, dx - 1, hd, hd + 0.3); addCollider(dx + 1, hw + 5, hd, hd + 0.3);
+  DOOR.x = dx; DOOR.z = hd; DOOR.col = [dx - 1, dx + 1, hd, hd + 0.3]; COL.push(DOOR.col); // dörren är stängd tills fältet köps
 
   // sadeltak med takstolar (kastar inga skuggor så att solen lyser in)
   const slope = Math.hypot(hd, P.roofH - P.wallH), ang = Math.atan2(P.roofH - P.wallH, hd);
@@ -109,8 +116,9 @@ export function buildPremises() {
   // små fönster och en dörr
   const glass = M(0x9ec8e8, { emissive: 0x6a9cc4, emissiveIntensity: 0.7, roughness: 0.2 });
   for (let x = -hw + 6; x < hw - 3; x += 9) box(1.6, 1, 0.05, glass, x, 2.8, -hd + 0.02).castShadow = false;
-  box(2, 3, 0.06, M(0x3a2616, { roughness: 1 }), -hw + 7, 1.5, hd - 0.02);
-  box(0.12, 0.12, 0.12, mat.yel, -hw + 7.7, 1.5, hd - 0.1);
+  DOOR.mesh = new THREE.Group(); DOOR.mesh.position.set(dx - 1, 0, hd); scene.add(DOOR.mesh); // gångjärn i vänsterkanten
+  box(2, 3, 0.06, M(0x3a2616, { roughness: 1 }), 1, 1.5, 0, DOOR.mesh);
+  box(0.12, 0.12, 0.12, mat.yel, 1.7, 1.5, -0.1, DOOR.mesh);
 
   // namnskylt
   const sg = ctex(1024, 160, (g, w, h) => {

@@ -16,6 +16,9 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - **Reparation med reservdelar:** när en maskin går sönder är en bestämd del trasig (till exempel ett kugghjul, en kniv eller en drivrem). Du öppnar luckan, tar ut den trasiga delen och sätter i en ny från lagret.
 - **Kontorsdatorn** är navet för management: inköp, lager, ekonomi, recept, maskinbutik och senare supply chain.
 - **Recept:** fler sorters chips låses upp med tiden (potatissorter, kryddor, snitt, friteringssätt, påsstorlekar). Recept köps på datorn eller tas fram själv.
+- **Tid:** en löpande klocka där en speldag är ungefär 10 minuter i verkligheten. Spelet stannar aldrig vid dagsskiftet, räknaren går bara över till "Day 2" och så vidare. Hyra och räkningar dras vid varje dagsskifte.
+- **Konkurs:** man kan inte förlora av sig själv. Men om kassan är helt slut och man inte har råd med mer potatis kan man *välja* att gå i konkurs. Då är spelet slut, man ser sin statistik och kan börja om.
+- **Språk:** spelet (alla texter i spelet) är på engelska. Dokumentation, kommentarer och commit-meddelanden får vara på svenska.
 - **Kamera:** första- och tredjeperson går att växla mellan (V). Otto har inte bestämt sig än.
 
 ## Teknik och arkitektur
@@ -40,12 +43,13 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - **Klart när:** man kan göra en påse i skjulet bara med håll-in och det känns som arbete, inte som klickande.
 
 ### Next 2 – Ekonomi: inköp, lager och räkningar
-- [ ] Speldag med klocka i HUD (till exempel 1 speldag = 5 minuter).
+- [ ] Löpande klocka i HUD: 1 speldag ≈ 10 minuter i verkligheten (värdet i `config.js`). Inget avbrott vid dagsskiftet, bara "Day N" och dagens räkningar.
 - [ ] Potatis har ett inköpspris. Bulkköp ger lägre styckpris (till exempel 10, 50 och 200 st).
 - [ ] Lager med begränsad plats. Intaget hämtar från lagret, och tomt lager betyder att linjen står still.
 - [ ] Hyra, el och vatten dras per speldag. El och vatten beror på hur många maskiner som går.
 - [ ] Maskiner har underhållskostnad per dag.
 - [ ] Ekonomiöversikt: intäkter och kostnader per dag. Varning när kassan blir negativ.
+- [ ] Konkurs: när kassan är slut och man inte har råd med potatis får man välja "Declare bankruptcy". Då visas en slutskärm med statistik och knapp för att börja om. Spelet tar aldrig slut av sig självt.
 - **Klart när:** man måste tänka på kassaflödet, och det går att gå med vinst genom att jobba effektivt.
 
 ### Next 3 – Kontorsdatorn
@@ -122,7 +126,6 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 ## Öppna frågor till Otto
 - Vilken kamera ska vara standard: första- eller tredjeperson?
 - Ska ljud och berättarröst med i dokumentärläget?
-- Hur lång ska en speldag vara, och ska man kunna gå i konkurs?
 - Ska multiplayer komma före export, eller tidigare än Next 11?
 
 ## Logg
@@ -130,3 +133,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - 2026-12-12: Prototyp 2 publicerad: handarbete, maskiner i tre nivåer, haverier, tre linjer, sparning. Spelet heter nu The Potato Game.
 - 2026-12-12: Next 0 klar: Vite-projekt med koden uppdelad i moduler under `src/`, plus CLAUDE.md för Claude Code.
 - 2026-12-12: Roadmap v2 efter Ottos nya önskemål: träskjulsstart, håll-in-interaktion, ekonomi med inköp, lager och räkningar, kontorsdator, reservdelar, utbyggnad, recept, kartonger och grossister, egen odling och supply chain. Det som fanns i prototyp 2 (maskinnivåer, haverier, fler linjer) byggs vidare inom de nya stegen.
+- 2026-12-12: Otto bestämde: spelet ska vara på engelska, en speldag är ungefär 10 minuter med löpande klocka, och konkurs är ett frivilligt val som avslutar spelet. Spelets texter översatta till engelska.

@@ -59,7 +59,7 @@ function init() {
   initInput();
   initUI();
   const b1 = $('go1'), b3 = $('go3');
-  b1.textContent = 'Förstaperson';
+  b1.textContent = 'First person';
   b1.disabled = b3.disabled = false;
   const go = (m) => {
     setMode(m); session.prevMode = m;
@@ -67,7 +67,7 @@ function init() {
     session.started = true;
     last = performance.now();
     lockPointer();
-    if (G.sold === 0) toast('Gå till station 1 och tryck E');
+    if (G.sold === 0) toast('Go to station 1 and press E');
   };
   b1.onclick = () => go('fp');
   b3.onclick = () => go('tp');

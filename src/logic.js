@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money } from './config.js';
 import { lines, buildLine, drawSign } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
@@ -17,7 +17,7 @@ export const works = (s) => isAuto(s) && !s.broken;
 function maybeBreak(s) {
   if (s.done > 5 && Math.random() < TIERS[s.data.tier].brk) {
     s.broken = true; s.repair = 0;
-    toast(`${s.d.name} (linje ${s.line.i + 1}): ${s.d.fault.toLowerCase()}`);
+    toast(`${s.d.name} (line ${s.line.i + 1}): ${s.d.fault.toLowerCase()}`);
   }
 }
 
@@ -68,7 +68,7 @@ function sellCrate(line) {
   for (const m of line.pile) scene.remove(m);
   line.pile.length = 0;
   emit(26, 1.6, line.z, pm.coin, 12, { s: 0.6, v: 2, vy: 4, g: 10, life: 1, size: 0.09 });
-  toast(`+${sum} kr för ${n} påsar`);
+  toast(`+${money(sum)} for ${n} bags`);
   save();
   return sum;
 }
@@ -125,12 +125,12 @@ export function updateLine(line, dt) {
 export function holdRepair(s, dt) {
   s.repair += dt / 1.8;
   if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
-  if (s.repair >= 1) { s.broken = false; s.repair = 0; toast(s.d.name + ' lagad!'); }
+  if (s.repair >= 1) { s.broken = false; s.repair = 0; toast(s.d.name + ' repaired!'); }
 }
 
 function work(s) {
-  if (s.k === 0) { if (spawnPotato(s.line)) { s.done++; P.stamp = 0.25; } else toast('Bandet är fullt vid intaget'); return; }
-  if (s.k === 6) { if (sellCrate(s.line)) P.stamp = 0.25; else toast('Lådan är tom'); return; }
+  if (s.k === 0) { if (spawnPotato(s.line)) { s.done++; P.stamp = 0.25; } else toast('The belt is full at the intake'); return; }
+  if (s.k === 6) { if (sellCrate(s.line)) P.stamp = 0.25; else toast('The crate is empty'); return; }
   if (!s.busy) return;
   P.stamp = 0.25;
   const bx = s.x, bz = s.z + 1.05;
@@ -138,8 +138,8 @@ function work(s) {
     if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
     else {
       const tt = s.t;
-      if (finish(s, fryQuality(tt))) toast(tt < 2.5 ? 'Blekt och segt…' : tt > 5 ? 'Bränt!' : 'Perfekt gyllene!');
-      else toast('Bandet är fullt efter fritösen');
+      if (finish(s, fryQuality(tt))) toast(tt < 2.5 ? 'Pale and soggy…' : tt > 5 ? 'Burnt!' : 'Perfectly golden!');
+      else toast('The belt is full after the fryer');
     }
     return;
   }
@@ -149,7 +149,7 @@ function work(s) {
   if (s.k === 2) emit(bx, 1.2, bz, pm.chip, 4, { s: 0.2, v: 1, vy: 1.5, g: 9, life: 0.6, size: 0.05 });
   if (s.k === 4) emit(bx, 1.5, bz, pm.dust[G.flavor], 8, { s: 0.25, v: 0.4, vy: -0.5, life: 0.8, size: 0.04 });
   if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 3, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
-  if (s.prog >= s.d.n && !finish(s)) { s.prog = s.d.n - 1; toast('Bandet är fullt, vänta lite'); }
+  if (s.prog >= s.d.n && !finish(s)) { s.prog = s.d.n - 1; toast('The belt is full, wait a moment'); }
 }
 
 // Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
@@ -161,13 +161,13 @@ export function act(type, a = {}) {
       const c = buyCost(s.k, a.t);
       if (G.money < c || a.t <= s.data.tier) return;
       G.money -= c; s.broken = false; setTier(s, a.t);
-      toast(`${STATIONS[s.k].name}: ${TIERS[a.t].n} maskin installerad`); save(); break;
+      toast(`${STATIONS[s.k].name}: ${TIERS[a.t].n} machine installed`); save(); break;
     }
     case 'upgrade': {
       const c = upgradeCost(s.k, s.data.tier, s.data.lvl);
       if (!isAuto(s) || s.data.lvl >= MAX_LEVEL || G.money < c) return;
       G.money -= c; s.data.lvl++; drawSign(s);
-      toast(`${STATIONS[s.k].name} uppgraderad till nivå ${s.data.lvl + 1}`); save(); break;
+      toast(`${STATIONS[s.k].name} upgraded to level ${s.data.lvl + 1}`); save(); break;
     }
     case 'flavor':
       G.flavor = a.v;
@@ -177,7 +177,7 @@ export function act(type, a = {}) {
       const i = G.lines.length;
       if (i >= LINE_Z.length || G.money < LINE_COST[i]) return;
       G.money -= LINE_COST[i]; G.lines.push(newLine()); buildLine(i);
-      toast(`Linje ${i + 1} byggd!`); save(); break;
+      toast(`Line ${i + 1} built!`); save(); break;
     }
     case 'reset': clearSave(); location.reload(); break;
   }

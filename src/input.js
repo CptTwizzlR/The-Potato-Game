@@ -15,7 +15,7 @@ export function lockPointer() {
 
 export function setMode(m) {
   session.mode = m;
-  $('camName').textContent = m === 'fp' ? 'förstaperson' : 'tredjeperson';
+  $('camName').textContent = m === 'fp' ? 'first person' : 'third person';
 }
 
 export function initInput() {
@@ -48,7 +48,7 @@ export function initInput() {
   cv.addEventListener('click', () => { if (session.started && !session.panel && session.mode !== 'tour') lockPointer(); });
   document.addEventListener('pointerlockchange', () => {
     session.locked = document.pointerLockElement === cv;
-    $('lockHint').textContent = session.locked ? 'Esc släpper musen' : 'klicka i bilden för mus';
+    $('lockHint').textContent = session.locked ? 'Esc releases the mouse' : 'click the view to use the mouse';
   });
   cv.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; });
   addEventListener('pointerup', () => { drag = false; });

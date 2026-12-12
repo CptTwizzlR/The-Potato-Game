@@ -60,7 +60,7 @@ export function buildHall() {
   const ot = ctex(256, 64, (g, w, h) => {
     g.fillStyle = '#f6c418'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#14161a'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('KONTOR', w / 2, h / 2 + 3);
+    g.fillText('OFFICE', w / 2, h / 2 + 3);
   });
   const os = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.5), new THREE.MeshBasicMaterial({ map: ot, side: THREE.DoubleSide }));
   os.position.set(OFFICE.x, 2.4, 6.2); os.rotation.y = Math.PI; scene.add(os);
@@ -98,7 +98,7 @@ export function buildHall() {
     for (const x of [BELT_START, BELT_END + 3]) box(0.15, 0.02, 3, mat.yel, x, 0.015, 0, g);
     const t = ctex(512, 64, (c, w, h) => {
       c.fillStyle = '#f6c418'; c.font = `700 44px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('LINJE ' + (i + 1) + ' · KÖP VID KONTORET', w / 2, h / 2);
+      c.fillText('LINE ' + (i + 1) + ' · BUY AT THE OFFICE', w / 2, h / 2);
     });
     const p = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.5), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
     p.rotation.x = -Math.PI / 2; p.position.set(0, 0.03, 0); g.add(p);
@@ -146,7 +146,7 @@ export function drawSign(s) {
     c.fillText(s.k + 1, 55, h / 2 + 4);
     c.textAlign = 'left'; c.fillStyle = '#f3f1ea'; c.font = `700 64px ${FONT}`; c.fillText(d.name.toUpperCase(), 130, 58);
     c.fillStyle = t ? '#43d17a' : '#b9b6ac'; c.font = '600 34px Barlow,sans-serif';
-    c.fillText(t ? TIERS[t].n + ' · nivå ' + (s.data.lvl + 1) : 'Handarbete', 132, 122);
+    c.fillText(t ? TIERS[t].n + ' · level ' + (s.data.lvl + 1) : 'Manual', 132, 122);
   });
   if (s.sign.material.map) s.sign.material.map.dispose();
   s.sign.material.map = tx;

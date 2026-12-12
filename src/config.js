@@ -1,29 +1,29 @@
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
 export const FLAVORS = [
-  { n: 'Salt', c: '#2a6fdb' },
-  { n: 'Sourcream & lök', c: '#2b9a55' },
+  { n: 'Salted', c: '#2a6fdb' },
+  { n: 'Sour cream & onion', c: '#2b9a55' },
   { n: 'Paprika', c: '#d8342c' },
   { n: 'Dill', c: '#7d45c0' },
 ];
 
 // Produktionsstegen i ordning. n = antal E-tryck för handarbete, base = maskinens grundtid i sekunder.
 export const STATIONS = [
-  { id: 'in', name: 'Intag', verb: 'Häll potatis på bandet', n: 1, base: 2.4, cost: 30, fault: 'Tvättrännan är igensatt', info: 'Potatisen kommer direkt från gården. Jord och sten spolas bort i en vattenränna innan knölarna släpps ut på bandet.' },
-  { id: 'skal', name: 'Skalning', verb: 'Skala', n: 3, base: 2.0, cost: 50, fault: 'Skalrullarna är slitna', info: 'I skaltrumman snurrar potatisen mot sträva rullar som nöter bort skalet på några sekunder.' },
-  { id: 'skiv', name: 'Skivning', verb: 'Skiva', n: 3, base: 1.6, cost: 70, fault: 'Knivarna är slöa', info: 'En centrifug slungar potatisen mot fasta knivar. Skivorna blir runt en och en halv millimeter tunna.' },
-  { id: 'fry', name: 'Fritering', verb: 'Fritera', n: 0, base: 3.0, cost: 120, fault: 'Oljan behöver bytas', info: 'Skivorna flyter genom het olja i ett par minuter. Vattnet kokar bort och kvar blir ett krispigt chips. För kort tid blir blekt, för lång tid bränt.' },
-  { id: 'krydd', name: 'Kryddning', verb: 'Krydda', n: 2, base: 2.0, cost: 60, fault: 'Kryddmagasinet är tomt', info: 'En roterande trumma vänder chipsen medan kryddan pudras över, så att varje skiva får sin del.' },
-  { id: 'pase', name: 'Påsning', verb: 'Påsa', n: 3, base: 2.4, cost: 90, fault: 'Folierullen har tagit slut', info: 'En våg portionerar chipsen och maskinen formar, fyller och svetsar påsen. Luften byts mot kvävgas så att chipsen håller sig krispiga.' },
-  { id: 'salj', name: 'Försäljning', verb: 'Sälj lådan', n: 1, base: 12, cost: 150, fault: 'Lastbilen har punktering', info: 'Fulla lådor lastas på lastbilen och körs ut till butikerna.' },
+  { id: 'in', name: 'Intake', verb: 'Pour potatoes on the belt', n: 1, base: 2.4, cost: 30, fault: 'The wash flume is clogged', info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
+  { id: 'skal', name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 50, fault: 'The peeling rollers are worn', info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
+  { id: 'skiv', name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 70, fault: 'The blades are dull', info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
+  { id: 'fry', name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 120, fault: 'The oil needs changing', info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
+  { id: 'krydd', name: 'Seasoning', verb: 'Season', n: 2, base: 2.0, cost: 60, fault: 'The seasoning hopper is empty', info: 'A rotating drum tumbles the chips while the seasoning is dusted over, so every slice gets its share.' },
+  { id: 'pase', name: 'Bagging', verb: 'Bag', n: 3, base: 2.4, cost: 90, fault: 'The film roll has run out', info: 'A scale portions the chips and the machine forms, fills and seals the bag. The air is swapped for nitrogen so the chips stay crisp.' },
+  { id: 'salj', name: 'Sales', verb: 'Sell the crate', n: 1, base: 12, cost: 150, fault: 'The truck has a flat tyre', info: 'Full crates are loaded onto the truck and driven out to the shops.' },
 ];
 
 // Maskinnivåer. Index 0 = handarbete. mul = prisfaktor, brk = chans att gå sönder per behandlad vara, spd = tidsfaktor, q = kvalitetsfaktor.
 export const TIERS = [
-  { n: 'Handarbete' },
-  { n: 'Begagnad', mul: 1, brk: 0.07, spd: 1, q: 0.95, d: 'Billig men går ofta sönder' },
-  { n: 'Ny', mul: 4, brk: 0.02, spd: 0.8, q: 0.98, d: 'Går sönder ibland, lite snabbare' },
-  { n: 'Industri', mul: 12, brk: 0.004, spd: 0.6, q: 1, d: 'Går nästan aldrig sönder, snabbast' },
+  { n: 'Manual' },
+  { n: 'Used', mul: 1, brk: 0.07, spd: 1, q: 0.95, d: 'Cheap but breaks down often' },
+  { n: 'New', mul: 4, brk: 0.02, spd: 0.8, q: 0.98, d: 'Breaks down sometimes, a bit faster' },
+  { n: 'Industrial', mul: 12, brk: 0.004, spd: 0.6, q: 1, d: 'Almost never breaks down, fastest' },
 ];
 
 export const STATION_X = [-24, -16, -8, 0, 8, 16, 26]; // stationernas x-läge längs linjen
@@ -42,4 +42,5 @@ export const OFFICE = { x: -31.5, z: 4.4 };
 export const entryOffset = (k) => (STATIONS[k].id === 'fry' ? 2.5 : 1.6);
 export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul;
 export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * 0.6 * (l + 1));
+export const money = (v) => '$' + v;
 export const bagPrice = (q) => Math.round(8 + 14 * q);

@@ -1,8 +1,8 @@
 // Startpunkt: bygger världen, kopplar in input och kör spelloopen.
 import './style.css';
-import { renderer, scene, cam, resize, rnd } from './engine.js';
+import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
-import { BELT_SPEED } from './config.js';
+import { BELT_SPEED, PLACE } from './config.js';
 import { buildPremises, buildLine, lines, beltTex, showCartons } from './world.js';
 import { updateLine, works, isAuto, act, updateClock, breakPart, growth } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
@@ -27,6 +27,8 @@ function tick(now) {
   if (session.started) { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
   updateFarmVisuals(growth);
   updateStorage();
+  // ute på fältet tonar ljuset över till dagsljus
+  if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
   beltTex.offset.x -= (BELT_SPEED * dt) / 1.4;
 
   const blink = Math.sin(flash * 10) > 0;

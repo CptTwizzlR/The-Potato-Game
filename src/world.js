@@ -1,6 +1,6 @@
 // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
 import * as THREE from 'three';
-import { scene, M, mat, mesh, box, cyl, ctex, rnd } from './engine.js';
+import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
@@ -118,7 +118,23 @@ export function buildPremises() {
   // skjulet har glödlampor, större lokaler har lysrörsarmaturer
   const bulbM = M(0xfff2c0, { emissive: 0xffd27a, emissiveIntensity: 2 });
   const tubeM = M(0xffffff, { emissive: 0xeef4ff, emissiveIntensity: 1.6 });
-  const rows = st === 'wood' ? [2] : P.lineZ.map((z) => z + 1);
+  // skjulet: dämpat dagsljus, varma glödlampor med skärm över varje station och en över gången
+  if (st === 'wood') {
+    lights.set({ hemi: 0.32, sun: 0.28, exp: 1.0 });
+    const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
+    const spots = STATION_X.map((x) => [x, P.lineZ[0] + 1.3]).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
+    for (const [x, lz] of spots) {
+      const y = P.wallH - 0.7;
+      box(0.02, P.roofH - y - 0.6, 0.02, mat.dark, x, (P.roofH + y) / 2 - 0.3, lz);
+      const sh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.26, 16, 1, true), shade); sh.position.set(x, y, lz); scene.add(sh);
+      mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbM, x, y - 0.12, lz).castShadow = false;
+      const pl = new THREE.PointLight(0xffc27a, 1.05, 9, 2); pl.position.set(x, y - 0.25, lz); scene.add(pl);
+    }
+    // blått dagsljus som faller in genom fönstren
+    const win = new THREE.PointLight(0x9cc4f0, 0.35, 7, 2);
+    for (let x = -hw + 6; x < hw - 3; x += 9) { const w = win.clone(); w.position.set(x, 2.6, -hd + 1.2); scene.add(w); }
+  }
+  const rows = st === 'wood' ? [] : P.lineZ.map((z) => z + 1);
   for (const lz of rows) for (let x = -hw + 5; x < hw; x += 8) {
     box(0.02, 1.6, 0.02, mat.dark, x, P.roofH - 1, lz);
     if (st === 'wood') mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbM, x, P.roofH - 1.9, lz).castShadow = false;

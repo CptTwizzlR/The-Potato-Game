@@ -139,6 +139,7 @@ Otto 2026-12-12: skjulet ska kännas trängre, stationerna ska stå mot väggen 
 - [x] Lagret står längs framväggen till höger om dörren. Kontoret står i främre vänstra hörnet.
 - [x] Lastport i bakväggen bakom försäljningen, där skåpbilen står utanför.
 - [x] Rekvisita: skurhink med mopp och kvast i hörnet, pall med termos, jacka på krok vid dörren, potatisaffisch, vägghylla med burkar och staplade lådor.
+- [x] Ljuset: dämpat dagsljus och varma glödlampor med skärm över varje station, vid kontoret och över gången, plus blått ljus vid fönstren. Ute på fältet tonar ljuset över till dagsljus.
 - **Klart när:** skjulet känns trångt och bebott, och allt går fortfarande att nå.
 
 ### Next 8 – Egen potatisodling ✅
@@ -181,6 +182,14 @@ Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 D
 - [ ] Vibration vid till exempel haveri och färdig påse, om webbläsaren stöder det.
 - **Klart när:** man kan spela en hel dag med bara en DualSense ansluten (USB eller Bluetooth).
 
+### Next 14 – Research tree för recept och tekniker
+Otto 2026-12-12: recepten och liknande ska bli ett skill/research tree. Byggs när Otto säger kör.
+- [ ] Ett träd på datorn (egen flik) där noder låses upp i ordning: snitt (tunna, räfflade), fritering (kettle), kryddor, potatissorter, maxipåsar och färdiga recept.
+- [ ] Noder kostar forskningspoäng, som man får av sålda påsar och försök i testköket, och ibland pengar.
+- [ ] Grenar, till exempel Smak (kryddor), Teknik (snitt och fritering), Råvara (sorter och odling) och Förpackning (påsar och kartonger). Vissa noder kräver noder från två grenar.
+- [ ] Dagens receptköp och testköket flyttas in i trädet. Gamla sparningar får de noder som motsvarar det man redan äger.
+- **Klart när:** man väljer själv i vilken ordning man utvecklar sortimentet, och valen märks i vad man kan tillverka.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -219,3 +228,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Next 12 klar: fliken Export med lastbilar, fem marknader, dagens favoritrecept och betalning vid framkomst (`EXPORT` i config.js).
 - 2026-12-12: Next 7d klar: fysiskt lager med säckar, pallar och hyllställ längs bakväggen. `PLACE.storage` är ersatt av `storageCap()` och lokalerna har `slots`.
 - 2026-12-12: Next 7e klar: trängre skjul med linjen mot bakväggen, lastport, lager vid framväggen och rekvisita (`buildShedProps` i world.js).
+- 2026-12-12: Next 7e: nytt ljus i skjulet (`lights` i engine.js tonar mellan inne och ute). Next 14 research tree inlagt i roadmapen på Ottos begäran, inte byggt.

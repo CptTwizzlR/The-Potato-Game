@@ -22,7 +22,8 @@ export function resize() {
   cam.updateProjectionMatrix();
 }
 
-scene.add(new THREE.HemisphereLight(0xfff4dc, 0x3a4048, 0.8));
+const hemi = new THREE.HemisphereLight(0xfff4dc, 0x3a4048, 0.8);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff8ec, 0.85);
 sun.position.set(-10, 30, 16);
 sun.castShadow = true;
@@ -30,6 +31,18 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 30, bottom: -30, near: 1, far: 80 });
 sun.shadow.bias = -0.0006;
 scene.add(sun);
+// Ljusnivåer inne och ute. Träskjulet är mörkare och varmare, och glödlamporna gör jobbet.
+// lights.set(inne, ute) anropas när lokalen byggs. lights.blend(k) tonar mot utomhusljus (k = 0 inne, 1 ute).
+export const lights = {
+  hemi, sun, inside: { hemi: 0.8, sun: 0.85, exp: 1.1 }, outside: { hemi: 0.9, sun: 1.1, exp: 1.05 }, k: 0,
+  set(inside) { this.inside = inside; this.blend(this.k, true); },
+  blend(k, force) {
+    if (!force && Math.abs(k - this.k) < 0.001) return;
+    this.k = k;
+    const a = this.inside, b = this.outside, l = (x, y) => x + (y - x) * k;
+    hemi.intensity = l(a.hemi, b.hemi); sun.intensity = l(a.sun, b.sun); renderer.toneMappingExposure = l(a.exp, b.exp);
+  },
+};
 
 export const M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55, metalness: 0.15 }, o || {}));
 export const mat = {

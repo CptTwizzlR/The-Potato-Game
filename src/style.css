@@ -53,3 +53,11 @@ button.wide{width:100%;margin-top:8px}
 #chip{width:120px;height:80px;margin-bottom:8px}
 @media(max-width:640px){#goal{top:auto;bottom:52px;right:12px;left:12px;max-width:none}#keys{display:none}#stats{gap:10px}.big{font-size:22px}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+#over{position:fixed;inset:0;z-index:6;display:none;place-items:center;background:rgba(10,8,6,.9);padding:16px}
+#over h1{font-size:clamp(44px,8vw,72px);color:var(--r)}
+#over p{font-size:18px;max-width:52ch}
+#over button{font-size:17px;min-height:52px;padding:0 22px}
+.neg{color:var(--r)}
+table.fin{width:100%;border-collapse:collapse;font-size:14px}
+table.fin td{padding:4px 0;border-top:1px solid #3a3d42}
+table.fin td:last-child{text-align:right;font-weight:600}

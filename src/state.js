@@ -1,14 +1,21 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { STATIONS, SAVE_KEY } from './config.js';
+import { STATIONS, SAVE_KEY, START } from './config.js';
 
 export const newLine = () => ({ st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
-export const fresh = () => ({ v: 3, money: 0, sold: 0, flavor: 0, qs: [], lines: [newLine()] });
+export const newLedger = (day) => ({ day, income: 0, out: {} }); // dagens intäkter och utgifter per kategori
+export const fresh = () => ({
+  v: 4, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+  time: 0, // spelade sekunder, ger dag och klocka
+  stock: { potatoes: START.potatoes },
+  today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
+  earned: 0, bankrupt: false,
+});
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.v === 3 && s.lines && s.lines.length) return s;
+    if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) return s;
   } catch (e) { /* ingen sparning */ }
   return fresh();
 }

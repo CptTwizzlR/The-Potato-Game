@@ -42,14 +42,14 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [x] Tydlig återkoppling medan man håller: mätare, animation och ljud-/partikeleffekt.
 - **Klart när:** man kan göra en påse i skjulet bara med håll-in och det känns som arbete, inte som klickande.
 
-### Next 2 – Ekonomi: inköp, lager och räkningar
-- [ ] Löpande klocka i HUD: 1 speldag ≈ 10 minuter i verkligheten (värdet i `config.js`). Inget avbrott vid dagsskiftet, bara "Day N" och dagens räkningar.
-- [ ] Potatis har ett inköpspris. Bulkköp ger lägre styckpris (till exempel 10, 50 och 200 st).
-- [ ] Lager med begränsad plats. Intaget hämtar från lagret, och tomt lager betyder att linjen står still.
-- [ ] Hyra, el och vatten dras per speldag. El och vatten beror på hur många maskiner som går.
-- [ ] Maskiner har underhållskostnad per dag.
-- [ ] Ekonomiöversikt: intäkter och kostnader per dag. Varning när kassan blir negativ.
-- [ ] Konkurs: när kassan är slut och man inte har råd med potatis får man välja "Declare bankruptcy". Då visas en slutskärm med statistik och knapp för att börja om. Spelet tar aldrig slut av sig självt.
+### Next 2 – Ekonomi: inköp, lager och räkningar ✅
+- [x] Löpande klocka i HUD: 1 speldag ≈ 10 minuter i verkligheten (värdet i `config.js`). Inget avbrott vid dagsskiftet, bara "Day N" och dagens räkningar.
+- [x] Potatis har ett inköpspris. Bulkköp ger lägre styckpris (till exempel 10, 50 och 200 st).
+- [x] Lager med begränsad plats. Intaget hämtar från lagret, och tomt lager betyder att linjen står still.
+- [x] Hyra, el och vatten dras per speldag. El och vatten beror på hur många maskiner som går.
+- [x] Maskiner har underhållskostnad per dag.
+- [x] Ekonomiöversikt: intäkter och kostnader per dag. Varning när kassan blir negativ.
+- [x] Konkurs: när kassan är slut och man inte har råd med potatis får man välja "Declare bankruptcy". Då visas en slutskärm med statistik och knapp för att börja om. Spelet tar aldrig slut av sig självt.
 - **Klart när:** man måste tänka på kassaflödet, och det går att gå med vinst genom att jobba effektivt.
 
 ### Next 3 – Kontorsdatorn
@@ -135,3 +135,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - 2026-12-12: Roadmap v2 efter Ottos nya önskemål: träskjulsstart, håll-in-interaktion, ekonomi med inköp, lager och räkningar, kontorsdator, reservdelar, utbyggnad, recept, kartonger och grossister, egen odling och supply chain. Det som fanns i prototyp 2 (maskinnivåer, haverier, fler linjer) byggs vidare inom de nya stegen.
 - 2026-12-12: Otto bestämde: spelet ska vara på engelska, en speldag är ungefär 10 minuter med löpande klocka, och konkurs är ett frivilligt val som avslutar spelet. Spelets texter översatta till engelska.
 - 2026-12-12: Next 1 klar: spelet startar i ett träskjul (plankgolv, sadeltak, glödlampor, skrivbord som kontor) med en kortare linje, och allt handarbete görs genom att hålla in E med en mätare. Fritering: håll för att sänka ned, släpp för att lyfta. Sparningar från prototyp 2 börjar om (sparversion 3).
+- 2026-12-12: Next 2 klar: löpande klocka (Day N, 10 min per dag), potatis köps i paket med bulkrabatt och ligger i ett lager på 100 st, hyra, el, vatten och maskinunderhåll dras vid varje dagsskifte, dagens ekonomi visas på kontoret, och frivillig konkurs med slutskärm. Inköp görs tills vidare direkt vid skrivbordet; Next 3 flyttar det till datorn med leveranstid. Startkassa $60 och 20 potatisar, påspris $4–10 beroende på kvalitet, maskinpriserna halverade.

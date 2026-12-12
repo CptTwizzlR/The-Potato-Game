@@ -1,8 +1,8 @@
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
-import { G, save, clearSave, newLine } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X } from './config.js';
+import { G, save, clearSave, newLine, newLedger } from './state.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH } from './config.js';
 import { lines, buildLine, drawSign } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
@@ -23,9 +23,45 @@ function maybeBreak(s) {
 
 const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < 0.95);
 
+// ---------- pengar ----------
+function spend(cat, v) {
+  G.money -= v;
+  G.today.out[cat] = (G.today.out[cat] || 0) + v;
+}
+function earn(v) {
+  G.money += v; G.earned += v; G.today.income += v;
+}
+export const machineCount = () => G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
+export function dailyBills() {
+  const n = machineCount();
+  let upkeep = 0;
+  for (const l of G.lines) l.st.forEach((s, k) => { if (s.tier) upkeep += buyCost(k, s.tier) * BILLS.upkeepRate; });
+  return {
+    rent: PLACE.rent,
+    electricity: n * BILLS.electricityPerMachine,
+    water: BILLS.waterBase + n * BILLS.waterPerMachine,
+    upkeep: Math.round(upkeep),
+  };
+}
+export const gameDay = () => Math.floor(G.time / DAY_LENGTH) + 1;
+
+// Klockan går hela tiden. Vid varje dagsskifte dras hyra och räkningar.
+export function updateClock(dt) {
+  const before = gameDay();
+  G.time += dt;
+  if (gameDay() > before) act('newDay');
+}
+
+// Konkurs är ett frivilligt val när pengarna och potatisen är slut.
+export function canGoBankrupt() {
+  if (G.money >= POTATO_PACKS[0].price || G.stock.potatoes > 0) return false;
+  return lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy)));
+}
+
 function spawnPotato(line) {
   const x = STATION_X[0] + 1.6;
-  if (!spotFree(line, x)) return false;
+  if (G.stock.potatoes <= 0 || !spotFree(line, x)) return false;
+  G.stock.potatoes--;
   const it = { g: new THREE.Group(), x, inside: false, q: 1, fl: 0 };
   scene.add(it.g);
   setStage(it, 0);
@@ -63,7 +99,7 @@ function sellCrate(line) {
   let sum = 0;
   for (const c of line.crate) { sum += c.p; G.qs.push(c.q); }
   while (G.qs.length > 12) G.qs.shift();
-  G.money += sum; G.sold += n;
+  earn(sum); G.sold += n;
   line.crate.length = 0;
   for (const m of line.pile) scene.remove(m);
   line.pile.length = 0;
@@ -142,7 +178,7 @@ function liftBasket(s) {
 // Kan stationen arbetas på för hand just nu?
 export function canWork(s) {
   if (isAuto(s)) return false;
-  if (s.k === 0) return spotFree(s.line, STATION_X[0] + 1.6);
+  if (s.k === 0) return G.stock.potatoes > 0 && spotFree(s.line, STATION_X[0] + 1.6);
   if (s.k === 6) return s.line.crate.length > 0;
   return !!s.busy;
 }
@@ -182,13 +218,13 @@ export function act(type, a = {}) {
     case 'buy': {
       const c = buyCost(s.k, a.t);
       if (G.money < c || a.t <= s.data.tier) return;
-      G.money -= c; s.broken = false; setTier(s, a.t);
+      spend('machines', c); s.broken = false; setTier(s, a.t);
       toast(`${STATIONS[s.k].name}: ${TIERS[a.t].n} machine installed`); save(); break;
     }
     case 'upgrade': {
       const c = upgradeCost(s.k, s.data.tier, s.data.lvl);
       if (!isAuto(s) || s.data.lvl >= MAX_LEVEL || G.money < c) return;
-      G.money -= c; s.data.lvl++; drawSign(s);
+      spend('machines', c); s.data.lvl++; drawSign(s);
       toast(`${STATIONS[s.k].name} upgraded to level ${s.data.lvl + 1}`); save(); break;
     }
     case 'flavor':
@@ -198,9 +234,30 @@ export function act(type, a = {}) {
     case 'line': {
       const i = G.lines.length;
       if (i >= LINE_Z.length || G.money < LINE_COST[i]) return;
-      G.money -= LINE_COST[i]; G.lines.push(newLine()); buildLine(i);
+      spend('building', LINE_COST[i]); G.lines.push(newLine()); buildLine(i);
       toast(`Line ${i + 1} built!`); save(); break;
     }
+    case 'buyPotatoes': {
+      const pack = POTATO_PACKS[a.i];
+      if (!pack || G.money < pack.price) return;
+      if (G.stock.potatoes + pack.n > PLACE.storage) { toast('Not enough room in storage'); return; }
+      spend('potatoes', pack.price); G.stock.potatoes += pack.n;
+      toast(`Bought ${pack.n} potatoes for ${money(pack.price)}`); save(); break;
+    }
+    case 'newDay': {
+      const b = dailyBills();
+      for (const k in b) if (b[k]) spend(k, b[k]);
+      const total = Object.values(b).reduce((x, y) => x + y, 0);
+      const t = G.today, out = Object.values(t.out).reduce((x, y) => x + y, 0);
+      G.days.push({ day: t.day, income: t.income, expenses: out });
+      if (G.days.length > 14) G.days.shift();
+      G.today = newLedger(gameDay());
+      toast(`Day ${gameDay()} begins. Rent and bills paid: ${money(total)}`);
+      save(); break;
+    }
+    case 'bankrupt':
+      if (!canGoBankrupt()) return;
+      G.bankrupt = true; save(); break;
     case 'reset': clearSave(); location.reload(); break;
   }
 }

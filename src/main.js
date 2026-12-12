@@ -4,7 +4,7 @@ import { renderer, scene, cam, resize, rnd } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED } from './config.js';
 import { buildPremises, buildLine, lines, beltTex } from './world.js';
-import { updateLine, works, isAuto, act } from './logic.js';
+import { updateLine, works, isAuto, act, updateClock } from './logic.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
@@ -19,9 +19,9 @@ let last = performance.now(), flash = 0, emitT = 0, saveT = 0;
 
 function tick(now) {
   requestAnimationFrame(tick);
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
   last = now; flash += dt; emitT += dt; saveT += dt;
-  if (session.started) for (const l of lines) if (l) updateLine(l, dt);
+  if (session.started) { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); }
   beltTex.offset.x -= (BELT_SPEED * dt) / 1.4;
 
   const blink = Math.sin(flash * 10) > 0;
@@ -67,7 +67,7 @@ function init() {
     session.started = true;
     last = performance.now();
     lockPointer();
-    if (G.sold === 0) toast('Go to station 1 and hold E');
+    if (G.sold === 0) toast(`You have ${G.stock.potatoes} potatoes. Go to station 1 and hold E`);
   };
   b1.onclick = () => go('fp');
   b3.onclick = () => go('tp');

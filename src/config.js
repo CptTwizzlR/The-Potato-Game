@@ -9,13 +9,13 @@ export const FLAVORS = [
 
 // Produktionsstegen i ordning. hold = sekunder man håller in E för handarbete, base = maskinens grundtid i sekunder.
 export const STATIONS = [
-  { id: 'in', hold: 0.6, name: 'Intake', verb: 'Pour potatoes on the belt', n: 1, base: 2.4, cost: 30, fault: 'The wash flume is clogged', info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
-  { id: 'skal', hold: 1.8, name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 50, fault: 'The peeling rollers are worn', info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
-  { id: 'skiv', hold: 1.5, name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 70, fault: 'The blades are dull', info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
-  { id: 'fry', hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 120, fault: 'The oil needs changing', info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
-  { id: 'krydd', hold: 1.2, name: 'Seasoning', verb: 'Season', n: 2, base: 2.0, cost: 60, fault: 'The seasoning hopper is empty', info: 'A rotating drum tumbles the chips while the seasoning is dusted over, so every slice gets its share.' },
-  { id: 'pase', hold: 1.6, name: 'Bagging', verb: 'Bag', n: 3, base: 2.4, cost: 90, fault: 'The film roll has run out', info: 'A scale portions the chips and the machine forms, fills and seals the bag. The air is swapped for nitrogen so the chips stay crisp.' },
-  { id: 'salj', hold: 0.8, name: 'Sales', verb: 'Sell the crate', n: 1, base: 12, cost: 150, fault: 'The truck has a flat tyre', info: 'Full crates are loaded onto the truck and driven out to the shops.' },
+  { id: 'in', hold: 0.6, name: 'Intake', verb: 'Pour potatoes on the belt', n: 1, base: 2.4, cost: 15, fault: 'The wash flume is clogged', info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
+  { id: 'skal', hold: 1.8, name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 25, fault: 'The peeling rollers are worn', info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
+  { id: 'skiv', hold: 1.5, name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 35, fault: 'The blades are dull', info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
+  { id: 'fry', hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 60, fault: 'The oil needs changing', info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
+  { id: 'krydd', hold: 1.2, name: 'Seasoning', verb: 'Season', n: 2, base: 2.0, cost: 30, fault: 'The seasoning hopper is empty', info: 'A rotating drum tumbles the chips while the seasoning is dusted over, so every slice gets its share.' },
+  { id: 'pase', hold: 1.6, name: 'Bagging', verb: 'Bag', n: 3, base: 2.4, cost: 45, fault: 'The film roll has run out', info: 'A scale portions the chips and the machine forms, fills and seals the bag. The air is swapped for nitrogen so the chips stay crisp.' },
+  { id: 'salj', hold: 0.8, name: 'Sales', verb: 'Sell the crate', n: 1, base: 12, cost: 75, fault: 'The truck has a flat tyre', info: 'Full crates are loaded onto the truck and driven out to the shops.' },
 ];
 
 // Maskinnivåer. Index 0 = handarbete. mul = prisfaktor, brk = chans att gå sönder per behandlad vara, spd = tidsfaktor, q = kvalitetsfaktor.
@@ -35,6 +35,8 @@ export const PREMISES = {
     stationX: [-16, -11, -6, 0, 6, 11, 17], // stationernas x-läge längs linjen
     beltStart: -19.5,
     office: { x: -18.5, z: 4.4 },
+    rent: 25, // hyra per speldag
+    storage: 100, // max antal potatisar i lagret
     start: { x: -18.5, z: 2.4, yaw: -Math.PI / 2 },
   },
 };
@@ -51,10 +53,25 @@ export const BELT_SPEED = 3;
 export const BELT_Y = 1;
 export const MAX_LEVEL = 4;
 export const FRY_IDEAL = 3.5; // sekunder i oljan för perfekt gyllene chips vid handfritering
-export const SAVE_KEY = 'potatogame-v3';
+export const SAVE_KEY = 'potatogame-v4';
+
+// Ekonomi
+export const DAY_LENGTH = 600; // sekunder verklig tid per speldag (Otto: ungefär 10 minuter)
+export const START = { money: 60, potatoes: 20 };
+export const POTATO_PACKS = [ // bulk ger lägre styckpris
+  { n: 10, price: 10 },
+  { n: 50, price: 40 },
+  { n: 200, price: 120 },
+];
+export const BILLS = {
+  electricityPerMachine: 4, // per maskin och dag
+  waterBase: 2, // per dag
+  waterPerMachine: 1, // per maskin och dag
+  upkeepRate: 0.05, // maskinunderhåll per dag, andel av maskinens pris
+};
 
 export const entryOffset = (k) => (STATIONS[k].id === 'fry' ? 2.5 : 1.6);
 export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul;
 export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * 0.6 * (l + 1));
-export const money = (v) => '$' + v;
-export const bagPrice = (q) => Math.round(8 + 14 * q);
+export const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(v);
+export const bagPrice = (q) => Math.round(4 + 6 * q);

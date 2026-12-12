@@ -185,6 +185,21 @@ export const OFFICE_LEVELS = [ // wage = lön per speldag
   { n: 'Purchasing clerk', d: 'A hired buyer who follows your auto-buy rules, so storage never runs dry.', price: 900, wage: 30 },
 ];
 export const CONTRACT = { discount: 0.12, sizes: [20, 50, 100], max: 3 }; // daglig leverans till rabatterat pris
+// Next 12: export med lastbilar. Marknaderna vill ha olika recept och betalar mer ju längre bort de ligger.
+// trip = sekunder enkel resa (betalning vid framkomst, lastbilen är tillbaka efter dubbla tiden), fee = transportkostnad per resa.
+export const EXPORT = {
+  price: 800, // exportavtal, ger första lastbilen
+  truckPrice: 900, maxTrucks: 3, truckCap: 10, // kartonger per lastbil
+  hotBonus: 0.3, // dagens favoritrecept på en marknad betalar 30 % extra
+  markets: {
+    nordic: { n: 'Nordic countries', trip: 240, fee: 60, mult: 1.45, likes: ['kettledill', 'thinsco', 'classic'] },
+    germany: { n: 'Germany', trip: 300, fee: 80, mult: 1.55, likes: ['crinkpap', 'maxibbq', 'classic'] },
+    uk: { n: 'United Kingdom', trip: 360, fee: 110, mult: 1.6, likes: ['vinegar', 'thinsco', 'classic'] },
+    usa: { n: 'United States', trip: 600, fee: 240, mult: 1.9, likes: ['maxibbq', 'sweetchili', 'crinkpap'] },
+    japan: { n: 'Japan', trip: 780, fee: 320, mult: 2.2, likes: ['truffle', 'sweetchili', 'kettledill'] },
+  },
+};
+
 // Next 8: egen potatisodling på ett fält utanför ytterdörren.
 export const FARM = {
   price: 500, // låser upp fältet (dörren öppnas)

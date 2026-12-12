@@ -17,12 +17,13 @@ export const fresh = () => ({
   cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
   offers: [], deals: [], rep: 50, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
-  ...supplyChain(), ...farm(),
+  ...supplyChain(), ...farm(), export: null,
 });
 // Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
 const supplyChain = () => ({ office: 0, supplier: 'local', rules: [], contracts: [], pq: {}, nextAuto: 0 });
 // Next 8: fältet (null tills det köps) och sättpotatis per sort i lagret
 const farm = () => ({ field: null, seeds: {} });
+// Next 12: export (null tills exportavtalet köps): { trucks, trips: [{ id, m, load, pay, arrive, back, paid }] }
 
 function load() {
   try {
@@ -41,6 +42,7 @@ function load() {
       s.equip = s.equip || { carry: 0 };
       for (const l of s.lines) if (l.belt === undefined) l.belt = true; // äldre sparningar hade alltid band
       if (s.field === undefined) Object.assign(s, farm());
+      if (s.export === undefined) s.export = null;
       if (s.office === undefined) Object.assign(s, supplyChain(), { nextAuto: s.time });
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       return s;

@@ -159,9 +159,10 @@ Otto 2026-12-12: potatisen i lagret ska synas. Har man 10 potatisar i lager ska 
 - [ ] Varje spelare väljer klass när den går med. Worker- och Farmer-bonusen gäller den som gör jobbet, Managerns prisbonus gäller hela företaget när minst en Manager är med.
 - **Klart när:** två spelare i olika webbläsare kan jobba i samma fabrik samtidigt.
 
-### Next 12 – Export
-- [ ] Lastbilar och export till andra marknader, med transporttid och kostnad.
-- [ ] Olika marknader vill ha olika recept.
+### Next 12 – Export ✅
+- [x] Exportavtal på datorn (fliken Export, $800, första lastbilen ingår). Upp till tre lastbilar, 10 kartonger per lastbil.
+- [x] Fem marknader (Norden, Tyskland, Storbritannien, USA, Japan) med restid, transportkostnad och prisnivå. Betalning när lastbilen kommer fram, lastbilen är tillbaka efter dubbla tiden.
+- [x] Varje marknad vill ha egna recept och har ett favoritrecept per dag som ger 30 % extra. Lastningen sker automatiskt med de mest värda kartongerna.
 - **Klart när:** export är ett eget lönsamt spår som kräver planering.
 
 ### Next 13 – Handkontroll (PS5 DualSense)
@@ -201,3 +202,5 @@ Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 D
 - 2026-12-12: Next 7c: Otto valde att behålla borden men göra dem tydligare (blå IN- och grön OUT-skylt, tydligare prompter).
 - 2026-12-12: Next 9 klar: fliken Supply chain med kontorsnivåer, leverantörer, kontrakt, prognos och inköpsregler. Kryddlager är fortfarande inte byggt.
 - 2026-12-12: Next 8 klar: fält utanför ytterdörren (farm.js), sätt och skörda med håll E, sätt- och skördemaskin, sättpotatis per sort och Farmer-bonus.
+- 2026-12-12: Next 7c ändrad efter Ottos önskemål: Q plockar upp och lägger ned, E bearbetar det som ligger på bänken. G-tangenten är borttagen.
+- 2026-12-12: Next 12 klar: fliken Export med lastbilar, fem marknader, dagens favoritrecept och betalning vid framkomst (`EXPORT` i config.js).

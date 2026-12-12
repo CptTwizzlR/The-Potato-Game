@@ -1,10 +1,10 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT } from './config.js';
 import { save } from './state.js';
 import { allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost } from './logic.js';
+import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -35,11 +35,11 @@ export function closePanel() {
   $('panel').style.display = 'none';
 }
 
-const CAT = { wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', parts: 'Spare parts', equipment: 'Equipment' };
+const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', parts: 'Spare parts', equipment: 'Equipment' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
-const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['whole', 'Wholesale'], ['sc', 'Supply chain']];
+const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
 let pcTab = 'buy';
 const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
@@ -283,12 +283,31 @@ function tabSupply() {
   return h;
 }
 
+// ---------- Export (Next 12) ----------
+const secs = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}` : `${t} s`; };
+function tabExport() {
+  const e = G.export;
+  if (!e) return `<h3>Export</h3><p class="dim">Send trucks full of cartons to other countries. Each market wants its own recipes and pays much more than the shops, but the trip takes time and costs money. A truck carries ${EXPORT.truckCap} cartons.</p><button class="wide" data-a="exp" ${G.money < price(EXPORT.price) ? 'disabled' : ''}>Sign an export deal · ${money(price(EXPORT.price))} (first truck included)</button>`;
+  let h = `<h3>Trucks: ${freeTrucks()} of ${e.trucks} at the factory</h3>`;
+  if (e.trucks < EXPORT.maxTrucks) h += `<button class="wide" data-a="truck" ${G.money < price(EXPORT.truckPrice) ? 'disabled' : ''}>Buy another truck · ${money(price(EXPORT.truckPrice))}</button>`;
+  if (e.trips.length) h += '<table class="fin">' + e.trips.map((t) => `<tr><td>${EXPORT.markets[t.m].n}: ${t.load.map((l) => `${l.n} × ${recipeById(l.rid).n}`).join(', ')}</td><td>${t.paid ? `back in ${secs(t.back - G.time)}` : `arrives in ${secs(t.arrive - G.time)} · ${money(t.pay)}`}</td></tr>`).join('') + '</table>';
+  h += `<h3>Markets</h3><p class="dim">Each market has a favourite of the day that pays ${Math.round(EXPORT.hotBonus * 100)} % extra. Loading is automatic: the best cartons the market wants. Pack cartons under Wholesale.</p>`;
+  h += '<table class="fin parts">';
+  for (const [id, mk] of Object.entries(EXPORT.markets)) {
+    const hot = hotRecipe(id), pl = planLoad(id), fee = price(mk.fee);
+    h += `<tr><td><b>${mk.n}</b> <span class="dim">· ${secs(mk.trip)} each way · transport ${money(fee)}</span>` +
+      mk.likes.map((rid) => `<small>${rid === hot ? '<span class="ok">★ ' : ''}${recipeById(rid).n}${rid === hot ? '</span>' : ''} <span class="dim">· ${money(exportPrice(id, rid, 1))} a carton · you have ${cartonsOf(rid)}</span></small>`).join('') + '</td>' +
+      `<td><button data-a="send" data-t="${id}" ${!pl.n || !freeTrucks() || G.money < fee ? 'disabled' : ''}>${pl.n ? `Send ${pl.n} · ${money(pl.pay - fee)} net` : 'No cartons'}</button></td></tr>`;
+  }
+  return h + '</table>';
+}
+
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
   if (ns === sig) return; sig = ns;
-  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, whole: tabWhole, sc: tabSupply }[pcTab]();
+  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
   $('pBody').innerHTML = `<div class="pcHead"><b>SpudOS</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div>` +
     `<div class="tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="pcBody">${body}</div><p class="dim">E or Esc closes the computer</p>`;
@@ -344,6 +363,9 @@ export function initUI() {
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
     if (a === 'office') act('upgradeOffice');
+    if (a === 'exp') act('buyExport');
+    if (a === 'truck') act('buyTruck');
+    if (a === 'send') act('sendTruck', { m: b.dataset.t });
     if (a === 'field') act('buyField');
     if (a === 'fexpand') act('expandField');
     if (a === 'fmach') act('buyFarmMachine', { m: b.dataset.t });
@@ -374,6 +396,7 @@ function goal() {
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket at the office computer (Purchasing).`];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Wholesale), keep the crate for cartons and pack them at the packing table.'];
+  if (!G.export && G.lines.length >= 2 && G.recipes.length >= 3) return ['Start exporting', `Other countries pay much more for the right recipes. Sign an export deal on the office computer (Export).`];
   if (!G.field && G.sold >= 150) return ['Grow your own potatoes', `Buy a potato field under Supply chain on the office computer. Home-grown potatoes are much cheaper than bought ones.`];
   if (G.office === 0 && machines >= 4) return ['Upgrade the office', 'Running out of potatoes? Upgrade the office under Supply chain on the office computer to get forecasts, supplier contracts and later a clerk who buys for you.'];
   if (st.some((s) => !s.tier)) return ['Automate line 1', `${st.filter((s) => s.tier).length} of 7 steps have a machine. Cheap machines break down more often. Keep spare parts in storage so you can fix them.`];

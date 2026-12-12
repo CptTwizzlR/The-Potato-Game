@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT } from './config.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
@@ -231,6 +231,7 @@ export function updateClock(dt) {
   if (gameDay() > before) act('newDay');
   if (G.orders.some((o) => o.eta <= G.time)) act('deliver');
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
+  if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
   if (G.time >= G.nextOffer || G.deals.some((d) => gameDay() > d.due) || G.offers.some((o) => o.expires <= G.time)) act('wholesale');
 }
 
@@ -305,6 +306,45 @@ function deliver() {
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
   }
+  save();
+}
+
+// ---------- export (Next 12) ----------
+// Dagens favoritrecept per marknad, samma för alla spelare samma dag.
+export const hotRecipe = (m) => { const L = EXPORT.markets[m].likes; let h = gameDay() * 31; for (const ch of m) h = (h * 7 + ch.charCodeAt(0)) % 9973; return L[h % L.length]; };
+// Vad en kartong ger på en marknad (före transportkostnaden).
+export function exportPrice(m, rid, q) {
+  const mk = EXPORT.markets[m];
+  if (!mk.likes.includes(rid)) return 0;
+  const bonus = hotRecipe(m) === rid ? 1 + EXPORT.hotBonus : 1;
+  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid))) * mk.mult * bonus));
+}
+export const freeTrucks = () => (G.export ? G.export.trucks - G.export.trips.length : 0);
+// Lasta automatiskt: de kartonger marknaden vill ha, mest värda först, upp till en lastbil.
+export function planLoad(m) {
+  const opts = EXPORT.markets[m].likes.filter((rid) => cartonsOf(rid) > 0).map((rid) => ({ rid, n: cartonsOf(rid), v: exportPrice(m, rid, G.cartons[rid].q) })).sort((a, b) => b.v - a.v);
+  const load = []; let room = EXPORT.truckCap, pay = 0;
+  for (const o of opts) { const n = Math.min(o.n, room); if (!n) break; load.push({ rid: o.rid, n }); pay += n * o.v; room -= n; }
+  return { load, pay, n: EXPORT.truckCap - room };
+}
+function sendTruck(m) {
+  const mk = EXPORT.markets[m], e = G.export;
+  if (!e || !mk || freeTrucks() < 1) return;
+  const fee = price(mk.fee), pl = planLoad(m);
+  if (!pl.n || G.money < fee) return;
+  for (const l of pl.load) { G.cartons[l.rid].n -= l.n; if (!G.cartons[l.rid].n) delete G.cartons[l.rid]; }
+  spend('export', fee);
+  e.trips.push({ id: Math.floor(G.time * 10), m, load: pl.load, pay: pl.pay, arrive: G.time + mk.trip, back: G.time + 2 * mk.trip, paid: false });
+  toast(`Truck to ${mk.n} with ${pl.n} cartons. Paid on arrival.`); save();
+}
+function updateExport() {
+  const e = G.export;
+  for (const t of e.trips) if (!t.paid && t.arrive <= G.time) {
+    t.paid = true; earn(t.pay); G.sold += t.load.reduce((a, l) => a + l.n, 0) * CARTON.size; G.exported = (G.exported || 0) + t.pay;
+    toast(`The truck reached ${EXPORT.markets[t.m].n}: +${money(t.pay)}`);
+  }
+  const back = e.trips.filter((t) => t.back <= G.time);
+  if (back.length) { e.trips = e.trips.filter((t) => t.back > G.time); toast('A truck is back at the factory'); }
   save();
 }
 
@@ -674,6 +714,16 @@ export function act(type, a = {}) {
       save(); break;
     }
     case 'autoBuy': autoBuy(); break;
+    case 'exportTick': updateExport(); break;
+    case 'buyExport':
+      if (G.export || G.money < price(EXPORT.price)) return;
+      spend('export', price(EXPORT.price)); G.export = { trucks: 1, trips: [] };
+      toast('Export deal signed. Your first truck is waiting.'); save(); break;
+    case 'buyTruck':
+      if (!G.export || G.export.trucks >= EXPORT.maxTrucks || G.money < price(EXPORT.truckPrice)) return;
+      spend('export', price(EXPORT.truckPrice)); G.export.trucks++;
+      toast(`New truck. You have ${G.export.trucks}.`); save(); break;
+    case 'sendTruck': sendTruck(a.m); break;
     case 'farm': farmWork(a.i, a.dt); break;
     case 'farmAuto': farmAuto(a.dt); break;
     case 'buyField': {

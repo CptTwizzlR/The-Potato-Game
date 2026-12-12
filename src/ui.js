@@ -294,7 +294,7 @@ function goal() {
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
     ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'
-    : 'Hold E at station 1 to take a potato into your hands, walk to peeling and hold E there. Finished goods wait on the green OUT tables (Q takes them). G puts things on the blue IN table of a station, or on the floor. Sell the crate at station 7.'];
+    : 'Press Q at the sack to take a potato. At peeling, press Q to put it on the bench, hold E to peel it and press Q to take it again. Do the same at every station, and sell the crate at station 7.'];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket at the office computer (Purchasing).`];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Wholesale), keep the crate for cartons and pack them at the packing table.'];
@@ -314,7 +314,7 @@ function promptText() {
   if (!s) {
     const n = nearLoose(), c = session.carry;
     if (n && c.length < carryCap()) return `<b>Q</b> pick up <span class="dim">(${n} on the floor)</span>`;
-    return c.length ? `<b>G</b> put down a ${STAGE_NAMES[c[c.length - 1].stage]}` : '';
+    return c.length ? `<b>Q</b> put the ${STAGE_NAMES[c[c.length - 1].stage]} on the floor` : '';
   }
   if (s === 'office') return '<b>E</b> use the office computer';
   if (s.pack) {
@@ -322,29 +322,42 @@ function promptText() {
     return rid ? `<b>Hold E</b> pack a carton of ${recipeById(rid).n} <span class="dim">(${CARTON.size} bags)</span><div class="pb"><i style="width:${Math.round((s.line.packProg || 0) * 100)}%"></i></div>`
       : `Packing table: needs ${CARTON.size} bags of one recipe in the crate <span class="dim">(${s.line.crate.length} bags now)</span>`;
   }
-  const c = session.carry;
+  const c = session.carry, room = c.length < carryCap(), belt = hasBelt(s.line);
   const fit = c.filter((it) => it.stage === s.k - 1).length;
-  const q = (s.out && s.out.length && c.length < carryCap() ? ` <span class="dim">·</span> <b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>` : '')
-    + (fit && s.k === 6 ? ` <span class="dim">·</span> <b>G</b> put ${fit} in the crate` : fit ? ` <span class="dim">·</span> <b>G</b> put ${fit} on the <span style="color:#6fb0ff">IN table</span>` : c.length ? ` <span class="dim">·</span> <b>G</b> drop on the floor` : '');
-  const tail = q + ' <span class="dim">· F info</span>';
+  const sep = ' <span class="dim">·</span> ';
+  const nm = (k) => STAGE_NAMES[k];
+  const tail = ' <span class="dim">· F info</span>';
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
     if (!s.open) return `<b>Hold E</b> open the hatch on the ${s.d.name.toLowerCase()} <span class="dim">(broken ${pn})</span>${rb}`;
     if (partsInStock(s.part) > 0) return `<b>Hold E</b> replace the ${pn} <span class="dim">(${partsInStock(s.part)} in storage)</span>${rb}`;
     return `No ${pn} in storage. ${incomingParts(s.part) ? 'One is on the way.' : 'Order one at the office computer.'}${tail}`;
   }
-  if (isAuto(s)) return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags in the crate` : ''}${tail}`;
+  if (isAuto(s)) { // maskin: IN- och OUT-bord utan band
+    let q = '';
+    if (!belt && s.out.length && room) q = `${sep}<b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>`;
+    else if (!belt && fit && s.k > 0 && s.k < 6) q = `${sep}<b>Q</b> put ${fit} on the <span style="color:#6fb0ff">IN table</span>`;
+    else if (s.k === 6 && fit) q = `${sep}<b>Q</b> put ${fit} in the crate`;
+    return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags in the crate` : ''}${q}${tail}`;
+  }
   const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
   if (s.k === 0) {
-    const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ';
-    return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${potStock(v)} ${vn}in storage)</span>${tail}${bar}` : potStock(v) ? `Your hands and the OUT table are full. Carry the potatoes to peeling.${tail}` : `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
+    const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ', stock = `<span class="dim">(${potStock(v)} ${vn}in storage)</span>`;
+    if (!potStock(v)) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
+    if (belt) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} ${stock}${tail}${bar}` : `The belt is full here.${tail}`;
+    return room ? `<b>Q</b> take a potato from the sack ${stock}${tail}` : `Your hands are full. Take the potato to peeling.${tail}`;
   }
   if (s.k === 6) {
-    const n = s.line.crate.length, sum = s.line.crate.reduce((a, c) => a + c.p, 0);
-    return n ? `<b>Hold E</b> sell the crate: ${n} bags, ${money(salePrice(sum))}${tail}${bar}` : 'The crate is empty' + tail;
+    const n = s.line.crate.length, sum = s.line.crate.reduce((a, x) => a + x.p, 0);
+    const q = fit ? `<b>Q</b> put ${fit} bag${fit > 1 ? 's' : ''} in the crate` : '';
+    return n ? `${q}${q ? sep : ''}<b>Hold E</b> sell the crate: ${n} bags, ${money(salePrice(sum))}${tail}${bar}` : (q || 'The crate is empty') + tail;
   }
-  if (!s.busy && fit && s.k !== 3) return `<b>Hold E</b> to ${s.d.verb.toLowerCase()} <span class="dim">(the ${STAGE_NAMES[s.k - 1]} in your hands)</span>${tail}${bar}`;
-  if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : `bring a ${STAGE_NAMES[s.k - 1]} in your hands or put it on the IN table`}${tail}`;
+  if (belt) { // handarbete vid bandet: varorna kommer själva
+    if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${tail}`;
+  } else {
+    if (s.ready) return room ? `<b>Q</b> take the ${nm(s.k)}${tail}` : `The ${nm(s.k)} is ready. Your hands are full.${tail}`;
+    if (!s.busy) return fit ? `<b>Q</b> put the ${nm(s.k - 1)} on the bench${tail}` : `${s.d.name}: bring a ${nm(s.k - 1)} and press Q to put it on the bench${tail}`;
+  }
   if (s.k === 3) return s.frying
     ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around ${fryIdeal(s.busy.r).toFixed(1)} s)</span>`
     : '<b>Hold E</b> to lower the basket into the oil' + tail;

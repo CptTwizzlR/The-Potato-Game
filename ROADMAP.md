@@ -174,7 +174,7 @@ Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 D
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
-- **Berättelse: skulden till Zuul Mora** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Mora och måste betala av skulden.
+- **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
 
 ## Inte med (förslag, Otto bekräftar)
 - Riktiga varumärken, butiker eller logotyper.

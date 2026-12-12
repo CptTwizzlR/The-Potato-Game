@@ -61,3 +61,12 @@ button.wide{width:100%;margin-top:8px}
 table.fin{width:100%;border-collapse:collapse;font-size:14px}
 table.fin td{padding:4px 0;border-top:1px solid #3a3d42}
 table.fin td:last-child{text-align:right;font-weight:600}
+/* Kontorsdatorn (Next 3) */
+#panel.pc{left:50%;right:auto;transform:translate(-50%,-50%);width:min(820px,calc(100vw - 24px));background:#0f1a14;border:3px solid #3c4a40;box-shadow:0 0 0 10px #2a2c30,0 20px 60px rgba(0,0,0,.6);font-family:ui-monospace,Menlo,Consolas,monospace}
+#panel.pc h3{color:#9fe0a8}
+.pcHead{display:flex;justify-content:space-between;gap:10px;color:#9fe0a8;border-bottom:1px solid #2f4a37;padding:0 90px 8px 0;margin-bottom:8px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.tabs button.on{background:#9fe0a8;color:#0f1a14}
+.mrow{display:grid;grid-template-columns:minmax(0,190px) 1fr;gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid #2f4a37}
+.mrow small{display:block;color:#b9b6ac}
+.mrow .seg button{font-size:13px;padding:5px 8px}

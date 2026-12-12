@@ -52,11 +52,11 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [x] Konkurs: när kassan är slut och man inte har råd med potatis får man välja "Declare bankruptcy". Då visas en slutskärm med statistik och knapp för att börja om. Spelet tar aldrig slut av sig självt.
 - **Klart när:** man måste tänka på kassaflödet, och det går att gå med vinst genom att jobba effektivt.
 
-### Next 3 – Kontorsdatorn
-- [ ] Ett kontorshörn med en dator (i skjulet: ett enkelt skrivbord).
-- [ ] Datorn får en egen skärm-UI med flikar: Inköp, Lager, Ekonomi, Maskinbutik.
-- [ ] Inköp av potatis och reservdelar sker här, med leveranstid.
-- [ ] Köp av maskiner flyttar från stationspanelen till datorns Maskinbutik. Maskinen levereras och installeras vid stationen.
+### Next 3 – Kontorsdatorn ✅
+- [x] Ett kontorshörn med en dator (i skjulet: ett enkelt skrivbord).
+- [x] Datorn får en egen skärm-UI med flikar: Inköp, Lager, Ekonomi, Maskinbutik.
+- [x] Inköp av potatis och reservdelar sker här, med leveranstid. (Reservdelar får en plats i Inköp men säljs först i Next 4.)
+- [x] Köp av maskiner flyttar från stationspanelen till datorns Maskinbutik. Maskinen levereras och installeras vid stationen.
 - **Klart när:** all management sköts från datorn och stationerna används bara till själva arbetet.
 
 ### Next 4 – Reservdelar och reparation
@@ -136,3 +136,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - 2026-12-12: Otto bestämde: spelet ska vara på engelska, en speldag är ungefär 10 minuter med löpande klocka, och konkurs är ett frivilligt val som avslutar spelet. Spelets texter översatta till engelska.
 - 2026-12-12: Next 1 klar: spelet startar i ett träskjul (plankgolv, sadeltak, glödlampor, skrivbord som kontor) med en kortare linje, och allt handarbete görs genom att hålla in E med en mätare. Fritering: håll för att sänka ned, släpp för att lyfta. Sparningar från prototyp 2 börjar om (sparversion 3).
 - 2026-12-12: Next 2 klar: löpande klocka (Day N, 10 min per dag), potatis köps i paket med bulkrabatt och ligger i ett lager på 100 st, hyra, el, vatten och maskinunderhåll dras vid varje dagsskifte, dagens ekonomi visas på kontoret, och frivillig konkurs med slutskärm. Inköp görs tills vidare direkt vid skrivbordet; Next 3 flyttar det till datorn med leveranstid. Startkassa $60 och 20 potatisar, påspris $4–10 beroende på kvalitet, maskinpriserna halverade.
+- 2026-12-12: Next 3 klar: E vid skrivbordet öppnar kontorsdatorn (SpudOS) med flikarna Purchasing, Storage, Finances, Machine shop och Production. Potatis levereras cirka 45 s efter beställning och maskiner installeras vid stationen cirka 60 s efter köp. Stationspanelen (F) visar bara information. Leveranstider ligger i `DELIVERY` i config.js.

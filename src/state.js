@@ -10,12 +10,16 @@ export const fresh = () => ({
   stock: { potatoes: START.potatoes },
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,
+  orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
 });
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) return s;
+    if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) {
+      s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
+      return s;
+    }
   } catch (e) { /* ingen sparning */ }
   return fresh();
 }

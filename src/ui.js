@@ -1,8 +1,8 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY } from './config.js';
 import { lines } from './world.js';
-import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay } from './logic.js';
+import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine } from './logic.js';
 import { fryColor } from './items.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,6 +21,7 @@ let sig = '', confirmReset = false;
 
 export function openPanel(t) {
   session.panel = t; sig = ''; confirmReset = false;
+  $('panel').classList.toggle('pc', t === 'office');
   if (session.locked && document.exitPointerLock) document.exitPointerLock();
   $('panel').style.display = 'block';
   renderPanel();
@@ -33,49 +34,101 @@ export function closePanel() {
 const CAT = { potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
-function renderOffice() {
-  const n = G.lines.length, br = canGoBankrupt();
-  const ns = JSON.stringify(['o', n, G.money, G.stock.potatoes, G.today, confirmReset, br]);
-  if (ns === sig) return; sig = ns;
+// Kontorsdatorn: all management sker här, flik för flik.
+const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production']];
+let pcTab = 'buy';
+const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
+
+function tabBuy() {
+  const free = PLACE.storage - G.stock.potatoes - incomingPotatoes();
+  return `<h3>Potatoes</h3><p class="dim">Delivered to storage about ${DELIVERY.potatoes} seconds after you order. Bigger packs are cheaper per potato. Free storage: ${free} of ${PLACE.storage}.</p><div class="seg">` +
+    POTATO_PACKS.map((p, i) => `<button data-a="pot" data-v="${i}" ${G.money < p.price || p.n > free ? 'disabled' : ''}>${p.n} for ${money(p.price)} <span class="dim">(${money((p.price / p.n).toFixed(2))} each)</span></button>`).join('') + '</div>' +
+    `<h3>Spare parts</h3><p class="dim">Coming soon. For now you fix broken machines by hand: hold E at the machine.</p>`;
+}
+
+function orderList() {
+  if (!G.orders.length) return '<p class="dim">No deliveries on the way.</p>';
+  return '<table class="fin">' + G.orders.map((o) => o.kind === 'potatoes'
+    ? `<tr><td>${o.n} potatoes</td><td>${eta(o)}</td></tr>`
+    : `<tr><td>${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`).join('') + '</table>';
+}
+
+function tabStore() {
+  const inc = incomingPotatoes(), pct = Math.round((G.stock.potatoes / PLACE.storage) * 100);
+  return `<h3>Storage</h3><table class="fin"><tr><td>Potatoes in storage</td><td>${G.stock.potatoes} of ${PLACE.storage}</td></tr><tr><td>On the way</td><td>${inc}</td></tr></table>` +
+    `<div class="pb"><i style="width:${pct}%"></i></div><h3>Deliveries</h3>` + orderList();
+}
+
+function tabFin() {
   const bills = dailyBills(), billSum = Object.values(bills).reduce((a, b) => a + b, 0);
-  const t = G.today, y = G.days[G.days.length - 1];
-  let h = `<small class="dim">Office</small><h2>Run the business</h2>`;
-  h += `<h3>Buy potatoes</h3><p class="dim">In storage: ${G.stock.potatoes} of ${PLACE.storage}. Bigger packs are cheaper per potato.</p><div class="seg">` +
-    POTATO_PACKS.map((p, i) => `<button data-a="pot" data-v="${i}" ${G.money < p.price || G.stock.potatoes + p.n > PLACE.storage ? 'disabled' : ''}>${p.n} for ${money(p.price)} <span class="dim">(${money((p.price / p.n).toFixed(2))} each)</span></button>`).join('') + '</div>';
-  h += `<h3>Today (day ${t.day})</h3><table class="fin"><tr><td>Income</td><td>${money(t.income)}</td></tr>` +
+  const t = G.today;
+  let h = `<h3>Today (day ${t.day})</h3><table class="fin"><tr><td>Income</td><td>${money(t.income)}</td></tr>` +
     Object.entries(t.out).map(([k, v]) => `<tr><td>${CAT[k] || k}</td><td class="neg">−${money(v)}</td></tr>`).join('') +
     `<tr><td><b>Result so far</b></td><td class="${t.income - sumOut(t) < 0 ? 'neg' : ''}">${money(t.income - sumOut(t))}</td></tr></table>`;
   h += `<h3>Bills at the end of the day</h3><table class="fin">` +
     Object.entries(bills).filter(([, v]) => v).map(([k, v]) => `<tr><td>${CAT[k]}</td><td>${money(v)}</td></tr>`).join('') +
     `<tr><td><b>Total</b></td><td>${money(billSum)}</td></tr></table>`;
-  if (y) h += `<p class="dim">Yesterday: income ${money(y.income)}, expenses ${money(y.expenses)}, result ${money(y.income - y.expenses)}.</p>`;
-  h += `<h3>Premises</h3>` + (n < LINE_Z.length
-    ? `<button class="wide" data-a="line" ${G.money < LINE_COST[n] ? 'disabled' : ''}>Build line ${n + 1} – ${money(LINE_COST[n])}</button>`
-    : `<p class="dim">${PLACE.name}: room for one line and ${PLACE.storage} potatoes. Rent ${money(PLACE.rent)} per day. Bigger premises are coming later.</p>`);
-  if (br) h += `<h3 class="neg">Out of money</h3><p>You can't afford more potatoes and have nothing left to sell. You can keep going if money comes in, or declare bankruptcy and end the game.</p><button class="wide" data-a="bankrupt">Declare bankruptcy</button>`;
-  h += `<button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
-  $('pBody').innerHTML = h;
+  if (G.days.length) h += `<h3>Earlier days</h3><table class="fin">` + G.days.slice(-5).reverse().map((d) =>
+    `<tr><td>Day ${d.day}: in ${money(d.income)}, out ${money(d.expenses)}</td><td class="${d.income - d.expenses < 0 ? 'neg' : ''}">${money(d.income - d.expenses)}</td></tr>`).join('') + '</table>';
+  if (canGoBankrupt()) h += `<h3 class="neg">Out of money</h3><p>You can't afford more potatoes and have nothing left to sell. You can keep going if money comes in, or declare bankruptcy and end the game.</p><button class="wide" data-a="bankrupt">Declare bankruptcy</button>`;
+  h += `<h3>Save</h3><button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
+  return h;
 }
 
+function tabShop() {
+  let h = `<p class="dim">Machines are delivered and installed at the station about ${DELIVERY.machine} seconds after you order.</p>`;
+  for (const l of lines) {
+    if (!l) continue;
+    h += `<h3>Line ${l.i + 1}</h3>`;
+    h += l.st.map((s) => {
+      const t = s.data.tier, lv = s.data.lvl, pend = pendingMachine(l.i, s.k);
+      const now = t ? `${TIERS[t].n}, level ${lv + 1}${s.broken ? ' · <span class="bad">broken</span>' : ''}` : 'Manual';
+      let ctl;
+      if (pend) ctl = `<span class="dim">${TIERS[pend.tier].n} on its way · ${eta(pend)}</span>`;
+      else {
+        ctl = '<div class="seg">' + [1, 2, 3].filter((k) => k > t).map((k) => {
+          const c = buyCost(s.k, k);
+          return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d}" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
+        }).join('');
+        if (t && lv < MAX_LEVEL) { const c = upgradeCost(s.k, t, lv); ctl += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed level ${lv + 2} ${money(c)}</button>`; }
+        ctl += '</div>';
+      }
+      return `<div class="mrow"><div><b>${s.k + 1}. ${s.d.name}</b><small>${now}</small></div>${ctl}</div>`;
+    }).join('');
+  }
+  h += `<h3>Premises</h3>` + (G.lines.length < LINE_Z.length
+    ? `<button class="wide" data-a="line" ${G.money < LINE_COST[G.lines.length] ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(LINE_COST[G.lines.length])}</button>`
+    : `<p class="dim">${PLACE.name}: room for one line and ${PLACE.storage} potatoes. Rent ${money(PLACE.rent)} per day. Bigger premises are coming later.</p>`);
+  return h;
+}
+
+function tabProd() {
+  return `<h3>Flavour</h3><p class="dim">The seasoning station uses this flavour for every new bag.</p><div class="seg">${FLAVORS.map((f, k) => `<button data-a="fl" data-v="${k}" class="${G.flavor === k ? 'on' : ''}">${f.n}</button>`).join('')}</div>` +
+    `<h3>Recipes</h3><p class="dim">Coming soon: buy new recipes or develop your own.</p>`;
+}
+
+function renderOffice() {
+  const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
+  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.flavor, confirmReset, canGoBankrupt(), ticking,
+    lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken]))]);
+  if (ns === sig) return; sig = ns;
+  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd }[pcTab]();
+  $('pBody').innerHTML = `<div class="pcHead"><b>SpudOS</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div>` +
+    `<div class="tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}</button>`).join('')}</div>` +
+    `<div class="pcBody">${body}</div><p class="dim">E or Esc closes the computer</p>`;
+}
+
+// Stationspanelen visar bara information, köp sker på kontorsdatorn.
 function renderStation(s) {
-  const t = s.data.tier, l = s.data.lvl;
-  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, Math.floor(G.money / 10), G.flavor]);
+  const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
+  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, !!pend]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
     ? `<p class="bad">Broken: ${s.d.fault}. Hold E at the station to repair it.</p>`
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
-  if (s.d.id === 'krydd') h += `<h3>Flavour</h3><div class="seg">${FLAVORS.map((f, k) => `<button data-a="fl" data-v="${k}" class="${G.flavor === k ? 'on' : ''}">${f.n}</button>`).join('')}</div>`;
-  h += '<h3>Machine</h3>' + [1, 2, 3].map((k) => {
-    const c = buyCost(s.k, k);
-    const btn = k === t ? '<button class="on" disabled>Installed</button>'
-      : `<button data-a="buy" data-v="${k}" ${k < t || G.money < c ? 'disabled' : ''}>${k < t ? 'Lower' : 'Buy'}</button>`;
-    return `<div class="tier"><b>${TIERS[k].n} – ${money(c)}</b><small>${TIERS[k].d}</small>${btn}</div>`;
-  }).join('');
-  if (t) h += l < MAX_LEVEL
-    ? `<button class="wide" data-a="up" ${G.money < upgradeCost(s.k, t, l) ? 'disabled' : ''}>Upgrade speed to level ${l + 2} – ${money(upgradeCost(s.k, t, l))}</button>`
-    : '<p class="dim">Top speed level reached.</p>';
-  h += '<p class="dim">F or Esc closes</p>';
+  if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
+  h += '<p class="dim">Buy and upgrade machines at the office computer.</p><p class="dim">F or Esc closes</p>';
   $('pBody').innerHTML = h;
 }
 
@@ -91,13 +144,15 @@ export function initUI() {
     const s = session.panel;
     if (!b || !s) return;
     const a = b.dataset.a, v = +b.dataset.v;
+    const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
+    if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; }
     if (a === 'line') act('line');
     if (a === 'pot') act('buyPotatoes', { i: v });
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
     if (a === 'fl') act('flavor', { v });
-    if (a === 'buy') act('buy', { s, t: v });
-    if (a === 'up') act('upgrade', { s });
+    if (a === 'buy') act('buy', { s: target, t: v });
+    if (a === 'up') act('upgrade', { s: target });
     sig = ''; renderPanel();
   });
 }
@@ -105,23 +160,23 @@ export function initUI() {
 // ---------- HUD ----------
 function goal() {
   const st = G.lines[0].st, machines = G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
-  if (canGoBankrupt()) return ['Out of money', 'Go to the office. You can declare bankruptcy there if you want to end the game.'];
+  if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.sold === 0) return ['Sell your first bag', 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'];
-  if (!machines) return ['Buy your first machine', 'Go to a station and press F. The intake is the cheapest to automate.'];
+  if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (st.some((s) => !s.tier)) return ['Automate line 1', `${st.filter((s) => s.tier).length} of 7 steps have a machine. Cheap machines break down more often, hold E to repair.`];
-  if (G.lines.length < LINE_Z.length) return [`Build line ${G.lines.length + 1}`, `Go to the office by the entrance. Costs ${money(LINE_COST[G.lines.length])}.`];
+  if (G.lines.length < LINE_Z.length) return [`Build line ${G.lines.length + 1}`, `Use the office computer by the entrance. Costs ${money(LINE_COST[G.lines.length])}.`];
   return ['The factory is full', 'Upgrade to Industrial machines. Export and multiplayer are coming in a later version.'];
 }
 
 function promptText() {
   const s = session.target;
   if (!s || session.panel || session.mode === 'tour') return '';
-  if (s === 'office') return '<b>E</b> office: expand the factory';
-  const tail = ' <span class="dim">· F buy machine</span>';
+  if (s === 'office') return '<b>E</b> use the office computer';
+  const tail = ' <span class="dim">· F info</span>';
   if (s.broken && isAuto(s)) return `<b>Hold E</b> repair ${s.d.name.toLowerCase()} <span class="dim">(${s.d.fault.toLowerCase()})</span><div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
-  if (isAuto(s)) return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags in the crate` : ''} <span class="dim">· F upgrade</span>`;
+  if (isAuto(s)) return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags in the crate` : ''} <span class="dim">· F info</span>`;
   const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
-  if (s.k === 0) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${G.stock.potatoes} in storage)</span>${tail}${bar}` : G.stock.potatoes ? `The belt is full at the intake${tail}` : `No potatoes in storage. Buy more at the office.${tail}`;
+  if (s.k === 0) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${G.stock.potatoes} in storage)</span>${tail}${bar}` : G.stock.potatoes ? `The belt is full at the intake${tail}` : `No potatoes in storage. Order more at the office computer.${tail}`;
   if (s.k === 6) {
     const n = s.line.crate.length, sum = s.line.crate.reduce((a, c) => a + c.p, 0);
     return n ? `<b>Hold E</b> sell the crate: ${n} bags, ${money(sum)}${tail}${bar}` : 'The crate is empty' + tail;
@@ -158,7 +213,7 @@ export function updateHUD(dt) {
   const broken = [];
   for (const l of lines) if (l) for (const s of l.st) if (s.broken) broken.push(`<div>Stopped: ${s.d.name}, line ${l.i + 1}</div>`);
   if (G.money < 0) broken.unshift(`<div>Cash is negative. Rent and bills keep coming every day.</div>`);
-  if (!G.stock.potatoes) broken.push(`<div style="background:rgba(60,45,10,.9);border-color:var(--y)">No potatoes in storage. Buy more at the office.</div>`);
+  if (!G.stock.potatoes) broken.push(`<div style="background:rgba(60,45,10,.9);border-color:var(--y)">No potatoes in storage. Order more at the office computer.</div>`);
   $('alerts').innerHTML = broken.join('');
   renderPanel();
 }

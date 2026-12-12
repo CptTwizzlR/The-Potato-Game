@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY } from './config.js';
 import { lines, buildLine, drawSign } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
@@ -50,11 +50,30 @@ export function updateClock(dt) {
   const before = gameDay();
   G.time += dt;
   if (gameDay() > before) act('newDay');
+  if (G.orders.some((o) => o.eta <= G.time)) act('deliver');
+}
+
+// ---------- beställningar ----------
+export const incomingPotatoes = () => G.orders.filter((o) => o.kind === 'potatoes').reduce((a, o) => a + o.n, 0);
+export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
+function deliver() {
+  const due = G.orders.filter((o) => o.eta <= G.time);
+  G.orders = G.orders.filter((o) => o.eta > G.time);
+  for (const o of due) {
+    if (o.kind === 'potatoes') { G.stock.potatoes += o.n; toast(`Delivery: ${o.n} potatoes are in storage`); }
+    if (o.kind === 'machine') {
+      const s = lines[o.line] && lines[o.line].st[o.k];
+      if (!s || o.tier <= s.data.tier) continue;
+      s.broken = false; setTier(s, o.tier);
+      toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
+    }
+  }
+  save();
 }
 
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
-  if (G.money >= POTATO_PACKS[0].price || G.stock.potatoes > 0) return false;
+  if (G.money >= POTATO_PACKS[0].price || G.stock.potatoes > 0 || incomingPotatoes() > 0) return false;
   return lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy)));
 }
 
@@ -215,12 +234,14 @@ export function act(type, a = {}) {
   const s = a.s;
   switch (type) {
     case 'work': work(s, a.dt); break;
-    case 'buy': {
+    case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
       const c = buyCost(s.k, a.t);
-      if (G.money < c || a.t <= s.data.tier) return;
-      spend('machines', c); s.broken = false; setTier(s, a.t);
-      toast(`${STATIONS[s.k].name}: ${TIERS[a.t].n} machine installed`); save(); break;
+      if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
+      spend('machines', c);
+      G.orders.push({ kind: 'machine', line: s.line.i, k: s.k, tier: a.t, eta: G.time + DELIVERY.machine });
+      toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
     }
+    case 'deliver': deliver(); break;
     case 'upgrade': {
       const c = upgradeCost(s.k, s.data.tier, s.data.lvl);
       if (!isAuto(s) || s.data.lvl >= MAX_LEVEL || G.money < c) return;
@@ -240,9 +261,10 @@ export function act(type, a = {}) {
     case 'buyPotatoes': {
       const pack = POTATO_PACKS[a.i];
       if (!pack || G.money < pack.price) return;
-      if (G.stock.potatoes + pack.n > PLACE.storage) { toast('Not enough room in storage'); return; }
-      spend('potatoes', pack.price); G.stock.potatoes += pack.n;
-      toast(`Bought ${pack.n} potatoes for ${money(pack.price)}`); save(); break;
+      if (G.stock.potatoes + incomingPotatoes() + pack.n > PLACE.storage) { toast('Not enough room in storage'); return; }
+      spend('potatoes', pack.price);
+      G.orders.push({ kind: 'potatoes', n: pack.n, eta: G.time + DELIVERY.potatoes });
+      toast(`Ordered ${pack.n} potatoes for ${money(pack.price)}`); save(); break;
     }
     case 'newDay': {
       const b = dailyBills();

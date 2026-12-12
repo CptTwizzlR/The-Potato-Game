@@ -63,6 +63,7 @@ export const POTATO_PACKS = [ // bulk ger lägre styckpris
   { n: 50, price: 40 },
   { n: 200, price: 120 },
 ];
+export const DELIVERY = { potatoes: 45, machine: 60 }; // leveranstid i sekunder från beställning på datorn
 export const BILLS = {
   electricityPerMachine: 4, // per maskin och dag
   waterBase: 2, // per dag

@@ -43,6 +43,8 @@ def main(argv):
             if hasattr(mod, "preview_setup"):
                 mod.preview_setup()
             lib.preview(os.path.join(ROOT, "docs", "models", f"{name}.png"), **p)
+            for suffix, extra in getattr(mod, "EXTRA_PREVIEWS", {}).items():
+                lib.preview(os.path.join(ROOT, "docs", "models", f"{name}-{suffix}.png"), **extra)
             hinge = bpy.data.objects.get("HatchHinge")
             if hinge and hinge.animation_data:
                 # andra bilden: luckan öppen, så man ser kugghjulet

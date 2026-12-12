@@ -106,18 +106,93 @@ def box(name, size, loc, mat, parent=None, bevel=0.02, rot=(0, 0, 0)):
     return _finish(obj, mat, bevel, parent)
 
 
-def cyl(name, r, depth, loc, mat, parent=None, axis="Z", seg=32, r2=None, bevel=0.015):
-    """Cylinder (eller kon om r2 anges) längs vald axel."""
+def cyl(name, r, depth, loc, mat, parent=None, axis="Z", seg=32, r2=None, bevel=0.015, open_wall=0):
+    """Cylinder (eller kon om r2 anges) längs vald axel.
+
+    open_wall > 0 ger ett öppet rör/hink med den väggtjockleken och botten kvar.
+    """
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r,
                           radius2=r if r2 is None else r2, depth=depth)
+    if open_wall:
+        top = [f for f in bm.faces if f.normal.z > 0.9]
+        bmesh.ops.delete(bm, geom=top, context="FACES_ONLY")
     bm.to_mesh(me)
     bm.free()
     obj = bpy.data.objects.new(name, me)
     obj.location = loc
     obj.rotation_euler = {"Z": (0, 0, 0), "X": (0, math.pi / 2, 0), "Y": (math.pi / 2, 0, 0)}[axis]
-    return _finish(obj, mat, bevel, parent)
+    obj = _finish(obj, mat, 0 if open_wall else bevel, parent)
+    if open_wall:
+        sol = obj.modifiers.new("Wall", "SOLIDIFY")
+        sol.thickness = open_wall
+        sol.offset = -1
+    return obj
+
+
+def torus(name, r, tube, loc, mat, parent=None, rot=(0, 0, 0), arc=1.0, seg=24, tseg=8):
+    """Ring eller båge (arc < 1 ger en del av ringen, t.ex. ett hinkhandtag)."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    n = max(3, int(seg * arc))
+    rings = []
+    for i in range(n + (0 if arc >= 1 else 1)):
+        a = i / seg * 2 * math.pi
+        c, s_ = math.cos(a), math.sin(a)
+        ring = []
+        for j in range(tseg):
+            b = j / tseg * 2 * math.pi
+            rr = r + math.cos(b) * tube
+            ring.append(bm.verts.new((c * rr, s_ * rr, math.sin(b) * tube)))
+        rings.append(ring)
+    pairs = list(zip(rings, rings[1:])) + ([(rings[-1], rings[0])] if arc >= 1 else [])
+    for a_, b_ in pairs:
+        for j in range(tseg):
+            bm.faces.new((a_[j], a_[(j + 1) % tseg], b_[(j + 1) % tseg], b_[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    obj.location = loc
+    obj.rotation_euler = rot
+    return _finish(obj, mat, 0, parent, smooth_angle=80)
+
+
+def merge(parent, name="Static", keep=()):
+    """Slår ihop alla meshar under parent (utom de under noder i keep) till en mesh per material.
+
+    Ger färre draw calls i spelet. Modifierare (bevel m.m.) bakas in först.
+    """
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    skip = set()
+    for k in keep:
+        skip.add(k)
+        skip.update(k.children_recursive)
+    objs = [o for o in parent.children_recursive if o.type == "MESH" and o not in skip]
+    inv = parent.matrix_world.inverted()
+    groups = {}
+    for o in objs:
+        groups.setdefault(o.data.materials[0], []).append(o)
+    for mat, group in groups.items():
+        bm = bmesh.new()
+        for o in group:
+            me = bpy.data.meshes.new_from_object(o.evaluated_get(dg))
+            me.transform(inv @ o.matrix_world)
+            if o.matrix_world.determinant() < 0:
+                me.flip_normals()
+            bm.from_mesh(me)
+            bpy.data.meshes.remove(me)
+        me = bpy.data.meshes.new(f"{name}_{mat.name}")
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(mat)
+        ob = bpy.data.objects.new(f"{name}_{mat.name}", me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.parent = parent
+    for o in objs:
+        bpy.data.objects.remove(o)
 
 
 def gear(name, teeth, r_out, r_in, width, loc, mat, parent=None, axis="Y"):
@@ -199,7 +274,7 @@ def export_glb(path):
     )
 
 
-def preview(path, target=(0, 0, 1.6), dist=8.5, res=(1200, 900), frame=1):
+def preview(path, target=(0, 0, 1.6), dist=8.5, res=(1200, 900), frame=1, cam=None, lens=40, floor=True, lights=True, world=0.6):
     """Cycles-rendering på CPU (fungerar headless, ingen GPU behövs)."""
     from mathutils import Vector
     sc = bpy.context.scene
@@ -212,13 +287,15 @@ def preview(path, target=(0, 0, 1.6), dist=8.5, res=(1200, 900), frame=1):
     sc.render.film_transparent = False
     sc.view_settings.view_transform = "AgX"
 
-    world = bpy.data.worlds.new("World")
-    world.use_nodes = True
-    world.node_tree.nodes["Background"].inputs[0].default_value = hex_rgb(0x2a2f35)
-    world.node_tree.nodes["Background"].inputs[1].default_value = 0.6
-    sc.world = world
+    wd = bpy.data.worlds.new("World")
+    wd.use_nodes = True
+    wd.node_tree.nodes["Background"].inputs[0].default_value = hex_rgb(0x2a2f35)
+    wd.node_tree.nodes["Background"].inputs[1].default_value = world
+    sc.world = wd
 
-    floor = box("_Floor", (30, 30, 0.1), (0, 0, -0.05), material("_floor", 0x8a8d88, rough=0.9), bevel=0)
+    temp = []
+    if floor:
+        temp.append(box("_Floor", (80, 80, 0.1), (0, 0, -0.05), material("_floor", 0x8a8d88, rough=0.9), bevel=0))
 
     def light(name, kind, loc, energy, size=3):
         ld = bpy.data.lights.new(name, kind)
@@ -232,22 +309,24 @@ def preview(path, target=(0, 0, 1.6), dist=8.5, res=(1200, 900), frame=1):
         o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         return o
 
-    l1 = light("_Key", "AREA", (-5, -6, 7), 1800, 5)
-    l2 = light("_Fill", "AREA", (6, -3, 3), 500, 4)
-    l3 = light("_Rim", "AREA", (2, 6, 6), 900, 4)
+    if lights:
+        temp.append(light("_Key", "AREA", (-5, -6, 7), 1800, 5))
+        temp.append(light("_Fill", "AREA", (6, -3, 3), 500, 4))
+        temp.append(light("_Rim", "AREA", (2, 6, 6), 900, 4))
 
     cd = bpy.data.cameras.new("_Cam")
-    cd.lens = 40
-    cam = bpy.data.objects.new("_Cam", cd)
-    sc.collection.objects.link(cam)
+    cd.lens = lens
+    camo = bpy.data.objects.new("_Cam", cd)
+    sc.collection.objects.link(camo)
     t = Vector(target)
-    cam.location = t + Vector((dist * 0.62, -dist * 0.72, dist * 0.38))
-    cam.rotation_euler = (t - cam.location).to_track_quat("-Z", "Y").to_euler()
-    sc.camera = cam
+    camo.location = Vector(cam) if cam else t + Vector((dist * 0.62, -dist * 0.72, dist * 0.38))
+    camo.rotation_euler = (t - camo.location).to_track_quat("-Z", "Y").to_euler()
+    sc.camera = camo
+    temp.append(camo)
 
     sc.render.filepath = path
     bpy.ops.render.render(write_still=True)
-    for o in (floor, l1, l2, l3, cam):
+    for o in temp:
         bpy.data.objects.remove(o)
 
 

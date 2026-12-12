@@ -33,25 +33,25 @@ def build():
     frame(root, m["dark"], 1.15, w=2.0, d=2.0)
 
     # skåp
-    cab_x, cab_y, cab_z, cw, cd, ch = 0, 0.1, 2.05, 1.8, 1.5, 1.7
+    cab_x, cab_y, cab_z, cw, cd, ch = 0, 0.1, 1.85, 1.8, 1.5, 1.3  # lågt så att skylten på väggen syns
     box("CabinetBack", (cw, 0.06, ch), (cab_x, cab_y + cd / 2, cab_z), blue, root)
     for dx in (-cw / 2, cw / 2):
         box("CabinetSide", (0.06, cd, ch), (cab_x + dx, cab_y, cab_z), blue, root)
     box("CabinetTop", (cw + 0.06, cd + 0.06, 0.08), (cab_x, cab_y, cab_z + ch / 2), blue, root)
     box("CabinetBase", (cw, cd, 0.08), (cab_x, cab_y, cab_z - ch / 2), blue, root)
-    box("CabinetWindow", (1.0, 0.02, 1.1), (-0.25, cab_y - cd / 2, cab_z + 0.15), glass, root, bevel=0.005)
-    box("WindowFrame", (1.08, 0.03, 0.06), (-0.25, cab_y - cd / 2 - 0.01, cab_z + 0.73), blue, root)
-    box("WindowFrameB", (1.08, 0.03, 0.06), (-0.25, cab_y - cd / 2 - 0.01, cab_z - 0.43), blue, root)
+    box("CabinetWindow", (1.0, 0.02, 0.85), (-0.25, cab_y - cd / 2, cab_z + 0.1), glass, root, bevel=0.005)
+    box("WindowFrame", (1.08, 0.03, 0.06), (-0.25, cab_y - cd / 2 - 0.01, cab_z + 0.55), blue, root)
+    box("WindowFrameB", (1.08, 0.03, 0.06), (-0.25, cab_y - cd / 2 - 0.01, cab_z - 0.35), blue, root)
     box("FrontPanel", (0.7, 0.06, ch), (0.55, cab_y - cd / 2, cab_z), blue, root)
-    box("Screen", (0.42, 0.02, 0.3), (0.55, cab_y - cd / 2 - 0.035, cab_z + 0.45), screen, root, bevel=0.005)
+    box("Screen", (0.42, 0.02, 0.3), (0.55, cab_y - cd / 2 - 0.035, cab_z + 0.3), screen, root, bevel=0.005)
     for i in range(3):
         cyl("Btn", 0.03, 0.03, (0.43 + i * 0.12, cab_y - cd / 2 - 0.04, cab_z + 0.15), (m["green"], m["red"], m["yellow"])[i], root,
             axis="Y", seg=12)
 
     # formningsrör och svetsbackar (syns genom fönstret)
-    cyl("FormingTube", 0.12, 1.0, (-0.25, -0.1, cab_z + 0.25), m["steel"], root, seg=24)
-    cyl("FormingCollar", 0.22, 0.12, (-0.25, -0.1, cab_z + 0.68), m["steel"], root, seg=24, r2=0.13)
-    jaws = empty("Jaws", (-0.25, -0.1, cab_z - 0.3), root)
+    cyl("FormingTube", 0.12, 0.75, (-0.25, -0.1, cab_z + 0.2), m["steel"], root, seg=24)
+    cyl("FormingCollar", 0.22, 0.12, (-0.25, -0.1, cab_z + 0.52), m["steel"], root, seg=24, r2=0.13)
+    jaws = empty("Jaws", (-0.25, -0.1, cab_z - 0.25), root)
     for y in (-0.12, 0.12):
         box("Jaw", (0.4, 0.06, 0.08), (0, y, 0), m["brushed"], jaws, bevel=0.01)
     box("BagForming", (0.26, 0.06, 0.38), (-0.25, -0.1, cab_z - 0.08), bag, root, bevel=0.03)
@@ -65,9 +65,10 @@ def build():
         box("RollArm", (0.05, 0.4, 0.05), (x, cab_y + cd / 2 + 0.15, cab_z + 0.35), m["dark"], root)
 
     # kombinationsvåg
-    wz = cab_z + ch / 2 + 0.35
-    cyl("WeigherBase", 0.35, 0.5, (-0.25, -0.05, wz - 0.1), m["steel"], root, seg=28, r2=0.2)
-    wh = empty("Weigher", (-0.25, -0.05, wz + 0.25), root)
+    wz = cab_z + ch / 2 + 0.22
+    cyl("WeigherBase", 0.3, 0.3, (-0.25, -0.05, wz - 0.05), m["steel"], root, seg=28, r2=0.18)
+    wh = empty("Weigher", (-0.25, -0.05, wz + 0.2), root)
+    wh.scale = (0.8, 0.8, 0.8)
     cyl("WeigherTop", 0.2, 0.3, (0, 0, 0.15), m["steel"], wh, seg=24, r2=0.05)
     for i in range(10):
         a = i / 10 * 2 * math.pi

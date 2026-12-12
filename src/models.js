@@ -6,10 +6,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const loader = new GLTFLoader();
 const cache = {};
 
-// Relativ sökväg så att det fungerar både i dev, i bygget och i artifacten.
+// Relativ sökväg så att det fungerar både i dev och i bygget. Den fristående artifact-versionen
+// bäddar in modellerna som data-URL:er i window.__MODELS.
 export function loadModel(name) {
   if (!cache[name]) {
-    cache[name] = new Promise((ok, fail) => loader.load(`models/${name}.glb`, (g) => ok(g), undefined, fail));
+    const url = (window.__MODELS && window.__MODELS[name]) || `models/${name}.glb`;
+    cache[name] = new Promise((ok, fail) => loader.load(url, (g) => ok(g), undefined, fail));
   }
   return cache[name];
 }

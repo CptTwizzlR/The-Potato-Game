@@ -64,11 +64,12 @@ export function updatePlayer(dt) {
   // närmaste station eller kontoret
   let target = null, bd = 2;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
-  for (const ln of lines) if (ln) for (const s of ln.st) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
+  for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack])) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
   session.target = target;
 
   // håll in E: laga en trasig maskin eller gör handarbete
-  if (target && target !== 'office' && keys.KeyE && can) {
+  if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
+  else if (target && target !== 'office' && keys.KeyE && can) {
     if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } }
     else act('work', { s: target, dt });
   }

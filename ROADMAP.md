@@ -100,10 +100,10 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - [x] Recept köps på datorn. Efter ett tag kan man ta fram egna recept i ett testkök och se vad marknaden tycker.
 - **Klart när:** man väljer vad linjen ska tillverka, och olika recept lönar sig olika mycket.
 
-### Next 7 – Kartonger och grossister
-- [ ] Nytt steg efter påsning: packa påsar i kartonger (för hand först, sedan maskin).
-- [ ] Grossister köper hela kartonger till bättre pris och betalar mot order.
-- [ ] Ordrar med recept, antal och leveransdag. Missad leverans ger sämre rykte.
+### Next 7 – Kartonger och grossister ✅
+- [x] Nytt steg efter påsning: packa påsar i kartonger (för hand först, sedan maskin). Packningen sker vid ett packbord bredvid lådan, inte som en åttonde station på bandet.
+- [x] Grossister köper hela kartonger till bättre pris och betalar mot order.
+- [x] Ordrar med recept, antal och leveransdag. Missad leverans ger sämre rykte.
 - **Klart när:** det lönar sig att producera mot grossistordrar i stället för att bara sälja lådan.
 
 ### Next 8 – Egen potatisodling
@@ -162,3 +162,4 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - 2026-12-12: Next 4b klar (Ottos feedback): mindre potatis, lägre band, spärr före varje station, start utan band med hyllor och bärande (Q), korg och trälåda som bärredskap, transportband att köpa per linje. Äldre sparningar behåller sitt band.
 - 2026-12-12: Next 5 klar: tre lokaler i `PREMISES` (Wooden shed, Workshop $600 med 2 linjer och plåtväggar, Factory hall $3000 med 3 långa linjer och betonggolv). Flytten görs i Machine shop på datorn; spelet sparar och laddar om i den nya lokalen. Maskiner, band och linjer följer med, och varor i produktion blir potatis igen. Nästa mål visas i målrutan.
 - 2026-12-12: Next 6 klar: recept = potatissort (Russet, Yukon Gold, Sweet potato) + snitt (regular, thin, crinkle) + fritering (regular, kettle) + krydda (8) + påse (regular, maxi). Varje del ger en värdefaktor och påverkar tiden på sin station. Varje linje väljer recept i Production-fliken, recept köps i receptbutiken, och efter 60 sålda påsar öppnar testköket där man kombinerar kända delar och får marknadens betyg. Potatis köps per sort. Krydd-lager skjuts till Next 9.
+- 2026-12-12: Next 7 klar: packbord bredvid lådan (håll E för att packa 12 påsar av samma recept), kartongmaskin per linje ($250), lådan kan sättas i läge "Keep for cartons" så att lastbilen låter den vara. Ny flik Wholesale: grossister ger erbjudanden med recept, antal och sista dag; man accepterar, packar och levererar via datorn och får betalt vid leverans. Rykte 0–100: +4 per leverans i tid, −12 per missad, och bättre rykte ger bättre pris och större ordrar. Värden i `CARTON` och `WHOLESALE`.

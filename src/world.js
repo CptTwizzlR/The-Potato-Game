@@ -205,6 +205,17 @@ export function buildLine(i) {
   box(0.08, 1, 2.1, cb, CRATE_X + 1.1, 0.8, 0, g); box(0.08, 0.7, 2.1, cb, CRATE_X - 1.1, 0.65, 0, g);
   addCollider(BELT_START - 0.2, CRATE_X + 1.4, z - 1.45, z + 1.45);
 
+  // packbord för kartonger bredvid lådan (Next 7). Kartongerna i lagret staplas bredvid.
+  const px = CRATE_X + 2.6, cardboard = M(0xb8895a, { roughness: 1 });
+  box(1.4, 0.06, 0.9, mat.wood, px, 0.85, 2.0, g);
+  for (const a of [-0.62, 0.62]) for (const b of [1.62, 2.38]) box(0.06, 0.84, 0.06, mat.wood, px + a, 0.42, b, g);
+  box(0.55, 0.35, 0.4, cardboard, px - 0.3, 1.05, 2.0, g); // öppen kartong på bordet
+  line.pack = { pack: true, line, sx: px, sz: line.z + 3.4, x: px };
+  line.cartonG = new THREE.Group(); line.cartonG.position.set(px + 1.1, 0, 0.9); g.add(line.cartonG);
+  line.cartonMat = cardboard;
+  addCollider(px - 0.75, px + 0.75, z + 1.5, z + 2.5);
+  g.add(ring(px, 3.4, 0.55));
+
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
   setBelt(line);
@@ -278,4 +289,13 @@ function buildBench(s) {
   if (id === 'krydd') { cyl(0.35, 0.25, 0.2, M(0xe6e2d8), -0.2, 1.02, 1.05, p); s.shaker = cyl(0.07, 0.07, 0.25, M(FLAVORS[lineRecipe(s.line.i).flavor].c), 0.45, 1.05, 1.15, p); }
   if (id === 'pase') for (let i = 0; i < 5; i++) box(0.5, 0.03, 0.7, M(FLAVORS[i % 4].c), 0.2, 0.94 + i * 0.03, 1.05, p).rotation.y = rnd(-0.1, 0.1);
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
+}
+
+// Staplade kartonger vid packbordet visar hur många som ligger i lagret (högst 16 syns).
+export function showCartons(line, n) {
+  if (line.cartonN === n) return;
+  line.cartonN = n;
+  const g = line.cartonG;
+  while (g.children.length) g.remove(g.children[0]);
+  for (let k = 0; k < Math.min(n, 16); k++) box(0.55, 0.35, 0.4, line.cartonMat, (k % 2) * 0.6, 0.18 + Math.floor(k / 4) * 0.36, (Math.floor(k / 2) % 2) * 0.45, g);
 }

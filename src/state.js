@@ -2,7 +2,8 @@
 // G får bara ändras via act() i logic.js.
 import { STATIONS, SAVE_KEY, START } from './config.js';
 
-export const newLine = () => ({ belt: false, recipe: 'classic', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
+// crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
+export const newLine = () => ({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
 export const newLedger = (day) => ({ day, income: 0, out: {} }); // dagens intäkter och utgifter per kategori
 export const fresh = () => ({
   v: 4, premises: 'shed', money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
@@ -12,7 +13,9 @@ export const fresh = () => ({
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
   equip: { carry: 0 },
-  recipes: ['classic'], custom: [], // ägda recept och egna recept från testköket // bärredskap, index i CARRY
+  recipes: ['classic'], custom: [],
+  cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
+  offers: [], deals: [], rep: 50, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
 });
 
@@ -24,6 +27,8 @@ function load() {
       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
       s.premises = s.premises || 'shed';
       s.stock.pv = s.stock.pv || {};
+      for (const l of s.lines) { l.crateMode = l.crateMode || 'shop'; l.packer = !!l.packer; }
+      if (!s.cartons) Object.assign(s, { cartons: {}, offers: [], deals: [], rep: 50, nextOffer: s.time + 60 });
       if (!s.recipes) { // före Next 6 fanns bara en smak per fabrik
         s.recipes = ['classic']; s.custom = [];
         for (const l of s.lines) l.recipe = 'classic';

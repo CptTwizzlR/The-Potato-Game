@@ -3,7 +3,7 @@ import './style.css';
 import { renderer, scene, cam, resize, rnd } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED } from './config.js';
-import { buildPremises, buildLine, lines, beltTex } from './world.js';
+import { buildPremises, buildLine, lines, beltTex, showCartons } from './world.js';
 import { updateLine, works, isAuto, act, updateClock, breakPart } from './logic.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
@@ -31,6 +31,7 @@ function tick(now) {
     for (const p of s.sp) p[0].rotation[p[1]] += p[2] * r * dt;
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
     animateHatch(s, dt, blink);
+    if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);
     if (s.oil) s.oil.material.emissiveIntensity = 0.45 + Math.sin(now * 0.004) * 0.1;
   }
 

@@ -43,6 +43,20 @@ export const RECIPES = [
   { id: 'sweetchili', n: 'Sweet Potato Chili Lime', variety: 'sweet', cut: 'thin', fry: 'kettle', flavor: 6, bag: 'regular', price: 420 },
   { id: 'truffle', n: 'Truffle Kettle Deluxe', variety: 'yukon', cut: 'thin', fry: 'kettle', flavor: 7, bag: 'regular', price: 700 },
 ];
+// ---------- kartonger och grossister (Next 7) ----------
+export const CARTON = {
+  size: 12, // påsar per kartong, samma recept
+  packHold: 3, // sekunder man håller E för att packa en kartong för hand
+  packerCost: 250, // kartongmaskin per linje
+  packerTime: 6, // sekunder per kartong för maskinen
+};
+export const WHOLESALE = {
+  every: 200, // sekunder mellan nya erbjudanden
+  maxOffers: 3, maxAccepted: 3,
+  premium: 1.25, // grossisten betalar mer per påse än butikerna (plus upp till +25 % med bra rykte)
+  repStart: 50, repWin: 4, repLoss: 12,
+  buyers: ['Northside Grocers', 'Big Bite Wholesale', 'Corner Shop Co-op', 'Harbor Foods', 'Snack Depot', 'Valley Markets'],
+};
 export const TEST_KITCHEN = { unlockSold: 60, cost: 50 }; // egna recept efter 60 sålda påsar, varje test kostar $50
 
 

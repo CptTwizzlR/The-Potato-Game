@@ -38,8 +38,8 @@ export function initInput() {
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
     }
-    if (e.code === 'KeyQ' && t && t !== 'office' && !session.panel) act('carry', { s: t });
-    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t) openPanel(t); }
+    if (e.code === 'KeyQ' && t && t !== 'office' && !t.pack && !session.panel) act('carry', { s: t });
+    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack) openPanel(t); }
     if (e.code === 'Escape') closePanel();
   });
   addEventListener('keyup', (e) => { keys[e.code] = false; });

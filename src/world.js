@@ -190,10 +190,14 @@ export function buildLine(i) {
   const sg = new THREE.Group(); g.add(sg); line.shelfG = sg;
   STATIONS.forEach((d, k) => {
     const xs = [];
-    if (k > 0 && k < 6) xs.push(STATION_X[k] - entryOffset(k));
-    if (k < 6) xs.push(STATION_X[k] + entryOffset(k));
-    for (const x of xs) {
+    if (k > 0 && k < 6) xs.push([STATION_X[k] - entryOffset(k), 'in']);
+    if (k < 6) xs.push([STATION_X[k] + entryOffset(k), 'out']);
+    for (const [x, kind] of xs) {
       box(0.95, 0.05, 0.8, mat.wood, x, BELT_Y, 0, sg);
+      // färgad kant och skylt: IN (blå) före stationen, OUT (grön) efter
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.26), new THREE.MeshBasicMaterial({ map: shelfSign(kind, d), side: THREE.DoubleSide }));
+      sm.position.set(x, BELT_Y + 0.16, 0.42); sm.rotation.x = -0.2; sg.add(sm);
+      box(0.95, 0.03, 0.03, M(kind === 'in' ? 0x3f8ee8 : 0x3fbf6a), x, BELT_Y + 0.04, 0.41, sg);
       for (const a of [-0.4, 0.4]) for (const b of [-0.33, 0.33]) box(0.05, BELT_Y, 0.05, mat.wood, x + a, BELT_Y / 2, b, sg);
     }
   });
@@ -298,4 +302,16 @@ export function showCartons(line, n) {
   const g = line.cartonG;
   while (g.children.length) g.remove(g.children[0]);
   for (let k = 0; k < Math.min(n, 16); k++) box(0.55, 0.35, 0.4, line.cartonMat, (k % 2) * 0.6, 0.18 + Math.floor(k / 4) * 0.36, (Math.floor(k / 2) % 2) * 0.45, g);
+}
+
+// Skylt på hyllkanten: IN = varor som stationen ska ta, OUT = färdiga varor att hämta.
+const signCache = {};
+function shelfSign(kind, d) {
+  const key = kind + d.id;
+  if (signCache[key]) return signCache[key];
+  return (signCache[key] = ctex(256, 72, (g, w, h) => {
+    g.fillStyle = kind === 'in' ? '#3f8ee8' : '#3fbf6a'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#fff'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(kind === 'in' ? `IN · ${d.name.toUpperCase()}` : 'OUT · TAKE', w / 2, h / 2 + 2);
+  }));
 }

@@ -164,7 +164,7 @@ function dropAt(s) {
       c.splice(i, 1); n++;
     }
     if (s.k < 6) layoutIn(s);
-    if (n) { toast(`Put down ${n} at ${s.d.name.toLowerCase()}`); return; }
+    if (n) { toast(s.k === 6 ? `Put ${n} in the crate` : `Put ${n} on the IN table at ${s.d.name.toLowerCase()}`); return; }
   }
   const it = c.pop(), fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
@@ -183,7 +183,7 @@ function pickUp(s) {
     for (const [it] of near) { if (invFull()) break; loose.splice(loose.indexOf(it), 1); toHand(it); n++; }
   }
   if (!n && s && s.inQ && s.inQ.length) { while (s.inQ.length && !invFull()) { toHand(s.inQ.pop()); n++; } layoutIn(s); }
-  toast(n ? `Picked up ${n} · carrying ${session.carry.length} of ${carryCap()}` : 'Nothing to pick up here');
+  toast(n ? `Picked up ${n} · carrying ${session.carry.length} of ${carryCap()}` : 'Nothing to pick up here. Finished goods wait on the green OUT table.');
 }
 
 // ---------- pengar ----------
@@ -267,6 +267,7 @@ function spawnPotato(line, hand) {
   scene.add(it.g);
   setStage(it, 0);
   if (hand && !invFull()) { toHand(it); return true; }
+  if (hand && !hasBelt(line)) toast('Your hands are full, so the potato goes on the OUT table');
   return release(line.st[0], it);
 }
 

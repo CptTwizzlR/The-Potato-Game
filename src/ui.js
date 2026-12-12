@@ -294,7 +294,7 @@ function goal() {
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
     ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'
-    : 'Hold E at station 1 to take a potato into your hands. Walk to the next station and hold E there while you hold it. G puts things down anywhere, Q picks them up. Sell the crate at station 7.'];
+    : 'Hold E at station 1 to take a potato into your hands, walk to peeling and hold E there. Finished goods wait on the green OUT tables (Q takes them). G puts things on the blue IN table of a station, or on the floor. Sell the crate at station 7.'];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket at the office computer (Purchasing).`];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Wholesale), keep the crate for cartons and pack them at the packing table.'];
@@ -324,8 +324,8 @@ function promptText() {
   }
   const c = session.carry;
   const fit = c.filter((it) => it.stage === s.k - 1).length;
-  const q = (s.out && s.out.length && c.length < carryCap() ? ` <span class="dim">·</span> <b>Q</b> pick up <span class="dim">(${s.out.length} on the shelf)</span>` : '')
-    + (fit ? ` <span class="dim">·</span> <b>G</b> put ${fit} on the table` : c.length ? ` <span class="dim">·</span> <b>G</b> drop on the floor` : '');
+  const q = (s.out && s.out.length && c.length < carryCap() ? ` <span class="dim">·</span> <b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>` : '')
+    + (fit && s.k === 6 ? ` <span class="dim">·</span> <b>G</b> put ${fit} in the crate` : fit ? ` <span class="dim">·</span> <b>G</b> put ${fit} on the <span style="color:#6fb0ff">IN table</span>` : c.length ? ` <span class="dim">·</span> <b>G</b> drop on the floor` : '');
   const tail = q + ' <span class="dim">· F info</span>';
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
@@ -337,13 +337,14 @@ function promptText() {
   const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
   if (s.k === 0) {
     const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ';
-    return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${potStock(v)} ${vn}in storage)</span>${tail}${bar}` : potStock(v) ? `The shelf is full. Carry the potatoes to peeling.${tail}` : `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
+    return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${potStock(v)} ${vn}in storage)</span>${tail}${bar}` : potStock(v) ? `Your hands and the OUT table are full. Carry the potatoes to peeling.${tail}` : `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
   }
   if (s.k === 6) {
     const n = s.line.crate.length, sum = s.line.crate.reduce((a, c) => a + c.p, 0);
     return n ? `<b>Hold E</b> sell the crate: ${n} bags, ${money(salePrice(sum))}${tail}${bar}` : 'The crate is empty' + tail;
   }
-  if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for potatoes'}${tail}`;
+  if (!s.busy && fit && s.k !== 3) return `<b>Hold E</b> to ${s.d.verb.toLowerCase()} <span class="dim">(the ${STAGE_NAMES[s.k - 1]} in your hands)</span>${tail}${bar}`;
+  if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : `bring a ${STAGE_NAMES[s.k - 1]} in your hands or put it on the IN table`}${tail}`;
   if (s.k === 3) return s.frying
     ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around ${fryIdeal(s.busy.r).toFixed(1)} s)</span>`
     : '<b>Hold E</b> to lower the basket into the oil' + tail;

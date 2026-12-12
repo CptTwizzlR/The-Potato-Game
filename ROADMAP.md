@@ -120,6 +120,7 @@ Otto 2026-12-12: varje potatis ska vara ett eget föremål som man kan lägga va
 - [x] Håll E vid intaget: potatisen hamnar i handen (är händerna fulla läggs den på bordet). Handarbete tar varan ur handen och den färdiga varan hamnar i handen igen.
 - [x] **G** lägger ned: vid en station hamnar passande varor på bordet före den, annars på golvet framför spelaren.
 - [x] **Q** plockar upp: från bordet efter stationen, annars lösa föremål på golvet inom räckhåll.
+- [x] Tydligare bord (Ottos val): blå IN-skylt före stationen och grön OUT-skylt efter, prompter som säger vilket bord Q och G gäller, och ett meddelande när potatisen hamnar på OUT-bordet för att händerna är fulla.
 - **Klart när:** man kan ta en potatis, lägga den på golvet, plocka upp den och skala den genom att stå vid skalningen med den i handen.
 
 ### Next 8 – Egen potatisodling

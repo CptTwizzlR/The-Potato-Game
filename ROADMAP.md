@@ -172,6 +172,10 @@ Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 D
 - [ ] Vibration vid till exempel haveri och färdig påse, om webbläsaren stöder det.
 - **Klart när:** man kan spela en hel dag med bara en DualSense ansluten (USB eller Bluetooth).
 
+## Idéer (inte Next-steg)
+Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
+- **Berättelse: skulden till Zuul** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul och måste betala av skulden. Obs: Zuul är en känd figur från Ghostbusters, så ett eget namn kan behövas om idén byggs.
+
 ## Inte med (förslag, Otto bekräftar)
 - Riktiga varumärken, butiker eller logotyper.
 - Köp med riktiga pengar.

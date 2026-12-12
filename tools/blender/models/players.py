@@ -10,6 +10,8 @@ rotera lederna precis som idag (rotation.x):
   ArmL / ArmR   axelled på y 1,42, x ∓0,36
 Figuren är ca 1,9 m hög och tittar mot -Z i Three.js (+Y i Blender).
 userData på rotnoden: class = "worker" | "manager" | "farmer".
+Lederna har userData.joint = "LegL" osv., eftersom nodnamnen får suffix
+(LegL001) hos Manager och Farmer när tre figurer ligger i samma fil.
 """
 import math
 
@@ -31,6 +33,7 @@ def figure(cls, x, outfit):
     # ben med skor
     for side, sx in (("L", -0.13), ("R", 0.13)):
         leg = empty(f"Leg{side}", (sx, 0, HIP), root)
+        leg["joint"] = f"Leg{side}"  # namnet får suffix (.001) hos figur 2 och 3, userData.joint är alltid rent
         cyl("Thigh", 0.105, 0.72, (0, 0, -0.36), outfit["pants"], leg, seg=20)
         box("Shoe", (0.18, 0.3, 0.12), (0, 0.05, -HIP + 0.06), outfit["shoes"], leg, bevel=0.04)
 
@@ -42,12 +45,14 @@ def figure(cls, x, outfit):
     # armar med händer
     for side, sx in (("L", -0.36), ("R", 0.36)):
         arm = empty(f"Arm{side}", (sx, 0, SHOULDER), root)
+        arm["joint"] = f"Arm{side}"
         sphere("Shoulder", 0.09, (0, 0, 0), outfit["sleeve"], arm)
         cyl("Sleeve", 0.08, 0.56, (0, 0, -0.3), outfit["sleeve"], arm, seg=18)
         sphere("Hand", 0.075, (0, 0, -0.63), outfit.get("hands", skin), arm, scale=(0.9, 1, 1.15))
 
     # huvud
     head = empty("Head", (0, 0, HEAD), root)
+    head["joint"] = "Head"
     sphere("Face", 0.19, (0, 0, 0), skin, head, seg=24, scale=(1, 1, 1.08))
     sphere("Nose", 0.035, (0, 0.19, -0.02), skin, head)
     for ex in (-0.065, 0.065):

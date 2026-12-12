@@ -190,6 +190,15 @@ Otto 2026-12-12: recepten och liknande ska bli ett skill/research tree. Byggs n�
 - [ ] Dagens receptköp och testköket flyttas in i trädet. Gamla sparningar får de noder som motsvarar det man redan äger.
 - **Klart när:** man väljer själv i vilken ordning man utvecklar sortimentet, och valen märks i vad man kan tillverka.
 
+### Next 15 – Förbrukning: krydda och frityrolja
+Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas eller rengöras. Byggs när Otto säger kör.
+- [ ] Kryddor köps på datorn och ligger i lagret. Kryddtrumman har en behållare som töms för varje påse, och en tom behållare stoppar stationen.
+- [ ] Påfyllning: bär en kryddsäck till trumman (Q) och håll E för att fylla på. Behållarens nivå syns på maskinen.
+- [ ] Frityroljan slits för varje omgång och blir synligt mörkare. Gammal olja sänker kvaliteten och ger till slut brända chips.
+- [ ] Ny olja köps på datorn. Vid fritösen kan man byta oljan eller filtrera den (billigare, men räcker kortare) med håll E.
+- [ ] Senare: automatisk påfyllning och oljefilter som uppgradering i större lokaler. Förbrukningstal och priser i `config.js`.
+- **Klart när:** kryddtrumman och fritösen måste skötas regelbundet, och det märks i ekonomin och kvaliteten om man slarvar.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -231,3 +240,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Next 7e: nytt ljus i skjulet (`lights` i engine.js tonar mellan inne och ute). Next 14 research tree inlagt i roadmapen på Ottos begäran, inte byggt.
 - 2026-12-12: Next 7f: skjulet och rekvisitan är nu Blender-modeller (`public/models/shed.glb`, `shed_props.glb`) som laddas i `src/models.js`. De procedurella delarna finns kvar som reserv och krockrutorna är oförändrade.
 - 2026-12-12: Next 7f: alla sju stationsmaskiner (washer, peeler, slicer, fryer, seasoner, bagger, van) är Blender-modeller. Luckan styrs av klippet HatchOpen, Run går i maskinens takt och trasig del lyser via materialet Part_<id>.
+- 2026-12-12: Next 15 förbrukning (krydda och frityrolja) inlagt i roadmapen på Ottos begäran, inte byggt.

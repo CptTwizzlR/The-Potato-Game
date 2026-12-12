@@ -48,12 +48,12 @@ export function updatePlayer(dt) {
   P.walk += moving ? dt * sp * 2.2 : 0;
   const sw = moving ? Math.sin(P.walk) * 0.6 : 0;
   P.stamp = Math.max(0, P.stamp - dt);
-  const st = P.stamp > 0 ? -1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
+  const st = P.stamp > 0 ? 1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
   legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw + st; armR.rotation.x = sw + st;
   body.position.set(P.x, 0, P.z); body.rotation.y = P.yaw;
   // det man bär hålls framför spelaren, staplat
   const c = session.carry;
-  if (c.length) { armL.rotation.x = armR.rotation.x = -1.1; }
+  if (c.length) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
   const fx2 = -Math.sin(P.yaw), fz2 = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
   c.forEach((it, i) => {
     const col = (i % 3) - 1, row = Math.floor(i / 3);

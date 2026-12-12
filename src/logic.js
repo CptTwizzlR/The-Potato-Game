@@ -151,39 +151,53 @@ const invFull = () => session.carry.length >= carryCap();
 function toHand(it) { session.carry.push(it); }
 function takeFromHand(stage) { const i = handHas(stage); return i < 0 ? null : session.carry.splice(i, 1)[0]; }
 
-// G: lägg ned. Vid en station läggs passande varor på bordet före den (eller i lådan), annars på golvet framför spelaren.
-function dropAt(s) {
-  const c = session.carry;
-  if (!c.length) return;
-  if (s && s.k > 0) {
-    let n = 0;
-    for (let i = c.length - 1; i >= 0; i--) {
-      if (c[i].stage !== s.k - 1) continue;
-      if (s.k === 6) { if (!addToCrate(s.line, c[i])) break; }
-      else { if (s.inQ.length >= TRAY_CAP) break; s.inQ.push(c[i]); }
-      c.splice(i, 1); n++;
-    }
-    if (s.k < 6) layoutIn(s);
-    if (n) { toast(s.k === 6 ? `Put ${n} in the crate` : `Put ${n} on the IN table at ${s.d.name.toLowerCase()}`); return; }
-  }
-  const it = c.pop(), fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+// Q gör allt med föremål (Ottos loop): plocka upp och lägg ned. E är att arbeta med det som ligger på bänken.
+// Handarbete utan band: Q vid säcken tar en potatis, Q vid en station lägger varan på bänken,
+// håll E för att bearbeta den, Q tar upp den färdiga varan. Vid maskiner används IN- och OUT-borden.
+const manualStation = (s) => s && s.k !== undefined && !isAuto(s) && !hasBelt(s.line);
+function dropNear(it, x, z) {
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
-  it.g.position.set(P.x + fx * 0.7, 0.12, P.z + fz * 0.7);
+  it.g.position.set(x, 0.12, z);
   loose.push(it);
-  toast(`Dropped a ${STAGE_NAMES[it.stage]} on the floor`);
 }
-
-// Q: plocka upp. Vid en station tas färdiga varor från bordet efter den, annars det som ligger närmast på golvet.
-function pickUp(s) {
-  if (invFull()) { toast(`Your hands are full (${carryCap()}). Buy a basket or crate at the office computer.`); return; }
-  let n = 0;
-  if (s && s.out && s.out.length) { while (s.out.length && !invFull()) { toHand(s.out.shift()); n++; } layoutOut(s); }
-  if (!n) {
-    const near = loose.map((it) => [it, Math.hypot(it.g.position.x - P.x, it.g.position.z - P.z)]).filter(([, d]) => d < 1.8).sort((a, b) => a[1] - b[1]);
-    for (const [it] of near) { if (invFull()) break; loose.splice(loose.indexOf(it), 1); toHand(it); n++; }
+const fullMsg = () => toast(`Your hands are full (${carryCap()}). Buy a basket or crate at the office computer.`);
+function qAction(s) {
+  const c = session.carry;
+  if (s && s.k === 0 && manualStation(s)) { // potatissäcken
+    if (invFull()) return fullMsg();
+    if (!spawnPotato(s.line, true)) return toast('No potatoes in storage. Order more at the office computer.');
+    s.done++; return;
   }
-  if (!n && s && s.inQ && s.inQ.length) { while (s.inQ.length && !invFull()) { toHand(s.inQ.pop()); n++; } layoutIn(s); }
-  toast(n ? `Picked up ${n} · carrying ${session.carry.length} of ${carryCap()}` : 'Nothing to pick up here. Finished goods wait on the green OUT table.');
+  if (s && s.k > 0 && s.k < 6 && manualStation(s)) {
+    if (s.ready) { // ta upp den färdiga varan från bänken
+      if (invFull()) return fullMsg();
+      toHand(s.ready); s.ready = null; return;
+    }
+    if (!s.busy && handHas(s.k - 1) >= 0) { // lägg varan på bänken
+      const it = takeFromHand(s.k - 1);
+      it.inside = true; s.busy = it; s.t = 0; s.prog = 0; placeOnBench(it, s); return;
+    }
+  }
+  if (s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
+    let n = 0;
+    for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
+    if (n) { toast(`Put ${n} in the crate`); return; }
+  }
+  if (s && s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) { // maskin utan band: IN- och OUT-borden
+    if (s.out.length && !invFull()) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return; }
+    let n = 0;
+    for (let i = c.length - 1; i >= 0; i--) { if (c[i].stage !== s.k - 1 || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; }
+    if (n) { layoutIn(s); toast(`Put ${n} on the IN table`); return; }
+  }
+  if (s && s.k === 0 && isAuto(s) && !hasBelt(s.line) && s.out.length) { // intagsmaskinens OUT-bord
+    if (invFull()) return fullMsg();
+    while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return;
+  }
+  // golvet: plocka upp det närmaste, annars lägg ned det man håller
+  const near = loose.map((it) => [it, Math.hypot(it.g.position.x - P.x, it.g.position.z - P.z)]).filter(([, d]) => d < 1.6).sort((a, b) => a[1] - b[1]);
+  if (near.length && !invFull()) { const it = near[0][0]; loose.splice(loose.indexOf(it), 1); toHand(it); return; }
+  if (c.length) { const it = c.pop(); dropNear(it, P.x - Math.sin(P.yaw) * 0.7, P.z - Math.cos(P.yaw) * 0.7); return; }
+  if (near.length) return fullMsg();
 }
 
 // ---------- pengar ----------
@@ -295,7 +309,7 @@ function deliver() {
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
   if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
-  return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy && !s.inQ.length && !s.out.length)));
+  return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy && !s.ready && !s.inQ.length && !s.out.length)));
 }
 
 // q = leverantörens kvalitet. Lagret håller en medelkvalitet per sort.
@@ -305,8 +319,8 @@ const addPotatoes = (v, n, q) => {
 };
 export const potatoQ = (v) => G.pq[v] || 1;
 const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
-// hand = spelaren tar potatisen själv (den hamnar i inventoryn), annars läggs den på bordet eller bandet
-const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() || trayRoom(line) : trayRoom(line));
+// hand = spelaren tar potatisen ur säcken (Q). Annars läggs den på bandet eller intagsmaskinens OUT-bord.
+const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
 function spawnPotato(line, hand) {
   if (!canSpawn(line, hand)) return false;
   const r = lineRecipe(line.i); // varan följer linjens recept hela vägen
@@ -314,16 +328,15 @@ function spawnPotato(line, hand) {
   const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(r.variety), fl: r.flavor, r };
   scene.add(it.g);
   setStage(it, 0);
-  if (hand && !invFull()) { toHand(it); return true; }
-  if (hand && !hasBelt(line)) toast('Your hands are full, so the potato goes on the OUT table');
+  if (hand) { toHand(it); return true; }
   return release(line.st[0], it);
 }
 
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
 function finish(s, manualQ) {
   const line = s.line, it = s.busy;
-  if (s.out.length >= TRAY_CAP && !(hasBelt(line) && spotFree(line, s.outX))) return false;
-  const k = s.k, auto = isAuto(s);
+  const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
+  if (!bench && s.out.length >= TRAY_CAP && !(hasBelt(line) && spotFree(line, s.outX))) return false;
   if (k === 3) {
     const q = auto ? TIERS[s.data.tier].q : manualQ;
     it.q *= q;
@@ -336,7 +349,7 @@ function finish(s, manualQ) {
     if (k === 4) it.mat.color.lerp(new THREE.Color(FLAVORS[it.fl].c), 0.18);
   }
   it.inside = false;
-  if (!auto && session.target === s && !invFull()) toHand(it); // handarbete: varan hamnar direkt i inventoryn
+  if (bench) { s.ready = it; placeOnBench(it, s); } // färdig, ligger på bänken tills spelaren tar den med Q
   else release(s, it);
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
   if (auto) maybeBreak(s);
@@ -362,6 +375,7 @@ function sellCrate(line) {
 
 export function updateLine(line, dt) {
   const S = line.st;
+  if (line.shelves) line.shelves.forEach((g, k) => { g.visible = isAuto(S[k]); }); // IN- och OUT-bord finns bara vid maskiner
   const s0 = S[0];
   if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; maybeBreak(s0); } }
   for (let k = 1; k < 6; k++) {
@@ -377,7 +391,7 @@ export function updateLine(line, dt) {
   // stationer tar nästa vara från hyllan före sig
   for (let k = 1; k < 6; k++) {
     const s = S[k];
-    if (!s.busy && s.inQ.length && (!isAuto(s) || !s.broken)) {
+    if (!s.busy && !s.ready && s.inQ.length && (!isAuto(s) || !s.broken)) {
       const it = s.inQ.shift(); layoutIn(s);
       it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
       if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
@@ -431,17 +445,14 @@ function liftBasket(s) {
 // Kan stationen arbetas på för hand just nu?
 export function canWork(s) {
   if (isAuto(s)) return false;
-  if (s.k === 0) return canSpawn(s.line, true);
-  if (s.k === 6) return s.line.crate.length > 0 || handHas(5) >= 0;
-  return !!s.busy || handHas(s.k - 1) >= 0;
+  if (s.k === 0) return hasBelt(s.line) && canSpawn(s.line, false); // utan band tar man potatis ur säcken med Q
+  if (s.k === 6) return s.line.crate.length > 0;
+  return !!s.busy;
 }
 
 // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
 function work(s, dt) {
   if (!canWork(s)) return;
-  // stationen tar varan ur handen när man börjar arbeta
-  if (s.k > 0 && s.k < 6 && !s.busy) { const it = takeFromHand(s.k - 1); it.inside = true; s.busy = it; s.t = 0; s.prog = 0; placeOnBench(it, s); }
-  if (s.k === 6) { for (let i = session.carry.length - 1; i >= 0; i--) if (session.carry[i].stage === 5 && addToCrate(s.line, session.carry[i])) session.carry.splice(i, 1); }
   P.stamp = P.stamp || 0.25;
   const bx = s.x, bz = s.z + 1.05;
   if (s.k === 3) {
@@ -460,7 +471,7 @@ function work(s, dt) {
     if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
   }
   if (s.prog < 1) return;
-  if (s.k === 0) { spawnPotato(s.line, true); s.done++; s.prog = 0; return; }
+  if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; return; }
   if (s.k === 6) { sellCrate(s.line); s.prog = 0; return; }
   if (finish(s)) s.full = false;
   else if (!s.full) { s.full = true; toast('No room after the station, carry the finished ones away'); }
@@ -480,8 +491,7 @@ export function act(type, a = {}) {
     }
     case 'deliver': deliver(); break;
     case 'repair': repairStep(s, a.dt); break;
-    case 'pick': pickUp(s); break;
-    case 'drop': dropAt(s); break;
+    case 'q': qAction(s); break;
     case 'pack': { // håll E vid packbordet
       const line = a.line;
       if (!packable(line)) { line.packProg = 0; return; }
@@ -519,7 +529,7 @@ export function act(type, a = {}) {
       spend('building', cost);
       let back = session.carry.length;
       for (const l of lines) if (l) {
-        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + (st.busy ? 1 : 0), 0);
+        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + (st.busy ? 1 : 0) + (st.ready ? 1 : 0), 0);
         if (l.crate.length) sellCrate(l);
       }
       G.stock.potatoes += back;

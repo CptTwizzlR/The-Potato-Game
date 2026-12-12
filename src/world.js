@@ -196,20 +196,26 @@ export function buildLine(i) {
   }
 
   // utan band: en hylla före och efter varje station där varorna ställs och hämtas
-  const sg = new THREE.Group(); g.add(sg); line.shelfG = sg;
+  const sg = new THREE.Group(); g.add(sg); line.shelfG = sg; line.shelves = [];
   STATIONS.forEach((d, k) => {
-    const xs = [];
+    const xs = [], kg = new THREE.Group(); sg.add(kg); line.shelves[k] = kg; // visas bara när stationen har en maskin
     if (k > 0 && k < 6) xs.push([STATION_X[k] - entryOffset(k), 'in']);
     if (k < 6) xs.push([STATION_X[k] + entryOffset(k), 'out']);
     for (const [x, kind] of xs) {
-      box(0.95, 0.05, 0.8, mat.wood, x, BELT_Y, 0, sg);
+      box(0.95, 0.05, 0.8, mat.wood, x, BELT_Y, 0, kg);
       // färgad kant och skylt: IN (blå) före stationen, OUT (grön) efter
       const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.26), new THREE.MeshBasicMaterial({ map: shelfSign(kind, d), side: THREE.DoubleSide }));
-      sm.position.set(x, BELT_Y + 0.16, 0.42); sm.rotation.x = -0.2; sg.add(sm);
-      box(0.95, 0.03, 0.03, M(kind === 'in' ? 0x3f8ee8 : 0x3fbf6a), x, BELT_Y + 0.04, 0.41, sg);
-      for (const a of [-0.4, 0.4]) for (const b of [-0.33, 0.33]) box(0.05, BELT_Y, 0.05, mat.wood, x + a, BELT_Y / 2, b, sg);
+      sm.position.set(x, BELT_Y + 0.16, 0.42); sm.rotation.x = -0.2; kg.add(sm);
+      box(0.95, 0.03, 0.03, M(kind === 'in' ? 0x3f8ee8 : 0x3fbf6a), x, BELT_Y + 0.04, 0.41, kg);
+      for (const a of [-0.4, 0.4]) for (const b of [-0.33, 0.33]) box(0.05, BELT_Y, 0.05, mat.wood, x + a, BELT_Y / 2, b, kg);
     }
   });
+
+  // potatissäcken på golvet vid intaget: Q tar en potatis
+  const sackM = M(0xb08d5a, { roughness: 1 });
+  mesh(new THREE.SphereGeometry(0.4, 12, 10), sackM, STATION_X[0] - 0.75, 0.38, 0.75, g).scale.set(1, 1.15, 0.9);
+  cyl(0.12, 0.2, 0.18, sackM, STATION_X[0] - 0.75, 0.86, 0.75, g);
+  for (let i = 0; i < 3; i++) mesh(new THREE.SphereGeometry(0.1, 8, 6), M(0xc9a46a), STATION_X[0] - 0.75 + (i - 1) * 0.15, 0.95, 0.75, g);
 
   // försäljningslåda vid bandets slut
   box(2.4, 0.3, 2.2, mat.wood, CRATE_X, 0.15, 0, g);

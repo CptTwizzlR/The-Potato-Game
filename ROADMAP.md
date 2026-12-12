@@ -114,6 +114,14 @@ Otto 2026-12-12: man ska kunna ha tre olika sparningar.
 - [x] Tidigare sparningar hamnar i plats 1.
 - **Klart när:** man kan ha tre företag igång och växla mellan dem utan att något skrivs över.
 
+### Next 7c – Fria föremål och inventory ✅
+Otto 2026-12-12: varje potatis ska vara ett eget föremål som man kan lägga var som helst, men man måste hålla den i handen vid stationen. Det som hamnade på bordet ska hamna i inventoryn.
+- [x] Inventory för varor (senare även reservdelar): 1 i händerna från start, korg (5), trälåda (12). HUD visar "Hands 1/1".
+- [x] Håll E vid intaget: potatisen hamnar i handen (är händerna fulla läggs den på bordet). Handarbete tar varan ur handen och den färdiga varan hamnar i handen igen.
+- [x] **G** lägger ned: vid en station hamnar passande varor på bordet före den, annars på golvet framför spelaren.
+- [x] **Q** plockar upp: från bordet efter stationen, annars lösa föremål på golvet inom räckhåll.
+- **Klart när:** man kan ta en potatis, lägga den på golvet, plocka upp den och skala den genom att stå vid skalningen med den i handen.
+
 ### Next 8 – Egen potatisodling
 - [ ] Uppgradering som låser upp ett fält utanför fabriken.
 - [ ] Plantera, vänta och skörda, för hand först och sedan med maskiner.
@@ -172,3 +180,4 @@ Otto 2026-12-12: man ska kunna ha tre olika sparningar.
 - 2026-12-12: Next 6 klar: recept = potatissort (Russet, Yukon Gold, Sweet potato) + snitt (regular, thin, crinkle) + fritering (regular, kettle) + krydda (8) + påse (regular, maxi). Varje del ger en värdefaktor och påverkar tiden på sin station. Varje linje väljer recept i Production-fliken, recept köps i receptbutiken, och efter 60 sålda påsar öppnar testköket där man kombinerar kända delar och får marknadens betyg. Potatis köps per sort. Krydd-lager skjuts till Next 9.
 - 2026-12-12: Next 7 klar: packbord bredvid lådan (håll E för att packa 12 påsar av samma recept), kartongmaskin per linje ($250), lådan kan sättas i läge "Keep for cartons" så att lastbilen låter den vara. Ny flik Wholesale: grossister ger erbjudanden med recept, antal och sista dag; man accepterar, packar och levererar via datorn och får betalt vid leverans. Rykte 0–100: +4 per leverans i tid, −12 per missad, och bättre rykte ger bättre pris och större ordrar. Värden i `CARTON` och `WHOLESALE`.
 - 2026-12-12: Next 7b klar: tre sparplatser på startskärmen (`SLOTS`, `slotKey` i config.js). Aktiv plats sparas i `potatogame-slot`, och plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar.
+- 2026-12-12: Next 7c klar: varor är fria föremål. Q plockar upp, G lägger ned (bord eller golv), handarbete tar varan ur handen. Lösa föremål på golvet sparas inte än, de försvinner vid omladdning.

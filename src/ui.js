@@ -4,7 +4,8 @@ import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgrad
 import { save } from './state.js';
 import { allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal } from './logic.js';
+import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES } from './logic.js';
+import { P } from './player.js';
 import { fryColor } from './items.js';
 
 const $ = (id) => document.getElementById(id);
@@ -293,7 +294,7 @@ function goal() {
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
     ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'
-    : 'Hold E at station 1 to take a potato. Press Q to pick it up, carry it to the next station and press Q to put it down. Hold E at every step, then sell the crate at station 7.'];
+    : 'Hold E at station 1 to take a potato into your hands. Walk to the next station and hold E there while you hold it. G puts things down anywhere, Q picks them up. Sell the crate at station 7.'];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket at the office computer (Purchasing).`];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Wholesale), keep the crate for cartons and pack them at the packing table.'];
@@ -304,9 +305,17 @@ function goal() {
   return ['The factory is full', 'Upgrade to Industrial machines. Export and multiplayer are coming in a later version.'];
 }
 
+// Lösa föremål på golvet inom räckhåll (Next 7c)
+const nearLoose = () => loose.filter((it) => Math.hypot(it.g.position.x - P.x, it.g.position.z - P.z) < 1.8).length;
+
 function promptText() {
   const s = session.target;
-  if (!s || session.panel || session.mode === 'tour') return '';
+  if (session.panel || session.mode === 'tour') return '';
+  if (!s) {
+    const n = nearLoose(), c = session.carry;
+    if (n && c.length < carryCap()) return `<b>Q</b> pick up <span class="dim">(${n} on the floor)</span>`;
+    return c.length ? `<b>G</b> put down a ${STAGE_NAMES[c[c.length - 1].stage]}` : '';
+  }
   if (s === 'office') return '<b>E</b> use the office computer';
   if (s.pack) {
     const rid = packable(s.line);
@@ -314,8 +323,9 @@ function promptText() {
       : `Packing table: needs ${CARTON.size} bags of one recipe in the crate <span class="dim">(${s.line.crate.length} bags now)</span>`;
   }
   const c = session.carry;
-  const q = c.length && c[0].stage === s.k - 1 ? ` <span class="dim">·</span> <b>Q</b> put down ${c.length}`
-    : s.out && s.out.length && c.length < carryCap() && (!c.length || c[0].stage === s.out[0].stage) ? ` <span class="dim">·</span> <b>Q</b> pick up <span class="dim">(${s.out.length} on the shelf)</span>` : '';
+  const fit = c.filter((it) => it.stage === s.k - 1).length;
+  const q = (s.out && s.out.length && c.length < carryCap() ? ` <span class="dim">·</span> <b>Q</b> pick up <span class="dim">(${s.out.length} on the shelf)</span>` : '')
+    + (fit ? ` <span class="dim">·</span> <b>G</b> put ${fit} on the table` : c.length ? ` <span class="dim">·</span> <b>G</b> drop on the floor` : '');
   const tail = q + ' <span class="dim">· F info</span>';
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
@@ -360,6 +370,7 @@ export function updateHUD(dt) {
   $('hPot').textContent = potTotal();
   $('hBags').textContent = G.sold;
   $('hClass').textContent = myClass() ? CLASSES[myClass()].n : '–';
+  $('hInv').textContent = `${session.carry.length}/${carryCap()}`;
   $('hQ').textContent = G.qs.length ? Math.round((G.qs.reduce((a, b) => a + b, 0) / G.qs.length) * 100) + ' %' : '–';
   const [a, b] = goal();
   $('gTitle').textContent = a; $('gTxt').textContent = b;

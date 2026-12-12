@@ -131,9 +131,18 @@ export const PREMISES = {
     price: 3000, d1: 'Three long lines, storage for 1,500 potatoes. Rent $160 per day.',
   },
 };
+// Sparplatser: tre separata sparningar. Plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar där.
+export const SLOTS = 3;
+export const slotKey = (n) => (n === 1 ? 'potatogame-v4' : 'potatogame-v4-s' + n);
+function activeSlot() {
+  try { const n = +localStorage.getItem('potatogame-slot'); return n >= 1 && n <= SLOTS ? n : 1; } catch (e) { return 1; }
+}
+export const SLOT = activeSlot(); // vald sparplats för den här sidladdningen; byte av plats laddar om sidan
+export const SAVE_KEY = slotKey(SLOT);
+
 // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
 function savedPremises() {
-  try { const s = JSON.parse(localStorage.getItem('potatogame-v4')); return (s && !s.bankrupt && PREMISES[s.premises] && s.premises) || 'shed'; } catch (e) { return 'shed'; }
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && PREMISES[s.premises] && s.premises) || 'shed'; } catch (e) { return 'shed'; }
 }
 export const PREMISES_ID = savedPremises();
 export const PLACE = PREMISES[PREMISES_ID];
@@ -152,7 +161,6 @@ export const BELT_SPEED = 3;
 export const BELT_Y = 0.75; // bandets och hyllornas höjd (spelaren är ca 1,9 m)
 export const MAX_LEVEL = 4;
 export const FRY_IDEAL = 3.5; // sekunder i oljan för perfekt gyllene chips vid handfritering
-export const SAVE_KEY = 'potatogame-v4';
 
 // Ekonomi
 export const DAY_LENGTH = 600; // sekunder verklig tid per speldag (Otto: ungefär 10 minuter)

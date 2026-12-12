@@ -1,6 +1,7 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey } from './config.js';
+import { save } from './state.js';
 import { allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
 import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal } from './logic.js';
@@ -118,7 +119,7 @@ function tabFin() {
   if (G.days.length) h += `<h3>Earlier days</h3><table class="fin">` + G.days.slice(-5).reverse().map((d) =>
     `<tr><td>Day ${d.day}: in ${money(d.income)}, out ${money(d.expenses)}</td><td class="${d.income - d.expenses < 0 ? 'neg' : ''}">${money(d.income - d.expenses)}</td></tr>`).join('') + '</table>';
   if (canGoBankrupt()) h += `<h3 class="neg">Out of money</h3><p>You can't afford more potatoes and have nothing left to sell. You can keep going if money comes in, or declare bankruptcy and end the game.</p><button class="wide" data-a="bankrupt">Declare bankruptcy</button>`;
-  h += `<h3>Save</h3><button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
+  h += `<h3>Save</h3><p class="dim">The game saves itself every few seconds in slot ${SLOT}.</p><button class="wide" data-a="slots">Save and switch slot</button><button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
   return h;
 }
 
@@ -265,6 +266,7 @@ export function initUI() {
     if (a === 'line') act('line');
     if (a === 'pot') act('buyPotatoes', { i: v, variety: buyVar });
     if (a === 'var') buyVar = b.dataset.t;
+    if (a === 'slots') { save(); location.reload(); return; }
     if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
     if (a === 'deliverdeal') act('deliverDeal', { id: +b.dataset.t });
     if (a === 'cmode') act('crateMode', { line: +b.dataset.l, mode: b.dataset.t });
@@ -379,6 +381,45 @@ export function showGameOver() {
   $('overTxt').textContent = `Your company lasted ${gameDay()} days, sold ${G.sold} bags of chips and earned ${money(G.earned)} in total. Time for a fresh start.`;
   $('over').style.display = 'grid';
   $('overBtn').onclick = () => act('reset');
+}
+
+// ---------- sparplatser ----------
+// Läser en sparplats utan att ladda den, för att visa en sammanfattning.
+function slotInfo(n) {
+  try {
+    const s = JSON.parse(localStorage.getItem(slotKey(n)));
+    if (!s || !s.lines) return null;
+    return s;
+  } catch (e) { return null; }
+}
+const slotText = (s) => {
+  if (!s) return '<small>Empty. Start a new company.</small>';
+  if (s.bankrupt) return '<small>Went bankrupt. Start a new company.</small>';
+  const cls = s.players && s.players.p1 && s.players.p1.cls;
+  return `<small>Day ${Math.floor((s.time || 0) / DAY_LENGTH) + 1} · ${money(s.money)} · ${(PREMISES[s.premises] || PREMISES.shed).name}${cls ? ' · ' + CLASSES[cls].n : ''} · ${s.sold} bags sold</small>`;
+};
+let slotDel = 0;
+export function renderSlotPicker() {
+  const box = $('slotPick');
+  box.innerHTML = '<h3>Save slot</h3><div class="classes slots">' + Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) =>
+    `<div class="slot${n === SLOT ? ' on' : ''}"><button data-slot="${n}" class="${n === SLOT ? 'on' : ''}"><b>Slot ${n}${n === SLOT ? ' (selected)' : ''}</b>${slotText(slotInfo(n))}</button>` +
+    (slotInfo(n) ? `<button class="del" data-del="${n}">${slotDel === n ? 'Click again to delete' : 'Delete'}</button>` : '') + '</div>').join('') + '</div>';
+  box.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.slot) {
+      const n = +b.dataset.slot;
+      if (n === SLOT) return;
+      try { localStorage.setItem('potatogame-slot', String(n)); } catch (err) { /* lagring saknas */ }
+      location.reload(); // config och spelstatus läses om för den nya platsen
+    }
+    if (b.dataset.del) {
+      const n = +b.dataset.del;
+      if (slotDel !== n) { slotDel = n; renderSlotPicker(); return; }
+      try { localStorage.removeItem(slotKey(n)); } catch (err) { /* lagring saknas */ }
+      if (n === SLOT) location.reload(); else { slotDel = 0; renderSlotPicker(); }
+    }
+  };
 }
 
 // ---------- klassval ----------

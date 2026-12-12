@@ -106,6 +106,14 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - [x] Ordrar med recept, antal och leveransdag. Missad leverans ger sämre rykte.
 - **Klart när:** det lönar sig att producera mot grossistordrar i stället för att bara sälja lådan.
 
+### Next 7b – Sparplatser ✅
+Otto 2026-12-12: man ska kunna ha tre olika sparningar.
+- [x] Tre sparplatser. Startskärmen visar varje plats med dag, kassa, lokal, klass och sålda påsar, eller "Empty".
+- [x] Byte av plats laddar om spelet med den platsens sparning. En plats kan raderas (klicka två gånger).
+- [x] Spelet sparar automatiskt i vald plats. På datorn (Finances) finns "Save and switch slot". Konkurs och "Start over" rensar bara den egna platsen.
+- [x] Tidigare sparningar hamnar i plats 1.
+- **Klart när:** man kan ha tre företag igång och växla mellan dem utan att något skrivs över.
+
 ### Next 8 – Egen potatisodling
 - [ ] Uppgradering som låser upp ett fält utanför fabriken.
 - [ ] Plantera, vänta och skörda, för hand först och sedan med maskiner.
@@ -163,3 +171,4 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - 2026-12-12: Next 5 klar: tre lokaler i `PREMISES` (Wooden shed, Workshop $600 med 2 linjer och plåtväggar, Factory hall $3000 med 3 långa linjer och betonggolv). Flytten görs i Machine shop på datorn; spelet sparar och laddar om i den nya lokalen. Maskiner, band och linjer följer med, och varor i produktion blir potatis igen. Nästa mål visas i målrutan.
 - 2026-12-12: Next 6 klar: recept = potatissort (Russet, Yukon Gold, Sweet potato) + snitt (regular, thin, crinkle) + fritering (regular, kettle) + krydda (8) + påse (regular, maxi). Varje del ger en värdefaktor och påverkar tiden på sin station. Varje linje väljer recept i Production-fliken, recept köps i receptbutiken, och efter 60 sålda påsar öppnar testköket där man kombinerar kända delar och får marknadens betyg. Potatis köps per sort. Krydd-lager skjuts till Next 9.
 - 2026-12-12: Next 7 klar: packbord bredvid lådan (håll E för att packa 12 påsar av samma recept), kartongmaskin per linje ($250), lådan kan sättas i läge "Keep for cartons" så att lastbilen låter den vara. Ny flik Wholesale: grossister ger erbjudanden med recept, antal och sista dag; man accepterar, packar och levererar via datorn och får betalt vid leverans. Rykte 0–100: +4 per leverans i tid, −12 per missad, och bättre rykte ger bättre pris och större ordrar. Värden i `CARTON` och `WHOLESALE`.
+- 2026-12-12: Next 7b klar: tre sparplatser på startskärmen (`SLOTS`, `slotKey` i config.js). Aktiv plats sparas i `potatogame-slot`, och plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar.

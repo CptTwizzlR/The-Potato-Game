@@ -9,7 +9,7 @@ import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
-import { initUI, updateHUD, toast, renderClassPicker } from './ui.js';
+import { initUI, updateHUD, toast, renderClassPicker, renderSlotPicker } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -64,6 +64,7 @@ function init() {
   const b1 = $('go1'), b3 = $('go3');
   b1.textContent = 'First person';
   // kamera-knapparna låses upp först när klassen är vald
+  renderSlotPicker();
   renderClassPicker(() => { b1.disabled = b3.disabled = false; });
   const go = (m) => {
     setMode(m); session.prevMode = m;

@@ -154,6 +154,13 @@ Otto 2026-12-12: varje potatis ska vara ett eget föremål som man kan lägga va
 - [ ] Olika marknader vill ha olika recept.
 - **Klart när:** export är ett eget lönsamt spår som kräver planering.
 
+### Next 13 – Handkontroll (PS5 DualSense)
+Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 DualSense.
+- [ ] Gamepad API i webbläsaren: vänster spak går, höger spak tittar, knappar för E (håll), Q, G, F, V och T. Datorn och menyer går att styra med kontrollen.
+- [ ] Knappikoner i prompter och hjälptext byts till DualSense-symboler (kryss, cirkel, fyrkant, triangel) när en kontroll används.
+- [ ] Vibration vid till exempel haveri och färdig påse, om webbläsaren stöder det.
+- **Klart när:** man kan spela en hel dag med bara en DualSense ansluten (USB eller Bluetooth).
+
 ## Inte med (förslag, Otto bekräftar)
 - Riktiga varumärken, butiker eller logotyper.
 - Köp med riktiga pengar.

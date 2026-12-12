@@ -76,3 +76,12 @@ export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul;
 export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * 0.6 * (l + 1));
 export const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(v);
 export const bagPrice = (q) => Math.round(4 + 6 * q);
+
+// Spelarklasser. Bonusarna är multiplikatorer: work och farm < 1 betyder kortare tid.
+// I multiplayer har varje spelare sin klass. Worker och Farmer gäller den som gör jobbet,
+// Managerns pris-bonus gäller hela företaget så länge en Manager är med.
+export const CLASSES = {
+  worker: { n: 'Worker', d: 'Does all factory work 15% faster: hand work at the stations and repairs.', work: 1 / 1.15 },
+  manager: { n: 'Manager', d: 'Gets 10% better prices: everything you buy is 10% cheaper and every sale pays 10% more.', buy: 0.9, sell: 1.1 },
+  farmer: { n: 'Farmer', d: 'Works 10% faster with everything on the farm and pays 10% less for seeds. The farm is built in a later update.', farm: 1 / 1.1, seeds: 0.9 },
+};

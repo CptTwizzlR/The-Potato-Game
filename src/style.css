@@ -70,3 +70,7 @@ table.fin td:last-child{text-align:right;font-weight:600}
 .mrow{display:grid;grid-template-columns:minmax(0,190px) 1fr;gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid #2f4a37}
 .mrow small{display:block;color:#b9b6ac}
 .mrow .seg button{font-size:13px;padding:5px 8px}
+/* Klassval på startskärmen */
+.classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:8px 0}
+#start .classes button{min-height:0;padding:12px;text-align:left;display:flex;flex-direction:column;gap:4px;font-size:18px}
+.classes small{font-size:13px;font-weight:400;color:#c9c6bc;line-height:1.35}

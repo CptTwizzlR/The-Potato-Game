@@ -8,7 +8,7 @@ import { updateLine, works, isAuto, act, updateClock } from './logic.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
-import { initUI, updateHUD, toast } from './ui.js';
+import { initUI, updateHUD, toast, renderClassPicker } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -60,7 +60,8 @@ function init() {
   initUI();
   const b1 = $('go1'), b3 = $('go3');
   b1.textContent = 'First person';
-  b1.disabled = b3.disabled = false;
+  // kamera-knapparna låses upp först när klassen är vald
+  renderClassPicker(() => { b1.disabled = b3.disabled = false; });
   const go = (m) => {
     setMode(m); session.prevMode = m;
     $('start').style.display = 'none';

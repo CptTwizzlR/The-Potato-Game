@@ -1,8 +1,8 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES } from './config.js';
 import { lines } from './world.js';
-import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine } from './logic.js';
+import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass } from './logic.js';
 import { fryColor } from './items.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,7 +42,7 @@ const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t 
 function tabBuy() {
   const free = PLACE.storage - G.stock.potatoes - incomingPotatoes();
   return `<h3>Potatoes</h3><p class="dim">Delivered to storage about ${DELIVERY.potatoes} seconds after you order. Bigger packs are cheaper per potato. Free storage: ${free} of ${PLACE.storage}.</p><div class="seg">` +
-    POTATO_PACKS.map((p, i) => `<button data-a="pot" data-v="${i}" ${G.money < p.price || p.n > free ? 'disabled' : ''}>${p.n} for ${money(p.price)} <span class="dim">(${money((p.price / p.n).toFixed(2))} each)</span></button>`).join('') + '</div>' +
+    POTATO_PACKS.map((p, i) => { const c = price(p.price); return `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>${p.n} for ${money(c)} <span class="dim">(${money((c / p.n).toFixed(2))} each)</span></button>`; }).join('') + '</div>' +
     `<h3>Spare parts</h3><p class="dim">Coming soon. For now you fix broken machines by hand: hold E at the machine.</p>`;
 }
 
@@ -87,17 +87,17 @@ function tabShop() {
       if (pend) ctl = `<span class="dim">${TIERS[pend.tier].n} on its way · ${eta(pend)}</span>`;
       else {
         ctl = '<div class="seg">' + [1, 2, 3].filter((k) => k > t).map((k) => {
-          const c = buyCost(s.k, k);
+          const c = price(buyCost(s.k, k));
           return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d}" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
         }).join('');
-        if (t && lv < MAX_LEVEL) { const c = upgradeCost(s.k, t, lv); ctl += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed level ${lv + 2} ${money(c)}</button>`; }
+        if (t && lv < MAX_LEVEL) { const c = price(upgradeCost(s.k, t, lv)); ctl += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed level ${lv + 2} ${money(c)}</button>`; }
         ctl += '</div>';
       }
       return `<div class="mrow"><div><b>${s.k + 1}. ${s.d.name}</b><small>${now}</small></div>${ctl}</div>`;
     }).join('');
   }
   h += `<h3>Premises</h3>` + (G.lines.length < LINE_Z.length
-    ? `<button class="wide" data-a="line" ${G.money < LINE_COST[G.lines.length] ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(LINE_COST[G.lines.length])}</button>`
+    ? `<button class="wide" data-a="line" ${G.money < price(LINE_COST[G.lines.length]) ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(price(LINE_COST[G.lines.length]))}</button>`
     : `<p class="dim">${PLACE.name}: room for one line and ${PLACE.storage} potatoes. Rent ${money(PLACE.rent)} per day. Bigger premises are coming later.</p>`);
   return h;
 }
@@ -164,7 +164,7 @@ function goal() {
   if (G.sold === 0) return ['Sell your first bag', 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (st.some((s) => !s.tier)) return ['Automate line 1', `${st.filter((s) => s.tier).length} of 7 steps have a machine. Cheap machines break down more often, hold E to repair.`];
-  if (G.lines.length < LINE_Z.length) return [`Build line ${G.lines.length + 1}`, `Use the office computer by the entrance. Costs ${money(LINE_COST[G.lines.length])}.`];
+  if (G.lines.length < LINE_Z.length) return [`Build line ${G.lines.length + 1}`, `Use the office computer by the entrance. Costs ${money(price(LINE_COST[G.lines.length]))}.`];
   return ['The factory is full', 'Upgrade to Industrial machines. Export and multiplayer are coming in a later version.'];
 }
 
@@ -179,7 +179,7 @@ function promptText() {
   if (s.k === 0) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${G.stock.potatoes} in storage)</span>${tail}${bar}` : G.stock.potatoes ? `The belt is full at the intake${tail}` : `No potatoes in storage. Order more at the office computer.${tail}`;
   if (s.k === 6) {
     const n = s.line.crate.length, sum = s.line.crate.reduce((a, c) => a + c.p, 0);
-    return n ? `<b>Hold E</b> sell the crate: ${n} bags, ${money(sum)}${tail}${bar}` : 'The crate is empty' + tail;
+    return n ? `<b>Hold E</b> sell the crate: ${n} bags, ${money(salePrice(sum))}${tail}${bar}` : 'The crate is empty' + tail;
   }
   if (!s.busy) return `${s.d.name}: waiting for potatoes${tail}`;
   if (s.k === 3) return s.frying
@@ -207,6 +207,7 @@ export function updateHUD(dt) {
   $('hClock').textContent = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
   $('hPot').textContent = G.stock.potatoes;
   $('hBags').textContent = G.sold;
+  $('hClass').textContent = myClass() ? CLASSES[myClass()].n : '–';
   $('hQ').textContent = G.qs.length ? Math.round((G.qs.reduce((a, b) => a + b, 0) / G.qs.length) * 100) + ' %' : '–';
   const [a, b] = goal();
   $('gTitle').textContent = a; $('gTxt').textContent = b;
@@ -227,4 +228,20 @@ export function showGameOver() {
   $('overTxt').textContent = `Your company lasted ${gameDay()} days, sold ${G.sold} bags of chips and earned ${money(G.earned)} in total. Time for a fresh start.`;
   $('over').style.display = 'grid';
   $('overBtn').onclick = () => act('reset');
+}
+
+// ---------- klassval ----------
+// Visas på startskärmen tills spelaren har valt klass. Klassen går inte att byta i samma spel.
+export function renderClassPicker(onPick) {
+  const box = $('classPick');
+  if (myClass()) { box.innerHTML = `<p>You play as <b>${CLASSES[myClass()].n}</b>. ${CLASSES[myClass()].d}</p>`; onPick(); return; }
+  box.innerHTML = '<h3>Choose your class</h3><div class="classes">' + Object.entries(CLASSES).map(([id, c]) =>
+    `<button data-c="${id}"><b>${c.n}</b><small>${c.d}</small></button>`).join('') + '</div>';
+  box.onclick = (e) => {
+    const b = e.target.closest('button[data-c]');
+    if (!b) return;
+    act('chooseClass', { cls: b.dataset.c });
+    box.onclick = null;
+    renderClassPicker(onPick);
+  };
 }

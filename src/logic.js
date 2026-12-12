@@ -1,8 +1,8 @@
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
-import { G, save, clearSave, newLine, newLedger } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY } from './config.js';
+import { G, save, clearSave, newLine, newLedger, session } from './state.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES } from './config.js';
 import { lines, buildLine, drawSign } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
@@ -53,6 +53,17 @@ export function updateClock(dt) {
   if (G.orders.some((o) => o.eta <= G.time)) act('deliver');
 }
 
+// ---------- klasser ----------
+export const myClass = () => G.players[session.pid] && G.players[session.pid].cls;
+const bonus = (key) => (CLASSES[myClass()] || {})[key] || 1; // den lokala spelarens bonus
+const hasClass = (c) => Object.values(G.players).some((p) => p.cls === c);
+// Inköpspris och försäljning med Managerns bonus (gäller hela företaget).
+export const price = (c) => Math.round(c * (hasClass('manager') ? CLASSES.manager.buy : 1));
+export const salePrice = (v) => Math.round(v * (hasClass('manager') ? CLASSES.manager.sell : 1));
+export const workSpeed = () => 1 / bonus('work'); // Worker: snabbare handarbete och reparationer
+export const farmSpeed = () => 1 / bonus('farm'); // Farmer: används när odlingen byggs
+export const seedPrice = (c) => Math.round(c * bonus('seeds'));
+
 // ---------- beställningar ----------
 export const incomingPotatoes = () => G.orders.filter((o) => o.kind === 'potatoes').reduce((a, o) => a + o.n, 0);
 export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
@@ -73,7 +84,7 @@ function deliver() {
 
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
-  if (G.money >= POTATO_PACKS[0].price || G.stock.potatoes > 0 || incomingPotatoes() > 0) return false;
+  if (G.money >= price(POTATO_PACKS[0].price) || G.stock.potatoes > 0 || incomingPotatoes() > 0) return false;
   return lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy)));
 }
 
@@ -117,6 +128,7 @@ function sellCrate(line) {
   if (!n) return 0;
   let sum = 0;
   for (const c of line.crate) { sum += c.p; G.qs.push(c.q); }
+  sum = salePrice(sum);
   while (G.qs.length > 12) G.qs.shift();
   earn(sum); G.sold += n;
   line.crate.length = 0;
@@ -183,7 +195,7 @@ export function updateLine(line, dt) {
 
 // Håll E vid en trasig maskin.
 export function holdRepair(s, dt) {
-  s.repair += dt / 1.8;
+  s.repair += (dt * workSpeed()) / 1.8;
   if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
   if (s.repair >= 1) { s.broken = false; s.repair = 0; toast(s.d.name + ' repaired!'); }
 }
@@ -212,7 +224,7 @@ function work(s, dt) {
     s.held = true;
     return;
   }
-  s.prog = Math.min(1, s.prog + dt / s.d.hold);
+  s.prog = Math.min(1, s.prog + (dt * workSpeed()) / s.d.hold);
   s.fxT = (s.fxT || 0) + dt;
   if (s.fxT > 0.15 && s.k > 0 && s.k < 6) {
     s.fxT = 0;
@@ -235,7 +247,7 @@ export function act(type, a = {}) {
   switch (type) {
     case 'work': work(s, a.dt); break;
     case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
-      const c = buyCost(s.k, a.t);
+      const c = price(buyCost(s.k, a.t));
       if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
       spend('machines', c);
       G.orders.push({ kind: 'machine', line: s.line.i, k: s.k, tier: a.t, eta: G.time + DELIVERY.machine });
@@ -243,7 +255,7 @@ export function act(type, a = {}) {
     }
     case 'deliver': deliver(); break;
     case 'upgrade': {
-      const c = upgradeCost(s.k, s.data.tier, s.data.lvl);
+      const c = price(upgradeCost(s.k, s.data.tier, s.data.lvl));
       if (!isAuto(s) || s.data.lvl >= MAX_LEVEL || G.money < c) return;
       spend('machines', c); s.data.lvl++; drawSign(s);
       toast(`${STATIONS[s.k].name} upgraded to level ${s.data.lvl + 1}`); save(); break;
@@ -254,17 +266,18 @@ export function act(type, a = {}) {
       save(); break;
     case 'line': {
       const i = G.lines.length;
-      if (i >= LINE_Z.length || G.money < LINE_COST[i]) return;
-      spend('building', LINE_COST[i]); G.lines.push(newLine()); buildLine(i);
+      if (i >= LINE_Z.length || G.money < price(LINE_COST[i])) return;
+      spend('building', price(LINE_COST[i])); G.lines.push(newLine()); buildLine(i);
       toast(`Line ${i + 1} built!`); save(); break;
     }
     case 'buyPotatoes': {
       const pack = POTATO_PACKS[a.i];
-      if (!pack || G.money < pack.price) return;
+      const cost = pack && price(pack.price);
+      if (!pack || G.money < cost) return;
       if (G.stock.potatoes + incomingPotatoes() + pack.n > PLACE.storage) { toast('Not enough room in storage'); return; }
-      spend('potatoes', pack.price);
+      spend('potatoes', cost);
       G.orders.push({ kind: 'potatoes', n: pack.n, eta: G.time + DELIVERY.potatoes });
-      toast(`Ordered ${pack.n} potatoes for ${money(pack.price)}`); save(); break;
+      toast(`Ordered ${pack.n} potatoes for ${money(cost)}`); save(); break;
     }
     case 'newDay': {
       const b = dailyBills();
@@ -280,6 +293,11 @@ export function act(type, a = {}) {
     case 'bankrupt':
       if (!canGoBankrupt()) return;
       G.bankrupt = true; save(); break;
+    case 'chooseClass': { // klassen väljs en gång per spelare
+      const p = G.players[a.pid || session.pid];
+      if (!p || p.cls || !CLASSES[a.cls]) return;
+      p.cls = a.cls; save(); break;
+    }
     case 'reset': clearSave(); location.reload(); break;
   }
 }

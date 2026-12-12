@@ -11,6 +11,7 @@ export const fresh = () => ({
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
+  players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
 });
 
 function load() {
@@ -18,6 +19,7 @@ function load() {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) {
       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
+      s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
       return s;
     }
   } catch (e) { /* ingen sparning */ }
@@ -43,4 +45,5 @@ export const session = {
   target: null, // närmaste station eller 'office'
   tour: { i: 0, t: 0 },
   locked: false,
+  pid: 'p1', // vilken spelare i G.players som spelar på den här datorn
 };

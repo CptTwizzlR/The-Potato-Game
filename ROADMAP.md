@@ -59,6 +59,14 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [x] Köp av maskiner flyttar från stationspanelen till datorns Maskinbutik. Maskinen levereras och installeras vid stationen.
 - **Klart när:** all management sköts från datorn och stationerna används bara till själva arbetet.
 
+### Next 3b – Spelarklasser ✅
+- [x] Spelaren väljer klass när ett nytt spel startar: **Worker**, **Manager** eller **Farmer**. Klassen går inte att byta i samma spel och visas i HUD:en.
+- [x] Worker gör allt arbete i fabriken 15 % snabbare (handarbete vid stationerna och reparationer).
+- [x] Manager får 10 % bättre priser: allt man köper är 10 % billigare och försäljning ger 10 % mer.
+- [x] Farmer jobbar 10 % snabbare med allt som har med odling att göra och betalar 10 % mindre för frön. Bonusen finns i koden (`farmSpeed`, `seedPrice`) och börjar användas i Next 8.
+- [x] Värdena ligger i `CLASSES` i `config.js`. Klassen sparas per spelare i `G.players`, så att varje spelare kan ha sin egen klass i multiplayer.
+- **Klart när:** man väljer klass vid start och märker skillnaden: snabbare händer som Worker, billigare inköp och bättre försäljning som Manager.
+
 ### Next 4 – Reservdelar och reparation
 - [ ] Varje maskin har 2–3 delar som kan gå sönder (till exempel skalmaskinen: kugghjul, slipvals, drivrem). Billiga maskiner går oftare sönder.
 - [ ] Haveri visar vilken del som är trasig. Spelaren går dit, **öppnar luckan** (håll E), plockar ut den trasiga delen och sätter i en ny.
@@ -92,6 +100,7 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [ ] Uppgradering som låser upp ett fält utanför fabriken.
 - [ ] Plantera, vänta och skörda, för hand först och sedan med maskiner.
 - [ ] Egen potatis blir billigare per styck än inköpt, men tar tid och plats.
+- [ ] Farmer-klassens bonus kopplas in: 10 % snabbare odlingsarbete (`farmSpeed`) och 10 % billigare frön (`seedPrice`).
 - **Klart när:** odlingen sänker styckpriset märkbart men kräver planering.
 
 ### Next 9 – Kontorsuppgradering och supply chain
@@ -111,6 +120,7 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [ ] Välj teknik (till exempel en WebSocket-server som Colyseus) och var den ska köras.
 - [ ] Servern äger `G`. Klienterna skickar `act(...)` och visar andra spelares gubbar.
 - [ ] Rum med kod eller länk så att vänner kan gå med och hjälpas åt.
+- [ ] Varje spelare väljer klass när den går med. Worker- och Farmer-bonusen gäller den som gör jobbet, Managerns prisbonus gäller hela företaget när minst en Manager är med.
 - **Klart när:** två spelare i olika webbläsare kan jobba i samma fabrik samtidigt.
 
 ### Next 12 – Export
@@ -137,3 +147,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - 2026-12-12: Next 1 klar: spelet startar i ett träskjul (plankgolv, sadeltak, glödlampor, skrivbord som kontor) med en kortare linje, och allt handarbete görs genom att hålla in E med en mätare. Fritering: håll för att sänka ned, släpp för att lyfta. Sparningar från prototyp 2 börjar om (sparversion 3).
 - 2026-12-12: Next 2 klar: löpande klocka (Day N, 10 min per dag), potatis köps i paket med bulkrabatt och ligger i ett lager på 100 st, hyra, el, vatten och maskinunderhåll dras vid varje dagsskifte, dagens ekonomi visas på kontoret, och frivillig konkurs med slutskärm. Inköp görs tills vidare direkt vid skrivbordet; Next 3 flyttar det till datorn med leveranstid. Startkassa $60 och 20 potatisar, påspris $4–10 beroende på kvalitet, maskinpriserna halverade.
 - 2026-12-12: Next 3 klar: E vid skrivbordet öppnar kontorsdatorn (SpudOS) med flikarna Purchasing, Storage, Finances, Machine shop och Production. Potatis levereras cirka 45 s efter beställning och maskiner installeras vid stationen cirka 60 s efter köp. Stationspanelen (F) visar bara information. Leveranstider ligger i `DELIVERY` i config.js.
+- 2026-12-12: Next 3b klar: Otto ville ha tre spelarklasser. Worker jobbar 15 % snabbare i fabriken, Manager får 10 % bättre inköps- och försäljningspriser och Farmer får 10 % snabbare odling och billigare frön (förberett till Next 8). Fritering räknas inte som arbete som går snabbare, eftersom det handlar om rätt timing.

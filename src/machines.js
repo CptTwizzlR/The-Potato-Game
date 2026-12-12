@@ -7,6 +7,7 @@ import { G } from './state.js';
 import { lineRecipe } from './recipes.js';
 import { addCollider } from './collision.js';
 import { drawSign } from './world.js';
+import { loadModel, prepare } from './models.js';
 
 function frame(g, m, h) {
   for (const z of [-1.15, 1.15]) {
@@ -130,22 +131,72 @@ function addHatch(s, mg) {
 }
 // Luckan öppnas och stängs mjukt; den trasiga delen lyser.
 export function animateHatch(s, dt, blink) {
-  if (!s.door) return;
+  if (s.hatchAct) animateModelHatch(s, dt);
+  else if (!s.door) return;
+  else {
   const want = s.open ? -1.9 : 0;
   s.door.rotation.y += (want - s.door.rotation.y) * Math.min(1, dt * 6);
+  }
   for (const [id, g] of Object.entries(s.parts)) {
     const bad = s.broken && id === s.part;
-    g.traverse((o) => { if (o.material) { o.material.emissive.setHex(bad ? (blink ? 0xaa1100 : 0x440000) : 0); o.material.color.setHex(bad ? 0x8a3a2a : 0xb8bec4); } });
+    g.traverse((o) => { if (o.material) { o.material.emissive.setHex(bad ? (blink ? 0xaa1100 : 0x440000) : 0); o.material.color.setHex(bad ? 0x8a3a2a : (o.material.userData.c0 ?? 0xb8bec4)); } });
   }
+}
+// Blender-modellens lucka styrs av klippet HatchOpen, som spolas fram och tillbaka.
+function animateModelHatch(s, dt) {
+  s.hk += ((s.open ? 1 : 0) - s.hk) * Math.min(1, dt * 6);
+  s.hatchAct.time = s.hk * s.hatchAct.getClip().duration;
 }
 
 // Byt maskinnivå på en station (0 = handarbete).
 export function setTier(s, t) {
   s.data.tier = t;
   if (s.mg) { s.g.remove(s.mg); s.mg = null; }
-  s.sp.length = 0; s.band = null; s.oil = null; s.door = null; s.parts = {};
-  if (t > 0) { s.mg = new THREE.Group(); s.g.add(s.mg); BUILDERS[s.d.id](s.mg, s); addHatch(s, s.mg); }
+  s.sp.length = 0; s.band = null; s.oil = null; s.door = null; s.parts = {}; s.mixer = null; s.hatchAct = null;
+  if (t > 0) { s.mg = new THREE.Group(); s.g.add(s.mg); BUILDERS[s.d.id](s.mg, s); addHatch(s, s.mg); useMachineModel(s); }
   s.mp.visible = t === 0;
   if (s.busy && t > 0) { s.busy.g.visible = false; s.frying = false; s.t = 0; }
   drawSign(s);
+}
+
+// Next 7f: Blender-modellerna för maskinerna. Den procedurella maskinen byggs först och döljs när
+// modellen har laddats, så att spelet fungerar även om en fil saknas.
+const MODEL = { in: 'washer', skal: 'peeler', skiv: 'slicer', fry: 'fryer', krydd: 'seasoner', pase: 'bagger', salj: 'van' };
+function useMachineModel(s) {
+  const mg = s.mg, file = MODEL[s.d.id];
+  if (!file) return;
+  loadModel(file).then((g) => {
+    if (s.mg !== mg) return; // maskinen hann bytas medan filen laddade
+    const root = prepare(g.scene.clone(true));
+    // material som ändras per station (trasig del, olja, smakfärg) klonas så att stationerna inte delar dem
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const n = o.material.name || '';
+      if (n.startsWith('Part_') || n === 'Oil' || n === 'FlavorColor') {
+        o.material = o.material.clone();
+        o.material.userData.c0 = o.material.color.getHex();
+      }
+    });
+    if (s.d.id === 'salj') root.position.set(0.6, 0, -3.6); // skåpbilen står där den procedurella stod
+    const flavor = s.band ? s.band.material.color.getHex() : null;
+    for (const c of mg.children) c.visible = false;
+    mg.add(root);
+    s.sp.length = 0; s.door = null; s.oil = null; s.band = null;
+    s.parts = {};
+    for (const id of s.d.parts) { const n = root.getObjectByName('Part_' + id); if (n) s.parts[id] = n; }
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.material.name === 'Oil') s.oil = o;
+      if (o.material.name === 'FlavorColor') { s.band = o; if (flavor !== null) o.material.color.setHex(flavor); }
+    });
+    s.mixer = new THREE.AnimationMixer(root);
+    const clip = (n) => g.animations.find((a) => a.name === n);
+    // skåpbilen står parkerad, så hjulen ska inte snurra
+    if (clip('Run') && s.d.id !== 'salj') s.mixer.clipAction(clip('Run')).play();
+    if (clip('HatchOpen')) {
+      s.hatchAct = s.mixer.clipAction(clip('HatchOpen'));
+      s.hatchAct.setLoop(THREE.LoopOnce, 1); s.hatchAct.clampWhenFinished = true; s.hatchAct.play(); s.hatchAct.paused = true;
+      s.hk = s.open ? 1 : 0;
+    }
+  }).catch((e) => console.warn(`${file}.glb kunde inte laddas, behåller den procedurella maskinen`, e));
 }

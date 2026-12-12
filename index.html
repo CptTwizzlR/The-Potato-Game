@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Potato Game</title>
+<meta name="description" content="The Potato Game – driv en chipsfabrik i 3D, från potatis till färdig påse.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="start"><div class="card">
+<svg id="chip" viewBox="0 0 120 80" aria-hidden="true"><ellipse cx="60" cy="42" rx="52" ry="30" fill="#e8a93c"/><ellipse cx="54" cy="36" rx="38" ry="18" fill="#f3cf72"/><circle cx="40" cy="40" r="3" fill="#b8721e"/><circle cx="72" cy="30" r="2.5" fill="#b8721e"/><circle cx="80" cy="50" r="3" fill="#b8721e"/></svg>
+<h1>The Potato Game</h1>
+<p>Du startar med tomma händer: häll potatis på bandet, skala, skiva, fritera, krydda och påsa allt själv. Sälj påsarna, köp maskiner som tar över stegen, laga dem när de går sönder och bygg ut med fler linjer.</p>
+<ul>
+<li><b>WASD</b> gå, <b>Shift</b> spring, <b>mus</b> titta (klicka i bilden, eller dra)</li>
+<li><b>E</b> arbeta vid en station (håll E för att laga en trasig maskin)</li>
+<li><b>F</b> köp och uppgradera maskiner · <b>V</b> byt kamera · <b>T</b> dokumentärläge</li>
+</ul>
+<div class="seg"><button id="go1" class="on" disabled>Laddar…</button><button id="go3" disabled>Tredjeperson</button></div>
+<p class="dim">Prototyp 2. Priser och tider är tillfälliga. Framsteget sparas i den här webbläsaren.</p>
+</div></div>
+
+<div id="c"></div>
+<div id="stats" class="hud box">
+<div><span>Kassa</span><b class="big" id="hMoney">0 kr</b></div>
+<div><span>Sålda påsar</span><b class="big" id="hBags">0</b></div>
+<div><span>Kvalitet</span><b class="big" id="hQ">–</b></div>
+</div>
+<div id="alerts" class="hud"></div>
+<div id="goal" class="hud box"><small>Nästa mål</small><h3 id="gTitle" style="font-size:22px">–</h3><div id="gTxt" class="dim"></div></div>
+<div id="prompt" class="hud"></div>
+<div id="cross" class="hud"></div>
+<div id="keys" class="hud"><b>E</b> arbeta · <b>F</b> köp · <b>V</b> kamera: <span id="camName">förstaperson</span> · <b>T</b> dokumentär · <span id="lockHint">klicka i bilden för mus</span></div>
+<div id="cap" class="hud"><h2 id="capH"></h2><p id="capP"></p><p class="dim">Tryck T för att gå tillbaka</p></div>
+<div id="toast" class="hud"></div>
+<div id="panel" class="box" role="dialog" aria-label="Panel"><button id="x" aria-label="Stäng">Stäng</button><div id="pBody"></div></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+// Tangentbord och mus.
+import { renderer } from './engine.js';
+import { session } from './state.js';
+import { act, isAuto } from './logic.js';
+import { openPanel, closePanel } from './ui.js';
+import { P } from './player.js';
+import { clamp } from './engine.js';
+
+export const keys = {};
+const $ = (id) => document.getElementById(id);
+
+export function lockPointer() {
+  try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* stöds inte */ }
+}
+
+export function setMode(m) {
+  session.mode = m;
+  $('camName').textContent = m === 'fp' ? 'förstaperson' : 'tredjeperson';
+}
+
+export function initInput() {
+  addEventListener('keydown', (e) => {
+    if (!session.started) return;
+    keys[e.code] = true;
+    if (/Arrow|Space/.test(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    if (e.code === 'KeyV' && session.mode !== 'tour') setMode(session.mode === 'fp' ? 'tp' : 'fp');
+    if (e.code === 'KeyT') {
+      if (session.mode === 'tour') { session.mode = session.prevMode; $('cap').style.display = 'none'; }
+      else { closePanel(); session.prevMode = session.mode; session.mode = 'tour'; session.tour = { i: 0, t: 0 }; $('cap').style.display = 'block'; }
+    }
+    if (session.mode === 'tour') return;
+    const t = session.target;
+    if (e.code === 'KeyE') {
+      if (session.panel) { closePanel(); return; }
+      if (!t) return;
+      if (t === 'office') { openPanel('office'); return; }
+      if (!(t.broken && isAuto(t))) act('work', { s: t }); // trasig maskin lagas genom att hålla E (player.js)
+    }
+    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t) openPanel(t); }
+    if (e.code === 'Escape') closePanel();
+  });
+  addEventListener('keyup', (e) => { keys[e.code] = false; });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+  const cv = renderer.domElement;
+  let drag = false, lx = 0, ly = 0;
+  cv.addEventListener('click', () => { if (session.started && !session.panel && session.mode !== 'tour') lockPointer(); });
+  document.addEventListener('pointerlockchange', () => {
+    session.locked = document.pointerLockElement === cv;
+    $('lockHint').textContent = session.locked ? 'Esc släpper musen' : 'klicka i bilden för mus';
+  });
+  cv.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; });
+  addEventListener('pointerup', () => { drag = false; });
+  addEventListener('pointermove', (e) => {
+    let dx, dy;
+    if (session.locked) { dx = e.movementX; dy = e.movementY; }
+    else if (drag) { dx = e.clientX - lx; dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; }
+    else return;
+    P.yaw -= dx * 0.0024;
+    P.pitch = clamp(P.pitch - dy * 0.0024, -1.3, 1.2);
+  });
+}

@@ -1,0 +1,55 @@
+:root{--y:#f6c418;--k:#14161a;--p:rgba(18,20,24,.85);--r:#ff4a3d;--g:#43d17a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--k);color:#f3f1ea;font:15px/1.45 Barlow,system-ui,sans-serif}
+#c{position:fixed;inset:0}
+canvas{display:block;touch-action:none}
+.hud{position:fixed;pointer-events:none;z-index:2}
+.box{background:var(--p);border-left:4px solid var(--y);border-radius:4px;padding:10px 14px}
+h1,h2,h3,.big{font-family:'Barlow Condensed',system-ui,sans-serif;font-weight:700;margin:0;line-height:1.05}
+#stats{top:12px;left:12px;display:flex;gap:18px}
+#stats div span{display:block;font-size:13px;color:#b9b6ac}
+.big{font-size:28px}
+#goal{top:12px;right:12px;max-width:300px}
+#goal small,.dim{color:#b9b6ac;font-size:13px}
+#alerts{top:86px;left:12px;display:grid;gap:6px;max-width:340px}
+#alerts div{background:rgba(80,10,8,.88);border-left:4px solid var(--r);padding:6px 10px;border-radius:4px;font-weight:600}
+#prompt{left:50%;bottom:84px;transform:translateX(-50%);font:700 20px 'Barlow Condensed',sans-serif;background:var(--p);padding:8px 16px;border-radius:4px;display:none;text-align:center;max-width:calc(100vw - 24px)}
+#prompt b{color:var(--y)}
+#prompt .pb{height:6px;background:#3a3d42;border-radius:3px;margin-top:6px;overflow:hidden}
+#prompt .pb i{display:block;height:100%;background:var(--y)}
+#keys{left:12px;bottom:12px;font-size:13px;color:#d6d3c8;background:var(--p);padding:6px 10px;border-radius:4px}
+#keys b{color:var(--y)}
+#cross{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;opacity:.7;display:none}
+#cap{left:0;right:0;bottom:0;padding:28px max(16px,6vw) 48px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:none}
+#cap h2{font-size:clamp(32px,5vw,52px);color:var(--y)}
+#cap p{font-size:18px;max-width:62ch;margin:.4em 0 0}
+#toast{left:50%;top:70px;transform:translateX(-50%);background:var(--y);color:var(--k);font:700 20px 'Barlow Condensed',sans-serif;padding:8px 18px;border-radius:4px;opacity:0;transition:opacity .3s;max-width:calc(100vw - 24px);text-align:center}
+#panel{position:fixed;z-index:3;right:12px;top:50%;transform:translateY(-50%);width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;display:none}
+#panel h2{font-size:30px;color:var(--y)}
+#panel h3{font-size:20px;margin-top:14px}
+#panel p{margin:.5em 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;flex-wrap:wrap}
+.row b{font:700 22px 'Barlow Condensed',sans-serif}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.tier{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 0;border-top:1px solid #3a3d42}
+.tier small{grid-column:1;color:#b9b6ac}
+.tier button{grid-row:1/3;grid-column:2}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:2px solid #555a61;background:#2a2d32;color:#f3f1ea;cursor:pointer}
+button:hover{border-color:var(--y)}
+button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+button.on{background:var(--y);color:var(--k);border-color:var(--y)}
+button:disabled{opacity:.45;cursor:default;border-color:#555a61}
+button.wide{width:100%;margin-top:8px}
+.bad{color:#ffb3ab;font-weight:600}
+.ok{color:var(--g);font-weight:600}
+#x{position:absolute;right:8px;top:8px;min-height:36px;padding:0 10px}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(circle at 70% 30%,#3a2a0c,#14161a 70%);padding:16px;overflow:auto}
+#start .card{max-width:660px}
+#start h1{font-size:clamp(44px,9vw,84px);color:var(--y)}
+#start p{font-size:17px;max-width:58ch}
+#start ul{padding-left:1.1em;color:#d6d3c8}
+#start .seg{margin:18px 0}
+#start button{font-size:17px;min-height:52px;padding:0 22px}
+#chip{width:120px;height:80px;margin-bottom:8px}
+@media(max-width:640px){#goal{top:auto;bottom:52px;right:12px;left:12px;max-width:none}#keys{display:none}#stats{gap:10px}.big{font-size:22px}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}

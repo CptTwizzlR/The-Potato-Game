@@ -8,3 +8,26 @@ Du börjar med att göra varje steg för hand, säljer chipsen och köper maskin
 
 ## Styrning
 WASD gå · Shift spring · mus titta · E arbeta/laga · F köp och uppgradera · V byt kamera · T dokumentärläge
+
+## Kom igång
+```bash
+npm install
+npm run dev      # startar spelet på http://localhost:5173
+npm run build    # bygger till dist/
+```
+
+## Kodstruktur (`src/`)
+| Fil | Ansvar |
+|---|---|
+| `config.js` | Alla balansvärden: stationer, maskinnivåer, priser, tider |
+| `state.js` | Spelstatus `G` (sparas) och lokal `session` |
+| `logic.js` | Spelregler, bandet och `act()` – det enda stället som ändrar `G` |
+| `world.js` | Hallen, linjerna, stationerna och handarbetsbänkarna |
+| `machines.js` | 3D-modeller för maskinerna |
+| `items.js` | Potatis, skivor och påsar på bandet |
+| `player.js` | Spelarfiguren, rörelse och kameralägen |
+| `input.js` | Tangentbord och mus |
+| `ui.js` | HUD, uppmaningar och paneler |
+| `particles.js` | Ånga, skal, kryddor och mynt |
+| `engine.js` | Renderare, scen, ljus och hjälpfunktioner |
+| `main.js` | Startpunkt och spelloop |

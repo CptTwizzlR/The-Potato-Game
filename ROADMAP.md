@@ -25,8 +25,8 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 ## Steg
 
 ### Next 0 – Repo och struktur
-- [ ] Repo: `CptTwizzlR/the-potato-game` (privat, skapas av Otto), Vite-projekt, Three.js som beroende.
-- [ ] Dela upp prototypen i moduler: `state` (G + act), `world` (hall, linjer), `stations`, `player` (rörelse + kamera), `ui` (HUD + paneler), `config`.
+- [x] Repo: `CptTwizzlR/The-Potato-Game`, Vite-projekt, Three.js som beroende.
+- [x] Dela upp prototypen i moduler: `state` (G + act), `world` (hall, linjer), `stations`, `player` (rörelse + kamera), `ui` (HUD + paneler), `config`.
 - **Klart när:** `npm run dev` startar spelet och det beter sig som prototyp 2.
 
 ### Next 1 – Handarbete i alla steg
@@ -79,3 +79,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 ## Logg
 - 2026-12-12: Prototyp 1 (automatisk linje, kameraväxling, dokumentärläge) publicerad som privat artifact.
 - 2026-12-12: Prototyp 2 publicerad: täcker Next 1–4 i en fil (handarbete, maskiner i tre nivåer, haverier, tre linjer, sparning). Spelet heter nu The Potato Game. `prototyp1.html` är den gamla versionen.
+- 2026-12-12: Next 0 klar: Vite-projekt med koden uppdelad i moduler under `src/`, plus CLAUDE.md för Claude Code. Spelet beter sig som prototyp 2, så Next 1–4 är i praktiken på plats och behöver bara finslipas.

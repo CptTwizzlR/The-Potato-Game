@@ -1,0 +1,184 @@
+// Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
+import * as THREE from 'three';
+import { scene, rnd } from './engine.js';
+import { G, save, clearSave, newLine } from './state.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice } from './config.js';
+import { lines, buildLine, drawSign } from './world.js';
+import { setTier } from './machines.js';
+import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
+import { emit, pm } from './particles.js';
+import { toast } from './ui.js';
+import { P } from './player.js';
+
+export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl);
+export const isAuto = (s) => s.data.tier > 0;
+export const works = (s) => isAuto(s) && !s.broken;
+
+function maybeBreak(s) {
+  if (s.done > 5 && Math.random() < TIERS[s.data.tier].brk) {
+    s.broken = true; s.repair = 0;
+    toast(`${s.d.name} (linje ${s.line.i + 1}): ${s.d.fault.toLowerCase()}`);
+  }
+}
+
+const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < 0.95);
+
+function spawnPotato(line) {
+  const x = STATION_X[0] + 1.6;
+  if (!spotFree(line, x)) return false;
+  const it = { g: new THREE.Group(), x, inside: false, q: 1, fl: 0 };
+  scene.add(it.g);
+  setStage(it, 0);
+  placeOnBelt(it, line);
+  line.items.push(it);
+  return true;
+}
+
+// Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
+function finish(s, manualQ) {
+  const line = s.line, it = s.busy, ox = s.x + entryOffset(s.k);
+  if (!spotFree(line, ox)) return false;
+  const k = s.k, auto = isAuto(s);
+  if (k === 3) {
+    const q = auto ? TIERS[s.data.tier].q : manualQ;
+    it.q *= q;
+    setStage(it, 3);
+    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t));
+  } else {
+    if (auto) it.q *= TIERS[s.data.tier].q;
+    if (k === 4) it.fl = G.flavor;
+    setStage(it, k);
+    if (k === 4) it.mat.color.lerp(new THREE.Color(FLAVORS[it.fl].c), 0.18);
+  }
+  it.inside = false; it.x = ox;
+  placeOnBelt(it, line);
+  s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
+  if (auto) maybeBreak(s);
+  return true;
+}
+
+function sellCrate(line) {
+  const n = line.crate.length;
+  if (!n) return 0;
+  let sum = 0;
+  for (const c of line.crate) { sum += c.p; G.qs.push(c.q); }
+  while (G.qs.length > 12) G.qs.shift();
+  G.money += sum; G.sold += n;
+  line.crate.length = 0;
+  for (const m of line.pile) scene.remove(m);
+  line.pile.length = 0;
+  emit(26, 1.6, line.z, pm.coin, 12, { s: 0.6, v: 2, vy: 4, g: 10, life: 1, size: 0.09 });
+  toast(`+${sum} kr för ${n} påsar`);
+  save();
+  return sum;
+}
+
+export function updateLine(line, dt) {
+  const S = line.st;
+  const s0 = S[0];
+  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; maybeBreak(s0); } }
+  for (let k = 1; k < 6; k++) {
+    const s = S[k];
+    if (s.busy && works(s)) { s.t += dt; if (s.t >= ptime(s)) finish(s); }
+    else if (s.busy && !isAuto(s) && s.frying) { s.t += dt; s.busy.mat.color.copy(fryColor(s.t)); }
+  }
+  const s6 = S[6];
+  if (works(s6)) { s6.t += dt; if (s6.t >= ptime(s6)) { s6.t = 0; if (line.crate.length) { sellCrate(line); s6.done++; maybeBreak(s6); } } }
+
+  // bandet: varorna rör sig framåt, köar bakom varandra och väntar vid nästa station
+  const items = line.items;
+  items.sort((a, b) => b.x - a.x);
+  let ahead = 1e9;
+  for (const it of items) {
+    if (it.inside) continue;
+    let lim = ahead - 0.9;
+    if (it.stage < 5) {
+      const s = S[it.stage + 1], en = s.x - entryOffset(s.k);
+      if (it.x <= en + 0.001) {
+        lim = Math.min(lim, en);
+        if (it.x >= en - 0.01 && !s.busy && (!isAuto(s) || !s.broken)) {
+          it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
+          if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
+          continue;
+        }
+      }
+    } else {
+      lim = Math.min(lim, BELT_END);
+      if (it.x >= BELT_END - 0.01 && line.crate.length < CRATE_SIZE) {
+        it.done = true;
+        const k = line.crate.length;
+        line.crate.push({ p: bagPrice(it.q), q: it.q });
+        it.g.position.set(25.3 + (k % 4) * 0.45, 0.5 + Math.floor(k / 12) * 0.25, line.z - 0.6 + (Math.floor(k / 4) % 3) * 0.6);
+        it.g.rotation.set(-Math.PI / 2 + rnd(-0.2, 0.2), 0, rnd(-0.4, 0.4));
+        line.pile.push(it.g);
+        continue;
+      }
+    }
+    it.x = Math.min(it.x + BELT_SPEED * dt, Math.max(it.x, lim));
+    it.g.position.x = it.x;
+    ahead = it.x;
+  }
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].done) items.splice(i, 1);
+}
+
+// Håll E vid en trasig maskin.
+export function holdRepair(s, dt) {
+  s.repair += dt / 1.8;
+  if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
+  if (s.repair >= 1) { s.broken = false; s.repair = 0; toast(s.d.name + ' lagad!'); }
+}
+
+function work(s) {
+  if (s.k === 0) { if (spawnPotato(s.line)) { s.done++; P.stamp = 0.25; } else toast('Bandet är fullt vid intaget'); return; }
+  if (s.k === 6) { if (sellCrate(s.line)) P.stamp = 0.25; else toast('Lådan är tom'); return; }
+  if (!s.busy) return;
+  P.stamp = 0.25;
+  const bx = s.x, bz = s.z + 1.05;
+  if (s.k === 3) {
+    if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
+    else {
+      const tt = s.t;
+      if (finish(s, fryQuality(tt))) toast(tt < 2.5 ? 'Blekt och segt…' : tt > 5 ? 'Bränt!' : 'Perfekt gyllene!');
+      else toast('Bandet är fullt efter fritösen');
+    }
+    return;
+  }
+  s.prog++;
+  s.busy.g.position.y += 0.08;
+  if (s.k === 1) emit(bx, 1.2, bz, pm.peel, 5, { s: 0.2, v: 1.4, vy: 1.8, g: 9, life: 0.7, size: 0.05 });
+  if (s.k === 2) emit(bx, 1.2, bz, pm.chip, 4, { s: 0.2, v: 1, vy: 1.5, g: 9, life: 0.6, size: 0.05 });
+  if (s.k === 4) emit(bx, 1.5, bz, pm.dust[G.flavor], 8, { s: 0.25, v: 0.4, vy: -0.5, life: 0.8, size: 0.04 });
+  if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 3, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
+  if (s.prog >= s.d.n && !finish(s)) { s.prog = s.d.n - 1; toast('Bandet är fullt, vänta lite'); }
+}
+
+// Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
+export function act(type, a = {}) {
+  const s = a.s;
+  switch (type) {
+    case 'work': work(s); break;
+    case 'buy': {
+      const c = buyCost(s.k, a.t);
+      if (G.money < c || a.t <= s.data.tier) return;
+      G.money -= c; s.broken = false; setTier(s, a.t);
+      toast(`${STATIONS[s.k].name}: ${TIERS[a.t].n} maskin installerad`); save(); break;
+    }
+    case 'upgrade': {
+      const c = upgradeCost(s.k, s.data.tier, s.data.lvl);
+      if (!isAuto(s) || s.data.lvl >= MAX_LEVEL || G.money < c) return;
+      G.money -= c; s.data.lvl++; drawSign(s);
+      toast(`${STATIONS[s.k].name} uppgraderad till nivå ${s.data.lvl + 1}`); save(); break;
+    }
+    case 'flavor':
+      G.flavor = a.v;
+      for (const l of lines) if (l) { const k = l.st[4]; if (k.band) k.band.material.color.set(FLAVORS[a.v].c); if (k.shaker) k.shaker.material.color.set(FLAVORS[a.v].c); }
+      save(); break;
+    case 'line': {
+      const i = G.lines.length;
+      if (i >= LINE_Z.length || G.money < LINE_COST[i]) return;
+      G.money -= LINE_COST[i]; G.lines.push(newLine()); buildLine(i);
+      toast(`Linje ${i + 1} byggd!`); save(); break;
+    }
+    case 'reset': clearSave(); location.reload(); break;
+  }
+}

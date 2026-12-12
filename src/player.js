@@ -1,0 +1,98 @@
+// Spelarfiguren, rörelse och kameralägen (förstaperson, tredjeperson, dokumentär).
+import * as THREE from 'three';
+import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
+import { collide } from './collision.js';
+import { session } from './state.js';
+import { OFFICE } from './config.js';
+import { lines } from './world.js';
+import { keys } from './input.js';
+import { holdRepair, isAuto } from './logic.js';
+import { closePanel } from './ui.js';
+
+export const P = { x: -30, z: 3.2, yaw: -Math.PI / 2, pitch: -0.15, walk: 0, stamp: 0 };
+
+const body = new THREE.Group();
+scene.add(body);
+const suit = M(0x2f5f9e), skin = M(0xe2b48c), pants = M(0x24324a);
+const legL = box(0.22, 0.8, 0.24, pants, -0.13, 0.8, 0, body), legR = box(0.22, 0.8, 0.24, pants, 0.13, 0.8, 0, body);
+legL.geometry.translate(0, -0.4, 0); legR.geometry.translate(0, -0.4, 0);
+box(0.56, 0.7, 0.32, suit, 0, 1.15, 0, body);
+box(0.58, 0.12, 0.34, M(0xf6c418, { emissive: 0x6a5000 }), 0, 1.25, 0, body);
+const armL = box(0.16, 0.7, 0.18, suit, -0.37, 1.47, 0, body), armR = box(0.16, 0.7, 0.18, suit, 0.37, 1.47, 0, body);
+armL.geometry.translate(0, -0.33, 0); armR.geometry.translate(0, -0.33, 0);
+mesh(new THREE.SphereGeometry(0.2, 14, 10), skin, 0, 1.72, 0, body);
+mesh(new THREE.SphereGeometry(0.23, 14, 8, 0, 6.283, 0, 1.57), mat.yel, 0, 1.8, 0, body);
+cyl(0.3, 0.3, 0.03, mat.yel, 0, 1.8, -0.03, body);
+
+const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
+
+export function updatePlayer(dt) {
+  let mx = 0, mz = 0;
+  const can = !session.panel && session.mode !== 'tour';
+  if (can) {
+    if (keys.KeyW || keys.ArrowUp) mz++;
+    if (keys.KeyS || keys.ArrowDown) mz--;
+    if (keys.KeyA) mx--;
+    if (keys.KeyD) mx++;
+    if (keys.ArrowLeft) P.yaw += 1.8 * dt;
+    if (keys.ArrowRight) P.yaw -= 1.8 * dt;
+  }
+  const sp = keys.ShiftLeft || keys.ShiftRight ? 7 : 4.2;
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  const l = Math.hypot(mx, mz) || 1, moving = mx || mz;
+  P.x += ((fx * mz + rx * mx) / l) * sp * dt;
+  P.z += ((fz * mz + rz * mx) / l) * sp * dt;
+  collide(P, 0.4);
+
+  // animation: gång och "stamp" när man arbetar
+  P.walk += moving ? dt * sp * 2.2 : 0;
+  const sw = moving ? Math.sin(P.walk) * 0.6 : 0;
+  P.stamp = Math.max(0, P.stamp - dt);
+  const st = P.stamp > 0 ? -1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
+  legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw + st; armR.rotation.x = sw + st;
+  body.position.set(P.x, 0, P.z); body.rotation.y = P.yaw;
+
+  // närmaste station eller kontoret
+  let target = null, bd = 2;
+  if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
+  for (const ln of lines) if (ln) for (const s of ln.st) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
+  session.target = target;
+
+  if (target && target !== 'office' && target.broken && isAuto(target) && keys.KeyE && can) {
+    if (!P.stamp) P.stamp = 0.25;
+    holdRepair(target, dt);
+  }
+  const pnl = session.panel;
+  if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
+  if (pnl === 'office' && officeDist() > 4) closePanel();
+}
+
+const tmp = new THREE.Vector3();
+const shots = [[-3.5, 2.2, 4.5, 3, 1.8, 6.5], [3.5, 5.5, 5, -2, 3, 6], [-4, 1.4, 3.2, 4, 1.6, 3.6]];
+
+export function updateCamera(dt) {
+  const mode = session.mode;
+  body.visible = mode !== 'fp';
+  document.getElementById('cross').style.display = mode === 'fp' && session.started && !session.panel ? 'block' : 'none';
+  const sh = P.stamp > 0 ? Math.sin(P.stamp * 60) * 0.015 : 0;
+  if (mode === 'fp') {
+    cam.position.set(P.x, 1.68 + Math.abs(Math.sin(P.walk)) * 0.04 + sh, P.z);
+    cam.rotation.set(P.pitch - sh, P.yaw, 0);
+  } else if (mode === 'tp') {
+    const p = clamp(P.pitch, -1.1, 0.5), d = 5.5;
+    const dx = -Math.sin(P.yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(P.yaw) * Math.cos(p);
+    tmp.set(P.x - dx * d, 2.4 - dy * d, P.z - dz * d);
+    tmp.x = clamp(tmp.x, -33.5, 33.5); tmp.z = clamp(tmp.z, -14.6, 14.6); tmp.y = clamp(tmp.y, 0.4, 9.5);
+    cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
+    cam.lookAt(P.x + dx * 2, 1.6 + dy * 2, P.z + dz * 2);
+  } else {
+    const tour = session.tour;
+    tour.t += dt;
+    if (tour.t > 8) { tour.t = 0; tour.i = (tour.i + 1) % 7; }
+    const s = lines[0].st[tour.i], k = tour.t / 8, c = shots[tour.i % 3];
+    cam.position.set(s.x + c[0] + (c[3] - c[0]) * k, c[1] + (c[4] - c[1]) * k, s.z + c[2] + (c[5] - c[2]) * k);
+    cam.lookAt(s.x, 1.8, s.z);
+    document.getElementById('capH').textContent = `${tour.i + 1}. ${s.d.name}`;
+    document.getElementById('capP').textContent = s.d.info;
+  }
+}

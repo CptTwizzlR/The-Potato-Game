@@ -65,10 +65,10 @@ def build():
     y = -HD
     row = 0
     while y < HD - 1e-6:
-        w = min(0.2, HD - y)
+        w = min(0.3, HD - y)
         x = -HW - random.uniform(0, 2.5)
         while x < HW:
-            ln = random.choice((2.4, 3.0, 3.6))
+            ln = random.choice((4.2, 5.4, 6.0))
             x0, x1 = max(x, -HW), min(x + ln, HW)
             box("FloorBoard", (x1 - x0 - 0.01, w - 0.012, 0.04), ((x0 + x1) / 2, y + w / 2, -0.02 + random.uniform(-0.003, 0.003)),
                 random.choice(floor_tones), static, bevel=0)
@@ -97,7 +97,7 @@ def build():
             dy = random.uniform(-0.01, 0.01)
             for (a, b) in segs:
                 if b - a > 0.01:
-                    box("WallBoard", (w - 0.012, T, b - a), (cx, yw + dy, (a + b) / 2), mat, static, bevel=0.006)
+                    box("WallBoard", (w - 0.012, T, b - a), (cx, yw + dy, (a + b) / 2), mat, static, bevel=0)
             x += w
 
     front_holes = [(DOOR_X - 1, DOOR_X + 1, 0, 3.0)]
@@ -112,7 +112,7 @@ def build():
             w = min(BOARD, HD + T - yy)
             cy = yy + w / 2
             top = WALL_H + (ROOF_H - WALL_H) * (1 - abs(cy) / HD)
-            box("GableBoard", (T, w - 0.012, top), (xw, cy, top / 2), random.choice(tones), static, bevel=0.006)
+            box("GableBoard", (T, w - 0.012, top), (xw, cy, top / 2), random.choice(tones), static, bevel=0)
             yy += w
 
     # reglar: hammarband, hörnstolpar och stolpar var fjärde meter
@@ -151,7 +151,7 @@ def build():
             dist = -over + t * (slope + over)          # längs taket från takfoten
             py = sgn * (HD - dist * math.cos(ang))
             pz = WALL_H + dist * math.sin(ang) + 0.1
-            box("Shingle", (W + 2 * over, 0.36, 0.05), (0, py, pz), roof if i % 2 else roof2, static, bevel=0.01,
+            box("Shingle", (W + 2 * over, 0.36, 0.05), (0, py, pz), roof if i % 2 else roof2, static, bevel=0,
                 rot=(-sgn * (ang + 0.04), 0, 0))
     box("RidgeCap", (W + 2 * over, 0.4, 0.08), (0, 0, ROOF_H + 0.16), roof2, static, bevel=0.02)
 

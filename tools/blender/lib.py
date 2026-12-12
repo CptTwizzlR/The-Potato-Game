@@ -6,6 +6,7 @@ Modellens framsida pekar mot -Y i Blender, vilket blir +Z i Three.js
 (samma håll som spelarens kamera tittar på maskinerna från).
 """
 import math
+import os
 
 import bmesh
 import bpy
@@ -33,7 +34,7 @@ def hex_rgb(h):
     return (lin((h >> 16) & 255), lin((h >> 8) & 255), lin(h & 255), 1.0)
 
 
-def material(name, color, metal=0.15, rough=0.55, emit=None, emit_strength=1.0):
+def material(name, color, metal=0.15, rough=0.55, emit=None, emit_strength=1.0, alpha=1.0):
     """PBR-material som exporteras rakt till MeshStandardMaterial i Three.js."""
     if name in _mats:
         return _mats[name]
@@ -46,6 +47,8 @@ def material(name, color, metal=0.15, rough=0.55, emit=None, emit_strength=1.0):
     if emit is not None:
         bsdf.inputs["Emission Color"].default_value = hex_rgb(emit)
         bsdf.inputs["Emission Strength"].default_value = emit_strength
+    if alpha < 1.0:
+        bsdf.inputs["Alpha"].default_value = alpha   # exporteras som alphaMode BLEND
     _mats[name] = m
     return m
 
@@ -270,6 +273,7 @@ def export_glb(path):
         export_yup=True,
         export_extras=True,            # custom properties -> userData i Three.js
         export_cameras=False,
+        export_texcoords=False,        # inga texturer, så UV behövs inte (mindre filer)
         export_lights=False,
     )
 
@@ -281,7 +285,7 @@ def preview(path, target=(0, 0, 1.6), dist=8.5, res=(1200, 900), frame=1, cam=No
     sc.frame_set(frame)
     sc.render.engine = "CYCLES"
     sc.cycles.device = "CPU"
-    sc.cycles.samples = 64
+    sc.cycles.samples = int(os.environ.get("PREVIEW_SAMPLES", 64))
     sc.cycles.use_denoising = True
     sc.render.resolution_x, sc.render.resolution_y = res
     sc.render.film_transparent = False
@@ -354,3 +358,25 @@ def dome(name, r, loc, mat, parent=None, scale=(1, 1, 1), seg=24):
     obj.location = loc
     obj.scale = scale
     return _finish(obj, mat, 0, parent, smooth_angle=80)
+
+
+def arc_shell(name, r, length, a0, a1, loc, mat, parent=None, thickness=0.02, seg=24):
+    """Del av ett cylinderskal längs X, från vinkel a0 till a1 (radianer, 0 = +Y, π/2 = +Z)."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rows = []
+    for i in range(seg + 1):
+        a = a0 + (a1 - a0) * i / seg
+        y, z = math.cos(a) * r, math.sin(a) * r
+        rows.append((bm.verts.new((-length / 2, y, z)), bm.verts.new((length / 2, y, z))))
+    for (a, b), (c, d) in zip(rows, rows[1:]):
+        bm.faces.new((a, b, d, c))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    obj.location = loc
+    obj = _finish(obj, mat, 0, parent, smooth_angle=60)
+    sol = obj.modifiers.new("Wall", "SOLIDIFY")
+    sol.thickness = thickness
+    return obj

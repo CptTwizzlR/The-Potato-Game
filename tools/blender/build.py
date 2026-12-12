@@ -10,6 +10,8 @@ GLB hamnar i public/models/<namn>.glb, bilder i docs/models/.
 """
 import importlib
 import os
+import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,6 +21,19 @@ sys.path[:0] = [HERE, os.path.join(HERE, "models")]
 import bpy  # noqa: E402
 
 import lib  # noqa: E402
+
+
+def pack(path):
+    """Krymper GLB-filen med gltfpack (kvantiserade vertexar, KHR_mesh_quantization,
+    som Three.js r128 läser utan extra avkodare). Namn, material och extras behålls.
+    Hoppas över om gltfpack saknas: npm i -g gltfpack, eller sätt GLTFPACK=/sökväg."""
+    exe = os.environ.get("GLTFPACK") or shutil.which("gltfpack")
+    if not exe:
+        print("[build] gltfpack saknas, filen packas inte")
+        return
+    tmp = path + ".tmp.glb"
+    subprocess.run([exe, "-i", path, "-o", tmp, "-kn", "-km", "-ke"], check=True, capture_output=True)
+    os.replace(tmp, path)
 
 
 def main(argv):
@@ -37,6 +52,7 @@ def main(argv):
         mod.build()
         out = os.path.join(ROOT, "public", "models", f"{name}.glb")
         lib.export_glb(out)
+        pack(out)
         print(f"[build] {out} ({os.path.getsize(out) // 1024} KB)")
         if want_preview:
             p = getattr(mod, "PREVIEW", {})

@@ -25,17 +25,37 @@ function planks(w, h, base, n, vertical) {
   });
 }
 
-export function buildPremises() {
-  const P = PLACE, hw = P.w / 2, hd = P.d / 2;
+// Betonggolv med fläckar och målade gångstråk.
+function concrete(w, h, lines) {
+  return ctex(w, h, (g) => {
+    g.fillStyle = '#8d8f8c'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '255,255,255'},${Math.random() * 0.06})`; g.fillRect(Math.random() * w, Math.random() * h, 6, 6); }
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, w, 2); g.fillRect(0, 0, 2, h);
+    if (lines) { g.fillStyle = '#e0b81c'; g.fillRect(0, h - 14, w, 6); }
+  });
+}
+// Korrugerad plåt (verkstad) eller släta väggpaneler (fabrikshall).
+function sheet(w, h, base, ribs) {
+  return ctex(w, h, (g) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < ribs; i++) {
+      g.fillStyle = 'rgba(0,0,0,.14)'; g.fillRect((i * w) / ribs, 0, w / ribs / 3, h);
+      g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect((i * w) / ribs + w / ribs / 3, 0, 3, h);
+    }
+  });
+}
 
-  // golv av plankor
-  const ft = planks(256, 256, 1, 8, false);
+export function buildPremises() {
+  const P = PLACE, hw = P.w / 2, hd = P.d / 2, st = P.style;
+
+  // golv: plankor i skjulet, betong i verkstaden och hallen
+  const ft = st === 'wood' ? planks(256, 256, 1, 8, false) : concrete(256, 256, st === 'factory');
   ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(P.w / 4, P.d / 4);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.d), M(0xffffff, { map: ft, roughness: 0.95 }));
   fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
 
-  // väggar av stående bräder
-  const wt = planks(256, 256, 3, 10, true);
+  // väggar: stående bräder, plåt eller paneler
+  const wt = st === 'wood' ? planks(256, 256, 3, 10, true) : st === 'metal' ? sheet(256, 256, '#5d7184', 16) : sheet(256, 256, '#c9ccc8', 4);
   wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(P.w / 5, 1);
   const wm = M(0xffffff, { map: wt, roughness: 0.95 });
   const wt2 = wt.clone(); wt2.needsUpdate = true; wt2.repeat.set(P.d / 5, 1);
@@ -47,7 +67,7 @@ export function buildPremises() {
   // gavlar (trianglar ovanför kortväggarna)
   const gable = new THREE.Shape([new THREE.Vector2(-hd, 0), new THREE.Vector2(hd, 0), new THREE.Vector2(0, P.roofH - P.wallH)]);
   for (const x of [-hw - 0.15, hw + 0.15]) {
-    const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(0x7c5030, { roughness: 0.95, side: THREE.DoubleSide }));
+    const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(st === 'wood' ? 0x7c5030 : st === 'metal' ? 0x52657a : 0xb9bcb8, { roughness: 0.95, side: THREE.DoubleSide }));
     gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
   }
   addCollider(-hw - 5, -hw, -hd - 5, hd + 5); addCollider(hw, hw + 5, -hd - 5, hd + 5);
@@ -55,14 +75,14 @@ export function buildPremises() {
 
   // sadeltak med takstolar (kastar inga skuggor så att solen lyser in)
   const slope = Math.hypot(hd, P.roofH - P.wallH), ang = Math.atan2(P.roofH - P.wallH, hd);
-  const roofM = M(0x5e4128, { roughness: 1, side: THREE.DoubleSide });
+  const roofM = M(st === 'wood' ? 0x5e4128 : st === 'metal' ? 0x46505a : 0x6d7378, { roughness: 1, side: THREE.DoubleSide });
   for (const sgn of [-1, 1]) {
     const r = new THREE.Mesh(new THREE.PlaneGeometry(P.w + 1, slope + 0.6), roofM);
     r.rotation.order = 'YXZ'; r.rotation.x = -Math.PI / 2 + sgn * -ang;
     r.position.set(0, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
     scene.add(r);
   }
-  const beam = M(0x4a321e, { roughness: 1 });
+  const beam = st === 'wood' ? M(0x4a321e, { roughness: 1 }) : M(0x3d6f9e, { metalness: 0.5, roughness: 0.5 }); // träbjälkar eller blå stålbalkar
   for (let x = -hw + 2; x < hw; x += 4) {
     box(0.18, 0.18, P.d, beam, x, P.wallH - 0.1, 0).castShadow = false;
     for (const sgn of [-1, 1]) {
@@ -73,11 +93,16 @@ export function buildPremises() {
   box(P.w, 0.2, 0.2, beam, 0, P.roofH - 0.15, 0).castShadow = false;
 
   // glödlampor i taket
+  // skjulet har glödlampor, större lokaler har lysrörsarmaturer
   const bulbM = M(0xfff2c0, { emissive: 0xffd27a, emissiveIntensity: 2 });
-  for (let x = -hw + 5; x < hw; x += 8) {
-    box(0.02, 1.6, 0.02, mat.dark, x, P.roofH - 1, 2);
-    mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbM, x, P.roofH - 1.9, 2).castShadow = false;
-    const pl = new THREE.PointLight(0xffd8a0, 0.55, 16, 2); pl.position.set(x, P.roofH - 2.1, 2); scene.add(pl);
+  const tubeM = M(0xffffff, { emissive: 0xeef4ff, emissiveIntensity: 1.6 });
+  const rows = st === 'wood' ? [2] : P.lineZ.map((z) => z + 1);
+  for (const lz of rows) for (let x = -hw + 5; x < hw; x += 8) {
+    box(0.02, 1.6, 0.02, mat.dark, x, P.roofH - 1, lz);
+    if (st === 'wood') mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbM, x, P.roofH - 1.9, lz).castShadow = false;
+    else box(2.2, 0.08, 0.25, tubeM, x, P.roofH - 1.85, lz).castShadow = false;
+    const pl = new THREE.PointLight(st === 'wood' ? 0xffd8a0 : 0xf2f6ff, st === 'wood' ? 0.55 : 0.5, st === 'wood' ? 16 : 22, 2);
+    pl.position.set(x, P.roofH - 2.1, lz); scene.add(pl);
   }
 
   // små fönster och en dörr
@@ -93,7 +118,7 @@ export function buildPremises() {
     g.fillText('THE POTATO GAME', w / 2, h / 2 + 6);
   });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: sg }));
-  sm.position.set(0, 3.7, -hd + 0.05); scene.add(sm);
+  sm.position.set(0, P.wallH - 0.8, -hd + 0.05); scene.add(sm);
 
   // kontorshörna: ett enkelt skrivbord
   box(1.8, 0.08, 0.8, mat.wood, OFFICE.x, 0.85, OFFICE.z + 1.4);
@@ -113,7 +138,7 @@ export function buildPremises() {
 
   // potatissäckar längs bakväggen
   const sack = M(0xa88a5c, { roughness: 1 });
-  for (let i = 0; i < 5; i++) mesh(new THREE.SphereGeometry(0.5, 10, 8), sack, -19.5 + (i % 3) * 1, 0.36, -5.5 + Math.floor(i / 3) * 0.9).scale.set(1, 0.7, 0.8);
+  for (let i = 0; i < 5; i++) mesh(new THREE.SphereGeometry(0.5, 10, 8), sack, -hw + 1.5 + (i % 3) * 1, 0.36, -hd + 1 + Math.floor(i / 3) * 0.9).scale.set(1, 0.7, 0.8);
 
   beltTex = ctex(128, 64, (g, w, h) => {
     g.fillStyle = '#2a2d30'; g.fillRect(0, 0, w, h);

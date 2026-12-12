@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES } from './config.js';
 import { lines, buildLine, drawSign, setBelt } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
@@ -340,6 +340,22 @@ export function act(type, a = {}) {
     case 'deliver': deliver(); break;
     case 'repair': repairStep(s, a.dt); break;
     case 'carry': carryAt(s); break;
+    case 'move': { // flytta till nästa lokal. Maskinerna följer med; varor i produktion blir potatis igen.
+      const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
+      if (!nx || G.money < cost) return;
+      spend('building', cost);
+      let back = session.carry.length;
+      for (const l of lines) if (l) {
+        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + (st.busy ? 1 : 0), 0);
+        if (l.crate.length) sellCrate(l);
+      }
+      G.stock.potatoes += back;
+      G.premises = PLACE.next;
+      save();
+      session.moving = nx.name;
+      setTimeout(() => location.reload(), 900);
+      break;
+    }
     case 'buyCarry': { // bärredskap: korg, trälåda
       const lv = a.lv, c = CARRY[lv];
       if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry') || G.money < price(c.price)) return;

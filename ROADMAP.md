@@ -84,10 +84,10 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - [x] Mått: 1 enhet = 1 meter, spelaren cirka 1,9 m. Samma mått gäller för Blender-modellerna i `public/models`.
 - **Klart när:** man börjar med att bära potatis mellan borden, och känner att korg och band är riktiga uppgraderingar.
 
-### Next 5 – Utbyggnad: från skjul till fabrik
-- [ ] Köp större lokaler i steg: träskjul → verkstad → fabrikshall.
-- [ ] Större lokal ger plats för längre linjer, fler linjer och större lager, men högre hyra.
-- [ ] Flytt eller ombyggnad sker via datorn. Maskinerna följer med.
+### Next 5 – Utbyggnad: från skjul till fabrik ✅
+- [x] Köp större lokaler i steg: träskjul → verkstad → fabrikshall.
+- [x] Större lokal ger plats för längre linjer, fler linjer och större lager, men högre hyra.
+- [x] Flytt eller ombyggnad sker via datorn. Maskinerna följer med.
 - **Klart när:** man känner att man har jobbat sig upp från skjulet, och det finns ett tydligt nästa mål.
 
 ### Next 6 – Fler sorters chips och recept
@@ -160,3 +160,4 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - 2026-12-12: Next 3b klar: Otto ville ha tre spelarklasser. Worker jobbar 15 % snabbare i fabriken, Manager får 10 % bättre inköps- och försäljningspriser och Farmer får 10 % snabbare odling och billigare frön (förberett till Next 8). Fritering räknas inte som arbete som går snabbare, eftersom det handlar om rätt timing.
 - 2026-12-12: Next 4 klar: varje maskin har 2–3 delar (`parts` i STATIONS, priser i `PARTS`). Vid haveri går en slumpad del sönder och sparas i `G.lines[].st[].broken`. Reparation: håll E för att öppna luckan, håll sedan E för att byta delen, om den finns i lagret. Delar beställs under Purchasing på datorn och levereras efter cirka 30 s.
 - 2026-12-12: Next 4b klar (Ottos feedback): mindre potatis, lägre band, spärr före varje station, start utan band med hyllor och bärande (Q), korg och trälåda som bärredskap, transportband att köpa per linje. Äldre sparningar behåller sitt band.
+- 2026-12-12: Next 5 klar: tre lokaler i `PREMISES` (Wooden shed, Workshop $600 med 2 linjer och plåtväggar, Factory hall $3000 med 3 långa linjer och betonggolv). Flytten görs i Machine shop på datorn; spelet sparar och laddar om i den nya lokalen. Maskiner, band och linjer följer med, och varor i produktion blir potatis igen. Nästa mål visas i målrutan.

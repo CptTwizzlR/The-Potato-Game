@@ -42,24 +42,54 @@ export const PARTS = {
 };
 export const REPAIR = { open: 1.0, replace: 2.0 }; // sekunder man håller E för att öppna luckan och byta delen
 
-// Lokaler. Spelet börjar i träskjulet; större lokaler kommer i Next 5.
+// Lokaler. Spelet börjar i träskjulet och byggs ut i steg (Next 5): skjul → verkstad → fabrikshall.
+// Flytten sker via kontorsdatorn och maskinerna följer med. Mått i meter.
+const evenX = (n, step, x0) => Array.from({ length: n }, (_, i) => x0 + i * step);
 export const PREMISES = {
   shed: {
-    name: 'Wooden shed',
+    name: 'Wooden shed', style: 'wood', next: 'workshop',
     w: 42, d: 13, wallH: 4.5, roofH: 8, // innermått och höjder
     lineZ: [-0.5], // linjernas z-läge
+    lineCost: [0], // pris för att bygga varje linje
     stationX: [-16, -11, -6, 0, 6, 11, 17], // stationernas x-läge längs linjen
-    beltStart: -19.5,
     office: { x: -18.5, z: 4.4 },
     rent: 25, // hyra per speldag
     storage: 100, // max antal potatisar i lagret
-    start: { x: -18.5, z: 2.4, yaw: -Math.PI / 2 },
+    price: 0,
+  },
+  workshop: {
+    name: 'Workshop', style: 'metal', next: 'hall',
+    w: 56, d: 22, wallH: 6, roofH: 9.5,
+    lineZ: [-6, 3],
+    lineCost: [0, 300],
+    stationX: [-20, -13.5, -7, 0, 7, 13.5, 21],
+    office: { x: -25.5, z: 8.9 },
+    rent: 70, storage: 400,
+    price: 600, d1: 'Two lines, storage for 400 potatoes. Rent $70 per day.',
+  },
+  hall: {
+    name: 'Factory hall', style: 'factory', next: null,
+    w: 72, d: 34, wallH: 9, roofH: 13,
+    lineZ: [-11, -2, 7],
+    lineCost: [0, 300, 700],
+    stationX: evenX(7, 8.5, -26).map((x, i) => (i === 6 ? x + 1 : x)),
+    office: { x: -33.5, z: 14.9 },
+    rent: 160, storage: 1500,
+    price: 3000, d1: 'Three long lines, storage for 1,500 potatoes. Rent $160 per day.',
   },
 };
-export const PLACE = PREMISES.shed;
+// Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
+function savedPremises() {
+  try { const s = JSON.parse(localStorage.getItem('potatogame-v4')); return (s && !s.bankrupt && PREMISES[s.premises] && s.premises) || 'shed'; } catch (e) { return 'shed'; }
+}
+export const PREMISES_ID = savedPremises();
+export const PLACE = PREMISES[PREMISES_ID];
+PLACE.start = { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
+PLACE.beltStart = PLACE.stationX[0] - 3.5;
+
 export const STATION_X = PLACE.stationX;
 export const LINE_Z = PLACE.lineZ;
-export const LINE_COST = [0];
+export const LINE_COST = PLACE.lineCost;
 export const BELT_START = PLACE.beltStart;
 export const CRATE_X = STATION_X[6];
 export const BELT_END = CRATE_X - 1.8;

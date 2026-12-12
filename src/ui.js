@@ -1,6 +1,6 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES } from './config.js';
 import { lines } from './world.js';
 import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap } from './logic.js';
 import { fryColor } from './items.js';
@@ -136,10 +136,18 @@ function tabShop() {
       return `<div class="mrow"><div><b>${s.k + 1}. ${s.d.name}</b><small>${now}</small></div>${ctl}</div>`;
     }).join('');
   }
-  h += `<h3>Premises</h3>` + (G.lines.length < LINE_Z.length
-    ? `<button class="wide" data-a="line" ${G.money < price(LINE_COST[G.lines.length]) ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(price(LINE_COST[G.lines.length]))}</button>`
-    : `<p class="dim">${PLACE.name}: room for one line and ${PLACE.storage} potatoes. Rent ${money(PLACE.rent)} per day. Bigger premises are coming later.</p>`);
-  return h;
+  if (G.lines.length < LINE_Z.length) h += `<h3>New line</h3><button class="wide" data-a="line" ${G.money < price(LINE_COST[G.lines.length]) ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(price(LINE_COST[G.lines.length]))}</button>`;
+  return h + premisesBox();
+}
+
+// Lokalen och nästa steg: skjul → verkstad → fabrikshall.
+function premisesBox() {
+  const nx = PREMISES[PLACE.next];
+  let h = `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.storage} potatoes. Rent ${money(PLACE.rent)} per day.</p>`;
+  if (!nx) return h + '<p class="dim">This is the biggest factory you can have for now.</p>';
+  const c = price(nx.price);
+  return h + `<div class="mrow"><div><b>Move to: ${nx.name}</b><small>${nx.d1} Your machines, lines and belts come with you.</small></div>` +
+    `<div class="seg"><button data-a="move" ${G.money < c ? 'disabled' : ''}>Move · ${money(c)}</button></div></div>`;
 }
 
 function tabProd() {
@@ -192,6 +200,7 @@ export function initUI() {
     if (a === 'pot') act('buyPotatoes', { i: v });
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
+    if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(`Moving to the ${session.moving.toLowerCase()}…`); } }
     if (a === 'belt') act('buyBelt', { line: +b.dataset.l });
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
@@ -213,6 +222,8 @@ function goal() {
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (st.some((s) => !s.tier)) return ['Automate line 1', `${st.filter((s) => s.tier).length} of 7 steps have a machine. Cheap machines break down more often. Keep spare parts in storage so you can fix them.`];
   if (G.lines.length < LINE_Z.length) return [`Build line ${G.lines.length + 1}`, `Use the office computer by the entrance. Costs ${money(price(LINE_COST[G.lines.length]))}.`];
+  const nx = PREMISES[PLACE.next];
+  if (nx) return [`Move to a ${nx.name.toLowerCase()}`, `${nx.d1} Costs ${money(price(nx.price))} at the office computer (Machine shop).`];
   return ['The factory is full', 'Upgrade to Industrial machines. Export and multiplayer are coming in a later version.'];
 }
 

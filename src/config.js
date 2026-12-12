@@ -172,6 +172,21 @@ export const POTATO_PACKS = [ // bulk ger lägre styckpris
 ];
 export const DELIVERY = { potatoes: 45, machine: 60, parts: 30, equipment: 30 };
 
+// Next 9: leverantörer, kontorsuppgradering och supply chain
+// price = faktor på potatispriset, q = kvalitet på potatisen (påverkar påsens kvalitet), eta = leveranstid i sekunder
+export const SUPPLIERS = {
+  local: { n: 'Local farm', d: 'Normal potatoes, normal delivery time.', price: 1, q: 1, eta: 45 },
+  budget: { n: 'Budget wholesale', d: 'Cheap, but some potatoes are bruised and the trucks are slow.', price: 0.8, q: 0.9, eta: 90 },
+  premium: { n: 'Premium grower', d: 'Hand-picked potatoes and a fast courier.', price: 1.25, q: 1.08, eta: 30 },
+};
+export const OFFICE_LEVELS = [ // wage = lön per speldag
+  { n: 'Desk', d: 'One screen. You order everything yourself.', price: 0, wage: 0 },
+  { n: 'Planning desk', d: 'A second screen with demand forecast, stock planning and supplier contracts.', price: 350, wage: 0 },
+  { n: 'Purchasing clerk', d: 'A hired buyer who follows your auto-buy rules, so storage never runs dry.', price: 900, wage: 30 },
+];
+export const CONTRACT = { discount: 0.12, sizes: [20, 50, 100], max: 3 }; // daglig leverans till rabatterat pris
+export const AUTO_BUY = { maxRules: 4, every: 10 }; // inköparen tittar på lagret var 10:e sekund
+
 // Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.
 export const CARRY = [
   { n: 'Bare hands', cap: 1, price: 0 },

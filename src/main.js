@@ -9,7 +9,7 @@ import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
-import { initUI, updateHUD, toast, renderClassPicker, renderSlotPicker } from './ui.js';
+import { openPanel, initUI, updateHUD, toast, renderClassPicker, renderSlotPicker } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -77,7 +77,7 @@ function init() {
   b1.onclick = () => go('fp');
   b3.onclick = () => go('tp');
   requestAnimationFrame(tick);
-  if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart }; // hjälp vid felsökning
+  if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel }; // hjälp vid felsökning
 }
 
 // Vänta på typsnitten så att skyltarna ritas med rätt font.

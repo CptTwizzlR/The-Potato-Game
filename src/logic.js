@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE } from './config.js';
-import { lines, buildLine, drawSign, setBelt } from './world.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY } from './config.js';
+import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
@@ -204,6 +204,7 @@ export function dailyBills() {
     electricity: n * BILLS.electricityPerMachine,
     water: BILLS.waterBase + n * BILLS.waterPerMachine,
     upkeep: Math.round(upkeep),
+    wages: OFFICE_LEVELS[G.office].wage, // anställd inköpare (Next 9)
   };
 }
 export const gameDay = () => Math.floor(G.time / DAY_LENGTH) + 1;
@@ -214,6 +215,7 @@ export function updateClock(dt) {
   G.time += dt;
   if (gameDay() > before) act('newDay');
   if (G.orders.some((o) => o.eta <= G.time)) act('deliver');
+  if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.time >= G.nextOffer || G.deals.some((d) => gameDay() > d.due) || G.offers.some((o) => o.expires <= G.time)) act('wholesale');
 }
 
@@ -230,12 +232,53 @@ export const seedPrice = (c) => Math.round(c * bonus('seeds'));
 
 // ---------- beställningar ----------
 export const incomingPotatoes = () => G.orders.filter((o) => o.kind === 'potatoes').reduce((a, o) => a + o.n, 0);
+export const incomingOf = (v) => G.orders.filter((o) => o.kind === 'potatoes' && (o.variety || 'russet') === v).reduce((a, o) => a + o.n, 0);
+
+// ---------- supply chain (Next 9) ----------
+// Pris för en potatispack från en leverantör. disc = kontraktsrabatt.
+export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * (1 - disc)));
+// Kontrakt: styckpriset från närmaste större pack, minus kontraktsrabatten.
+export function contractCost(c) {
+  const p = POTATO_PACKS.find((x) => x.n >= c.n) || POTATO_PACKS[POTATO_PACKS.length - 1];
+  return packCost((p.price / p.n) * c.n, c.v, c.sup, CONTRACT.discount);
+}
+// Beställ potatis. Returnerar ett felmeddelande eller null.
+function orderPotatoes(v, n, cost, sup, label) {
+  if (G.money < cost) return 'Not enough money';
+  if (potTotal() + incomingPotatoes() + n > PLACE.storage) return 'Not enough room in storage';
+  spend('potatoes', cost);
+  G.orders.push({ kind: 'potatoes', variety: v, n, sup, eta: G.time + SUPPLIERS[sup].eta });
+  if (label) toast(`${label}: ${n} ${VARIETIES[v].n} potatoes from ${SUPPLIERS[sup].n} for ${money(cost)}`);
+  return null;
+}
+// Inköparen följer reglerna: köp en pack när lager + på väg understiger gränsen.
+function autoBuy() {
+  G.nextAuto = G.time + AUTO_BUY.every;
+  for (const r of G.rules) {
+    if (potStock(r.v) + incomingOf(r.v) >= r.below) continue;
+    const p = POTATO_PACKS[r.i];
+    const err = orderPotatoes(r.v, p.n, packCost(p.price, r.v, G.supplier), G.supplier, 'Clerk ordered');
+    if (err && !r.warned) { toast(`Clerk could not order ${VARIETIES[r.v].n}: ${err.toLowerCase()}`); r.warned = true; }
+    if (!err) r.warned = false;
+  }
+}
+// Prognos: potatisåtgång per dag (snitt av de senaste dagarna och dagens takt) och hur länge lagret räcker.
+export function forecast() {
+  const past = G.days.slice(-3).map((d) => d.used || 0);
+  const frac = Math.max(0.1, (G.time % DAY_LENGTH) / DAY_LENGTH);
+  const todayRate = (G.today.used || 0) / frac;
+  const all = past.length ? [...past, todayRate] : [todayRate];
+  const perDay = Math.round(all.reduce((a, b) => a + b, 0) / all.length);
+  const daily = G.contracts.reduce((a, c) => a + c.n, 0);
+  const daysLeft = perDay > 0 ? (potTotal() + incomingPotatoes()) / perDay : Infinity;
+  return { perDay, daily, daysLeft, past };
+}
 export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
 function deliver() {
   const due = G.orders.filter((o) => o.eta <= G.time);
   G.orders = G.orders.filter((o) => o.eta > G.time);
   for (const o of due) {
-    if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
+    if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
@@ -255,15 +298,20 @@ export function canGoBankrupt() {
   return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy && !s.inQ.length && !s.out.length)));
 }
 
-const addPotatoes = (v, n) => { if (v === 'russet') G.stock.potatoes += n; else G.stock.pv[v] = potStock(v) + n; };
+// q = leverantörens kvalitet. Lagret håller en medelkvalitet per sort.
+const addPotatoes = (v, n, q) => {
+  if (q !== undefined && n > 0) { const have = potStock(v); G.pq[v] = (potatoQ(v) * have + q * n) / (have + n); }
+  if (v === 'russet') G.stock.potatoes += n; else G.stock.pv[v] = potStock(v) + n;
+};
+export const potatoQ = (v) => G.pq[v] || 1;
 const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
 // hand = spelaren tar potatisen själv (den hamnar i inventoryn), annars läggs den på bordet eller bandet
 const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() || trayRoom(line) : trayRoom(line));
 function spawnPotato(line, hand) {
   if (!canSpawn(line, hand)) return false;
   const r = lineRecipe(line.i); // varan följer linjens recept hela vägen
-  addPotatoes(r.variety, -1);
-  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: 1, fl: r.flavor, r };
+  addPotatoes(r.variety, -1); G.today.used = (G.today.used || 0) + 1;
+  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(r.variety), fl: r.flavor, r };
   scene.add(it.g);
   setStage(it, 0);
   if (hand && !invFull()) { toHand(it); return true; }
@@ -542,24 +590,47 @@ export function act(type, a = {}) {
     }
     case 'buyPotatoes': {
       const pack = POTATO_PACKS[a.i], v = VARIETIES[a.variety] ? a.variety : 'russet';
-      const cost = pack && price(Math.round(pack.price * VARIETIES[v].cost));
-      if (!pack || G.money < cost) return;
-      if (potTotal() + incomingPotatoes() + pack.n > PLACE.storage) { toast('Not enough room in storage'); return; }
-      spend('potatoes', cost);
-      G.orders.push({ kind: 'potatoes', variety: v, n: pack.n, eta: G.time + DELIVERY.potatoes });
-      toast(`Ordered ${pack.n} potatoes for ${money(cost)}`); save(); break;
+      if (!pack) return;
+      const sup = SUPPLIERS[a.sup] ? a.sup : G.supplier;
+      const err = orderPotatoes(v, pack.n, packCost(pack.price, v, sup), sup, 'Ordered');
+      if (err) { toast(err); return; }
+      save(); break;
     }
     case 'newDay': {
       const b = dailyBills();
       for (const k in b) if (b[k]) spend(k, b[k]);
       const total = Object.values(b).reduce((x, y) => x + y, 0);
       const t = G.today, out = Object.values(t.out).reduce((x, y) => x + y, 0);
-      G.days.push({ day: t.day, income: t.income, expenses: out });
+      G.days.push({ day: t.day, income: t.income, expenses: out, used: t.used || 0 });
       if (G.days.length > 14) G.days.shift();
       G.today = newLedger(gameDay());
       toast(`Day ${gameDay()} begins. Rent and bills paid: ${money(total)}`);
+      for (const c of G.contracts) { // kontrakten levererar varje morgon
+        const err = orderPotatoes(c.v, c.n, contractCost(c), c.sup, null);
+        if (err) toast(`Contract delivery from ${SUPPLIERS[c.sup].n} skipped: ${err.toLowerCase()}`);
+      }
       save(); break;
     }
+    case 'autoBuy': autoBuy(); break;
+    case 'upgradeOffice': {
+      const nx = OFFICE_LEVELS[G.office + 1];
+      if (!nx || G.money < price(nx.price)) return;
+      spend('building', price(nx.price)); G.office++;
+      buildOfficeExtras();
+      toast(`Office upgraded: ${nx.n}`); save(); break;
+    }
+    case 'supplier': if (SUPPLIERS[a.sup]) { G.supplier = a.sup; save(); } break;
+    case 'addRule': {
+      if (G.office < 2 || G.rules.length >= AUTO_BUY.maxRules || !VARIETIES[a.v] || !POTATO_PACKS[a.i]) return;
+      G.rules.push({ v: a.v, below: Math.max(1, Math.round(a.below)), i: a.i }); G.nextAuto = G.time; save(); break;
+    }
+    case 'delRule': G.rules.splice(a.i, 1); save(); break;
+    case 'addContract': {
+      if (G.office < 1 || G.contracts.length >= CONTRACT.max || !SUPPLIERS[a.sup] || !VARIETIES[a.v] || !CONTRACT.sizes.includes(a.n)) return;
+      G.contracts.push({ sup: a.sup, v: a.v, n: a.n });
+      toast(`Contract signed: ${a.n} ${VARIETIES[a.v].n} potatoes every morning from ${SUPPLIERS[a.sup].n}`); save(); break;
+    }
+    case 'cancelContract': G.contracts.splice(a.i, 1); save(); break;
     case 'bankrupt':
       if (!canGoBankrupt()) return;
       G.bankrupt = true; save(); break;

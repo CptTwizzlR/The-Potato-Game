@@ -136,6 +136,7 @@ export function buildPremises() {
   os.position.set(OFFICE.x, 2.2, OFFICE.z + 1.9); os.rotation.y = Math.PI; scene.add(os);
   scene.add(ring(OFFICE.x, OFFICE.z, 0.6));
   addCollider(OFFICE.x - 0.95, OFFICE.x + 0.95, OFFICE.z + 0.95, OFFICE.z + 1.85);
+  buildOfficeExtras();
 
   // potatissäckar längs bakväggen
   const sack = M(0xa88a5c, { roughness: 1 });
@@ -314,4 +315,28 @@ function shelfSign(kind, d) {
     g.fillStyle = '#fff'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(kind === 'in' ? `IN · ${d.name.toUpperCase()}` : 'OUT · TAKE', w / 2, h / 2 + 2);
   }));
+}
+
+// Next 9: kontorsuppgraderingar syns i världen. Nivå 1 = en andra skärm, nivå 2 = en anställd inköpare vid ett eget bord.
+let officeG = null;
+export function buildOfficeExtras() {
+  if (officeG) scene.remove(officeG);
+  officeG = new THREE.Group(); scene.add(officeG);
+  const add = (m) => { scene.remove(m); officeG.add(m); return m; };
+  if (G.office >= 1) {
+    const s2 = add(box(0.55, 0.38, 0.05, M(0x111111, { emissive: 0xf6c418, emissiveIntensity: 0.6 }), OFFICE.x + 0.62, 1.16, OFFICE.z + 1.5));
+    s2.rotation.set(-0.1, -0.45, 0);
+    add(box(0.06, 0.25, 0.06, mat.dark, OFFICE.x + 0.62, 0.98, OFFICE.z + 1.55));
+  }
+  if (G.office >= 2) {
+    const cx = OFFICE.x + 1.6, cz = OFFICE.z + 1.4;
+    add(box(0.9, 0.06, 0.6, mat.wood, cx, 0.75, cz));
+    for (const a of [-0.38, 0.38]) for (const b of [-0.24, 0.24]) add(box(0.05, 0.72, 0.05, mat.wood, cx + a, 0.37, cz + b));
+    add(box(0.45, 0.3, 0.04, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.7 }), cx, 1.0, cz + 0.2));
+    // inköparen: en enkel figur som sitter vid bordet
+    add(cyl(0.2, 0.22, 0.6, M(0x3d6fb6), cx, 0.95, cz - 0.45));
+    add(mesh(new THREE.SphereGeometry(0.14, 16, 12), M(0xe8b48c), cx, 1.42, cz - 0.45));
+    add(box(0.42, 0.45, 0.4, mat.dark, cx, 0.45, cz - 0.5));
+    if (!buildOfficeExtras.col) { addCollider(cx - 0.5, cx + 0.5, cz - 0.75, cz + 0.35); buildOfficeExtras.col = true; }
+  }
 }

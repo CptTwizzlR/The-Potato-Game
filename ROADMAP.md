@@ -130,11 +130,11 @@ Otto 2026-12-12: varje potatis ska vara ett eget föremål som man kan lägga va
 - [ ] Farmer-klassens bonus kopplas in: 10 % snabbare odlingsarbete (`farmSpeed`) och 10 % billigare frön (`seedPrice`).
 - **Klart när:** odlingen sänker styckpriset märkbart men kräver planering.
 
-### Next 9 – Kontorsuppgradering och supply chain
-- [ ] Uppgradera kontoret: fler skärmar och anställda inköpare.
-- [ ] Automatiska inköp med regler (till exempel köp 200 potatis när lagret är under 50).
-- [ ] Flera leverantörer med olika pris, kvalitet och leveranstid. Kontrakt.
-- [ ] Prognos för efterfrågan och lagerplanering.
+### Next 9 – Kontorsuppgradering och supply chain ✅
+- [x] Uppgradera kontoret (fliken Supply chain): Desk → Planning desk (andra skärm, prognos och kontrakt) → Purchasing clerk (anställd inköpare med lön per dag). Uppgraderingarna syns vid skrivbordet.
+- [x] Automatiska inköp med regler (till exempel köp 200 potatis när lager + på väg är under 50). Inköparen tittar var 10:e sekund.
+- [x] Tre leverantörer med olika pris, kvalitet och leveranstid (`SUPPLIERS` i config.js). Potatisens kvalitet följer med i lagret per sort och påverkar påsens kvalitet. Kontrakt ger daglig leverans varje morgon med rabatt.
+- [x] Prognos: potatisåtgång per dag, vad kontrakten levererar och hur länge lagret räcker.
 - **Klart när:** man kan driva en stor fabrik mest från kontoret, som i ett tycoon-spel.
 
 ### Next 10 – Känsla och "How it's made"
@@ -189,3 +189,5 @@ Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 D
 - 2026-12-12: Next 7 klar: packbord bredvid lådan (håll E för att packa 12 påsar av samma recept), kartongmaskin per linje ($250), lådan kan sättas i läge "Keep for cartons" så att lastbilen låter den vara. Ny flik Wholesale: grossister ger erbjudanden med recept, antal och sista dag; man accepterar, packar och levererar via datorn och får betalt vid leverans. Rykte 0–100: +4 per leverans i tid, −12 per missad, och bättre rykte ger bättre pris och större ordrar. Värden i `CARTON` och `WHOLESALE`.
 - 2026-12-12: Next 7b klar: tre sparplatser på startskärmen (`SLOTS`, `slotKey` i config.js). Aktiv plats sparas i `potatogame-slot`, och plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar.
 - 2026-12-12: Next 7c klar: varor är fria föremål. Q plockar upp, G lägger ned (bord eller golv), handarbete tar varan ur handen. Lösa föremål på golvet sparas inte än, de försvinner vid omladdning.
+- 2026-12-12: Next 7c: Otto valde att behålla borden men göra dem tydligare (blå IN- och grön OUT-skylt, tydligare prompter).
+- 2026-12-12: Next 9 klar: fliken Supply chain med kontorsnivåer, leverantörer, kontrakt, prognos och inköpsregler. Kryddlager är fortfarande inte byggt.

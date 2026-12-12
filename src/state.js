@@ -4,7 +4,7 @@ import { STATIONS, SAVE_KEY, START } from './config.js';
 
 // crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
 export const newLine = () => ({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
-export const newLedger = (day) => ({ day, income: 0, out: {} }); // dagens intäkter och utgifter per kategori
+export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // used = potatis som gått in i produktionen // dagens intäkter och utgifter per kategori
 export const fresh = () => ({
   v: 4, premises: 'shed', money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   time: 0, // spelade sekunder, ger dag och klocka
@@ -17,7 +17,10 @@ export const fresh = () => ({
   cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
   offers: [], deals: [], rep: 50, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
+  ...supplyChain(),
 });
+// Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
+const supplyChain = () => ({ office: 0, supplier: 'local', rules: [], contracts: [], pq: {}, nextAuto: 0 });
 
 function load() {
   try {
@@ -35,6 +38,7 @@ function load() {
       }
       s.equip = s.equip || { carry: 0 };
       for (const l of s.lines) if (l.belt === undefined) l.belt = true; // äldre sparningar hade alltid band
+      if (s.office === undefined) Object.assign(s, supplyChain(), { nextAuto: s.time });
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       return s;
     }

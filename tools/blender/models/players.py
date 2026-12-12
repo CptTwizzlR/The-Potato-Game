@@ -13,7 +13,7 @@ userData på rotnoden: class = "worker" | "manager" | "farmer".
 """
 import math
 
-from lib import box, cyl, dome, empty, material, sphere
+from lib import box, cyl, dome, empty, material, sphere, torus
 
 NAME = "players"
 PREVIEW = {"target": (0, 0, 1.0), "dist": 5.2}
@@ -104,12 +104,17 @@ def manager(x):
         for arm in (c for c in root.children if c.name.startswith("Arm")):
             cyl("Cuff", 0.072, 0.04, (0, 0, -0.565), shirt, arm, seg=18)
         # sidbena: hår som kalott, lite högre på ena sidan
-        dome("Hair", 0.2, (0, -0.01, 0.03), hair, head, scale=(1.03, 1.06, 0.95))
-        box("HairPart", (0.16, 0.18, 0.04), (0.05, 0.07, 0.155), hair, head, bevel=0.025)
+        # håret lutar bakåt så att pannan och ögonen syns (Ottos önskemål)
+        dome("Hair", 0.2, (0, -0.02, 0.05), hair, head, scale=(1.03, 1.06, 0.95)).rotation_euler = (math.radians(30), 0, 0)
+        box("HairPart", (0.16, 0.14, 0.05), (0.05, 0.03, 0.19), hair, head, bevel=0.025, rot=(math.radians(-15), 0, 0))
+        for sx in (-0.17, 0.17):
+            box("Sideburn", (0.04, 0.07, 0.1), (sx, 0.0, -0.0), hair, head, bevel=0.015)
         # glasögon
+        lens = material("Lens", 0xdfeaf2, metal=0.0, rough=0.05, alpha=0.2)
         for ex in (-0.065, 0.065):
-            cyl("Lens", 0.04, 0.012, (ex, 0.185, 0.04), glass, head, axis="Y", seg=20)
-        box("Bridge", (0.05, 0.01, 0.01), (0, 0.19, 0.045), glass, head, bevel=0)
+            torus("LensFrame", 0.042, 0.006, (ex, 0.2, 0.04), glass, head, rot=(math.pi / 2, 0, 0), seg=20, tseg=6)
+            cyl("Lens", 0.04, 0.004, (ex, 0.2, 0.04), lens, head, axis="Y", seg=20, bevel=0)
+        box("Bridge", (0.05, 0.01, 0.01), (0, 0.205, 0.045), glass, head, bevel=0)
 
     return figure("manager", x, {"pants": pants, "torso": suit, "sleeve": suit,
                                  "shoes": shoe, "extras": extras})
@@ -164,3 +169,6 @@ def preview_setup():
     for name, x in (("Worker", -1.0), ("Manager", 0.0), ("Farmer", 1.0)):
         bpy.data.objects[name].location.x = x
         bpy.data.objects[name].rotation_euler.z = math.radians(180)  # vänd mot kameran
+
+
+EXTRA_PREVIEWS = {"manager": {"target": (0, 0, 1.72), "cam": (0.45, -1.3, 1.85), "lens": 50, "res": (800, 800)}}

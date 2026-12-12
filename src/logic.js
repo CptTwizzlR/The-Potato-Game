@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS } from './config.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
+import { buildStorage } from './storage.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, knownParts, marketDemand } from './recipes.js';
@@ -247,6 +248,28 @@ export const farmSpeed = () => 1 / bonus('farm'); // Farmer: används när odlin
 export const seedPrice = (c) => Math.round(c * bonus('seeds'));
 
 // ---------- beställningar ----------
+// ---------- lager (Next 7d) ----------
+// Kapaciteten är summan av den förvaring man har köpt.
+export const storageCap = () => G.storage.reduce((a, id) => a + STORAGE_UNITS[id].cap, 0);
+export const pendingStorage = () => G.orders.filter((o) => o.kind === 'storage');
+// Är alla platser upptagna ersätter ny förvaring den minsta som är mindre.
+export function canBuyStorage(id) {
+  const u = STORAGE_UNITS[id];
+  if (!u || G.money < price(u.price) || pendingStorage().length) return false;
+  if (G.storage.length < PLACE.slots) return true;
+  return G.storage.some((x) => STORAGE_UNITS[x].cap < u.cap);
+}
+function installStorage(id) {
+  if (G.storage.length < PLACE.slots) G.storage.push(id);
+  else {
+    let k = -1;
+    G.storage.forEach((x, i) => { if (STORAGE_UNITS[x].cap < STORAGE_UNITS[id].cap && (k < 0 || STORAGE_UNITS[x].cap < STORAGE_UNITS[G.storage[k]].cap)) k = i; });
+    if (k < 0) return;
+    G.storage[k] = id;
+  }
+  buildStorage();
+}
+
 export const incomingPotatoes = () => G.orders.filter((o) => o.kind === 'potatoes').reduce((a, o) => a + o.n, 0);
 export const incomingOf = (v) => G.orders.filter((o) => o.kind === 'potatoes' && (o.variety || 'russet') === v).reduce((a, o) => a + o.n, 0);
 
@@ -261,7 +284,7 @@ export function contractCost(c) {
 // Beställ potatis. Returnerar ett felmeddelande eller null.
 function orderPotatoes(v, n, cost, sup, label) {
   if (G.money < cost) return 'Not enough money';
-  if (potTotal() + incomingPotatoes() + n > PLACE.storage) return 'Not enough room in storage';
+  if (potTotal() + incomingPotatoes() + n > storageCap()) return 'Not enough room in storage';
   spend('potatoes', cost);
   G.orders.push({ kind: 'potatoes', variety: v, n, sup, eta: G.time + SUPPLIERS[sup].eta });
   if (label) toast(`${label}: ${n} ${VARIETIES[v].n} potatoes from ${SUPPLIERS[sup].n} for ${money(cost)}`);
@@ -295,6 +318,7 @@ function deliver() {
   G.orders = G.orders.filter((o) => o.eta > G.time);
   for (const o of due) {
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
+    if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
@@ -365,7 +389,7 @@ function plant(i) {
 function harvest(i) {
   const d = G.field.plots[i];
   if (!d || !d.v || growth(d) < 1) return false;
-  if (potTotal() + incomingPotatoes() + FARM.yield > PLACE.storage) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
+  if (potTotal() + incomingPotatoes() + FARM.yield > storageCap()) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
   harvest.warned = false;
   addPotatoes(d.v, FARM.yield, FARM.quality); d.v = null; G.grown = (G.grown || 0) + FARM.yield;
   return true;
@@ -714,6 +738,12 @@ export function act(type, a = {}) {
       save(); break;
     }
     case 'autoBuy': autoBuy(); break;
+    case 'buyStorage': {
+      if (!canBuyStorage(a.id)) return;
+      spend('equipment', price(STORAGE_UNITS[a.id].price));
+      G.orders.push({ kind: 'storage', id: a.id, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered a ${STORAGE_UNITS[a.id].n.toLowerCase()}`); save(); break;
+    }
     case 'exportTick': updateExport(); break;
     case 'buyExport':
       if (G.export || G.money < price(EXPORT.price)) return;

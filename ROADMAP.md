@@ -125,11 +125,12 @@ Otto 2026-12-12: varje potatis ska vara ett eget föremål. Q = plocka upp och l
 - [x] Spelarens armar pekar framåt när man bär något.
 - **Klart när:** man kan ta en potatis ur säcken och föra den genom alla stationer med bara Q och E, och sälja påsen.
 
-### Next 7d – Fysiskt lager
+### Next 7d – Fysiskt lager ✅
 Otto 2026-12-12: potatisen i lagret ska synas. Har man 10 potatisar i lager ska 10 potatisar ligga där.
-- [ ] Varje potatis i lagret syns som ett föremål på en lagerplats (säck, pall eller hylla).
-- [ ] Lagerkapaciteten byggs ut genom att köpa säckar, pallar och hyllor på datorn. De placeras automatiskt på fasta platser i lokalen, spelaren placerar inte själv.
-- [ ] Leveranser fylls på synligt och potatisen tas från lagret när man tar ur säcken vid intaget.
+- [x] Varje potatis i lagret syns på en lagerplats längs bakväggen (säck, pall eller hylla), i sortens färg (`src/storage.js`).
+- [x] Lagerkapaciteten är summan av förvaringen: säck 25 ($20), pall 60 ($60), hyllställ 150 ($160), köps under Storage på datorn och levereras efter 30 s. De placeras automatiskt på fasta platser. Skjulet har 6 platser, verkstaden 10 och hallen 16. När platserna är fulla ersätter ny förvaring den minsta.
+- [x] Man börjar med tre säckar (75 potatisar). Gamla sparningar får förvaring som motsvarar det gamla lagret.
+- [x] Leveranser och skörd fyller på synligt, och potatisen försvinner ur lagret när man tar ur säcken vid intaget.
 - **Klart när:** man ser hur mycket potatis man har genom att titta i lagret, och måste köpa förvaring för att kunna lagra mer.
 
 ### Next 8 – Egen potatisodling ✅
@@ -208,3 +209,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Next 8 klar: fält utanför ytterdörren (farm.js), sätt och skörda med håll E, sätt- och skördemaskin, sättpotatis per sort och Farmer-bonus.
 - 2026-12-12: Next 7c ändrad efter Ottos önskemål: Q plockar upp och lägger ned, E bearbetar det som ligger på bänken. G-tangenten är borttagen.
 - 2026-12-12: Next 12 klar: fliken Export med lastbilar, fem marknader, dagens favoritrecept och betalning vid framkomst (`EXPORT` i config.js).
+- 2026-12-12: Next 7d klar: fysiskt lager med säckar, pallar och hyllställ längs bakväggen. `PLACE.storage` är ersatt av `storageCap()` och lokalerna har `slots`.

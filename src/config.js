@@ -107,7 +107,7 @@ export const PREMISES = {
     stationX: [-16, -11, -6, 0, 6, 11, 17], // stationernas x-läge längs linjen
     office: { x: -18.5, z: 4.4 },
     rent: 25, // hyra per speldag
-    storage: 100, // max antal potatisar i lagret
+    slots: 6, // lagerplatser längs bakväggen (Next 7d)
     price: 0,
   },
   workshop: {
@@ -117,8 +117,8 @@ export const PREMISES = {
     lineCost: [0, 300],
     stationX: [-20, -13.5, -7, 0, 7, 13.5, 21],
     office: { x: -25.5, z: 8.9 },
-    rent: 70, storage: 400,
-    price: 600, d1: 'Two lines, storage for 400 potatoes. Rent $70 per day.',
+    rent: 70, slots: 10,
+    price: 600, d1: 'Two lines and room for 10 storage units. Rent $70 per day.',
   },
   hall: {
     name: 'Factory hall', style: 'factory', next: null,
@@ -127,8 +127,8 @@ export const PREMISES = {
     lineCost: [0, 300, 700],
     stationX: evenX(7, 8.5, -26).map((x, i) => (i === 6 ? x + 1 : x)),
     office: { x: -33.5, z: 14.9 },
-    rent: 160, storage: 1500,
-    price: 3000, d1: 'Three long lines, storage for 1,500 potatoes. Rent $160 per day.',
+    rent: 160, slots: 16,
+    price: 3000, d1: 'Three long lines and room for 16 storage units. Rent $160 per day.',
   },
 };
 // Sparplatser: tre separata sparningar. Plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar där.
@@ -170,6 +170,14 @@ export const POTATO_PACKS = [ // bulk ger lägre styckpris
   { n: 50, price: 40 },
   { n: 200, price: 120 },
 ];
+// Next 7d: fysiskt lager. Potatisen ligger synligt i förvaring längs bakväggen.
+// Kapaciteten är summan av förvaringen man har köpt. Lokalen bestämmer hur många platser det finns.
+export const STORAGE_UNITS = {
+  sack: { n: 'Sack', d: 'A jute sack on the floor.', cap: 25, price: 20, w: 1.1 },
+  pallet: { n: 'Pallet', d: 'A pallet with crates of potatoes.', cap: 60, price: 60, w: 1.5 },
+  shelf: { n: 'Shelf rack', d: 'A tall rack with three shelves.', cap: 150, price: 160, w: 2.2 },
+};
+export const START_STORAGE = ['sack', 'sack', 'sack']; // förvaringen man börjar med i skjulet
 export const DELIVERY = { potatoes: 45, machine: 60, parts: 30, equipment: 30 };
 
 // Next 9: leverantörer, kontorsuppgradering och supply chain

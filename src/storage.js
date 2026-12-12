@@ -1,0 +1,93 @@
+// Fysiskt lager (Next 7d): förvaringen står på fasta platser längs bakväggen och varje potatis i lagret syns.
+// Bara utseende. Vad man äger (G.storage) och hur mycket potatis man har (G.stock) ändras i logic.js.
+import * as THREE from 'three';
+import { scene, M, mat, box, cyl } from './engine.js';
+import { COL } from './collision.js';
+import { G } from './state.js';
+import { STORAGE_UNITS, PLACE, VARIETIES } from './config.js';
+import { potStock } from './recipes.js';
+
+const R = 0.075; // potatisarna i lagret är lite mindre än de man bär, så att de får plats
+const VCOL = { russet: 0x8a5a2c, yukon: 0xb8902c, sweet: 0xa8481e };
+let group = null, insts = {}, spots = [], cols = [], sig = '';
+
+// Platsernas x-läge längs bakväggen, i köpordning.
+export function unitPositions(list = G.storage) {
+  const hw = PLACE.w / 2, z = -PLACE.d / 2 + 0.9;
+  let x = -hw + 0.9;
+  return list.map((id) => { const w = STORAGE_UNITS[id].w; const p = { x: x + w / 2, z }; x += w + 0.35; return p; });
+}
+
+// Punkter där potatisarna ligger i en förvaring (lokalt, botten först), lika många som kapaciteten.
+function unitSpots(id) {
+  const out = [];
+  if (id === 'sack') {
+    for (let l = 0; out.length < 25; l++) for (const [a, b] of [[0, 0], [-0.15, -0.12], [0.15, -0.12], [-0.15, 0.12], [0.15, 0.12], [0, -0.24], [0, 0.24], [-0.27, 0], [0.27, 0]]) if (out.length < 25) out.push([a * (1 - l * 0.12), 0.12 + l * 0.12, b * (1 - l * 0.12)]);
+  } else if (id === 'pallet') {
+    for (let l = 0; out.length < 60; l++) for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) if (out.length < 60) out.push([-0.5 + i * 0.25 + (l % 2) * 0.06, 0.24 + l * 0.13, -0.36 + j * 0.24 + (l % 2) * 0.06]);
+  } else {
+    for (const y of [0.16, 0.78, 1.4]) for (let l = 0; l < 2; l++) for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) if (out.length < 150) out.push([-0.95 + i * 0.17 + l * 0.06, y + l * 0.13, -0.2 + j * 0.2 + l * 0.04]);
+  }
+  return out;
+}
+
+function buildUnit(id, p) {
+  const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g);
+  if (id === 'sack') {
+    const jute = M(0xa88a5c, { roughness: 1, side: THREE.DoubleSide });
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.36, 0.42, 16, 1, true), jute); s.position.y = 0.21; g.add(s);
+    box(0.7, 0.03, 0.7, jute, 0, 0.015, 0, g);
+  } else if (id === 'pallet') {
+    for (const z of [-0.45, 0, 0.45]) box(1.3, 0.1, 0.12, mat.wood, 0, 0.05, z, g);
+    box(1.3, 0.04, 1.05, mat.wood, 0, 0.12, 0, g);
+    const crate = M(0xc49a63, { roughness: 1 });
+    for (const z of [-0.5, 0.5]) box(1.3, 0.3, 0.04, crate, 0, 0.3, z, g);
+    for (const x of [-0.64, 0.64]) box(0.04, 0.3, 1.0, crate, x, 0.3, 0, g);
+  } else {
+    const steel = M(0x3d6f9e, { metalness: 0.4, roughness: 0.6 });
+    for (const x of [-1.05, 1.05]) for (const z of [-0.3, 0.3]) box(0.06, 2.1, 0.06, steel, x, 1.05, z, g);
+    for (const y of [0.1, 0.72, 1.34, 1.96]) box(2.16, 0.04, 0.66, mat.wood, 0, y, 0, g);
+  }
+  return g;
+}
+
+// Bygg om förvaringen när man köper ny. Potatisarna uppdateras i updateStorage.
+export function buildStorage() {
+  if (group) scene.remove(group);
+  for (const c of cols) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
+  cols = []; spots = []; sig = '';
+  group = new THREE.Group(); scene.add(group);
+  const pos = unitPositions();
+  G.storage.forEach((id, k) => {
+    const p = pos[k], w = STORAGE_UNITS[id].w;
+    buildUnit(id, p);
+    for (const s of unitSpots(id)) spots.push([p.x + s[0], s[1], p.z + s[2]]);
+    const c = [p.x - w / 2, p.x + w / 2, p.z - 0.45, p.z + 0.45]; COL.push(c); cols.push(c);
+  });
+  // en InstancedMesh per sort, så att varje sort har sin färg
+  const geo = new THREE.SphereGeometry(R, 8, 6); geo.scale(1, 0.75, 0.85);
+  insts = {};
+  for (const v of Object.keys(VARIETIES)) {
+    const im = new THREE.InstancedMesh(geo, M(VCOL[v] || VCOL.russet, { roughness: 0.9 }), Math.max(1, spots.length));
+    im.castShadow = true; im.count = 0; group.add(im); insts[v] = im;
+  }
+  updateStorage();
+}
+
+// Visa lika många potatisar som det finns i lagret, sort för sort (en plats per potatis).
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3();
+export function updateStorage() {
+  if (!group) return;
+  const vs = Object.keys(VARIETIES), counts = vs.map((v) => potStock(v)), ns = counts.join(',');
+  if (ns === sig) return; sig = ns;
+  let n = 0;
+  vs.forEach((v, k) => {
+    const im = insts[v]; let c = 0;
+    for (let i = 0; i < counts[k] && n < spots.length; i++, n++, c++) {
+      const s = spots[n];
+      e.set(0, (n * 2.39) % 6.28, ((n * 1.7) % 1) - 0.5); q.setFromEuler(e);
+      im.setMatrixAt(c, m4.compose(v3.set(s[0], s[1], s[2]), q, one));
+    }
+    im.count = c; im.instanceMatrix.needsUpdate = true;
+  });
+}

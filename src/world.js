@@ -146,9 +146,7 @@ export function buildPremises() {
   addCollider(OFFICE.x - 0.95, OFFICE.x + 0.95, OFFICE.z + 0.95, OFFICE.z + 1.85);
   buildOfficeExtras();
 
-  // potatissäckar längs bakväggen
-  const sack = M(0xa88a5c, { roughness: 1 });
-  for (let i = 0; i < 5; i++) mesh(new THREE.SphereGeometry(0.5, 10, 8), sack, -hw + 1.5 + (i % 3) * 1, 0.36, -hd + 1 + Math.floor(i / 3) * 0.9).scale.set(1, 0.7, 0.8);
+  // lagret längs bakväggen byggs i storage.js (Next 7d)
 
   beltTex = ctex(128, 64, (g, w, h) => {
     g.fillStyle = '#2a2d30'; g.fillRect(0, 0, w, h);

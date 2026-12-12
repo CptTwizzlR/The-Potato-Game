@@ -1,10 +1,10 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS } from './config.js';
 import { save } from './state.js';
 import { allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad } from './logic.js';
+import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -47,11 +47,11 @@ let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
 // Sorter man har nytta av: de som ingår i ägda recept.
 const usefulVarieties = () => Object.keys(VARIETIES).filter((v) => v === 'russet' || allRecipes().some((r) => owns(r.id) && r.variety === v));
 function tabBuy() {
-  const free = PLACE.storage - potTotal() - incomingPotatoes(), vs = usefulVarieties();
+  const free = storageCap() - potTotal() - incomingPotatoes(), vs = usefulVarieties();
   if (!vs.includes(buyVar)) buyVar = 'russet';
   const vc = VARIETIES[buyVar].cost;
   const sup = SUPPLIERS[G.supplier];
-  return `<h3>Potatoes</h3><p class="dim">From ${sup.n} (change under Supply chain). Delivered to storage about ${sup.eta} seconds after you order. Bigger packs are cheaper per potato. Free storage: ${free} of ${PLACE.storage}.</p>` +
+  return `<h3>Potatoes</h3><p class="dim">From ${sup.n} (change under Supply chain). Delivered to storage about ${sup.eta} seconds after you order. Bigger packs are cheaper per potato. Free storage: ${free} of ${storageCap()}.</p>` +
     (vs.length > 1 ? `<div class="seg tabs">${vs.map((v) => `<button data-a="var" data-t="${v}" class="${buyVar === v ? 'on' : ''}">${VARIETIES[v].n} <span class="dim">(${potStock(v)})</span></button>`).join('')}</div><p class="dim">${VARIETIES[buyVar].n}: ${VARIETIES[buyVar].d}.</p>` : '') +
     '<div class="seg">' +
     POTATO_PACKS.map((p, i) => { const c = packCost(p.price, buyVar, G.supplier); return `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>${p.n} for ${money(c)} <span class="dim">(${money((c / p.n).toFixed(2))} each)</span></button>`; }).join('') + '</div>' +
@@ -93,18 +93,28 @@ function orderList() {
   return '<table class="fin">' + G.orders.map((o) => o.kind === 'potatoes'
     ? `<tr><td>${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes <span class="dim">· ${SUPPLIERS[o.sup || 'local'].n}</span></td><td>${eta(o)}</td></tr>`
     : o.kind === 'carry' ? `<tr><td>${CARRY[o.lv].n}</td><td>${eta(o)}</td></tr>`
+    : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
     : `<tr><td>${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`).join('') + '</table>';
 }
 
+// Förvaring (Next 7d): säckar, pallar och hyllor ställs automatiskt längs bakväggen.
+function storageUnits() {
+  const cnt = (id) => G.storage.filter((x) => x === id).length, pend = pendingStorage()[0], full = G.storage.length >= PLACE.slots;
+  let h = `<h3>Storage units: ${G.storage.length} of ${PLACE.slots} places</h3><p class="dim">Potatoes need somewhere to be. New units are placed along the back wall. ${full ? 'All places are taken, so a new unit replaces your smallest one.' : ''}</p>`;
+  if (pend) h += `<p class="ok">${STORAGE_UNITS[pend.id].n} on its way · ${eta(pend)}</p>`;
+  return h + '<table class="fin parts">' + Object.entries(STORAGE_UNITS).map(([id, u]) =>
+    `<tr><td><b>${u.n}</b> <span class="dim">· holds ${u.cap} · you have ${cnt(id)}</span><small class="dim">${u.d}</small></td><td><button data-a="stor" data-t="${id}" ${canBuyStorage(id) ? '' : 'disabled'}>Buy ${money(price(u.price))}</button></td></tr>`).join('') + '</table>';
+}
+
 function tabStore() {
-  const inc = incomingPotatoes(), pct = Math.round((potTotal() / PLACE.storage) * 100);
-  return `<h3>Storage</h3><table class="fin"><tr><td>Potatoes in storage</td><td>${potTotal()} of ${PLACE.storage}</td></tr>` +
+  const inc = incomingPotatoes(), pct = Math.round((potTotal() / storageCap()) * 100);
+  return `<h3>Storage</h3><table class="fin"><tr><td>Potatoes in storage</td><td>${potTotal()} of ${storageCap()}</td></tr>` +
     Object.keys(VARIETIES).filter((v) => potStock(v) > 0).map((v) => `<tr><td class="dim">· ${VARIETIES[v].n}</td><td>${potStock(v)}</td></tr>`).join('') +
     `<tr><td>On the way</td><td>${inc}</td></tr></table>` +
-    `<div class="pb"><i style="width:${pct}%"></i></div>` +
+    `<div class="pb"><i style="width:${pct}%"></i></div>` + storageUnits() +
     `<h3>Spare parts in storage</h3>` + (Object.values(G.stock.parts).some((n) => n > 0)
       ? '<table class="fin">' + Object.entries(G.stock.parts).filter(([, n]) => n > 0).map(([id, n]) => `<tr><td>${PARTS[id].n}</td><td>${n}</td></tr>`).join('') + '</table>'
       : '<p class="dim">No spare parts. Order them under Purchasing.</p>') +
@@ -161,7 +171,7 @@ function tabShop() {
 // Lokalen och nästa steg: skjul → verkstad → fabrikshall.
 function premisesBox() {
   const nx = PREMISES[PLACE.next];
-  let h = `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.storage} potatoes. Rent ${money(PLACE.rent)} per day.</p>`;
+  let h = `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} per day.</p>`;
   if (!nx) return h + '<p class="dim">This is the biggest factory you can have for now.</p>';
   const c = price(nx.price);
   return h + `<div class="mrow"><div><b>Move to: ${nx.name}</b><small>${nx.d1} Your machines, lines and belts come with you.</small></div>` +
@@ -278,7 +288,7 @@ function tabSupply() {
   else h += '<p class="dim">No rules yet.</p>';
   if (G.rules.length < AUTO_BUY.maxRules) h += '<p>New rule:</p>' + segVar('scvar') +
     `<div class="seg">${POTATO_PACKS.map((p, i) => `<button data-a="rpack" data-v="${i}" class="${rulePack === i ? 'on' : ''}">Buy ${p.n}</button>`).join('')}</div>` +
-    `<p>when below <input id="ruleBelow" type="number" min="1" max="${PLACE.storage}" value="${ruleBelow}" style="width:5em"> potatoes</p>` +
+    `<p>when below <input id="ruleBelow" type="number" min="1" max="${storageCap()}" value="${ruleBelow}" style="width:5em"> potatoes</p>` +
     `<button class="wide" data-a="addrule">Add rule</button>`;
   return h;
 }
@@ -304,7 +314,7 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
   if (ns === sig) return; sig = ns;
   const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
@@ -363,6 +373,7 @@ export function initUI() {
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
     if (a === 'office') act('upgradeOffice');
+    if (a === 'stor') act('buyStorage', { id: b.dataset.t });
     if (a === 'exp') act('buyExport');
     if (a === 'truck') act('buyTruck');
     if (a === 'send') act('sendTruck', { m: b.dataset.t });
@@ -393,6 +404,7 @@ function goal() {
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
     ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'
     : 'Press Q at the sack to take a potato. At peeling, press Q to put it on the bench, hold E to peel it and press Q to take it again. Do the same at every station, and sell the crate at station 7.'];
+  if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Storage on the office computer. It is placed along the back wall.`];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket at the office computer (Purchasing).`];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Wholesale), keep the crate for cartons and pack them at the packing table.'];

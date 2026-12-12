@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { STATIONS, SAVE_KEY, START } from './config.js';
+import { STATIONS, SAVE_KEY, START, START_STORAGE } from './config.js';
 
 // crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
 export const newLine = () => ({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
@@ -18,11 +18,14 @@ export const fresh = () => ({
   offers: [], deals: [], rep: 50, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
   ...supplyChain(), ...farm(), export: null,
+  storage: [...START_STORAGE], // köpt förvaring i platsordning (Next 7d)
 });
 // Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
 const supplyChain = () => ({ office: 0, supplier: 'local', rules: [], contracts: [], pq: {}, nextAuto: 0 });
 // Next 8: fältet (null tills det köps) och sättpotatis per sort i lagret
 const farm = () => ({ field: null, seeds: {} });
+// Gamla sparningar får förvaring som motsvarar lokalens gamla lager (100, 400 eller 1 500 potatisar).
+const oldStorage = (p) => (p === 'hall' ? Array(10).fill('shelf') : p === 'workshop' ? ['shelf', 'shelf', 'pallet', 'pallet'] : ['pallet', 'sack', 'sack']);
 // Next 12: export (null tills exportavtalet köps): { trucks, trips: [{ id, m, load, pay, arrive, back, paid }] }
 
 function load() {
@@ -43,6 +46,7 @@ function load() {
       for (const l of s.lines) if (l.belt === undefined) l.belt = true; // äldre sparningar hade alltid band
       if (s.field === undefined) Object.assign(s, farm());
       if (s.export === undefined) s.export = null;
+      if (!s.storage) s.storage = oldStorage(s.premises); // före Next 7d hade lokalen ett fast lager
       if (s.office === undefined) Object.assign(s, supplyChain(), { nextAuto: s.time });
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       return s;

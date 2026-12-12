@@ -11,6 +11,7 @@ import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
+import { pollGamepad } from './gamepad.js';
 import { openPanel, initUI, updateHUD, toast, renderClassPicker, renderSlotPicker } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -56,6 +57,7 @@ function tick(now) {
   }
 
   updateParticles(dt);
+  pollGamepad(dt);
   updatePlayer(dt);
   updateCamera(dt);
   if (session.started) updateHUD(dt);

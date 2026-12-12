@@ -254,3 +254,6 @@ export const CLASSES = {
   manager: { n: 'Manager', d: 'Gets 10% better prices: everything you buy is 10% cheaper and every sale pays 10% more.', buy: 0.9, sell: 1.1 },
   farmer: { n: 'Farmer', d: 'Works 10% faster with everything on the farm and pays 10% less for seeds. ', farm: 1 / 1.1, seeds: 0.9 },
 };
+
+// Next 13: handkontroll. deadzone = spakens döda zon, lookSpeed = radianer per sekund vid fullt utslag.
+export const PAD = { deadzone: 0.15, lookSpeed: 2.6, invertY: false };

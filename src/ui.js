@@ -8,6 +8,7 @@ import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomi
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
+import { pad, glyphs } from './gamepad.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -320,7 +321,7 @@ function renderOffice() {
   const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
   $('pBody').innerHTML = `<div class="pcHead"><b>SpudOS</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div>` +
     `<div class="tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}</button>`).join('')}</div>` +
-    `<div class="pcBody">${body}</div><p class="dim">E or Esc closes the computer</p>`;
+    `<div class="pcBody">${body}</div><p class="dim">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
 }
 
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
@@ -335,7 +336,7 @@ function renderStation(s) {
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
-  h += '<p class="dim">Buy and upgrade machines at the office computer.</p><p class="dim">F or Esc closes</p>';
+  h += '<p class="dim">Buy and upgrade machines at the office computer.</p><p class="dim">' + (pad.active ? '<i class="ps t">△</i> or <i class="ps o">○</i>' : 'F or Esc') + ' closes</p>';
   $('pBody').innerHTML = h;
 }
 
@@ -485,12 +486,12 @@ function promptText() {
 
 let hudT = 0, lastPrompt = '';
 export function updateHUD(dt) {
-  const pt = promptText();
+  const pt = promptText() + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
   if (pt !== lastPrompt) {
     lastPrompt = pt;
     const pr = $('prompt');
     pr.style.display = pt ? 'block' : 'none';
-    pr.innerHTML = pt;
+    pr.innerHTML = glyphs(pt);
   }
   hudT += dt;
   if (hudT < 0.2) return;

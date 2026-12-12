@@ -175,11 +175,11 @@ Otto 2026-12-12: skjulet ska kännas trängre, stationerna ska stå mot väggen 
 - [x] Varje marknad vill ha egna recept och har ett favoritrecept per dag som ger 30 % extra. Lastningen sker automatiskt med de mest värda kartongerna.
 - **Klart när:** export är ett eget lönsamt spår som kräver planering.
 
-### Next 13 – Handkontroll (PS5 DualSense)
+### Next 13 – Handkontroll (PS5 DualSense) ✅
 Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 DualSense.
-- [ ] Gamepad API i webbläsaren: vänster spak går, höger spak tittar, knappar för E (håll), Q, G, F, V och T. Datorn och menyer går att styra med kontrollen.
-- [ ] Knappikoner i prompter och hjälptext byts till DualSense-symboler (kryss, cirkel, fyrkant, triangel) när en kontroll används.
-- [ ] Vibration vid till exempel haveri och färdig påse, om webbläsaren stöder det.
+- [x] Gamepad API i webbläsaren: vänster spak går, höger spak tittar, knappar för E (håll), Q, G, F, V och T. Datorn och menyer går att styra med kontrollen.
+- [x] Knappikoner i prompter och hjälptext byts till DualSense-symboler (kryss, cirkel, fyrkant, triangel) när en kontroll används.
+- [x] Vibration vid till exempel haveri och färdig påse, om webbläsaren stöder det.
 - **Klart när:** man kan spela en hel dag med bara en DualSense ansluten (USB eller Bluetooth).
 
 ### Next 14 – Research tree för recept och tekniker
@@ -243,3 +243,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Next 15 förbrukning (krydda och frityrolja) inlagt i roadmapen på Ottos begäran, inte byggt.
 - 2026-12-12: Next 7f: potatisarna har tio Blender-former (`potatoes.glb`, slumpas per potatis, även i lagret) och spelaren är klassfiguren från `players.glb` (Worker, Manager, Farmer). Trattarna i tvätt, skalare och skärare är ihåliga.
 - 2026-12-12: Ljuset i skjulet omgjort för Blender-modellerna: varmt miljöljus (PMREM i engine.js), glödlampor som spotlights med mjuka skuggor och snett dagsljus genom bakväggens fönster.
+- 2026-12-12: Next 13 klar: handkontroll i `src/gamepad.js`. Knapparna skickar samma tangenthändelser som tangentbordet (✕ = E, □ = Q, △ = F, ○ = Esc, R3/pekplatta = V, Create = T), spakarna ger analog gång och kamera, styrkorset styr menyerna och L1/R1 byter flik. Prompter visar DualSense-symboler när kontrollen används. Vibration vid haveri och såld påse. Inställningar i `PAD` i config.js.

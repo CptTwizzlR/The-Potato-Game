@@ -10,6 +10,7 @@ import { isAuto, act, myClass } from './logic.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { closePanel } from './ui.js';
+import { pad } from './gamepad.js';
 
 export const P = { x: PLACE.start.x, z: PLACE.start.z, yaw: PLACE.start.yaw, pitch: -0.15, walk: 0, stamp: 0 };
 
@@ -59,9 +60,11 @@ export function updatePlayer(dt) {
     if (keys.ArrowLeft) P.yaw += 1.8 * dt;
     if (keys.ArrowRight) P.yaw -= 1.8 * dt;
   }
-  const sp = keys.ShiftLeft || keys.ShiftRight ? 7 : 4.2;
+  let analog = false;
+  if (can && !mx && !mz && (pad.mx || pad.mz)) { mx = pad.mx; mz = pad.mz; analog = true; } // vänster spak
+  const sp = keys.ShiftLeft || keys.ShiftRight || pad.run ? 7 : 4.2;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
-  const l = Math.hypot(mx, mz) || 1, moving = mx || mz;
+  const l = analog ? Math.max(1, Math.hypot(mx, mz)) : Math.hypot(mx, mz) || 1, moving = mx || mz; // spaken ger mjuk fart
   P.x += ((fx * mz + rx * mx) / l) * sp * dt;
   P.z += ((fz * mz + rz * mx) / l) * sp * dt;
   collide(P, 0.4);

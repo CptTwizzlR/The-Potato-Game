@@ -122,7 +122,7 @@ export function buildPremises() {
   const tubeM = M(0xffffff, { emissive: 0xeef4ff, emissiveIntensity: 1.6 });
   // skjulet: dämpat dagsljus, varma glödlampor med skärm över varje station och en över gången
   if (st === 'wood') {
-    lights.set({ hemi: 0.32, sun: 0.28, exp: 1.0 });
+    lights.set({ hemi: 0.1, sun: 0.15, exp: 1.05 }); // mest glödlampor, dagsljus och miljöljus inne
     const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
     const spots = STATION_X.map((x) => [x, P.lineZ[0] + 1.3]).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
     for (const [x, lz] of spots) {
@@ -130,11 +130,21 @@ export function buildPremises() {
       box(0.02, P.roofH - y - 0.6, 0.02, mat.dark, x, (P.roofH + y) / 2 - 0.3, lz);
       const sh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.26, 16, 1, true), shade); sh.position.set(x, y, lz); scene.add(sh);
       mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbM, x, y - 0.12, lz).castShadow = false;
-      const pl = new THREE.PointLight(0xffc27a, 1.05, 9, 2); pl.position.set(x, y - 0.25, lz); scene.add(pl);
+      // varm ljuskägla under skärmen med mjuka skuggor, plus lite spill uppåt mot taket
+      const sl = new THREE.SpotLight(0xffcf96, 2.2, 11, 1.15, 0.75, 2);
+      sl.position.set(x, y - 0.2, lz); sl.target.position.set(x, 0, lz); scene.add(sl, sl.target);
+      sl.castShadow = true; sl.shadow.mapSize.set(512, 512); sl.shadow.bias = -0.0015; sl.shadow.radius = 4;
+      Object.assign(sl.shadow.camera, { near: 0.3, far: 11 });
+      const pl = new THREE.PointLight(0xffc27a, 0.35, 6, 2); pl.position.set(x, y + 0.1, lz); scene.add(pl);
     }
-    // blått dagsljus som faller in genom fönstren
-    const win = new THREE.PointLight(0x9cc4f0, 0.35, 7, 2);
-    for (let x = -hw + 6; x < hw - 3; x += 9) { const w = win.clone(); w.position.set(x, 2.6, -hd + 1.2); w.userData.window = true; scene.add(w); }
+    // svalt dagsljus som faller in snett genom fönstren i bakväggen och ritar ljusfläckar på golvet
+    for (let x = -hw + 6; x < hw - 3; x += 9) {
+      const w = new THREE.SpotLight(0xcfe0ff, 1.6, 22, 0.32, 0.6, 1);
+      w.position.set(x - 2, 7.5, -hd - 7); w.target.position.set(x + 0.5, 0, 0.6); scene.add(w, w.target);
+      w.castShadow = true; w.shadow.mapSize.set(512, 512); w.shadow.bias = -0.002; w.shadow.radius = 3;
+      Object.assign(w.shadow.camera, { near: 4, far: 24 });
+      w.userData.window = true;
+    }
   }
   const rows = st === 'wood' ? [] : P.lineZ.map((z) => z + 1);
   for (const lz of rows) for (let x = -hw + 5; x < hw; x += 8) {
@@ -399,6 +409,7 @@ export function buildOfficeExtras() {
 function useShedModels(shell, props, hw, hd) {
   loadModel('shed').then((g) => {
     const root = prepare(g.scene);
+    root.traverse((o) => { if (o.isMesh && o.material.name === 'WindowGlass') o.castShadow = false; }); // dagsljuset går genom glaset
     scene.add(root);
     for (const o of shell) o.visible = false;
     const door = root.getObjectByName('Door');
@@ -408,7 +419,8 @@ function useShedModels(shell, props, hw, hd) {
     const wl = scene.children.filter((o) => o.isLight && o.userData.window);
     wl.forEach((l, i) => {
       const w = wins[i]; if (!w) { l.visible = false; return; }
-      const p = new THREE.Vector3(); w.getWorldPosition(p); l.position.set(p.x, p.y, -hd + 1.2);
+      const p = new THREE.Vector3(); w.getWorldPosition(p);
+      l.position.set(p.x - 2, 7.5, -hd - 7); l.target.position.set(p.x + 0.5, 0, 0.6);
     });
   }).catch((e) => console.warn('shed.glb kunde inte laddas, behåller det procedurella skjulet', e));
   loadModel('shed_props').then((g) => {

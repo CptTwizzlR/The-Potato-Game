@@ -10,6 +10,31 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 
 export const scene = new THREE.Scene();
+
+// Miljöljus (reflexer och mjukt fyllnadsljus) från ett litet påhittat rum: mörkt trä, varma
+// glödlampor i taket och ett blått fönster. Det gör att metall och lack på Blender-modellerna
+// får glans, och skuggsidor blir varma i stället för grå. Bakas en gång med PMREM.
+function warmEnvironment() {
+  const s = new THREE.Scene(), basic = (r, g, b, side) => { const m = new THREE.MeshBasicMaterial({ side: side || THREE.FrontSide }); m.color.setRGB(r, g, b); return m; };
+  const room = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 10), basic(0.09, 0.05, 0.03, THREE.BackSide));
+  room.position.y = 3.5; s.add(room);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 10), basic(0.14, 0.08, 0.04));
+  floor.rotation.x = -Math.PI / 2; floor.position.y = 0.02; s.add(floor);
+  for (let x = -9; x <= 9; x += 4.5) { // glödlampor
+    const l = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), basic(4, 2.4, 1));
+    l.rotation.x = Math.PI / 2; l.position.set(x, 6.9, 0); s.add(l);
+  }
+  for (const x of [-6, 2, 9]) { // fönster med dagsljus
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), basic(1.6, 2.1, 2.8));
+    w.position.set(x, 3, -4.95); s.add(w);
+  }
+  const door = new THREE.Mesh(new THREE.PlaneGeometry(2, 3), basic(1.2, 1.4, 1.5));
+  door.rotation.y = Math.PI; door.position.set(-7, 1.5, 4.95); s.add(door);
+  const pm = new THREE.PMREMGenerator(renderer);
+  const t = pm.fromScene(s, 0.035).texture; pm.dispose();
+  return t;
+}
+scene.environment = warmEnvironment();
 scene.background = new THREE.Color(0x23272c);
 scene.fog = new THREE.Fog(0x23272c, 40, 90);
 

@@ -1,11 +1,50 @@
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
+// Kryddor. v = värdefaktor på påspriset.
 export const FLAVORS = [
-  { n: 'Salted', c: '#2a6fdb' },
-  { n: 'Sour cream & onion', c: '#2b9a55' },
-  { n: 'Paprika', c: '#d8342c' },
-  { n: 'Dill', c: '#7d45c0' },
+  { n: 'Salted', c: '#2a6fdb', v: 1 },
+  { n: 'Sour cream & onion', c: '#2b9a55', v: 1.1 },
+  { n: 'Paprika', c: '#d8342c', v: 1.1 },
+  { n: 'Dill', c: '#7d45c0', v: 1.15 },
+  { n: 'BBQ', c: '#7a3b1c', v: 1.2 },
+  { n: 'Salt & vinegar', c: '#1aa3a3', v: 1.2 },
+  { n: 'Chili lime', c: '#5fae1e', v: 1.3 },
+  { n: 'Truffle', c: '#2b2b2b', v: 1.6 },
 ];
+
+// ---------- chipssorter och recept (Next 6) ----------
+// Varje del i ett recept påverkar priset (v), tiden på sin station (t) och potatisens inköpspris (cost).
+export const VARIETIES = {
+  russet: { n: 'Russet', d: 'Floury all-rounder', cost: 1, v: 1, c: 0xc9a46a },
+  yukon: { n: 'Yukon Gold', d: 'Firm and buttery, fries golden', cost: 1.4, v: 1.25, c: 0xe0c060 },
+  sweet: { n: 'Sweet potato', d: 'Sweet and orange', cost: 2, v: 1.6, c: 0xd9782e },
+};
+export const CUTS = {
+  regular: { n: 'Regular', v: 1, t: 1 },
+  thin: { n: 'Thin', v: 1.15, t: 1.25 },
+  crinkle: { n: 'Crinkle', v: 1.2, t: 1.35 },
+};
+export const FRIES = {
+  regular: { n: 'Regular', v: 1, t: 1 },
+  kettle: { n: 'Kettle (deep fried)', v: 1.35, t: 1.4 }, // längre i oljan, krispigare
+};
+export const BAGS = {
+  regular: { n: 'Regular bag', v: 1, t: 1 },
+  maxi: { n: 'Maxi bag', v: 1.9, t: 1.6 }, // dubbel portion
+};
+// Recept som kan köpas på datorn. Det första äger man från början.
+export const RECIPES = [
+  { id: 'classic', n: 'Classic Salted', variety: 'russet', cut: 'regular', fry: 'regular', flavor: 0, bag: 'regular', price: 0 },
+  { id: 'thinsco', n: 'Thin Sour Cream', variety: 'russet', cut: 'thin', fry: 'regular', flavor: 1, bag: 'regular', price: 80 },
+  { id: 'crinkpap', n: 'Crinkle Paprika', variety: 'russet', cut: 'crinkle', fry: 'regular', flavor: 2, bag: 'regular', price: 120 },
+  { id: 'kettledill', n: 'Golden Kettle Dill', variety: 'yukon', cut: 'regular', fry: 'kettle', flavor: 3, bag: 'regular', price: 220 },
+  { id: 'maxibbq', n: 'Maxi BBQ Crinkle', variety: 'russet', cut: 'crinkle', fry: 'regular', flavor: 4, bag: 'maxi', price: 260 },
+  { id: 'vinegar', n: 'Sharp Salt & Vinegar', variety: 'yukon', cut: 'thin', fry: 'regular', flavor: 5, bag: 'regular', price: 300 },
+  { id: 'sweetchili', n: 'Sweet Potato Chili Lime', variety: 'sweet', cut: 'thin', fry: 'kettle', flavor: 6, bag: 'regular', price: 420 },
+  { id: 'truffle', n: 'Truffle Kettle Deluxe', variety: 'yukon', cut: 'thin', fry: 'kettle', flavor: 7, bag: 'regular', price: 700 },
+];
+export const TEST_KITCHEN = { unlockSold: 60, cost: 50 }; // egna recept efter 60 sålda påsar, varje test kostar $50
+
 
 // Produktionsstegen i ordning. hold = sekunder man håller in E för handarbete, base = maskinens grundtid i sekunder.
 export const STATIONS = [
@@ -131,7 +170,7 @@ export const entryOffset = (k) => (STATIONS[k].id === 'fry' ? 2.5 : 1.6);
 export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul;
 export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * 0.6 * (l + 1));
 export const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(v);
-export const bagPrice = (q) => Math.round(4 + 6 * q);
+export const bagPrice = (q, mult = 1) => Math.round((4 + 6 * q) * mult); // mult kommer från receptet
 
 // Spelarklasser. Bonusarna är multiplikatorer: work och farm < 1 betyder kortare tid.
 // I multiplayer har varje spelare sin klass. Worker och Farmer gäller den som gör jobbet,

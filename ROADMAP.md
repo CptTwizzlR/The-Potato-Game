@@ -90,14 +90,14 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - [x] Flytt eller ombyggnad sker via datorn. Maskinerna följer med.
 - **Klart när:** man känner att man har jobbat sig upp från skjulet, och det finns ett tydligt nästa mål.
 
-### Next 6 – Fler sorters chips och recept
-- [ ] **Potatissorter** med olika inköpspris och egenskaper (till exempel mjölig, fast, söt).
-- [ ] **Snitt:** tunna, vanliga, räfflade. Kräver rätt kniv eller maskin.
-- [ ] **Friteringssätt:** vanlig och deep fried/kettle med annan tid och textur.
-- [ ] **Kryddor:** fler smaker som köps in och lagras.
-- [ ] **Påsstorlekar:** vanlig och maxipåse.
-- [ ] **Recept** kombinerar sort, snitt, fritering, krydda och påse. Varje recept har ett försäljningspris.
-- [ ] Recept köps på datorn. Efter ett tag kan man ta fram egna recept i ett testkök och se vad marknaden tycker.
+### Next 6 – Fler sorters chips och recept ✅
+- [x] **Potatissorter** med olika inköpspris och egenskaper (till exempel mjölig, fast, söt).
+- [x] **Snitt:** tunna, vanliga, räfflade. Kräver rätt kniv eller maskin.
+- [x] **Friteringssätt:** vanlig och deep fried/kettle med annan tid och textur.
+- [x] **Kryddor:** fler smaker (8 st). Kryddorna låses upp med recepten; att köpa in och lagra dem kommer med supply chain i Next 9.
+- [x] **Påsstorlekar:** vanlig och maxipåse.
+- [x] **Recept** kombinerar sort, snitt, fritering, krydda och påse. Varje recept har ett försäljningspris.
+- [x] Recept köps på datorn. Efter ett tag kan man ta fram egna recept i ett testkök och se vad marknaden tycker.
 - **Klart när:** man väljer vad linjen ska tillverka, och olika recept lönar sig olika mycket.
 
 ### Next 7 – Kartonger och grossister
@@ -161,3 +161,4 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 - 2026-12-12: Next 4 klar: varje maskin har 2–3 delar (`parts` i STATIONS, priser i `PARTS`). Vid haveri går en slumpad del sönder och sparas i `G.lines[].st[].broken`. Reparation: håll E för att öppna luckan, håll sedan E för att byta delen, om den finns i lagret. Delar beställs under Purchasing på datorn och levereras efter cirka 30 s.
 - 2026-12-12: Next 4b klar (Ottos feedback): mindre potatis, lägre band, spärr före varje station, start utan band med hyllor och bärande (Q), korg och trälåda som bärredskap, transportband att köpa per linje. Äldre sparningar behåller sitt band.
 - 2026-12-12: Next 5 klar: tre lokaler i `PREMISES` (Wooden shed, Workshop $600 med 2 linjer och plåtväggar, Factory hall $3000 med 3 långa linjer och betonggolv). Flytten görs i Machine shop på datorn; spelet sparar och laddar om i den nya lokalen. Maskiner, band och linjer följer med, och varor i produktion blir potatis igen. Nästa mål visas i målrutan.
+- 2026-12-12: Next 6 klar: recept = potatissort (Russet, Yukon Gold, Sweet potato) + snitt (regular, thin, crinkle) + fritering (regular, kettle) + krydda (8) + påse (regular, maxi). Varje del ger en värdefaktor och påverkar tiden på sin station. Varje linje väljer recept i Production-fliken, recept köps i receptbutiken, och efter 60 sålda påsar öppnar testköket där man kombinerar kända delar och får marknadens betyg. Potatis köps per sort. Krydd-lager skjuts till Next 9.

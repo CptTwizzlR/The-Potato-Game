@@ -20,6 +20,7 @@ export function setMode(m) {
 
 export function initInput() {
   addEventListener('keydown', (e) => {
+    if (e.target && e.target.tagName === 'INPUT') return; // skriver man i ett textfält ska tangenterna inte styra spelet
     if (!session.started) return;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();

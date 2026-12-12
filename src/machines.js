@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { M, mat, mesh, box, cyl, rnd } from './engine.js';
 import { FLAVORS } from './config.js';
 import { G } from './state.js';
+import { lineRecipe } from './recipes.js';
 import { addCollider } from './collision.js';
 import { drawSign } from './world.js';
 
@@ -67,7 +68,7 @@ const BUILDERS = {
     for (let k = 0; k < 3; k++) cyl(1.18, 1.18, 0.15, mat.steel, -1 + k, 0, 0, dr, 20).rotation.z = Math.PI / 2;
     s.sp.push([dr, 'x', 2.2]);
     cyl(0.8, 0.25, 1.4, mat.steel, -0.6, 4.6, 0, g);
-    s.band = cyl(0.82, 0.82, 0.25, M(FLAVORS[G.flavor].c), -0.6, 5.1, 0, g);
+    s.band = cyl(0.82, 0.82, 0.25, M(FLAVORS[lineRecipe(s.line.i).flavor].c), -0.6, 5.1, 0, g);
   },
   pase(g, s) {
     const bm = M(0x2b5fae, { metalness: 0.3 });

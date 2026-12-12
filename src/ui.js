@@ -1,6 +1,7 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice } from './config.js';
+import { allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
 import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap } from './logic.js';
 import { fryColor } from './items.js';
@@ -31,7 +32,7 @@ export function closePanel() {
   $('panel').style.display = 'none';
 }
 
-const CAT = { potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', parts: 'Spare parts', equipment: 'Equipment' };
+const CAT = { potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', parts: 'Spare parts', equipment: 'Equipment' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
@@ -39,10 +40,17 @@ const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], 
 let pcTab = 'buy';
 const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
+let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
+// Sorter man har nytta av: de som ingår i ägda recept.
+const usefulVarieties = () => Object.keys(VARIETIES).filter((v) => v === 'russet' || allRecipes().some((r) => owns(r.id) && r.variety === v));
 function tabBuy() {
-  const free = PLACE.storage - G.stock.potatoes - incomingPotatoes();
-  return `<h3>Potatoes</h3><p class="dim">Delivered to storage about ${DELIVERY.potatoes} seconds after you order. Bigger packs are cheaper per potato. Free storage: ${free} of ${PLACE.storage}.</p><div class="seg">` +
-    POTATO_PACKS.map((p, i) => { const c = price(p.price); return `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>${p.n} for ${money(c)} <span class="dim">(${money((c / p.n).toFixed(2))} each)</span></button>`; }).join('') + '</div>' +
+  const free = PLACE.storage - potTotal() - incomingPotatoes(), vs = usefulVarieties();
+  if (!vs.includes(buyVar)) buyVar = 'russet';
+  const vc = VARIETIES[buyVar].cost;
+  return `<h3>Potatoes</h3><p class="dim">Delivered to storage about ${DELIVERY.potatoes} seconds after you order. Bigger packs are cheaper per potato. Free storage: ${free} of ${PLACE.storage}.</p>` +
+    (vs.length > 1 ? `<div class="seg tabs">${vs.map((v) => `<button data-a="var" data-t="${v}" class="${buyVar === v ? 'on' : ''}">${VARIETIES[v].n} <span class="dim">(${potStock(v)})</span></button>`).join('')}</div><p class="dim">${VARIETIES[buyVar].n}: ${VARIETIES[buyVar].d}.</p>` : '') +
+    '<div class="seg">' +
+    POTATO_PACKS.map((p, i) => { const c = price(Math.round(p.price * vc)); return `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>${p.n} for ${money(c)} <span class="dim">(${money((c / p.n).toFixed(2))} each)</span></button>`; }).join('') + '</div>' +
     equipTable() +
     `<h3>Spare parts</h3><p class="dim">Delivered about ${DELIVERY.parts} seconds after you order. A broken machine stands still until you open the hatch and fit a new part.</p>` + partsTable();
 }
@@ -87,8 +95,10 @@ function orderList() {
 }
 
 function tabStore() {
-  const inc = incomingPotatoes(), pct = Math.round((G.stock.potatoes / PLACE.storage) * 100);
-  return `<h3>Storage</h3><table class="fin"><tr><td>Potatoes in storage</td><td>${G.stock.potatoes} of ${PLACE.storage}</td></tr><tr><td>On the way</td><td>${inc}</td></tr></table>` +
+  const inc = incomingPotatoes(), pct = Math.round((potTotal() / PLACE.storage) * 100);
+  return `<h3>Storage</h3><table class="fin"><tr><td>Potatoes in storage</td><td>${potTotal()} of ${PLACE.storage}</td></tr>` +
+    Object.keys(VARIETIES).filter((v) => potStock(v) > 0).map((v) => `<tr><td class="dim">· ${VARIETIES[v].n}</td><td>${potStock(v)}</td></tr>`).join('') +
+    `<tr><td>On the way</td><td>${inc}</td></tr></table>` +
     `<div class="pb"><i style="width:${pct}%"></i></div>` +
     `<h3>Spare parts in storage</h3>` + (Object.values(G.stock.parts).some((n) => n > 0)
       ? '<table class="fin">' + Object.entries(G.stock.parts).filter(([, n]) => n > 0).map(([id, n]) => `<tr><td>${PARTS[id].n}</td><td>${n}</td></tr>`).join('') + '</table>'
@@ -150,14 +160,43 @@ function premisesBox() {
     `<div class="seg"><button data-a="move" ${G.money < c ? 'disabled' : ''}>Move · ${money(c)}</button></div></div>`;
 }
 
+// Recept: vad linjerna tillverkar, receptbutik och testkök.
+const recipeLine = (r) => `${VARIETIES[r.variety].n} · ${CUTS[r.cut].n.toLowerCase()} cut · ${FRIES[r.fry].n.toLowerCase()} · ${FLAVORS[r.flavor].n} · ${BAGS[r.bag].n.toLowerCase()}`;
+const topPrice = (r) => money(bagPrice(1, recipeMult(r)));
+let tk = null, tkName = ''; // testkökets val (lokalt tills man testar)
+
 function tabProd() {
-  return `<h3>Flavour</h3><p class="dim">The seasoning station uses this flavour for every new bag.</p><div class="seg">${FLAVORS.map((f, k) => `<button data-a="fl" data-v="${k}" class="${G.flavor === k ? 'on' : ''}">${f.n}</button>`).join('')}</div>` +
-    `<h3>Recipes</h3><p class="dim">Coming soon: buy new recipes or develop your own.</p>`;
+  const own = allRecipes().filter((r) => owns(r.id));
+  let h = '<h3>What each line makes</h3><p class="dim">New potatoes on the line follow the new recipe. Thin, crinkle, kettle and maxi take longer at their station but sell for more.</p>';
+  for (const l of lines) if (l) {
+    const cur = lineRecipe(l.i);
+    h += `<p><b>Line ${l.i + 1}:</b> ${cur.n} <span class="dim">(up to ${topPrice(cur)} a bag)</span></p><div class="seg">` +
+      own.map((r) => `<button data-a="recipe" data-l="${l.i}" data-t="${r.id}" class="${cur.id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
+  }
+  h += '<h3>Recipe shop</h3><table class="fin parts">' + RECIPES.filter((r) => r.price).map((r) => {
+    const c = price(r.price);
+    return `<tr><td><b>${r.n}</b> <span class="dim">up to ${topPrice(r)} a bag</span><small class="dim">${recipeLine(r)}</small></td><td>` +
+      (owns(r.id) ? '<span class="ok">Owned</span>' : `<button data-a="buyrecipe" data-t="${r.id}" ${G.money < c ? 'disabled' : ''}>Buy · ${money(c)}</button>`) + '</td></tr>';
+  }).join('') + '</table>';
+  h += '<h3>Test kitchen</h3>';
+  if (G.sold < TEST_KITCHEN.unlockSold) return h + `<p class="dim">Opens when you have sold ${TEST_KITCHEN.unlockSold} bags (${G.sold} so far). Then you can mix what your recipes use into your own and see what the market thinks.</p>`;
+  const kp = knownParts();
+  tk = tk || { variety: kp.variety[0], cut: kp.cut[0], fry: kp.fry[0], flavor: kp.flavor[0], bag: kp.bag[0] };
+  const NAMES = { variety: 'Potato', cut: 'Cut', fry: 'Frying', flavor: 'Flavour', bag: 'Bag' };
+  const pick = (key, list, label) => `<small class="dim">${NAMES[key]}</small><div class="seg">${list.map((v) => `<button data-a="tk" data-k="${key}" data-t="${v}" class="${tk[key] === v ? 'on' : ''}">${label(v)}</button>`).join('')}</div>`;
+  h += `<p class="dim">Combine anything your recipes use. Each test costs ${money(price(TEST_KITCHEN.cost))} and gives you the recipe with the market's verdict.</p>` +
+    pick('variety', kp.variety, (v) => VARIETIES[v].n) + pick('cut', kp.cut, (v) => CUTS[v].n) + pick('fry', kp.fry, (v) => FRIES[v].n) +
+    pick('flavor', kp.flavor, (v) => FLAVORS[v].n) + pick('bag', kp.bag, (v) => BAGS[v].n) +
+    `<p><input id="tkName" maxlength="28" placeholder="Name your recipe" value="${tkName.replace(/"/g, '&quot;')}"></p>` +
+    `<button class="wide" data-a="tktest" ${G.money < price(TEST_KITCHEN.cost) ? 'disabled' : ''}>Test it · ${money(price(TEST_KITCHEN.cost))}</button>`;
+  const mine = G.custom;
+  if (mine.length) h += '<table class="fin parts">' + mine.map((r) => `<tr><td><b>${r.n}</b><small class="dim">${recipeLine(r)}</small></td><td title="Market rating">${stars(r.demand)} · up to ${topPrice(r)}</td></tr>`).join('') + '</table>';
+  return h;
 }
 
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.flavor, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking,
+  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
   if (ns === sig) return; sig = ns;
   const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd }[pcTab]();
@@ -189,6 +228,7 @@ function renderPanel() {
 
 export function initUI() {
   $('x').onclick = closePanel;
+  $('pBody').addEventListener('input', (e) => { if (e.target.id === 'tkName') tkName = e.target.value; });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     const s = session.panel;
@@ -197,14 +237,18 @@ export function initUI() {
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
     if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; }
     if (a === 'line') act('line');
-    if (a === 'pot') act('buyPotatoes', { i: v });
+    if (a === 'pot') act('buyPotatoes', { i: v, variety: buyVar });
+    if (a === 'var') buyVar = b.dataset.t;
+    if (a === 'recipe') act('recipe', { line: +b.dataset.l, id: b.dataset.t });
+    if (a === 'buyrecipe') act('buyRecipe', { id: b.dataset.t });
+    if (a === 'tk') { tk[b.dataset.k] = b.dataset.k === 'flavor' ? +b.dataset.t : b.dataset.t; }
+    if (a === 'tktest') { act('testRecipe', { r: tk, name: tkName }); tkName = ''; }
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
     if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(`Moving to the ${session.moving.toLowerCase()}…`); } }
     if (a === 'belt') act('buyBelt', { line: +b.dataset.l });
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
-    if (a === 'fl') act('flavor', { v });
     if (a === 'buy') act('buy', { s: target, t: v });
     if (a === 'up') act('upgrade', { s: target });
     sig = ''; renderPanel();
@@ -243,14 +287,17 @@ function promptText() {
   }
   if (isAuto(s)) return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags in the crate` : ''}${tail}`;
   const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
-  if (s.k === 0) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${G.stock.potatoes} in storage)</span>${tail}${bar}` : G.stock.potatoes ? `The shelf is full. Carry the potatoes to peeling.${tail}` : `No potatoes in storage. Order more at the office computer.${tail}`;
+  if (s.k === 0) {
+    const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ';
+    return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} <span class="dim">(${potStock(v)} ${vn}in storage)</span>${tail}${bar}` : potStock(v) ? `The shelf is full. Carry the potatoes to peeling.${tail}` : `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
+  }
   if (s.k === 6) {
     const n = s.line.crate.length, sum = s.line.crate.reduce((a, c) => a + c.p, 0);
     return n ? `<b>Hold E</b> sell the crate: ${n} bags, ${money(salePrice(sum))}${tail}${bar}` : 'The crate is empty' + tail;
   }
   if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for potatoes'}${tail}`;
   if (s.k === 3) return s.frying
-    ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around 3.5 s)</span>`
+    ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around ${fryIdeal(s.busy.r).toFixed(1)} s)</span>`
     : '<b>Hold E</b> to lower the basket into the oil' + tail;
   return `<b>Hold E</b> to ${s.d.verb.toLowerCase()}${tail}${bar}`;
 }
@@ -272,7 +319,7 @@ export function updateHUD(dt) {
   const f = (G.time % DAY_LENGTH) / DAY_LENGTH, mins = Math.floor((6 * 60 + f * 24 * 60) % (24 * 60));
   $('hDayL').textContent = 'Day ' + gameDay();
   $('hClock').textContent = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
-  $('hPot').textContent = G.stock.potatoes;
+  $('hPot').textContent = potTotal();
   $('hBags').textContent = G.sold;
   $('hClass').textContent = myClass() ? CLASSES[myClass()].n : '–';
   $('hQ').textContent = G.qs.length ? Math.round((G.qs.reduce((a, b) => a + b, 0) / G.qs.length) * 100) + ' %' : '–';
@@ -281,7 +328,7 @@ export function updateHUD(dt) {
   const broken = [];
   for (const l of lines) if (l) for (const s of l.st) if (s.broken) broken.push(`<div>Stopped: ${s.d.name}, line ${l.i + 1} · broken ${PARTS[s.part].n.toLowerCase()}${partsInStock(s.part) ? '' : ' (none in storage)'}</div>`);
   if (G.money < 0) broken.unshift(`<div>Cash is negative. Rent and bills keep coming every day.</div>`);
-  if (!G.stock.potatoes) broken.push(`<div style="background:rgba(60,45,10,.9);border-color:var(--y)">No potatoes in storage. Order more at the office computer.</div>`);
+  if (!potTotal()) broken.push(`<div style="background:rgba(60,45,10,.9);border-color:var(--y)">No potatoes in storage. Order more at the office computer.</div>`);
   $('alerts').innerHTML = broken.join('');
   renderPanel();
 }

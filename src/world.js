@@ -5,6 +5,7 @@ import { addCollider } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
 import { setTier } from './machines.js';
+import { lineRecipe } from './recipes.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export let beltTex = null;
@@ -274,7 +275,7 @@ function buildBench(s) {
     const o = new THREE.Mesh(new THREE.CircleGeometry(0.33, 20), M(0xd99a2b, { emissive: 0x8a4a08, emissiveIntensity: 0.5, roughness: 0.1 }));
     o.rotation.x = -Math.PI / 2; o.position.set(0, 1.33, 1.05); p.add(o);
   }
-  if (id === 'krydd') { cyl(0.35, 0.25, 0.2, M(0xe6e2d8), -0.2, 1.02, 1.05, p); s.shaker = cyl(0.07, 0.07, 0.25, M(FLAVORS[G.flavor].c), 0.45, 1.05, 1.15, p); }
+  if (id === 'krydd') { cyl(0.35, 0.25, 0.2, M(0xe6e2d8), -0.2, 1.02, 1.05, p); s.shaker = cyl(0.07, 0.07, 0.25, M(FLAVORS[lineRecipe(s.line.i).flavor].c), 0.45, 1.05, 1.15, p); }
   if (id === 'pase') for (let i = 0; i < 5; i++) box(0.5, 0.03, 0.7, M(FLAVORS[i % 4].c), 0.2, 0.94 + i * 0.03, 1.05, p).rotation.y = rnd(-0.1, 0.1);
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
 }

@@ -42,7 +42,7 @@ function tick(now) {
       if (works(f)) emit(f.x + rnd(-1.5, 1.5), 2, f.z + rnd(-0.8, 0.8), pm.steam, 1, { s: 0.2, v: 0.2, vy: 1.2, life: 2.2, size: 0.25, grow: 3 });
       if (f.frying) emit(f.x, 1.4, f.z + 1.05, pm.steam, 1, { s: 0.15, v: 0.15, vy: 1, life: 1.4, size: 0.12, grow: 2 });
       if (sk.busy && works(sk)) emit(sk.x + 1.4, 2, sk.z, pm.peel, 2, { s: 0.3, v: 1.2, vy: 1.5, g: 9, life: 0.9, size: 0.07 });
-      if (kr.busy && works(kr)) emit(kr.x + rnd(-1, 1), 3.6, kr.z + rnd(-0.6, 0.6), pm.dust[G.flavor], 2, { s: 0.4, v: 0.4, vy: -0.6, life: 1, size: 0.05 });
+      if (kr.busy && works(kr)) emit(kr.x + rnd(-1, 1), 3.6, kr.z + rnd(-0.6, 0.6), pm.dust[kr.busy.r ? kr.busy.r.flavor : 0], 2, { s: 0.4, v: 0.4, vy: -0.6, life: 1, size: 0.05 });
       for (const s of l.st) if (s.broken && Math.random() < 0.3) emit(s.x + rnd(-1, 1), 3, s.z, pm.steam, 1, { s: 0.3, v: 0.3, vy: 0.8, life: 1.5, size: 0.2, grow: 2 });
     }
   }

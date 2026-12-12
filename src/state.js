@@ -2,16 +2,17 @@
 // G får bara ändras via act() i logic.js.
 import { STATIONS, SAVE_KEY, START } from './config.js';
 
-export const newLine = () => ({ belt: false, st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
+export const newLine = () => ({ belt: false, recipe: 'classic', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
 export const newLedger = (day) => ({ day, income: 0, out: {} }); // dagens intäkter och utgifter per kategori
 export const fresh = () => ({
   v: 4, premises: 'shed', money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   time: 0, // spelade sekunder, ger dag och klocka
-  stock: { potatoes: START.potatoes, parts: {} }, // parts: reservdelar i lagret, { gear: 2, ... }
+  stock: { potatoes: START.potatoes, pv: {}, parts: {} }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
-  equip: { carry: 0 }, // bärredskap, index i CARRY
+  equip: { carry: 0 },
+  recipes: ['classic'], custom: [], // ägda recept och egna recept från testköket // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
 });
 
@@ -22,6 +23,11 @@ function load() {
       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
       s.premises = s.premises || 'shed';
+      s.stock.pv = s.stock.pv || {};
+      if (!s.recipes) { // före Next 6 fanns bara en smak per fabrik
+        s.recipes = ['classic']; s.custom = [];
+        for (const l of s.lines) l.recipe = 'classic';
+      }
       s.equip = s.equip || { carry: 0 };
       for (const l of s.lines) if (l.belt === undefined) l.belt = true; // äldre sparningar hade alltid band
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar

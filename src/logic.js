@@ -2,15 +2,16 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN } from './config.js';
 import { lines, buildLine, drawSign, setBelt } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
+import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, knownParts, marketDemand } from './recipes.js';
 import { toast } from './ui.js';
 import { P } from './player.js';
 
-export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl);
+export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, s.busy && s.busy.r);
 export const isAuto = (s) => s.data.tier > 0;
 export const works = (s) => isAuto(s) && !s.broken;
 
@@ -76,7 +77,7 @@ function release(s, it) {
 function addToCrate(line, it) {
   if (line.crate.length >= CRATE_SIZE) return false;
   const k = line.crate.length;
-  line.crate.push({ p: bagPrice(it.q), q: it.q });
+  line.crate.push({ p: bagPrice(it.q, it.r ? recipeMult(it.r) : 1), q: it.q });
   it.g.visible = true;
   it.g.position.set(CRATE_X - 0.75 + (k % 6) * 0.3, 0.45 + Math.floor(k / 18) * 0.12, line.z - 0.6 + (Math.floor(k / 6) % 3) * 0.6);
   it.g.rotation.set(-Math.PI / 2 + rnd(-0.2, 0.2), 0, rnd(-0.4, 0.4));
@@ -155,7 +156,7 @@ function deliver() {
   const due = G.orders.filter((o) => o.eta <= G.time);
   G.orders = G.orders.filter((o) => o.eta > G.time);
   for (const o of due) {
-    if (o.kind === 'potatoes') { G.stock.potatoes += o.n; toast(`Delivery: ${o.n} potatoes are in storage`); }
+    if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
@@ -171,15 +172,17 @@ function deliver() {
 
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
-  if (G.money >= price(POTATO_PACKS[0].price) || G.stock.potatoes > 0 || incomingPotatoes() > 0) return false;
+  if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
   return !session.carry.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy && !s.inQ.length && !s.out.length)));
 }
 
-const canSpawn = (line) => G.stock.potatoes > 0 && (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
+const addPotatoes = (v, n) => { if (v === 'russet') G.stock.potatoes += n; else G.stock.pv[v] = potStock(v) + n; };
+const canSpawn = (line) => potStock(lineRecipe(line.i).variety) > 0 && (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
 function spawnPotato(line) {
   if (!canSpawn(line)) return false;
-  G.stock.potatoes--;
-  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: 1, fl: 0 };
+  const r = lineRecipe(line.i); // varan följer linjens recept hela vägen
+  addPotatoes(r.variety, -1);
+  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: 1, fl: r.flavor, r };
   scene.add(it.g);
   setStage(it, 0);
   return release(line.st[0], it);
@@ -194,10 +197,10 @@ function finish(s, manualQ) {
     const q = auto ? TIERS[s.data.tier].q : manualQ;
     it.q *= q;
     setStage(it, 3);
-    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t));
+    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdeal(it.r)));
   } else {
     if (auto) it.q *= TIERS[s.data.tier].q;
-    if (k === 4) it.fl = G.flavor;
+    if (k === 4) it.fl = it.r ? it.r.flavor : 0;
     setStage(it, k);
     if (k === 4) it.mat.color.lerp(new THREE.Color(FLAVORS[it.fl].c), 0.18);
   }
@@ -234,7 +237,7 @@ export function updateLine(line, dt) {
     if (s.busy && works(s)) { s.t += dt; if (s.t >= ptime(s)) finish(s); }
     else if (s.busy && !isAuto(s) && s.frying) {
       // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
-      if (s.held) { s.t += dt; s.busy.mat.color.copy(fryColor(s.t)); }
+      if (s.held) { s.t += dt; s.busy.mat.color.copy(fryColor(s.t, fryIdeal(s.busy.r))); }
       else liftBasket(s);
     }
     s.held = false;
@@ -285,8 +288,8 @@ export function updateLine(line, dt) {
 
 
 function liftBasket(s) {
-  const tt = s.t;
-  if (finish(s, fryQuality(tt))) { s.full = false; toast(tt < 2.5 ? 'Pale and soggy…' : tt > 5 ? 'Burnt!' : 'Perfectly golden!'); }
+  const tt = s.t, ideal = fryIdeal(s.busy && s.busy.r);
+  if (finish(s, fryQuality(tt, ideal))) { s.full = false; toast(tt < ideal - 1 ? 'Pale and soggy…' : tt > ideal + 1.5 ? 'Burnt!' : 'Perfectly golden!'); }
   else if (!s.full) { s.full = true; toast('No room after the fryer'); }
 }
 
@@ -308,14 +311,14 @@ function work(s, dt) {
     s.held = true;
     return;
   }
-  s.prog = Math.min(1, s.prog + (dt * workSpeed()) / s.d.hold);
+  s.prog = Math.min(1, s.prog + (dt * workSpeed()) / (s.d.hold * stepTime(s.k, s.busy && s.busy.r)));
   s.fxT = (s.fxT || 0) + dt;
   if (s.fxT > 0.15 && s.k > 0 && s.k < 6) {
     s.fxT = 0;
     if (s.busy) s.busy.g.position.y = (s.d.id === 'fry' ? 1.05 : 0.92) + Math.random() * 0.05;
     if (s.k === 1) emit(bx, 1.2, bz, pm.peel, 3, { s: 0.2, v: 1.4, vy: 1.8, g: 9, life: 0.7, size: 0.05 });
     if (s.k === 2) emit(bx, 1.2, bz, pm.chip, 2, { s: 0.2, v: 1, vy: 1.5, g: 9, life: 0.6, size: 0.05 });
-    if (s.k === 4) emit(bx, 1.5, bz, pm.dust[G.flavor], 5, { s: 0.25, v: 0.4, vy: -0.5, life: 0.8, size: 0.04 });
+    if (s.k === 4) emit(bx, 1.5, bz, pm.dust[s.busy && s.busy.r ? s.busy.r.flavor : 0], 5, { s: 0.25, v: 0.4, vy: -0.5, life: 0.8, size: 0.04 });
     if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
   }
   if (s.prog < 1) return;
@@ -385,10 +388,30 @@ export function act(type, a = {}) {
       spend('machines', c); s.data.lvl++; drawSign(s);
       toast(`${STATIONS[s.k].name} upgraded to level ${s.data.lvl + 1}`); save(); break;
     }
-    case 'flavor':
-      G.flavor = a.v;
-      for (const l of lines) if (l) { const k = l.st[4]; if (k.band) k.band.material.color.set(FLAVORS[a.v].c); if (k.shaker) k.shaker.material.color.set(FLAVORS[a.v].c); }
-      save(); break;
+    case 'recipe': { // välj vad en linje tillverkar. Varor som redan är på väg behåller sitt recept.
+      const l = G.lines[a.line];
+      if (!l || !owns(a.id)) return;
+      l.recipe = a.id;
+      const k = lines[a.line] && lines[a.line].st[4], c = FLAVORS[recipeById(a.id).flavor].c;
+      if (k) { if (k.band) k.band.material.color.set(c); if (k.shaker) k.shaker.material.color.set(c); }
+      toast(`Line ${a.line + 1} now makes ${recipeById(a.id).n}`); save(); break;
+    }
+    case 'buyRecipe': {
+      const r = RECIPES.find((x) => x.id === a.id);
+      if (!r || owns(r.id) || G.money < price(r.price)) return;
+      spend('recipes', price(r.price)); G.recipes.push(r.id);
+      toast(`New recipe: ${r.n}`); save(); break;
+    }
+    case 'testRecipe': { // testköket: kombinera kända delar till ett eget recept och se vad marknaden tycker
+      const kp = knownParts(), r = a.r;
+      if (G.sold < TEST_KITCHEN.unlockSold || G.money < price(TEST_KITCHEN.cost)) return;
+      if (!kp.variety.includes(r.variety) || !kp.cut.includes(r.cut) || !kp.fry.includes(r.fry) || !kp.flavor.includes(r.flavor) || !kp.bag.includes(r.bag)) return;
+      spend('recipes', price(TEST_KITCHEN.cost));
+      const nr = { id: 'own' + (G.custom.length + 1), n: (a.name || '').trim().slice(0, 28) || `House recipe ${G.custom.length + 1}`, variety: r.variety, cut: r.cut, fry: r.fry, flavor: r.flavor, bag: r.bag, own: true };
+      nr.demand = marketDemand(nr);
+      G.custom.push(nr); G.recipes.push(nr.id);
+      toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
+    }
     case 'line': {
       const i = G.lines.length;
       if (i >= LINE_Z.length || G.money < price(LINE_COST[i])) return;
@@ -396,12 +419,12 @@ export function act(type, a = {}) {
       toast(`Line ${i + 1} built!`); save(); break;
     }
     case 'buyPotatoes': {
-      const pack = POTATO_PACKS[a.i];
-      const cost = pack && price(pack.price);
+      const pack = POTATO_PACKS[a.i], v = VARIETIES[a.variety] ? a.variety : 'russet';
+      const cost = pack && price(Math.round(pack.price * VARIETIES[v].cost));
       if (!pack || G.money < cost) return;
-      if (G.stock.potatoes + incomingPotatoes() + pack.n > PLACE.storage) { toast('Not enough room in storage'); return; }
+      if (potTotal() + incomingPotatoes() + pack.n > PLACE.storage) { toast('Not enough room in storage'); return; }
       spend('potatoes', cost);
-      G.orders.push({ kind: 'potatoes', n: pack.n, eta: G.time + DELIVERY.potatoes });
+      G.orders.push({ kind: 'potatoes', variety: v, n: pack.n, eta: G.time + DELIVERY.potatoes });
       toast(`Ordered ${pack.n} potatoes for ${money(cost)}`); save(); break;
     }
     case 'newDay': {

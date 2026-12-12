@@ -1,7 +1,7 @@
 // Varorna på bandet: potatis (0), skalad (1), skivor (2), friterat (3), kryddat (4), påse (5).
 import * as THREE from 'three';
 import { M, mat, rnd, clamp } from './engine.js';
-import { BELT_Y, FRY_IDEAL } from './config.js';
+import { BELT_Y, FRY_IDEAL, VARIETIES } from './config.js';
 import { bagMats } from './world.js';
 
 // Storlekar i meter. Lite större än i verkligheten så att de syns, men små bredvid spelaren.
@@ -14,19 +14,22 @@ export const C_PALE = new THREE.Color(0xf0dc98);
 export const C_GOLD = new THREE.Color(0xe2a646);
 const C_BURNT = new THREE.Color(0x4a2810);
 
-export function fryColor(t) {
-  return t <= FRY_IDEAL
-    ? C_PALE.clone().lerp(C_GOLD, clamp(t / FRY_IDEAL, 0, 1))
-    : C_GOLD.clone().lerp(C_BURNT, clamp((t - FRY_IDEAL) / 3.5, 0, 1));
+// ideal = sekunder för perfekt fritering (längre för kettle-chips)
+export function fryColor(t, ideal = FRY_IDEAL) {
+  return t <= ideal
+    ? C_PALE.clone().lerp(C_GOLD, clamp(t / ideal, 0, 1))
+    : C_GOLD.clone().lerp(C_BURNT, clamp((t - ideal) / 3.5, 0, 1));
 }
-export const fryQuality = (t) => clamp(1 - Math.abs(t - FRY_IDEAL) / 3, 0.1, 1);
+export const fryQuality = (t, ideal = FRY_IDEAL) => clamp(1 - Math.abs(t - ideal) / 3, 0.1, 1);
+const varMats = {};
+const varMat = (v) => varMats[v] || (varMats[v] = M(VARIETIES[v].c, { roughness: 0.85 }));
 
 export function setStage(it, st) {
   it.stage = st;
   const g = it.g;
   while (g.children.length) g.remove(g.children[0]);
   if (st < 2) {
-    const m = new THREE.Mesh(potGeo, st ? peeled : mat.potato);
+    const m = new THREE.Mesh(potGeo, st ? peeled : it.r && it.r.variety !== 'russet' ? varMat(it.r.variety) : mat.potato);
     m.scale.set(1, 0.78, 0.85);
     m.position.y = 0.09;
     m.rotation.y = Math.random() * 3;
@@ -43,6 +46,7 @@ export function setStage(it, st) {
     }
   } else {
     const m = new THREE.Mesh(bagGeo, bagMats[it.fl]);
+    if (it.r && it.r.bag === 'maxi') m.scale.set(1.35, 1.35, 1.4);
     m.position.y = 0.19;
     m.castShadow = true;
     g.add(m);

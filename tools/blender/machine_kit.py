@@ -180,3 +180,33 @@ def potatoes(root, mat, center, spread, n, z, r=0.11, seed=1):
         o = sphere("Potato", r, (center[0] + rnd.uniform(-spread[0], spread[0]), center[1] + rnd.uniform(-spread[1], spread[1]),
                                  z + rnd.uniform(0, 0.12)), mat, root, scale=(1.2, 0.9, 0.85))
         o.rotation_euler = (rnd.uniform(0, 3), rnd.uniform(0, 3), rnd.uniform(0, 3))
+
+
+def hopper(name, r_top, r_bot, depth, loc, mat, parent, seg=4, wall=0.025):
+    """Ihålig tratt: öppen upptill och nedtill, med väggtjocklek, kant och mörk hals.
+
+    loc är trattens mitt. seg=4 ger en fyrkantig tratt, högre värden en rund.
+    """
+    import bmesh
+    import bpy
+    from lib import _finish
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=seg, radius1=r_bot, radius2=r_top, depth=depth)
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    obj.location = loc
+    rot = math.pi / 4 if seg == 4 else 0
+    obj.rotation_euler = (0, 0, rot)
+    obj = _finish(obj, mat, 0, parent, smooth_angle=30 if seg == 4 else 60)
+    sol = obj.modifiers.new("Wall", "SOLIDIFY")
+    sol.thickness = wall
+    sol.offset = 1
+    x, y, z = loc
+    dark = mats()["rubber"]
+    # kant runt öppningen och en mörk hals i botten så att djupet syns
+    rim = torus(name + "Rim", r_top, 0.025, (x, y, z + depth / 2), mat, parent,
+                rot=(0, 0, rot), seg=seg if seg == 4 else 32, tseg=8)
+    cyl(name + "Throat", r_bot * 0.9, 0.02, (x, y, z - depth / 2 + 0.01), dark, parent, seg=max(seg, 16), bevel=0)
+    return obj

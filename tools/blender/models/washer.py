@@ -9,7 +9,7 @@ Gemensamma regler för mått och bandets fria zon står i machine_kit.py.
 import math
 
 from lib import box, cyl, empty, material
-from machine_kit import control_panel, frame, mats, motor, potatoes, service_hatch, spin
+from machine_kit import control_panel, frame, hopper, mats, motor, potatoes, service_hatch, spin
 
 NAME = "washer"
 STATION = "in"
@@ -52,8 +52,8 @@ def build():
 
     # tratt
     box("HopperChute", (0.6, 0.75, 0.3), (-0.7, 0, 3.2), green, root)
-    cyl("Hopper", 0.8, 0.55, (-0.7, 0, 3.62), green, root, seg=4, r2=0.4, bevel=0.02).rotation_euler = (math.pi, 0, math.pi / 4)
-    potatoes(root, potato, (-0.7, 0), (0.35, 0.35), 18, 3.8, seed=4)
+    hopper("Hopper", 0.85, 0.38, 0.6, (-0.7, 0, 3.65), green, root)
+    potatoes(root, potato, (-0.7, 0), (0.2, 0.2), 9, 3.42, seed=4)       # ligger nere i tratten
 
     # utkast ned på bandet
     box("Chute", (0.75, 0.6, 0.04), (1.32, 0, 1.3), m["brushed"], root, rot=(0, math.radians(40), 0))
@@ -68,3 +68,7 @@ def build():
     service_hatch(root, PARTS, (-0.25, -1.18, 0.98), w=1.2, h=0.76)
     control_panel(root, (1.2, -1.12, 1.15))
     return root
+
+
+# närbild ovanifrån ned i tratten
+EXTRA_PREVIEWS = {"hopper": {"target": (-0.7, 0, 3.45), "cam": (0.4, -1.9, 5.3), "lens": 35, "res": (900, 700)}}

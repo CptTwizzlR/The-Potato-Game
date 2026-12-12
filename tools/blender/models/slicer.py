@@ -11,7 +11,7 @@ Animationer: Run, HatchOpen.
 import math
 
 from lib import box, cyl, empty, material
-from machine_kit import control_panel, frame, mats, potatoes, service_hatch, spin
+from machine_kit import control_panel, frame, hopper, mats, potatoes, service_hatch, spin
 
 NAME = "slicer"
 STATION = "skiv"
@@ -52,7 +52,8 @@ def build():
     potatoes(root, peeled, (cx, 0), (0.25, 0.25), 6, cz - 0.15, seed=2)
     cyl("Lid", 0.66, 0.06, (cx, 0, cz + 0.43), m["steel"], root, seg=40)
     cyl("FeedTube", 0.18, 0.4, (cx - 0.25, 0, cz + 0.66), m["steel"], root, seg=24, open_wall=0.015)
-    cyl("Funnel", 0.38, 0.3, (cx - 0.25, 0, cz + 1.0), m["steel"], root, seg=28, r2=0.18, open_wall=0.015).rotation_euler = (math.pi, 0, 0)
+    hopper("Funnel", 0.42, 0.17, 0.42, (cx - 0.25, 0, cz + 1.07), m["steel"], root, seg=32, wall=0.015)
+    potatoes(root, peeled, (cx - 0.25, 0), (0.08, 0.08), 3, cz + 0.98, seed=12)
     for k in range(3):
         cyl("Clamp", 0.05, 0.08, (cx + math.cos(k * 2.1) * 0.66, math.sin(k * 2.1) * 0.66, cz + 0.4), m["dark"], root, seg=10)
 
@@ -83,3 +84,6 @@ def build():
     service_hatch(root, PARTS, (-0.55, -1.12, 0.95), w=1.2, h=0.76)
     control_panel(root, (1.2, -1.12, 1.15))
     return root
+
+
+EXTRA_PREVIEWS = {"hopper": {"target": (0.0, 0, 2.95), "cam": (0.9, -1.4, 4.3), "lens": 35, "res": (900, 700)}}

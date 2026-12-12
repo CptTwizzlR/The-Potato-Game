@@ -9,7 +9,7 @@ Animationer: Run, HatchOpen.
 import math
 
 from lib import arc_shell, box, cyl, empty, material
-from machine_kit import control_panel, frame, mats, motor, potatoes, service_hatch, spin
+from machine_kit import control_panel, frame, hopper, mats, motor, potatoes, service_hatch, spin
 
 NAME = "peeler"
 STATION = "skal"
@@ -60,7 +60,8 @@ def build():
     cyl("AugerTube", 0.16, 0.6, (0, 0, 0), m["brushed"], root, axis="X", seg=20).location = (-1.55, 0, 2.55)
     cyl("AugerShaft", 0.04, 0.7, (0, 0, 0), m["dark"], auger, axis="X", seg=10)
     spin(auger, 0, 2)
-    cyl("Hopper", 0.55, 0.5, (-1.55, 0, 3.15), paint, root, seg=4, r2=0.18, bevel=0.02).rotation_euler = (math.pi, 0, math.pi / 4)
+    hopper("Hopper", 0.6, 0.2, 0.55, (-1.55, 0, 3.22), paint, root)
+    potatoes(root, peeled, (-1.55, 0), (0.12, 0.12), 4, 3.08, seed=11)
     box("HopperNeck", (0.3, 0.3, 0.3), (-1.55, 0, 2.8), paint, root)
     for x in (-1.75, -1.35):
         for y in (-0.2, 0.2):
@@ -74,3 +75,6 @@ def build():
     service_hatch(root, PARTS, (-0.3, -1.12, 0.95), w=1.2, h=0.76)
     control_panel(root, (1.2, -1.12, 1.15))
     return root
+
+
+EXTRA_PREVIEWS = {"hopper": {"target": (-1.55, 0, 3.05), "cam": (-0.6, -1.6, 4.6), "lens": 35, "res": (900, 700)}}

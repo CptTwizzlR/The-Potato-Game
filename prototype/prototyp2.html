@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Potato Game</title>
+<meta name="claude:search" content="The Potato Game är ett spelbart 3D-spel i webbläsaren där man driver en chipsfabrik. Man börjar med att själv hälla, skala, skiva, fritera, krydda och påsa potatis med E-knappen, säljer påsarna och köper maskiner i tre nivåer som automatiserar varje steg. Billiga maskiner går sönder och måste lagas, och fabriken kan byggas ut med fler produktionslinjer. Fabrikssimulator, tycoon, Three.js, första- och tredjeperson.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--y:#f6c418;--k:#14161a;--p:rgba(18,20,24,.85);--r:#ff4a3d;--g:#43d17a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--k);color:#f3f1ea;font:15px/1.45 Barlow,system-ui,sans-serif}
+#c{position:fixed;inset:0}
+canvas{display:block;touch-action:none}
+.hud{position:fixed;pointer-events:none;z-index:2}
+.box{background:var(--p);border-left:4px solid var(--y);border-radius:4px;padding:10px 14px}
+h1,h2,h3,.big{font-family:'Barlow Condensed',system-ui,sans-serif;font-weight:700;margin:0;line-height:1.05}
+#stats{top:12px;left:12px;display:flex;gap:18px}
+#stats div span{display:block;font-size:13px;color:#b9b6ac}
+.big{font-size:28px}
+#goal{top:12px;right:12px;max-width:300px}
+#goal small,.dim{color:#b9b6ac;font-size:13px}
+#alerts{top:86px;left:12px;display:grid;gap:6px;max-width:340px}
+#alerts div{background:rgba(80,10,8,.88);border-left:4px solid var(--r);padding:6px 10px;border-radius:4px;font-weight:600}
+#prompt{left:50%;bottom:84px;transform:translateX(-50%);font:700 20px 'Barlow Condensed',sans-serif;background:var(--p);padding:8px 16px;border-radius:4px;display:none;text-align:center;max-width:calc(100vw - 24px)}
+#prompt b{color:var(--y)}
+#prompt .pb{height:6px;background:#3a3d42;border-radius:3px;margin-top:6px;overflow:hidden}
+#prompt .pb i{display:block;height:100%;background:var(--y)}
+#keys{left:12px;bottom:12px;font-size:13px;color:#d6d3c8;background:var(--p);padding:6px 10px;border-radius:4px}
+#keys b{color:var(--y)}
+#cross{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;opacity:.7;display:none}
+#cap{left:0;right:0;bottom:0;padding:28px max(16px,6vw) 48px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:none}
+#cap h2{font-size:clamp(32px,5vw,52px);color:var(--y)}
+#cap p{font-size:18px;max-width:62ch;margin:.4em 0 0}
+#toast{left:50%;top:70px;transform:translateX(-50%);background:var(--y);color:var(--k);font:700 20px 'Barlow Condensed',sans-serif;padding:8px 18px;border-radius:4px;opacity:0;transition:opacity .3s;max-width:calc(100vw - 24px);text-align:center}
+#panel{position:fixed;z-index:3;right:12px;top:50%;transform:translateY(-50%);width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;display:none}
+#panel h2{font-size:30px;color:var(--y)}
+#panel h3{font-size:20px;margin-top:14px}
+#panel p{margin:.5em 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;flex-wrap:wrap}
+.row b{font:700 22px 'Barlow Condensed',sans-serif}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.tier{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 0;border-top:1px solid #3a3d42}
+.tier small{grid-column:1;color:#b9b6ac}
+.tier button{grid-row:1/3;grid-column:2}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:2px solid #555a61;background:#2a2d32;color:#f3f1ea;cursor:pointer}
+button:hover{border-color:var(--y)}
+button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+button.on{background:var(--y);color:var(--k);border-color:var(--y)}
+button:disabled{opacity:.45;cursor:default;border-color:#555a61}
+button.wide{width:100%;margin-top:8px}
+.bad{color:#ffb3ab;font-weight:600}
+.ok{color:var(--g);font-weight:600}
+#x{position:absolute;right:8px;top:8px;min-height:36px;padding:0 10px}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(circle at 70% 30%,#3a2a0c,#14161a 70%);padding:16px;overflow:auto}
+#start .card{max-width:660px}
+#start h1{font-size:clamp(44px,9vw,84px);color:var(--y)}
+#start p{font-size:17px;max-width:58ch}
+#start ul{padding-left:1.1em;color:#d6d3c8}
+#start .seg{margin:18px 0}
+#start button{font-size:17px;min-height:52px;padding:0 22px}
+#chip{width:120px;height:80px;margin-bottom:8px}
+@media(max-width:640px){#goal{top:auto;bottom:52px;right:12px;left:12px;max-width:none}#keys{display:none}#stats{gap:10px}.big{font-size:22px}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div id="start"><div class="card">
+<svg id="chip" viewBox="0 0 120 80" aria-hidden="true"><ellipse cx="60" cy="42" rx="52" ry="30" fill="#e8a93c"/><ellipse cx="54" cy="36" rx="38" ry="18" fill="#f3cf72"/><circle cx="40" cy="40" r="3" fill="#b8721e"/><circle cx="72" cy="30" r="2.5" fill="#b8721e"/><circle cx="80" cy="50" r="3" fill="#b8721e"/></svg>
+<h1>The Potato Game</h1>
+<p>Du startar med tomma händer: häll potatis på bandet, skala, skiva, fritera, krydda och påsa allt själv. Sälj påsarna, köp maskiner som tar över stegen, laga dem när de går sönder och bygg ut med fler linjer.</p>
+<ul>
+<li><b>WASD</b> gå, <b>Shift</b> spring, <b>mus</b> titta (klicka i bilden, eller dra)</li>
+<li><b>E</b> arbeta vid en station (håll E för att laga en trasig maskin)</li>
+<li><b>F</b> köp och uppgradera maskiner · <b>V</b> byt kamera · <b>T</b> dokumentärläge</li>
+</ul>
+<div class="seg"><button id="go1" class="on" disabled>Laddar…</button><button id="go3" disabled>Tredjeperson</button></div>
+<p class="dim">Prototyp 2. Priser och tider är tillfälliga. Framsteget sparas i den här webbläsaren.</p>
+</div></div>
+
+<div id="c"></div>
+<div id="stats" class="hud box">
+<div><span>Kassa</span><b class="big" id="hMoney">0 kr</b></div>
+<div><span>Sålda påsar</span><b class="big" id="hBags">0</b></div>
+<div><span>Kvalitet</span><b class="big" id="hQ">–</b></div>
+</div>
+<div id="alerts" class="hud"></div>
+<div id="goal" class="hud box"><small>Nästa mål</small><h3 id="gTitle" style="font-size:22px">–</h3><div id="gTxt" class="dim"></div></div>
+<div id="prompt" class="hud"></div>
+<div id="cross" class="hud"></div>
+<div id="keys" class="hud"><b>E</b> arbeta · <b>F</b> köp · <b>V</b> kamera: <span id="camName">förstaperson</span> · <b>T</b> dokumentär · <span id="lockHint">klicka i bilden för mus</span></div>
+<div id="cap" class="hud"><h2 id="capH"></h2><p id="capP"></p><p class="dim">Tryck T för att gå tillbaka</p></div>
+<div id="toast" class="hud"></div>
+<div id="panel" class="box" role="dialog" aria-label="Panel"><button id="x" aria-label="Stäng">Stäng</button><div id="pBody"></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+// ================= CONFIG (balans) =================
+const FL=[{n:'Salt',c:'#2a6fdb'},{n:'Sourcream & lök',c:'#2b9a55'},{n:'Paprika',c:'#d8342c'},{n:'Dill',c:'#7d45c0'}];
+const SD=[
+ {id:'in',name:'Intag',verb:'Häll potatis på bandet',n:1,base:2.4,cost:30,fault:'Tvättrännan är igensatt',info:'Potatisen kommer direkt från gården. Jord och sten spolas bort i en vattenränna innan knölarna släpps ut på bandet.'},
+ {id:'skal',name:'Skalning',verb:'Skala',n:3,base:2.0,cost:50,fault:'Skalrullarna är slitna',info:'I skaltrumman snurrar potatisen mot sträva rullar som nöter bort skalet på några sekunder.'},
+ {id:'skiv',name:'Skivning',verb:'Skiva',n:3,base:1.6,cost:70,fault:'Knivarna är slöa',info:'En centrifug slungar potatisen mot fasta knivar. Skivorna blir runt en och en halv millimeter tunna.'},
+ {id:'fry',name:'Fritering',verb:'Fritera',n:0,base:3.0,cost:120,fault:'Oljan behöver bytas',info:'Skivorna flyter genom het olja i ett par minuter. Vattnet kokar bort och kvar blir ett krispigt chips. För kort tid blir blekt, för lång tid bränt.'},
+ {id:'krydd',name:'Kryddning',verb:'Krydda',n:2,base:2.0,cost:60,fault:'Kryddmagasinet är tomt',info:'En roterande trumma vänder chipsen medan kryddan pudras över, så att varje skiva får sin del.'},
+ {id:'pase',name:'Påsning',verb:'Påsa',n:3,base:2.4,cost:90,fault:'Folierullen har tagit slut',info:'En våg portionerar chipsen och maskinen formar, fyller och svetsar påsen. Luften byts mot kvävgas så att chipsen håller sig krispiga.'},
+ {id:'salj',name:'Försäljning',verb:'Sälj lådan',n:1,base:12,cost:150,fault:'Lastbilen har punktering',info:'Fulla lådor lastas på lastbilen och körs ut till butikerna.'}];
+const TI=[{n:'Handarbete'},{n:'Begagnad',mul:1,brk:.07,spd:1,q:.95,d:'Billig men går ofta sönder'},{n:'Ny',mul:4,brk:.02,spd:.8,q:.98,d:'Går sönder ibland, lite snabbare'},{n:'Industri',mul:12,brk:.004,spd:.6,q:1,d:'Går nästan aldrig sönder, snabbast'}];
+const X=[-24,-16,-8,0,8,16,26],LZ=[0,-9,9],LCOST=[0,2500,8000],CRATE=30,BELT=3,BY=1,BX0=-27,BEND=24.2,MAXLVL=4,FRY_IDEAL=3.5;
+const SAVE='potatogame-v2';
+const off=k=>SD[k].id==='fry'?2.5:1.6;
+const buyCost=(k,t)=>SD[k].cost*TI[t].mul;
+const upCost=(k,t,l)=>Math.round(SD[k].cost*TI[t].mul*.6*(l+1));
+const price=q=>Math.round(8+14*q);
+
+// ================= STATE (serialiserbar, ändras via act) =================
+const newLine=()=>({st:SD.map(()=>({tier:0,lvl:0}))});
+const fresh=()=>({v:2,money:0,sold:0,flavor:0,qs:[],lines:[newLine()]});
+let G=fresh();
+try{const s=JSON.parse(localStorage.getItem(SAVE));if(s&&s.v===2&&s.lines&&s.lines.length)G=s}catch(e){}
+const save=()=>{try{localStorage.setItem(SAVE,JSON.stringify(G))}catch(e){}};
+
+let started=false,mode='fp',prevMode='fp',panel=null,tour={i:0,t:0},target=null;
+
+// ================= RENDERER =================
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.1;
+$('c').appendChild(R.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x23272c);scene.fog=new THREE.Fog(0x23272c,40,90);
+const cam=new THREE.PerspectiveCamera(70,1,.05,200);cam.rotation.order='YXZ';
+function resize(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+scene.add(new THREE.HemisphereLight(0xfff4dc,0x3a4048,.8));
+const sun=new THREE.DirectionalLight(0xfff8ec,.85);sun.position.set(-10,30,16);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-40,right:40,top:30,bottom:-30,near:1,far:80});sun.shadow.bias=-.0006;scene.add(sun);
+
+const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.15},o||{}));
+const steel=M(0xc3cad1,{metalness:.75,roughness:.32}),dark=M(0x2e3236,{roughness:.7}),yel=M(0xf6c418),blk=M(0x1c1e21),
+ wall=M(0xcfd2cd,{roughness:.9}),wallLow=M(0x4a5056,{roughness:.8}),wood=M(0xb5884e,{roughness:.9}),potM=M(0x8b5a2b,{roughness:.95});
+function mesh(g,m,x,y,z,p){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;(p||scene).add(o);return o}
+const box=(w,h,d,m,x,y,z,p)=>mesh(new THREE.BoxGeometry(w,h,d),m,x,y,z,p);
+const cyl=(a,b,h,m,x,y,z,p,s)=>mesh(new THREE.CylinderGeometry(a,b,h,s||24),m,x,y,z,p);
+function ctex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t}
+const COL=[];const col=(x0,x1,z0,z1)=>COL.push([x0,x1,z0,z1]);
+const L=[],slots=[];let beltTex,bagMats=[];
+
+// ================= WORLD =================
+function buildHall(){
+ const ft=ctex(256,256,(g,w,h)=>{g.fillStyle='#8d9397';g.fillRect(0,0,w,h);for(let i=0;i<2;i++)for(let j=0;j<2;j++){g.fillStyle=(i+j)%2?'#a1a7ab':'#979da1';g.fillRect(i*128+3,j*128+3,122,122)}});
+ ft.wrapS=ft.wrapT=THREE.RepeatWrapping;ft.repeat.set(34,15);
+ const fl=new THREE.Mesh(new THREE.PlaneGeometry(68,30),M(0xffffff,{map:ft,roughness:.8}));fl.rotation.x=-Math.PI/2;fl.receiveShadow=true;scene.add(fl);
+ box(68,10,.4,wall,0,5,-15.2);box(68,10,.4,wall,0,5,15.2);box(.4,10,30,wall,-34.2,5,0);box(.4,10,30,wall,34.2,5,0);
+ box(68,1.4,.1,wallLow,0,.7,-14.95);box(68,1.4,.1,wallLow,0,.7,14.95);box(.1,1.4,30,wallLow,-33.95,.7,0);box(.1,1.4,30,wallLow,33.95,.7,0);
+ const lm=M(0xffffff,{emissive:0xfff2d0,emissiveIntensity:1.4});
+ for(let x=-30;x<=30;x+=7.5){box(.5,.6,30.4,dark,x,10,0);for(const z of [-9,0,9]){const l=box(3,.15,.6,lm,x,8.6,z+4.5);l.castShadow=false;box(.04,1.4,.04,dark,x,9.3,z+4.5)}}
+ for(let x=-28;x<=28;x+=9.3){const w=box(6.5,2.2,.1,M(0x9ec8e8,{emissive:0x6a9cc4,emissiveIntensity:.6,metalness:.4,roughness:.2}),x,7,-14.95);w.castShadow=false}
+ const sg=ctex(1024,160,(g,w,h)=>{g.fillStyle='#1c1e21';g.fillRect(0,0,w,h);g.fillStyle='#f6c418';g.font='700 116px "Barlow Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('THE POTATO GAME',w/2,h/2+6)});
+ const sm=new THREE.Mesh(new THREE.PlaneGeometry(16,2.5),new THREE.MeshBasicMaterial({map:sg}));sm.position.set(0,4.4,-14.9);scene.add(sm);
+ col(-40,-34,-20,20);col(34,40,-20,20);col(-40,40,-20,-15);col(-40,40,15,20);
+ // kontor
+ box(2.4,.95,.9,wood,-31.5,.48,5.8);const mon=box(.9,.6,.06,M(0x111111,{emissive:0x29c4b0,emissiveIntensity:.8}),-31.5,1.35,5.6);mon.rotation.x=-.15;box(.08,.4,.08,dark,-31.5,1.05,5.75);
+ const ot=ctex(256,64,(g,w,h)=>{g.fillStyle='#f6c418';g.fillRect(0,0,w,h);g.fillStyle='#14161a';g.font='700 46px "Barlow Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('KONTOR',w/2,h/2+3)});
+ const os=new THREE.Mesh(new THREE.PlaneGeometry(2,.5),new THREE.MeshBasicMaterial({map:ot,side:THREE.DoubleSide}));os.position.set(-31.5,2.4,6.2);os.rotation.y=Math.PI;scene.add(os);
+ const ring=new THREE.Mesh(new THREE.RingGeometry(1,1.12,40),new THREE.MeshBasicMaterial({color:0xf6c418,transparent:true,opacity:.6}));ring.rotation.x=-Math.PI/2;ring.position.set(-31.5,.02,4.4);scene.add(ring);
+ col(-32.8,-30.2,5.3,6.3);
+ const sack=M(0xa88a5c,{roughness:1});for(let i=0;i<6;i++){const s=mesh(new THREE.SphereGeometry(.55,10,8),sack,-32+(i%3)*1.1,.4,-3+Math.floor(i/3)*1.1);s.scale.set(1,.7,.8)}col(-33,-29.5,-3.7,-1.3);
+ beltTex=ctex(128,64,(g,w,h)=>{g.fillStyle='#2a2d30';g.fillRect(0,0,w,h);g.fillStyle='#3c4044';for(let i=0;i<4;i++)g.fillRect(i*32,0,7,h)});
+ beltTex.wrapS=beltTex.wrapT=THREE.RepeatWrapping;beltTex.repeat.set((BEND+.5-BX0)/1.4,1);
+ bagMats=FL.map(f=>{const t=ctex(128,176,(g,w,h)=>{g.fillStyle=f.c;g.fillRect(0,0,w,h);g.fillStyle='#f6c418';g.beginPath();g.ellipse(w/2,h*.6,46,34,0,0,7);g.fill();g.fillStyle='#e8a93c';g.beginPath();g.ellipse(w/2,h*.62,30,20,-.3,0,7);g.fill();g.fillStyle='#fff';g.textAlign='center';g.font='700 44px "Barlow Condensed",sans-serif';g.fillText('CHIPS',w/2,52);g.font='600 15px Barlow,sans-serif';g.fillText(f.n.toUpperCase(),w/2,h-14)});
+  const side=M(f.c,{roughness:.35,metalness:.3}),face=M(0xffffff,{map:t,roughness:.35,metalness:.2});return [side,side,side,side,face,face]});
+ for(let i=1;i<LZ.length;i++){const g=new THREE.Group();g.position.z=LZ[i];scene.add(g);
+  for(const z of [-1.5,1.5])box(BEND+3-BX0,.02,.15,yel,(BX0+BEND+3)/2,.015,z,g);for(const x of [BX0,BEND+3])box(.15,.02,3,yel,x,.015,0,g);
+  const t=ctex(512,64,(c,w,h)=>{c.fillStyle='#f6c418';c.font='700 44px "Barlow Condensed",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('LINJE '+(i+1)+' · KÖP VID KONTORET',w/2,h/2)});
+  const p=new THREE.Mesh(new THREE.PlaneGeometry(12,1.5),new THREE.MeshBasicMaterial({map:t,transparent:true}));p.rotation.x=-Math.PI/2;p.position.set(0,.03,0);g.add(p);slots[i]=g}
+}
+
+function buildLine(i){
+ if(slots[i]){scene.remove(slots[i]);slots[i]=null}
+ const z=LZ[i],g=new THREE.Group();g.position.z=z;scene.add(g);
+ const line={i,z,g,items:[],crate:[],pile:[],st:[]};
+ const len=BEND+.5-BX0,cx=(BX0+BEND+.5)/2;
+ const bt=new THREE.Mesh(new THREE.PlaneGeometry(len,1.3),M(0xffffff,{map:beltTex,roughness:.9}));bt.rotation.x=-Math.PI/2;bt.position.set(cx,BY+.061,0);bt.receiveShadow=true;g.add(bt);
+ box(len,.12,1.3,dark,cx,BY,0,g);for(const zz of [-.72,.72])box(len,.22,.12,steel,cx,BY+.08,zz,g);
+ for(let x=BX0+.5;x<BEND;x+=3)for(const zz of [-.6,.6])box(.1,BY,.1,steel,x,BY/2,zz,g);
+ box(2.4,.3,2.2,wood,26,.15,0,g);const cb=M(0xc49a63,{roughness:.95});box(2.2,1,.08,cb,26,.8,1.05,g);box(2.2,1,.08,cb,26,.8,-1.05,g);box(.08,1,2.1,cb,27.1,.8,0,g);box(.08,.7,2.1,cb,24.9,.65,0,g);
+ col(BX0-.2,27.4,z-1.45,z+1.45);
+ L[i]=line;
+ SD.forEach((d,k)=>line.st.push(makeStation(line,k)));
+}
+
+function sign(s){
+ const d=s.d,t=s.data.tier;
+ const tx=ctex(512,160,(c,w,h)=>{c.fillStyle='#1c1e21';c.fillRect(0,0,w,h);c.fillStyle='#f6c418';c.fillRect(0,0,110,h);c.fillStyle='#1c1e21';c.font='700 100px "Barlow Condensed",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(s.k+1,55,h/2+4);
+  c.textAlign='left';c.fillStyle='#f3f1ea';c.font='700 64px "Barlow Condensed",sans-serif';c.fillText(d.name.toUpperCase(),130,58);c.fillStyle=t?'#43d17a':'#b9b6ac';c.font='600 34px Barlow,sans-serif';c.fillText(t?TI[t].n+' · nivå '+(s.data.lvl+1):'Handarbete',132,122)});
+ if(s.sign.material.map)s.sign.material.map.dispose();s.sign.material.map=tx;s.sign.material.needsUpdate=true}
+
+function makeStation(line,k){
+ const d=SD[k],x=X[k];
+ const g=new THREE.Group();g.position.x=x;line.g.add(g);
+ const s={d,k,x,z:line.z,line,g,data:G.lines[line.i].st[k],busy:null,t:0,prog:0,frying:false,broken:false,repair:0,done:0,sp:[],mg:null};
+ s.sign=new THREE.Mesh(new THREE.PlaneGeometry(4.2,1.3),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));s.sign.position.set(0,7.4,0);g.add(s.sign);
+ for(const xx of [-1.7,1.7])box(.03,1.3,.03,dark,xx,8.6,0,g);
+ box(.08,2.4,.08,dark,1.4,4.2,-1.25,g);
+ s.lamp=new THREE.Mesh(new THREE.SphereGeometry(.2,12,8),new THREE.MeshBasicMaterial({color:0x555555}));s.lamp.position.set(1.4,5.5,-1.25);g.add(s.lamp);
+ const ring=new THREE.Mesh(new THREE.RingGeometry(1,1.12,40),new THREE.MeshBasicMaterial({color:0xf6c418,transparent:true,opacity:.55}));ring.rotation.x=-Math.PI/2;ring.position.set(0,.02,2.45);g.add(ring);
+ s.sx=x;s.sz=line.z+2.45;
+ s.mp=new THREE.Group();g.add(s.mp);buildManual(s);
+ setTier(s,s.data.tier);
+ return s}
+
+function table(p){box(1.5,.08,.7,wood,0,.88,1.05,p);for(const a of [-.65,.65])for(const b of [.78,1.32])box(.07,.86,.07,wood,a,.43,b,p)}
+function buildManual(s){const p=s.mp,id=s.d.id;
+ if(id!=='salj')table(p);
+ if(id==='in'){for(let i=0;i<7;i++){const m=mesh(new THREE.SphereGeometry(.2,8,6),potM,rnd(-.5,.5),1.02+(i>4?.15:0),1.05+rnd(-.2,.2),p);m.scale.set(1,.8,.85)}}
+ if(id==='skal'){box(.3,.04,.06,dark,.4,.94,1.1,p);box(.18,.02,.05,steel,.62,.94,1.1,p);cyl(.28,.22,.18,M(0x6a8fb0),-.4,1.01,1.05,p)}
+ if(id==='skiv'){box(.7,.05,.45,M(0xe2c290),-.1,.95,1.05,p);box(.5,.02,.05,steel,.45,.96,1.25,p);box(.2,.05,.06,dark,.75,.96,1.25,p)}
+ if(id==='fry'){cyl(.3,.3,.08,dark,0,.96,1.05,p);cyl(.36,.3,.38,steel,0,1.19,1.05,p);const o=new THREE.Mesh(new THREE.CircleGeometry(.33,20),M(0xd99a2b,{emissive:0x8a4a08,emissiveIntensity:.5,roughness:.1}));o.rotation.x=-Math.PI/2;o.position.set(0,1.33,1.05);p.add(o)}
+ if(id==='krydd'){cyl(.35,.25,.2,M(0xe6e2d8),-.2,1.02,1.05,p);s.shaker=cyl(.07,.07,.25,M(FL[G.flavor].c),.45,1.05,1.15,p)}
+ if(id==='pase'){for(let i=0;i<5;i++){const b=box(.5,.03,.7,M(FL[i%4].c),.2,.94+i*.03,1.05,p);b.rotation.y=rnd(-.1,.1)}}
+ if(id==='salj'){box(.6,.35,.4,M(0x333a40),0,1.45,1.3,p)}
+}
+
+// ---------- maskiner (byggs när de köps) ----------
+function frame(g,mat,h){for(const z of [-1.15,1.15]){box(2.6,.15,.15,mat,0,h,z,g);for(const x of [-1.2,1.2])box(.15,h,.15,mat,x,h/2,z,g)}}
+const MB={
+ in(g,s){const gm=M(0x3d8a5a,{metalness:.4,roughness:.45});frame(g,gm,2.2);cyl(1.6,.45,2,gm,0,3.3,0,g);
+  for(let k=0;k<12;k++){const p=mesh(new THREE.SphereGeometry(.3,10,8),potM,rnd(-1,1),4.35+rnd(0,.3),rnd(-1,1),g);p.scale.set(1,.8,.85)}
+  const dr=new THREE.Group();dr.position.set(0,2.6,0);g.add(dr);const d=cyl(.35,.35,2.4,steel,0,0,0,dr,12);d.rotation.z=Math.PI/2;for(let k=0;k<4;k++)box(2.4,.05,.06,dark,0,Math.cos(k*1.57)*.36,Math.sin(k*1.57)*.36,dr);
+  s.sp.push([dr,'x',4])},
+ skal(g,s){frame(g,dark,1.6);const dr=new THREE.Group();dr.position.y=2.6;g.add(dr);const d=cyl(1.05,1.05,2.6,steel,0,0,0,dr,20);d.rotation.z=Math.PI/2;
+  for(let k=0;k<8;k++){const a=k/8*6.283,r=box(2.62,.08,.12,M(0x8e959c,{metalness:.6}),0,Math.cos(a)*1.06,Math.sin(a)*1.06,dr);r.rotation.x=-a}
+  for(const x of [-1.32,1.32]){const c=cyl(1.12,1.12,.1,dark,x,0,0,dr,20);c.rotation.z=Math.PI/2}
+  s.sp.push([dr,'x',4]);cyl(.7,.3,.8,steel,-1.6,2.4,0,g);box(.8,.6,.8,M(0x2f5f9e),0,3.95,0,g)},
+ skiv(g,s){frame(g,dark,1.5);box(2.4,1.3,2.4,M(0xc8352c),0,2.2,0,g);box(2.5,.12,2.5,steel,0,2.9,0,g);
+  const dg=new THREE.Group();dg.position.y=3.15;g.add(dg);cyl(.95,.95,.25,steel,0,0,0,dg);for(let k=0;k<6;k++){const b=box(1.8,.08,.12,dark,0,.15,0,dg);b.rotation.y=k*.52}
+  s.sp.push([dg,'y',9]);cyl(.9,.35,1,steel,0,3.9,0,g)},
+ fry(g,s){const fm=M(0x9aa2aa,{metalness:.7,roughness:.3});box(4.4,1.3,2.6,fm,0,1.25,0,g);
+  s.oil=new THREE.Mesh(new THREE.PlaneGeometry(4,2.2),M(0xd99a2b,{emissive:0xb0600c,emissiveIntensity:.55,roughness:.15}));s.oil.rotation.x=-Math.PI/2;s.oil.position.y=1.91;g.add(s.oil);
+  const pw=new THREE.Group();pw.position.set(0,2.15,0);g.add(pw);for(let k=0;k<4;k++){const b=box(.08,.9,2.1,dark,0,0,0,pw);b.rotation.z=k*.785}s.sp.push([pw,'z',-1.5]);
+  box(4.6,.8,2.8,fm,0,4.1,0,g);for(const x of [-2.2,2.2])for(const z of [-1.3,1.3])box(.1,2,.1,fm,x,2.9,z,g);cyl(.45,.45,4.8,fm,0,6.9,0,g,14)},
+ krydd(g,s){frame(g,dark,1.6);const om=M(0xe6a11e,{metalness:.3});const piv=new THREE.Group();piv.position.y=2.7;piv.rotation.z=-.12;g.add(piv);const dr=new THREE.Group();piv.add(dr);
+  const d=cyl(1.1,1.1,3.2,om,0,0,0,dr,20);d.rotation.z=Math.PI/2;for(let k=0;k<3;k++){const r=cyl(1.18,1.18,.15,steel,-1+k,0,0,dr,20);r.rotation.z=Math.PI/2}
+  s.sp.push([dr,'x',2.2]);cyl(.8,.25,1.4,steel,-.6,4.6,0,g);s.band=cyl(.82,.82,.25,M(FL[G.flavor].c),-.6,5.1,0,g)},
+ pase(g,s){const bm=M(0x2b5fae,{metalness:.3});for(const z of [-1.15,1.15])box(2.4,1.7,.2,bm,0,.85,z,g);box(2.2,3.4,2.4,bm,0,3.4,0,g);
+  const w=box(1.4,1.6,.05,M(0x9ec8e8,{metalness:.4,roughness:.1,emissive:0x2a4a66,emissiveIntensity:.5}),0,3.4,1.21,g);w.castShadow=false;
+  const rl=new THREE.Group();rl.position.set(0,5.6,0);g.add(rl);const r=cyl(.6,.6,2,M(0xd8dde2,{metalness:.8,roughness:.25}),0,0,0,rl);r.rotation.x=Math.PI/2;s.sp.push([rl,'z',2]);
+  const wh=new THREE.Group();wh.position.set(0,6.7,0);g.add(wh);cyl(.35,.35,.8,steel,0,0,0,wh,12);for(let k=0;k<10;k++){const a=k/10*6.283,b=box(.32,.5,.32,steel,Math.cos(a)*.95,0,Math.sin(a)*.95,wh);b.rotation.y=-a}s.sp.push([wh,'y',.8])},
+ salj(g,s){const tm=M(0xf6c418),cab=M(0x2b5fae);const tr=new THREE.Group();tr.position.set(4.6,0,-.3);g.add(tr);
+  box(2.3,2.4,4.2,tm,0,1.9,0,tr);box(2.3,1.8,1.5,cab,0,1.6,2.9,tr);box(2,.7,.05,M(0x9ec8e8,{metalness:.4,roughness:.1}),0,2.1,3.66,tr);
+  for(const x of [-1.05,1.05])for(const z of [-1.3,1.3,2.9]){const w=cyl(.45,.45,.3,blk,x,.45,z,tr,16);w.rotation.z=Math.PI/2}
+  box(2.6,.12,.8,steel,2.2,1.05,0,g);
+  col(s.x+3.3,s.x+5.9,s.z-2.5,s.z+3.8)}};
+
+function setTier(s,t){
+ s.data.tier=t;if(s.mg){s.g.remove(s.mg);s.mg=null}s.sp.length=0;s.band=null;s.oil=null;
+ if(t>0){s.mg=new THREE.Group();s.g.add(s.mg);MB[s.d.id](s.mg,s)}
+ s.mp.visible=t===0;
+ if(s.busy&&t>0){s.busy.g.visible=false;s.frying=false;s.t=0}
+ sign(s)}
+
+// ================= SPELARE =================
+const P={x:-30,z:3.2,yaw:-Math.PI/2,pitch:-.15,walk:0,stamp:0};
+const body=new THREE.Group();scene.add(body);
+const ov=M(0x2f5f9e),skin=M(0xe2b48c);
+const legL=box(.22,.8,.24,M(0x24324a),-.13,.8,0,body),legR=box(.22,.8,.24,M(0x24324a),.13,.8,0,body);legL.geometry.translate(0,-.4,0);legR.geometry.translate(0,-.4,0);
+box(.56,.7,.32,ov,0,1.15,0,body);box(.58,.12,.34,M(0xf6c418,{emissive:0x6a5000}),0,1.25,0,body);
+const armL=box(.16,.7,.18,ov,-.37,1.47,0,body),armR=box(.16,.7,.18,ov,.37,1.47,0,body);armL.geometry.translate(0,-.33,0);armR.geometry.translate(0,-.33,0);
+mesh(new THREE.SphereGeometry(.2,14,10),skin,0,1.72,0,body);mesh(new THREE.SphereGeometry(.23,14,8,0,6.283,0,1.57),yel,0,1.8,0,body);cyl(.3,.3,.03,yel,0,1.8,-.03,body);
+
+// ================= FÖREMÅL =================
+const potGeo=new THREE.SphereGeometry(.3,12,8),slGeo=new THREE.CylinderGeometry(.26,.26,.04,14),bagGeo=new THREE.BoxGeometry(.55,.75,.22);
+const peelM=M(0xf1d27a,{roughness:.7});
+const C_PALE=new THREE.Color(0xf0dc98),C_GOLD=new THREE.Color(0xe2a646),C_BURNT=new THREE.Color(0x4a2810);
+function fryColor(t){return t<=FRY_IDEAL?C_PALE.clone().lerp(C_GOLD,clamp(t/FRY_IDEAL,0,1)):C_GOLD.clone().lerp(C_BURNT,clamp((t-FRY_IDEAL)/3.5,0,1))}
+const fryQ=t=>clamp(1-Math.abs(t-FRY_IDEAL)/3,.1,1);
+function setStage(it,st){it.stage=st;const g=it.g;while(g.children.length)g.remove(g.children[0]);
+ if(st<2){const m=new THREE.Mesh(potGeo,st?peelM:potM);m.scale.set(1,.78,.85);m.position.y=.24;m.rotation.y=Math.random()*3;m.castShadow=true;g.add(m)}
+ else if(st<5){if(!it.mat)it.mat=M(0xf3e2a6,{roughness:.6});for(let k=0;k<6;k++){const m=new THREE.Mesh(slGeo,it.mat);m.position.set(-.22+k*.09,.05+k*.012,rnd(-.12,.12));m.rotation.set(rnd(-.15,.15),0,-.35);m.castShadow=true;g.add(m)}}
+ else{const m=new THREE.Mesh(bagGeo,bagMats[it.fl]);m.position.y=.38;m.castShadow=true;g.add(m)}}
+function placeBelt(it,line){it.g.visible=true;it.g.rotation.set(0,0,0);it.g.position.set(it.x,BY+.06,line.z)}
+function placeBench(it,s){it.g.visible=true;it.g.position.set(s.x,s.d.id==='fry'?1.05:.92,s.z+1.05)}
+
+// ================= PARTIKLAR =================
+const PG=new THREE.SphereGeometry(1,6,4),parts=[];
+const steamM=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.35,depthWrite:false}),peelBit=M(0x7a4a22),chipBit=M(0xf3e2a6),coinM=M(0xf6c418,{metalness:.8,roughness:.3});
+const dustM=FL.map(f=>new THREE.MeshBasicMaterial({color:f.c,transparent:true,opacity:.75}));
+function emit(x,y,z,m,n,o){for(let i=0;i<n;i++){let p=parts.find(q=>!q.on);if(!p){if(parts.length>320)return;p={m:new THREE.Mesh(PG,m)};scene.add(p.m);parts.push(p)}
+ p.on=true;p.m.material=m;p.m.visible=true;p.m.position.set(x+rnd(-1,1)*o.s,y,z+rnd(-1,1)*o.s);p.v=new THREE.Vector3(rnd(-1,1)*o.v,o.vy*rnd(.6,1.4),rnd(-1,1)*o.v);p.gr=o.g||0;p.life=p.max=o.life;p.size=o.size;p.grow=o.grow||0}}
+function updParts(dt){for(const p of parts){if(!p.on)continue;p.life-=dt;if(p.life<=0){p.on=false;p.m.visible=false;continue}p.v.y-=p.gr*dt;p.m.position.addScaledVector(p.v,dt);const k=p.life/p.max;p.m.scale.setScalar(p.size*(p.grow?(1+(1-k)*p.grow)*Math.min(1,k*3):k))}}
+
+// ================= LOGIK =================
+const ptime=s=>s.d.base*TI[s.data.tier].spd*Math.pow(.75,s.data.lvl);
+const auto=s=>s.data.tier>0;
+const works=s=>auto(s)&&!s.broken;
+function toast(t){const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.opacity=0,2600)}
+function brk(s){if(s.done>5&&Math.random()<TI[s.data.tier].brk){s.broken=true;s.repair=0;toast(s.d.name+' (linje '+(s.line.i+1)+'): '+s.d.fault.toLowerCase())}}
+const free=(line,x)=>!line.items.some(i=>!i.inside&&Math.abs(i.x-x)<.95);
+function spawnPot(line){const x=X[0]+1.6;if(!free(line,x))return false;const it={g:new THREE.Group(),x,inside:false,q:1,fl:0};scene.add(it.g);setStage(it,0);placeBelt(it,line);line.items.push(it);return true}
+function finish(s,manualQ){const line=s.line,it=s.busy,ox=s.x+off(s.k);if(!free(line,ox))return false;
+ const k=s.k,m=auto(s);
+ if(k===3){const q=m?TI[s.data.tier].q:manualQ;it.q*=q;setStage(it,3);it.mat.color.copy(m?C_GOLD.clone().lerp(C_PALE,1-q):fryColor(s.t))}
+ else{if(m)it.q*=TI[s.data.tier].q;if(k===4)it.fl=G.flavor;setStage(it,k);if(k===4)it.mat.color.lerp(new THREE.Color(FL[it.fl].c),.18)}
+ it.inside=false;it.x=ox;placeBelt(it,line);s.busy=null;s.prog=0;s.frying=false;s.t=0;s.done++;if(m)brk(s);return true}
+function sellCrate(line){const n=line.crate.length;if(!n)return 0;let sum=0;for(const c of line.crate){sum+=c.p;G.qs.push(c.q)}while(G.qs.length>12)G.qs.shift();
+ G.money+=sum;G.sold+=n;line.crate.length=0;for(const m of line.pile)scene.remove(m);line.pile.length=0;
+ emit(26,1.6,line.z,coinM,12,{s:.6,v:2,vy:4,g:10,life:1,size:.09});toast('+'+sum+' kr för '+n+' påsar');save();return sum}
+
+function lineLogic(line,dt){const S=line.st;
+ const s0=S[0];if(works(s0)){s0.t+=dt;if(s0.t>=ptime(s0)&&spawnPot(line)){s0.t=0;s0.done++;brk(s0)}}
+ for(let k=1;k<6;k++){const s=S[k];
+  if(s.busy&&works(s)){s.t+=dt;if(s.t>=ptime(s))finish(s)}
+  else if(s.busy&&!auto(s)&&s.frying){s.t+=dt;s.busy.mat.color.copy(fryColor(s.t))}}
+ const s6=S[6];if(works(s6)){s6.t+=dt;if(s6.t>=ptime(s6)){s6.t=0;if(line.crate.length){sellCrate(line);s6.done++;brk(s6)}}}
+ const items=line.items;items.sort((a,b)=>b.x-a.x);let ahead=1e9;
+ for(const it of items){if(it.inside)continue;let lim=ahead-.9;
+  if(it.stage<5){const s=S[it.stage+1],en=s.x-off(s.k);if(it.x<=en+.001){lim=Math.min(lim,en);
+   if(it.x>=en-.01&&!s.busy&&(!auto(s)||!s.broken)){it.inside=true;s.busy=it;s.t=0;s.prog=0;if(auto(s))it.g.visible=false;else placeBench(it,s);continue}}}
+  else{lim=Math.min(lim,BEND);if(it.x>=BEND-.01&&line.crate.length<CRATE){it.done=true;const k=line.crate.length;line.crate.push({p:price(it.q),q:it.q});
+   it.g.position.set(25.3+(k%4)*.45,.5+Math.floor(k/12)*.25,line.z-.6+(Math.floor(k/4)%3)*.6);it.g.rotation.set(-Math.PI/2+rnd(-.2,.2),0,rnd(-.4,.4));line.pile.push(it.g);continue}}
+  it.x=Math.min(it.x+BELT*dt,Math.max(it.x,lim));it.g.position.x=it.x;ahead=it.x}
+ for(let i=items.length-1;i>=0;i--)if(items[i].done)items.splice(i,1)}
+
+// ---------- handlingar: all ändring av G går via act (redo att skickas över nätet för multiplayer) ----------
+function act(type,a){
+ const s=a&&a.s;
+ if(type==='work'){
+  if(s.k===0){if(spawnPot(s.line)){s.done++;P.stamp=.25}else toast('Bandet är fullt vid intaget');return}
+  if(s.k===6){if(sellCrate(s.line))P.stamp=.25;else toast('Lådan är tom');return}
+  if(!s.busy)return;P.stamp=.25;
+  if(s.k===3){if(!s.frying){s.frying=true;s.t=0;emit(s.x,1.4,s.z+1.05,steamM,4,{s:.2,v:.3,vy:1,life:1.2,size:.15,grow:2})}
+   else{const tt=s.t;if(finish(s,fryQ(tt)))toast(tt<2.5?'Blekt och segt…':tt>5?'Bränt!':'Perfekt gyllene!');else toast('Bandet är fullt efter fritösen')}return}
+  s.prog++;s.busy.g.position.y+=.08;
+  if(s.k===1)emit(s.x,1.2,s.z+1.05,peelBit,5,{s:.2,v:1.4,vy:1.8,g:9,life:.7,size:.05});
+  if(s.k===2)emit(s.x,1.2,s.z+1.05,chipBit,4,{s:.2,v:1,vy:1.5,g:9,life:.6,size:.05});
+  if(s.k===4)emit(s.x,1.5,s.z+1.05,dustM[G.flavor],8,{s:.25,v:.4,vy:-.5,life:.8,size:.04});
+  if(s.k===5)emit(s.x,1.2,s.z+1.05,steamM,3,{s:.3,v:.6,vy:.8,life:.5,size:.08});
+  if(s.prog>=s.d.n&&!finish(s)){s.prog=s.d.n-1;toast('Bandet är fullt, vänta lite')}
+  return}
+ if(type==='buy'){const c=buyCost(s.k,a.t);if(G.money<c||a.t<=s.data.tier)return;G.money-=c;s.broken=false;setTier(s,a.t);toast(SD[s.k].name+': '+TI[a.t].n+' maskin installerad');save()}
+ if(type==='up'){const c=upCost(s.k,s.data.tier,s.data.lvl);if(!auto(s)||s.data.lvl>=MAXLVL||G.money<c)return;G.money-=c;s.data.lvl++;sign(s);toast(SD[s.k].name+' uppgraderad till nivå '+(s.data.lvl+1));save()}
+ if(type==='flavor'){G.flavor=a.v;for(const l of L)if(l){const k=l.st[4];if(k.band)k.band.material.color.set(FL[a.v].c);if(k.shaker)k.shaker.material.color.set(FL[a.v].c)}save()}
+ if(type==='line'){const i=G.lines.length;if(i>=LZ.length||G.money<LCOST[i])return;G.money-=LCOST[i];G.lines.push(newLine());buildLine(i);toast('Linje '+(i+1)+' byggd!');save()}
+ if(type==='reset'){try{localStorage.removeItem(SAVE)}catch(e){}location.reload()}
+}
+
+// ================= INPUT =================
+const K={};
+addEventListener('keydown',e=>{if(!started)return;K[e.code]=true;if(/Arrow|Space/.test(e.code))e.preventDefault();if(e.repeat)return;
+ if(e.code==='KeyV'&&mode!=='tour'){mode=mode==='fp'?'tp':'fp';$('camName').textContent=mode==='fp'?'förstaperson':'tredjeperson'}
+ if(e.code==='KeyT'){if(mode==='tour'){mode=prevMode;$('cap').style.display='none'}else{closePanel();prevMode=mode;mode='tour';tour={i:0,t:0};$('cap').style.display='block'}}
+ if(mode==='tour')return;
+ if(e.code==='KeyE'){if(panel){closePanel();return}if(!target)return;if(target==='office'){openPanel('office');return}if(!(target.broken&&auto(target)))act('work',{s:target})}
+ if(e.code==='KeyF'){if(panel)closePanel();else if(target)openPanel(target)}
+ if(e.code==='Escape')closePanel()});
+addEventListener('keyup',e=>K[e.code]=false);
+addEventListener('blur',()=>{for(const k in K)K[k]=false});
+const cv=R.domElement;let locked=false,drag=false,lx=0,ly=0;
+const lock=()=>{try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(()=>{})}catch(e){}};
+cv.addEventListener('click',()=>{if(started&&!panel&&mode!=='tour')lock()});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;$('lockHint').textContent=locked?'Esc släpper musen':'klicka i bilden för mus'});
+cv.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY});
+addEventListener('pointerup',()=>drag=false);
+addEventListener('pointermove',e=>{let dx,dy;if(locked){dx=e.movementX;dy=e.movementY}else if(drag){dx=e.clientX-lx;dy=e.clientY-ly;lx=e.clientX;ly=e.clientY}else return;
+ P.yaw-=dx*.0024;P.pitch=clamp(P.pitch-dy*.0024,-1.3,1.2)});
+
+// ================= PANELER =================
+let sig='',confirmReset=false;
+function openPanel(t){panel=t;sig='';confirmReset=false;if(locked&&document.exitPointerLock)document.exitPointerLock();$('panel').style.display='block';renderPanel()}
+function closePanel(){panel=null;$('panel').style.display='none'}
+$('x').onclick=closePanel;
+function renderPanel(){if(!panel)return;let h='';
+ if(panel==='office'){const n=G.lines.length,ns=JSON.stringify(['o',n,G.money>=(LCOST[n]||1e12),confirmReset,G.sold]);if(ns===sig)return;sig=ns;
+  h=`<small class="dim">Kontoret</small><h2>Bygg ut fabriken</h2><div class="row"><span>Linjer</span><b>${n} av ${LZ.length}</b></div><div class="row"><span>Sålda påsar totalt</span><b>${G.sold}</b></div>`+
+  (n<LZ.length?`<button class="wide" data-a="line" ${G.money<LCOST[n]?'disabled':''}>Bygg linje ${n+1} – ${LCOST[n]} kr</button><p class="dim">En ny linje börjar med handarbete i alla steg, precis som den första.</p>`:'<p class="ok">Hallen är full. Fler hallar kommer senare.</p>')+
+  `<h3>Kommer senare</h3><p class="dim">Exportkedjor, kunder och ordrar, inköp av potatis och multiplayer där ni är flera som hjälps åt.</p>
+  <button class="wide" data-a="reset">${confirmReset?'Klicka igen för att radera allt':'Börja om från början'}</button>`;
+  $('pBody').innerHTML=h;return}
+ const s=panel,t=s.data.tier,l=s.data.lvl;
+ const ns=JSON.stringify([s.line.i,s.k,t,l,s.broken,Math.floor(G.money/10),G.flavor]);if(ns===sig)return;sig=ns;
+ const cap=t?Math.round(60/ptime(s)):null;
+ h=`<small class="dim">Linje ${s.line.i+1} · station ${s.k+1} av 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
+ h+=s.broken?`<p class="bad">Trasig: ${s.d.fault}. Håll E vid stationen för att laga.</p>`:`<p class="${t?'ok':'dim'}">${t?TI[t].n+' maskin, nivå '+(l+1)+' · '+cap+' st/min':'Handarbete. Du gör jobbet själv med E.'}</p>`;
+ if(s.d.id==='krydd')h+=`<h3>Krydda</h3><div class="seg">${FL.map((f,k)=>`<button data-a="fl" data-v="${k}" class="${G.flavor===k?'on':''}">${f.n}</button>`).join('')}</div>`;
+ h+=`<h3>Maskin</h3>`+[1,2,3].map(k=>{const c=buyCost(s.k,k);return `<div class="tier"><b>${TI[k].n} – ${c} kr</b><small>${TI[k].d}</small>${k===t?'<button class="on" disabled>Installerad</button>':`<button data-a="buy" data-v="${k}" ${k<t||G.money<c?'disabled':''}>${k<t?'Lägre':'Köp'}</button>`}</div>`}).join('');
+ if(t)h+=l<MAXLVL?`<button class="wide" data-a="up" ${G.money<upCost(s.k,t,l)?'disabled':''}>Uppgradera hastighet till nivå ${l+2} – ${upCost(s.k,t,l)} kr</button>`:'<p class="dim">Högsta hastighetsnivån.</p>';
+ h+=`<p class="dim">F eller Esc stänger</p>`;$('pBody').innerHTML=h}
+$('pBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!panel)return;const a=b.dataset.a,v=+b.dataset.v;
+ if(a==='line')act('line');
+ if(a==='reset'){if(confirmReset)act('reset');else confirmReset=true}
+ if(a==='fl')act('flavor',{v});if(a==='buy')act('buy',{s:panel,t:v});if(a==='up')act('up',{s:panel});
+ sig='';renderPanel()});
+
+// ================= SPELARE / KAMERA =================
+function collide(p,r){for(const b of COL){const cx=clamp(p.x,b[0],b[1]),cz=clamp(p.z,b[2],b[3]),dx=p.x-cx,dz=p.z-cz,d2=dx*dx+dz*dz;
+ if(d2<r*r){if(d2>1e-9){const d=Math.sqrt(d2);p.x=cx+dx/d*r;p.z=cz+dz/d*r}else{const o=[p.x-b[0],b[1]-p.x,p.z-b[2],b[3]-p.z],m=Math.min(...o);if(m===o[0])p.x=b[0]-r;else if(m===o[1])p.x=b[1]+r;else if(m===o[2])p.z=b[2]-r;else p.z=b[3]+r}}}}
+function player(dt){let mx=0,mz=0;const can=!panel&&mode!=='tour';
+ if(can){if(K.KeyW||K.ArrowUp)mz++;if(K.KeyS||K.ArrowDown)mz--;if(K.KeyA)mx--;if(K.KeyD)mx++;if(K.ArrowLeft)P.yaw+=1.8*dt;if(K.ArrowRight)P.yaw-=1.8*dt}
+ const sp=(K.ShiftLeft||K.ShiftRight)?7:4.2,fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw),rx=Math.cos(P.yaw),rz=-Math.sin(P.yaw),l=Math.hypot(mx,mz)||1,mv=mx||mz;
+ P.x+=(fx*mz+rx*mx)/l*sp*dt;P.z+=(fz*mz+rz*mx)/l*sp*dt;collide(P,.4);
+ P.walk+=mv?dt*sp*2.2:0;const sw=mv?Math.sin(P.walk)*.6:0;P.stamp=Math.max(0,P.stamp-dt);const st=P.stamp>0?-1.4*Math.sin(P.stamp/.25*Math.PI):0;
+ legL.rotation.x=sw;legR.rotation.x=-sw;armL.rotation.x=-sw+st;armR.rotation.x=sw+st;body.position.set(P.x,0,P.z);body.rotation.y=P.yaw;
+ target=null;let bd=2;const od=Math.hypot(P.x+31.5,P.z-4.4);if(od<bd){bd=od;target='office'}
+ for(const ln of L)if(ln)for(const s of ln.st){const d=Math.hypot(P.x-s.sx,P.z-s.sz);if(d<bd){bd=d;target=s}}
+ if(target&&target!=='office'&&target.broken&&K.KeyE&&!panel&&mode!=='tour'){target.repair+=dt/1.8;if(!P.stamp)P.stamp=.25;if(Math.random()<.3)emit(target.x,2,target.z+1,coinM,1,{s:.5,v:1.5,vy:2,g:9,life:.4,size:.04});
+  if(target.repair>=1){target.broken=false;target.repair=0;toast(target.d.name+' lagad!')}}
+ if(panel&&panel!=='office'&&Math.hypot(P.x-panel.sx,P.z-panel.sz)>4)closePanel();
+ if(panel==='office'&&od>4)closePanel()}
+const tmp=new THREE.Vector3();
+function camera(dt){body.visible=mode!=='fp';$('cross').style.display=mode==='fp'&&started&&!panel?'block':'none';
+ const sh=P.stamp>0?Math.sin(P.stamp*60)*.015:0;
+ if(mode==='fp'){cam.position.set(P.x,1.68+Math.abs(Math.sin(P.walk))*.04+sh,P.z);cam.rotation.set(P.pitch-sh,P.yaw,0)}
+ else if(mode==='tp'){const p=clamp(P.pitch,-1.1,.5),d=5.5,dx=-Math.sin(P.yaw)*Math.cos(p),dy=Math.sin(p),dz=-Math.cos(P.yaw)*Math.cos(p);
+  tmp.set(P.x-dx*d,2.4-dy*d,P.z-dz*d);tmp.x=clamp(tmp.x,-33.5,33.5);tmp.z=clamp(tmp.z,-14.6,14.6);tmp.y=clamp(tmp.y,.4,9.5);
+  cam.position.lerp(tmp,1-Math.pow(.0005,dt));cam.lookAt(P.x+dx*2,1.6+dy*2,P.z+dz*2)}
+ else{tour.t+=dt;if(tour.t>8){tour.t=0;tour.i=(tour.i+1)%7}const s=L[0].st[tour.i],k=tour.t/8,sh2=[[-3.5,2.2,4.5,3,1.8,6.5],[3.5,5.5,5,-2,3,6],[-4,1.4,3.2,4,1.6,3.6]][tour.i%3];
+  cam.position.set(s.x+sh2[0]+(sh2[3]-sh2[0])*k,sh2[1]+(sh2[4]-sh2[1])*k,s.z+sh2[2]+(sh2[5]-sh2[2])*k);cam.lookAt(s.x,1.8,s.z);
+  $('capH').textContent=(tour.i+1)+'. '+s.d.name;$('capP').textContent=s.d.info}}
+
+// ================= HUD =================
+function goal(){const st=G.lines[0].st,machines=G.lines.reduce((a,l)=>a+l.st.filter(s=>s.tier).length,0);
+ if(G.sold===0)return['Sälj din första påse','Börja vid station 1: tryck E för att lägga potatis på bandet. Följ potatisen och gör varje steg. Sälj lådan vid station 7.'];
+ if(!machines)return['Köp din första maskin','Gå till en station och tryck F. Intaget är billigast att automatisera.'];
+ if(st.some(s=>!s.tier))return['Automatisera linje 1',st.filter(s=>s.tier).length+' av 7 steg har maskin. Billiga maskiner går sönder oftare, håll E för att laga.'];
+ if(G.lines.length<LZ.length)return['Bygg linje '+(G.lines.length+1),'Gå till kontoret vid ingången. Kostar '+LCOST[G.lines.length]+' kr.'];
+ return['Fabriken är full','Uppgradera till Industri-maskiner. Export och multiplayer kommer i nästa version.']}
+function promptTxt(){const s=target;if(!s||panel||mode==='tour')return '';
+ if(s==='office')return '<b>E</b> kontoret: bygg ut fabriken';
+ const tail=' <span class="dim">· F köp maskin</span>';
+ if(s.broken&&auto(s))return `<b>Håll E</b> laga ${s.d.name.toLowerCase()} <span class="dim">(${s.d.fault.toLowerCase()})</span><div class="pb"><i style="width:${Math.round(s.repair*100)}%"></i></div>`;
+ if(auto(s)){const cr=s.k===6?' · '+s.line.crate.length+' påsar i lådan':'';return `${s.d.name}: ${TI[s.data.tier].n} maskin, nivå ${s.data.lvl+1}${cr} <span class="dim">· F uppgradera</span>`}
+ if(s.k===0)return '<b>E</b> '+s.d.verb.toLowerCase()+tail;
+ if(s.k===6){const n=s.line.crate.length,sum=s.line.crate.reduce((a,c)=>a+c.p,0);return n?`<b>E</b> sälj lådan: ${n} påsar, ${sum} kr${tail}`:'Lådan är tom'+tail}
+ if(!s.busy)return s.d.name+': väntar på potatis'+tail;
+ if(s.k===3)return s.frying?`<b>E</b> lyft korgen <span style="color:#${fryColor(s.t).getHexString()}">${s.t.toFixed(1).replace('.',',')} s</span> <span class="dim">(bäst runt 3,5 s)</span>`:'<b>E</b> sänk ned i oljan'+tail;
+ return `<b>E</b> ${s.d.verb.toLowerCase()} (${s.prog}/${s.d.n})${tail}`}
+let hudT=0,lastP='';
+function hud(dt){hudT+=dt;const pt=promptTxt();if(pt!==lastP){lastP=pt;const pr=$('prompt');pr.style.display=pt?'block':'none';pr.innerHTML=pt}
+ if(hudT<.2)return;hudT=0;
+ $('hMoney').textContent=G.money+' kr';$('hBags').textContent=G.sold;$('hQ').textContent=G.qs.length?Math.round(G.qs.reduce((a,b)=>a+b,0)/G.qs.length*100)+' %':'–';
+ const [a,b]=goal();$('gTitle').textContent=a;$('gTxt').textContent=b;
+ const br=[];for(const l of L)if(l)for(const s of l.st)if(s.broken)br.push(`<div>Stopp: ${s.d.name}, linje ${l.i+1}</div>`);$('alerts').innerHTML=br.join('');
+ renderPanel()}
+
+// ================= LOOP =================
+let last=performance.now(),flash=0,emitT=0,saveT=0;
+function tick(now){requestAnimationFrame(tick);const dt=Math.min(.05,(now-last)/1000);last=now;flash+=dt;emitT+=dt;saveT+=dt;
+ if(started)for(const l of L)if(l)lineLogic(l,dt);
+ beltTex.offset.x-=BELT*dt/1.4;
+ const fl=Math.sin(flash*10)>0;
+ for(const l of L)if(l)for(const s of l.st){const r=works(s)?(s.busy||s.k===0||s.k===6?1:.35):0;for(const p of s.sp)p[0].rotation[p[1]]+=p[2]*r*dt;
+  s.lamp.material.color.setHex(s.broken?(fl?0xff2a1a:0x400000):auto(s)?0x43d17a:0x555555);if(s.oil)s.oil.material.emissiveIntensity=.45+Math.sin(now*.004)*.1}
+ if(emitT>.08){emitT=0;for(const l of L){if(!l)continue;const f=l.st[3],sk=l.st[1],kr=l.st[4];
+  if(works(f))emit(f.x+rnd(-1.5,1.5),2,f.z+rnd(-.8,.8),steamM,1,{s:.2,v:.2,vy:1.2,life:2.2,size:.25,grow:3});
+  if(f.frying)emit(f.x,1.4,f.z+1.05,steamM,1,{s:.15,v:.15,vy:1,life:1.4,size:.12,grow:2});
+  if(sk.busy&&works(sk))emit(sk.x+1.4,2,sk.z,peelBit,2,{s:.3,v:1.2,vy:1.5,g:9,life:.9,size:.07});
+  if(kr.busy&&works(kr))emit(kr.x+rnd(-1,1),3.6,kr.z+rnd(-.6,.6),dustM[G.flavor],2,{s:.4,v:.4,vy:-.6,life:1,size:.05});
+  for(const s of l.st)if(s.broken&&Math.random()<.3)emit(s.x+rnd(-1,1),3,s.z,steamM,1,{s:.3,v:.3,vy:.8,life:1.5,size:.2,grow:2})}}
+ updParts(dt);player(dt);camera(dt);if(started)hud(dt);if(saveT>5){saveT=0;if(started)save()}
+ R.render(scene,cam)}
+
+function init(){buildHall();G.lines.forEach((_,i)=>buildLine(i));
+ const b1=$('go1'),b3=$('go3');b1.textContent='Förstaperson';b1.disabled=b3.disabled=false;
+ const go=m=>{mode=m;prevMode=m;$('camName').textContent=m==='fp'?'förstaperson':'tredjeperson';$('start').style.display='none';started=true;last=performance.now();lock();
+  if(G.sold===0)toast('Gå till station 1 och tryck E')};
+ b1.onclick=()=>go('fp');b3.onclick=()=>go('tp');requestAnimationFrame(tick)}
+Promise.race([Promise.all([document.fonts.load('700 40px "Barlow Condensed"'),document.fonts.load('600 15px Barlow')]),new Promise(r=>setTimeout(r,2000))]).catch(()=>{}).then(init);
+}
+</script>
+</body>
+</html>

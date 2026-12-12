@@ -2,7 +2,7 @@
 // G får bara ändras via act() i logic.js.
 import { STATIONS, SAVE_KEY, START } from './config.js';
 
-export const newLine = () => ({ st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
+export const newLine = () => ({ belt: false, st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
 export const newLedger = (day) => ({ day, income: 0, out: {} }); // dagens intäkter och utgifter per kategori
 export const fresh = () => ({
   v: 4, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
@@ -11,6 +11,7 @@ export const fresh = () => ({
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
+  equip: { carry: 0 }, // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
 });
 
@@ -20,6 +21,8 @@ function load() {
     if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) {
       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
+      s.equip = s.equip || { carry: 0 };
+      for (const l of s.lines) if (l.belt === undefined) l.belt = true; // äldre sparningar hade alltid band
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       return s;
     }
@@ -46,5 +49,6 @@ export const session = {
   target: null, // närmaste station eller 'office'
   tour: { i: 0, t: 0 },
   locked: false,
+  carry: [], // varor som spelaren bär just nu
   pid: 'p1', // vilken spelare i G.players som spelar på den här datorn
 };

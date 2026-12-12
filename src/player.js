@@ -51,6 +51,15 @@ export function updatePlayer(dt) {
   const st = P.stamp > 0 ? -1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
   legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw + st; armR.rotation.x = sw + st;
   body.position.set(P.x, 0, P.z); body.rotation.y = P.yaw;
+  // det man bär hålls framför spelaren, staplat
+  const c = session.carry;
+  if (c.length) { armL.rotation.x = armR.rotation.x = -1.1; }
+  const fx2 = -Math.sin(P.yaw), fz2 = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
+  c.forEach((it, i) => {
+    const col = (i % 3) - 1, row = Math.floor(i / 3);
+    it.g.visible = true; it.g.rotation.set(0, P.yaw, 0);
+    it.g.position.set(P.x + fx2 * 0.5 + rx2 * col * 0.2, 1.0 + row * 0.12, P.z + fz2 * 0.5 + rz2 * col * 0.2);
+  });
 
   // närmaste station eller kontoret
   let target = null, bd = 2;

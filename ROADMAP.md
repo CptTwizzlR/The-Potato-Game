@@ -74,6 +74,16 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [x] Maskinmodellerna får synliga luckor och delar inuti, till exempel en skalmaskin med ett band där potatisen åker igenom. (Nu: en servicelucka med delarna synliga på varje maskin, den trasiga lyser rött.)
 - **Klart när:** ett haveri är ett litet uppdrag (hämta del, öppna, byt) som kostar tid och pengar.
 
+### Next 4b – Skala, band och bärstart ✅
+Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet lägre, varje stopp på bandet ska ha en station, och i början finns inget band.
+- [x] Potatis, skivor och påsar krympta till ungefär verklig storlek (lite större så att de syns). Bandet sänkt från 1,0 till 0,75 m och smalare.
+- [x] Med band: en gul spärr före varje station visar var varorna stannar och väntar.
+- [x] Utan band: en hylla före och efter varje station. Stationen tar varor från hyllan före sig och lägger färdiga på hyllan efter sig.
+- [x] Spelet börjar utan band. Spelaren bär varorna (Q plockar upp och ställer ned): först en i taget, sedan med korg (5) och trälåda (12) som köps på datorn.
+- [x] Transportband köps per linje i maskinbutiken och monteras som en maskin. Hyllorna finns kvar som buffert.
+- [x] Mått: 1 enhet = 1 meter, spelaren cirka 1,9 m. Samma mått gäller för Blender-modellerna i `public/models`.
+- **Klart när:** man börjar med att bära potatis mellan borden, och känner att korg och band är riktiga uppgraderingar.
+
 ### Next 5 – Utbyggnad: från skjul till fabrik
 - [ ] Köp större lokaler i steg: träskjul → verkstad → fabrikshall.
 - [ ] Större lokal ger plats för längre linjer, fler linjer och större lager, men högre hyra.
@@ -149,3 +159,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - 2026-12-12: Next 3 klar: E vid skrivbordet öppnar kontorsdatorn (SpudOS) med flikarna Purchasing, Storage, Finances, Machine shop och Production. Potatis levereras cirka 45 s efter beställning och maskiner installeras vid stationen cirka 60 s efter köp. Stationspanelen (F) visar bara information. Leveranstider ligger i `DELIVERY` i config.js.
 - 2026-12-12: Next 3b klar: Otto ville ha tre spelarklasser. Worker jobbar 15 % snabbare i fabriken, Manager får 10 % bättre inköps- och försäljningspriser och Farmer får 10 % snabbare odling och billigare frön (förberett till Next 8). Fritering räknas inte som arbete som går snabbare, eftersom det handlar om rätt timing.
 - 2026-12-12: Next 4 klar: varje maskin har 2–3 delar (`parts` i STATIONS, priser i `PARTS`). Vid haveri går en slumpad del sönder och sparas i `G.lines[].st[].broken`. Reparation: håll E för att öppna luckan, håll sedan E för att byta delen, om den finns i lagret. Delar beställs under Purchasing på datorn och levereras efter cirka 30 s.
+- 2026-12-12: Next 4b klar (Ottos feedback): mindre potatis, lägre band, spärr före varje station, start utan band med hyllor och bärande (Q), korg och trälåda som bärredskap, transportband att köpa per linje. Äldre sparningar behåller sitt band.

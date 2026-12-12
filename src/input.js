@@ -3,6 +3,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P } from './player.js';
+import { act } from './logic.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -36,6 +37,7 @@ export function initInput() {
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
     }
+    if (e.code === 'KeyQ' && t && t !== 'office' && !session.panel) act('carry', { s: t });
     if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t) openPanel(t); }
     if (e.code === 'Escape') closePanel();
   });

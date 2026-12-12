@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd } from './engine.js';
 import { addCollider } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
 import { setTier } from './machines.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
@@ -147,11 +147,30 @@ export function buildLine(i) {
   const line = { i, z, g, items: [], crate: [], pile: [], st: [] };
   const len = BELT_END + 0.5 - BELT_START, cx = (BELT_START + BELT_END + 0.5) / 2;
 
-  const bt = new THREE.Mesh(new THREE.PlaneGeometry(len, 1.3), M(0xffffff, { map: beltTex, roughness: 0.9 }));
-  bt.rotation.x = -Math.PI / 2; bt.position.set(cx, BELT_Y + 0.061, 0); bt.receiveShadow = true; g.add(bt);
-  box(len, 0.12, 1.3, mat.dark, cx, BELT_Y, 0, g);
-  for (const zz of [-0.72, 0.72]) box(len, 0.22, 0.12, mat.steel, cx, BELT_Y + 0.08, zz, g);
-  for (let x = BELT_START + 0.5; x < BELT_END; x += 3) for (const zz of [-0.6, 0.6]) box(0.1, BELT_Y, 0.1, mat.steel, x, BELT_Y / 2, zz, g);
+  // transportbandet (köps i maskinbutiken). Smalare och lägre än förut, med en spärr före varje station.
+  const bg = new THREE.Group(); g.add(bg); line.beltG = bg;
+  const bt = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.7), M(0xffffff, { map: beltTex, roughness: 0.9 }));
+  bt.rotation.x = -Math.PI / 2; bt.position.set(cx, BELT_Y + 0.061, 0); bt.receiveShadow = true; bg.add(bt);
+  box(len, 0.12, 0.7, mat.dark, cx, BELT_Y, 0, bg);
+  for (const zz of [-0.4, 0.4]) box(len, 0.16, 0.08, mat.steel, cx, BELT_Y + 0.06, zz, bg);
+  for (let x = BELT_START + 0.5; x < BELT_END; x += 3) for (const zz of [-0.32, 0.32]) box(0.08, BELT_Y, 0.08, mat.steel, x, BELT_Y / 2, zz, bg);
+  const gateX = STATIONS.slice(1, 6).map((d, j) => STATION_X[j + 1] - entryOffset(j + 1)).concat([BELT_END]);
+  for (const x of gateX) { // spärr: varorna stannar här tills stationen är ledig
+    for (const zz of [-0.45, 0.45]) box(0.06, 0.4, 0.06, mat.dark, x + 0.12, BELT_Y + 0.2, zz, bg);
+    box(0.05, 0.05, 0.9, M(0xf6c418), x + 0.12, BELT_Y + 0.3, 0, bg);
+  }
+
+  // utan band: en hylla före och efter varje station där varorna ställs och hämtas
+  const sg = new THREE.Group(); g.add(sg); line.shelfG = sg;
+  STATIONS.forEach((d, k) => {
+    const xs = [];
+    if (k > 0 && k < 6) xs.push(STATION_X[k] - entryOffset(k));
+    if (k < 6) xs.push(STATION_X[k] + entryOffset(k));
+    for (const x of xs) {
+      box(0.95, 0.05, 0.8, mat.wood, x, BELT_Y, 0, sg);
+      for (const a of [-0.4, 0.4]) for (const b of [-0.33, 0.33]) box(0.05, BELT_Y, 0.05, mat.wood, x + a, BELT_Y / 2, b, sg);
+    }
+  });
 
   // försäljningslåda vid bandets slut
   box(2.4, 0.3, 2.2, mat.wood, CRATE_X, 0.15, 0, g);
@@ -162,7 +181,14 @@ export function buildLine(i) {
 
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
+  setBelt(line);
   return line;
+}
+
+// Visa band eller hyllor beroende på om linjen har köpt transportband.
+export function setBelt(line) {
+  const on = !!G.lines[line.i].belt;
+  line.beltG.visible = on; line.shelfG.visible = !on;
 }
 
 export function drawSign(s) {
@@ -190,6 +216,8 @@ function makeStation(line, k) {
     busy: null, t: 0, prog: 0, frying: false, repair: 0, done: 0, sp: [], mg: null,
     broken: !!G.lines[line.i].st[k].broken, part: G.lines[line.i].st[k].broken || null, open: false, // haveri sparas i data.broken
     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
+    inQ: [], out: [], // varor som väntar på hyllan före och efter stationen
+    inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
   s.sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   s.sign.position.set(0, 4.1, 1.75); g.add(s.sign);

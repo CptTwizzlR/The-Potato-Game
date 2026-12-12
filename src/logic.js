@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR } from './config.js';
-import { lines, buildLine, drawSign } from './world.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y } from './config.js';
+import { lines, buildLine, drawSign, setBelt } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
@@ -49,7 +49,63 @@ function repairStep(s, dt) {
   }
 }
 
-const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < 0.95);
+const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < ITEM_GAP + 0.05);
+export const hasBelt = (line) => !!G.lines[line.i].belt;
+export const carryCap = () => CARRY[G.equip.carry].cap;
+
+// ---------- hyllor och bärande ----------
+// Varorna på en hylla läggs i ett litet rutnät.
+function layoutTray(arr, x, z) {
+  arr.forEach((it, i) => {
+    it.g.visible = true; it.g.rotation.set(0, 0, 0);
+    it.g.position.set(x - 0.28 + (i % 3) * 0.28, BELT_Y + 0.03, z - 0.15 + Math.floor(i / 3) * 0.3);
+  });
+}
+const layoutIn = (s) => layoutTray(s.inQ, s.inX, s.z);
+const layoutOut = (s) => layoutTray(s.out, s.outX, s.z);
+
+// En färdig vara lämnas vidare: på bandet om det finns plats, annars på hyllan efter stationen.
+function release(s, it) {
+  const line = s.line;
+  if (hasBelt(line) && !s.out.length && spotFree(line, s.outX)) { it.x = s.outX; placeOnBelt(it, line); line.items.push(it); return true; }
+  if (s.out.length >= TRAY_CAP) return false;
+  it.x = s.outX; s.out.push(it); layoutOut(s);
+  return true;
+}
+
+function addToCrate(line, it) {
+  if (line.crate.length >= CRATE_SIZE) return false;
+  const k = line.crate.length;
+  line.crate.push({ p: bagPrice(it.q), q: it.q });
+  it.g.visible = true;
+  it.g.position.set(CRATE_X - 0.75 + (k % 6) * 0.3, 0.45 + Math.floor(k / 18) * 0.12, line.z - 0.6 + (Math.floor(k / 6) % 3) * 0.6);
+  it.g.rotation.set(-Math.PI / 2 + rnd(-0.2, 0.2), 0, rnd(-0.4, 0.4));
+  line.pile.push(it.g);
+  return true;
+}
+
+// Q vid en station: lämna det man bär om stationen tar emot det, annars plocka upp från hyllan efter stationen.
+function carryAt(s) {
+  const c = session.carry, want = s.k - 1; // stationen tar emot varor som är klara med förra steget
+  if (c.length && c[0].stage === want) {
+    let n = 0;
+    while (c.length) {
+      const it = c[0];
+      if (s.k === 6) { if (!addToCrate(s.line, it)) break; }
+      else { if (s.inQ.length >= TRAY_CAP) break; s.inQ.push(it); }
+      c.shift(); n++;
+    }
+    if (s.k < 6) layoutIn(s);
+    toast(n ? `Put down ${n} at ${s.d.name.toLowerCase()}` : s.k === 6 ? 'The crate is full' : 'The shelf is full');
+    return;
+  }
+  if (!s.out.length) { if (c.length) toast(`${s.d.name} doesn't take this. Bring it to ${STATIONS[c[0].stage + 1].name.toLowerCase()}.`); return; }
+  if (c.length && c[0].stage !== s.out[0].stage) { toast('Your hands are full of something else'); return; }
+  let n = 0;
+  while (s.out.length && c.length < carryCap()) { c.push(s.out.shift()); n++; }
+  layoutOut(s);
+  toast(n ? `Picked up ${n} · carrying ${c.length} of ${carryCap()}` : `You can only carry ${carryCap()}. Buy a basket at the office computer.`);
+}
 
 // ---------- pengar ----------
 function spend(cat, v) {
@@ -100,6 +156,8 @@ function deliver() {
   G.orders = G.orders.filter((o) => o.eta > G.time);
   for (const o of due) {
     if (o.kind === 'potatoes') { G.stock.potatoes += o.n; toast(`Delivery: ${o.n} potatoes are in storage`); }
+    if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
+    if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
     if (o.kind === 'machine') {
       const s = lines[o.line] && lines[o.line].st[o.k];
@@ -114,25 +172,23 @@ function deliver() {
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
   if (G.money >= price(POTATO_PACKS[0].price) || G.stock.potatoes > 0 || incomingPotatoes() > 0) return false;
-  return lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy)));
+  return !session.carry.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy && !s.inQ.length && !s.out.length)));
 }
 
+const canSpawn = (line) => G.stock.potatoes > 0 && (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
 function spawnPotato(line) {
-  const x = STATION_X[0] + 1.6;
-  if (G.stock.potatoes <= 0 || !spotFree(line, x)) return false;
+  if (!canSpawn(line)) return false;
   G.stock.potatoes--;
-  const it = { g: new THREE.Group(), x, inside: false, q: 1, fl: 0 };
+  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: 1, fl: 0 };
   scene.add(it.g);
   setStage(it, 0);
-  placeOnBelt(it, line);
-  line.items.push(it);
-  return true;
+  return release(line.st[0], it);
 }
 
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
 function finish(s, manualQ) {
-  const line = s.line, it = s.busy, ox = s.x + entryOffset(s.k);
-  if (!spotFree(line, ox)) return false;
+  const line = s.line, it = s.busy;
+  if (s.out.length >= TRAY_CAP && !(hasBelt(line) && spotFree(line, s.outX))) return false;
   const k = s.k, auto = isAuto(s);
   if (k === 3) {
     const q = auto ? TIERS[s.data.tier].q : manualQ;
@@ -145,8 +201,8 @@ function finish(s, manualQ) {
     setStage(it, k);
     if (k === 4) it.mat.color.lerp(new THREE.Color(FLAVORS[it.fl].c), 0.18);
   }
-  it.inside = false; it.x = ox;
-  placeOnBelt(it, line);
+  it.inside = false;
+  release(s, it);
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
   if (auto) maybeBreak(s);
   return true;
@@ -183,6 +239,19 @@ export function updateLine(line, dt) {
     }
     s.held = false;
   }
+  // stationer tar nästa vara från hyllan före sig
+  for (let k = 1; k < 6; k++) {
+    const s = S[k];
+    if (!s.busy && s.inQ.length && (!isAuto(s) || !s.broken)) {
+      const it = s.inQ.shift(); layoutIn(s);
+      it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
+      if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
+    }
+  }
+  // med band rullar varor från hyllan efter stationen ut på bandet när det finns plats
+  if (hasBelt(line)) for (const s of S) if (s.out.length && spotFree(line, s.outX)) {
+    const it = s.out.shift(); it.x = s.outX; placeOnBelt(it, line); line.items.push(it); layoutOut(s);
+  }
   const s6 = S[6];
   if (works(s6)) { s6.t += dt; if (s6.t >= ptime(s6)) { s6.t = 0; if (line.crate.length) { sellCrate(line); s6.done++; maybeBreak(s6); } } }
 
@@ -192,7 +261,7 @@ export function updateLine(line, dt) {
   let ahead = 1e9;
   for (const it of items) {
     if (it.inside) continue;
-    let lim = ahead - 0.9;
+    let lim = ahead - ITEM_GAP;
     if (it.stage < 5) {
       const s = S[it.stage + 1], en = s.x - entryOffset(s.k);
       if (it.x <= en + 0.001) {
@@ -205,15 +274,7 @@ export function updateLine(line, dt) {
       }
     } else {
       lim = Math.min(lim, BELT_END);
-      if (it.x >= BELT_END - 0.01 && line.crate.length < CRATE_SIZE) {
-        it.done = true;
-        const k = line.crate.length;
-        line.crate.push({ p: bagPrice(it.q), q: it.q });
-        it.g.position.set(CRATE_X - 0.7 + (k % 4) * 0.45, 0.5 + Math.floor(k / 12) * 0.25, line.z - 0.6 + (Math.floor(k / 4) % 3) * 0.6);
-        it.g.rotation.set(-Math.PI / 2 + rnd(-0.2, 0.2), 0, rnd(-0.4, 0.4));
-        line.pile.push(it.g);
-        continue;
-      }
+      if (it.x >= BELT_END - 0.01 && addToCrate(line, it)) { it.done = true; continue; }
     }
     it.x = Math.min(it.x + BELT_SPEED * dt, Math.max(it.x, lim));
     it.g.position.x = it.x;
@@ -226,13 +287,13 @@ export function updateLine(line, dt) {
 function liftBasket(s) {
   const tt = s.t;
   if (finish(s, fryQuality(tt))) { s.full = false; toast(tt < 2.5 ? 'Pale and soggy…' : tt > 5 ? 'Burnt!' : 'Perfectly golden!'); }
-  else if (!s.full) { s.full = true; toast('The belt is full after the fryer'); }
+  else if (!s.full) { s.full = true; toast('No room after the fryer'); }
 }
 
 // Kan stationen arbetas på för hand just nu?
 export function canWork(s) {
   if (isAuto(s)) return false;
-  if (s.k === 0) return G.stock.potatoes > 0 && spotFree(s.line, STATION_X[0] + 1.6);
+  if (s.k === 0) return canSpawn(s.line);
   if (s.k === 6) return s.line.crate.length > 0;
   return !!s.busy;
 }
@@ -261,7 +322,7 @@ function work(s, dt) {
   if (s.k === 0) { spawnPotato(s.line); s.done++; s.prog = 0; return; }
   if (s.k === 6) { sellCrate(s.line); s.prog = 0; return; }
   if (finish(s)) s.full = false;
-  else if (!s.full) { s.full = true; toast('The belt is full, wait a moment'); }
+  else if (!s.full) { s.full = true; toast('No room after the station, carry the finished ones away'); }
 }
 
 // Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
@@ -278,6 +339,21 @@ export function act(type, a = {}) {
     }
     case 'deliver': deliver(); break;
     case 'repair': repairStep(s, a.dt); break;
+    case 'carry': carryAt(s); break;
+    case 'buyCarry': { // bärredskap: korg, trälåda
+      const lv = a.lv, c = CARRY[lv];
+      if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry') || G.money < price(c.price)) return;
+      spend('equipment', price(c.price));
+      G.orders.push({ kind: 'carry', lv, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
+    }
+    case 'buyBelt': { // transportband för en linje, levereras och monteras som en maskin
+      const li = a.line, cost = price(BELT_COST);
+      if (G.lines[li].belt || G.orders.some((o) => o.kind === 'belt' && o.line === li) || G.money < cost) return;
+      spend('equipment', cost);
+      G.orders.push({ kind: 'belt', line: li, eta: G.time + DELIVERY.machine });
+      toast(`Ordered: conveyor belt for line ${li + 1}`); save(); break;
+    }
     case 'buyPart': { // reservdelar beställs styckvis och levereras efter DELIVERY.parts sekunder
       const p = PARTS[a.part], n = a.n || 1;
       if (!p) return;

@@ -9,7 +9,7 @@ export const FLAVORS = [
 
 // Produktionsstegen i ordning. hold = sekunder man håller in E för handarbete, base = maskinens grundtid i sekunder.
 export const STATIONS = [
-  { id: 'in', parts: ['filter', 'gear', 'belt'], hold: 0.6, name: 'Intake', verb: 'Pour potatoes on the belt', n: 1, base: 2.4, cost: 15, info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
+  { id: 'in', parts: ['filter', 'gear', 'belt'], hold: 0.6, name: 'Intake', verb: 'Take a potato from the sack', n: 1, base: 2.4, cost: 15, info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
   { id: 'skal', parts: ['roller', 'gear', 'belt'], hold: 1.8, name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 25, info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
   { id: 'skiv', parts: ['blade', 'gear', 'belt'], hold: 1.5, name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 35, info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
   { id: 'fry', parts: ['heater', 'pump'], hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 60, info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
@@ -66,7 +66,7 @@ export const BELT_END = CRATE_X - 1.8;
 export const OFFICE = PLACE.office;
 export const CRATE_SIZE = 30;
 export const BELT_SPEED = 3;
-export const BELT_Y = 1;
+export const BELT_Y = 0.75; // bandets och hyllornas höjd (spelaren är ca 1,9 m)
 export const MAX_LEVEL = 4;
 export const FRY_IDEAL = 3.5; // sekunder i oljan för perfekt gyllene chips vid handfritering
 export const SAVE_KEY = 'potatogame-v4';
@@ -79,7 +79,17 @@ export const POTATO_PACKS = [ // bulk ger lägre styckpris
   { n: 50, price: 40 },
   { n: 200, price: 120 },
 ];
-export const DELIVERY = { potatoes: 45, machine: 60, parts: 30 }; // leveranstid i sekunder från beställning på datorn
+export const DELIVERY = { potatoes: 45, machine: 60, parts: 30, equipment: 30 };
+
+// Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.
+export const CARRY = [
+  { n: 'Bare hands', cap: 1, price: 0 },
+  { n: 'Basket', cap: 5, price: 15 },
+  { n: 'Wooden crate', cap: 12, price: 45 },
+];
+export const BELT_COST = 150; // transportband för en linje, köps i maskinbutiken
+export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
+export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
 export const BILLS = {
   electricityPerMachine: 4, // per maskin och dag
   waterBase: 2, // per dag

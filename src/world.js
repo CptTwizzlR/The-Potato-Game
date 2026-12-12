@@ -187,7 +187,8 @@ function makeStation(line, k) {
   const s = {
     d, k, x, z: line.z, line, g,
     data: G.lines[line.i].st[k], // sparad del (nivå, uppgradering)
-    busy: null, t: 0, prog: 0, frying: false, broken: false, repair: 0, done: 0, sp: [], mg: null,
+    busy: null, t: 0, prog: 0, frying: false, repair: 0, done: 0, sp: [], mg: null,
+    broken: !!G.lines[line.i].st[k].broken, part: G.lines[line.i].st[k].broken || null, open: false, // haveri sparas i data.broken
     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
   };
   s.sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));

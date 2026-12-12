@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR } from './config.js';
 import { lines, buildLine, drawSign } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
@@ -14,10 +14,38 @@ export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s
 export const isAuto = (s) => s.data.tier > 0;
 export const works = (s) => isAuto(s) && !s.broken;
 
+// Haveri: en slumpad del i maskinen går sönder. Delen sparas i s.data.broken så att haveriet finns kvar efter omladdning.
 function maybeBreak(s) {
   if (s.done > 5 && Math.random() < TIERS[s.data.tier].brk) {
-    s.broken = true; s.repair = 0;
-    toast(`${s.d.name} (line ${s.line.i + 1}): ${s.d.fault.toLowerCase()}`);
+    const ps = s.d.parts, part = ps[Math.floor(Math.random() * ps.length)];
+    breakPart(s, part);
+    toast(`${s.d.name} (line ${s.line.i + 1}): broken ${PARTS[part].n.toLowerCase()}`);
+  }
+}
+export function breakPart(s, part) {
+  s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
+}
+export const partsInStock = (id) => G.stock.parts[id] || 0;
+export const incomingParts = (id) => G.orders.filter((o) => o.kind === 'part' && o.part === id).reduce((a, o) => a + o.n, 0);
+
+// Reparation i två steg medan spelaren håller E: öppna luckan, byt sedan den trasiga delen.
+// Saknas delen i lagret stannar det vid öppen lucka tills en ny del har levererats.
+function repairStep(s, dt) {
+  if (!s.broken) return;
+  const step = dt * workSpeed();
+  if (!s.open) {
+    s.repair += step / REPAIR.open;
+    if (s.repair >= 1) { s.open = true; s.repair = 0; toast(`Hatch open: the ${PARTS[s.part].n.toLowerCase()} is broken`); }
+    return;
+  }
+  if (partsInStock(s.part) <= 0) return;
+  s.repair += step / REPAIR.replace;
+  if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
+  if (s.repair >= 1) {
+    G.stock.parts[s.part]--;
+    toast(`${s.d.name} repaired: new ${PARTS[s.part].n.toLowerCase()} fitted`);
+    s.broken = false; s.open = false; s.repair = 0; s.part = null; s.data.broken = null;
+    save();
   }
 }
 
@@ -72,10 +100,11 @@ function deliver() {
   G.orders = G.orders.filter((o) => o.eta > G.time);
   for (const o of due) {
     if (o.kind === 'potatoes') { G.stock.potatoes += o.n; toast(`Delivery: ${o.n} potatoes are in storage`); }
+    if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
     if (o.kind === 'machine') {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (!s || o.tier <= s.data.tier) continue;
-      s.broken = false; setTier(s, o.tier);
+      s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
   }
@@ -193,12 +222,6 @@ export function updateLine(line, dt) {
   for (let i = items.length - 1; i >= 0; i--) if (items[i].done) items.splice(i, 1);
 }
 
-// Håll E vid en trasig maskin.
-export function holdRepair(s, dt) {
-  s.repair += (dt * workSpeed()) / 1.8;
-  if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
-  if (s.repair >= 1) { s.broken = false; s.repair = 0; toast(s.d.name + ' repaired!'); }
-}
 
 function liftBasket(s) {
   const tt = s.t;
@@ -254,6 +277,16 @@ export function act(type, a = {}) {
       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
     }
     case 'deliver': deliver(); break;
+    case 'repair': repairStep(s, a.dt); break;
+    case 'buyPart': { // reservdelar beställs styckvis och levereras efter DELIVERY.parts sekunder
+      const p = PARTS[a.part], n = a.n || 1;
+      if (!p) return;
+      const cost = price(p.price) * n;
+      if (G.money < cost) return;
+      spend('parts', cost);
+      G.orders.push({ kind: 'part', part: a.part, n, eta: G.time + DELIVERY.parts });
+      toast(`Ordered ${n} × ${p.n.toLowerCase()} for ${money(cost)}`); save(); break;
+    }
     case 'upgrade': {
       const c = price(upgradeCost(s.k, s.data.tier, s.data.lvl));
       if (!isAuto(s) || s.data.lvl >= MAX_LEVEL || G.money < c) return;

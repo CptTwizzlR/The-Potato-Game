@@ -67,11 +67,11 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [x] Värdena ligger i `CLASSES` i `config.js`. Klassen sparas per spelare i `G.players`, så att varje spelare kan ha sin egen klass i multiplayer.
 - **Klart när:** man väljer klass vid start och märker skillnaden: snabbare händer som Worker, billigare inköp och bättre försäljning som Manager.
 
-### Next 4 – Reservdelar och reparation
-- [ ] Varje maskin har 2–3 delar som kan gå sönder (till exempel skalmaskinen: kugghjul, slipvals, drivrem). Billiga maskiner går oftare sönder.
-- [ ] Haveri visar vilken del som är trasig. Spelaren går dit, **öppnar luckan** (håll E), plockar ut den trasiga delen och sätter i en ny.
-- [ ] Reservdelar köps på datorn och ligger i lagret. Saknas delen står maskinen still tills den levereras.
-- [ ] Maskinmodellerna får synliga luckor och delar inuti, till exempel en skalmaskin med ett band där potatisen åker igenom.
+### Next 4 – Reservdelar och reparation ✅
+- [x] Varje maskin har 2–3 delar som kan gå sönder (till exempel skalmaskinen: kugghjul, slipvals, drivrem). Billiga maskiner går oftare sönder.
+- [x] Haveri visar vilken del som är trasig. Spelaren går dit, **öppnar luckan** (håll E), plockar ut den trasiga delen och sätter i en ny.
+- [x] Reservdelar köps på datorn och ligger i lagret. Saknas delen står maskinen still tills den levereras.
+- [x] Maskinmodellerna får synliga luckor och delar inuti, till exempel en skalmaskin med ett band där potatisen åker igenom. (Nu: en servicelucka med delarna synliga på varje maskin, den trasiga lyser rött.)
 - **Klart när:** ett haveri är ett litet uppdrag (hämta del, öppna, byt) som kostar tid och pengar.
 
 ### Next 5 – Utbyggnad: från skjul till fabrik
@@ -148,3 +148,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - 2026-12-12: Next 2 klar: löpande klocka (Day N, 10 min per dag), potatis köps i paket med bulkrabatt och ligger i ett lager på 100 st, hyra, el, vatten och maskinunderhåll dras vid varje dagsskifte, dagens ekonomi visas på kontoret, och frivillig konkurs med slutskärm. Inköp görs tills vidare direkt vid skrivbordet; Next 3 flyttar det till datorn med leveranstid. Startkassa $60 och 20 potatisar, påspris $4–10 beroende på kvalitet, maskinpriserna halverade.
 - 2026-12-12: Next 3 klar: E vid skrivbordet öppnar kontorsdatorn (SpudOS) med flikarna Purchasing, Storage, Finances, Machine shop och Production. Potatis levereras cirka 45 s efter beställning och maskiner installeras vid stationen cirka 60 s efter köp. Stationspanelen (F) visar bara information. Leveranstider ligger i `DELIVERY` i config.js.
 - 2026-12-12: Next 3b klar: Otto ville ha tre spelarklasser. Worker jobbar 15 % snabbare i fabriken, Manager får 10 % bättre inköps- och försäljningspriser och Farmer får 10 % snabbare odling och billigare frön (förberett till Next 8). Fritering räknas inte som arbete som går snabbare, eftersom det handlar om rätt timing.
+- 2026-12-12: Next 4 klar: varje maskin har 2–3 delar (`parts` i STATIONS, priser i `PARTS`). Vid haveri går en slumpad del sönder och sparas i `G.lines[].st[].broken`. Reparation: håll E för att öppna luckan, håll sedan E för att byta delen, om den finns i lagret. Delar beställs under Purchasing på datorn och levereras efter cirka 30 s.

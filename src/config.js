@@ -9,13 +9,13 @@ export const FLAVORS = [
 
 // Produktionsstegen i ordning. hold = sekunder man håller in E för handarbete, base = maskinens grundtid i sekunder.
 export const STATIONS = [
-  { id: 'in', hold: 0.6, name: 'Intake', verb: 'Pour potatoes on the belt', n: 1, base: 2.4, cost: 15, fault: 'The wash flume is clogged', info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
-  { id: 'skal', hold: 1.8, name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 25, fault: 'The peeling rollers are worn', info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
-  { id: 'skiv', hold: 1.5, name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 35, fault: 'The blades are dull', info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
-  { id: 'fry', hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 60, fault: 'The oil needs changing', info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
-  { id: 'krydd', hold: 1.2, name: 'Seasoning', verb: 'Season', n: 2, base: 2.0, cost: 30, fault: 'The seasoning hopper is empty', info: 'A rotating drum tumbles the chips while the seasoning is dusted over, so every slice gets its share.' },
-  { id: 'pase', hold: 1.6, name: 'Bagging', verb: 'Bag', n: 3, base: 2.4, cost: 45, fault: 'The film roll has run out', info: 'A scale portions the chips and the machine forms, fills and seals the bag. The air is swapped for nitrogen so the chips stay crisp.' },
-  { id: 'salj', hold: 0.8, name: 'Sales', verb: 'Sell the crate', n: 1, base: 12, cost: 75, fault: 'The truck has a flat tyre', info: 'Full crates are loaded onto the truck and driven out to the shops.' },
+  { id: 'in', parts: ['filter', 'gear', 'belt'], hold: 0.6, name: 'Intake', verb: 'Pour potatoes on the belt', n: 1, base: 2.4, cost: 15, info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
+  { id: 'skal', parts: ['roller', 'gear', 'belt'], hold: 1.8, name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 25, info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
+  { id: 'skiv', parts: ['blade', 'gear', 'belt'], hold: 1.5, name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 35, info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
+  { id: 'fry', parts: ['heater', 'pump'], hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 60, info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
+  { id: 'krydd', parts: ['nozzle', 'gear', 'belt'], hold: 1.2, name: 'Seasoning', verb: 'Season', n: 2, base: 2.0, cost: 30, info: 'A rotating drum tumbles the chips while the seasoning is dusted over, so every slice gets its share.' },
+  { id: 'pase', parts: ['jaw', 'gear', 'belt'], hold: 1.6, name: 'Bagging', verb: 'Bag', n: 3, base: 2.4, cost: 45, info: 'A scale portions the chips and the machine forms, fills and seals the bag. The air is swapped for nitrogen so the chips stay crisp.' },
+  { id: 'salj', parts: ['tyre', 'belt'], hold: 0.8, name: 'Sales', verb: 'Sell the crate', n: 1, base: 12, cost: 75, info: 'Full crates are loaded onto the truck and driven out to the shops.' },
 ];
 
 // Maskinnivåer. Index 0 = handarbete. mul = prisfaktor, brk = chans att gå sönder per behandlad vara, spd = tidsfaktor, q = kvalitetsfaktor.
@@ -25,6 +25,22 @@ export const TIERS = [
   { n: 'New', mul: 4, brk: 0.02, spd: 0.8, q: 0.98, d: 'Breaks down sometimes, a bit faster' },
   { n: 'Industrial', mul: 12, brk: 0.004, spd: 0.6, q: 1, d: 'Almost never breaks down, fastest' },
 ];
+
+// Reservdelar. Varje station har 2–3 delar (parts i STATIONS) som kan gå sönder.
+// Delarna köps på kontorsdatorn och ligger i lagret tills de behövs.
+export const PARTS = {
+  filter: { n: 'Flume filter', price: 4 },
+  gear: { n: 'Gear', price: 6 },
+  belt: { n: 'Drive belt', price: 5 },
+  roller: { n: 'Peeling roller', price: 8 },
+  blade: { n: 'Blade set', price: 7 },
+  heater: { n: 'Heating element', price: 12 },
+  pump: { n: 'Oil pump', price: 10 },
+  nozzle: { n: 'Seasoning nozzle', price: 4 },
+  jaw: { n: 'Sealing jaw', price: 9 },
+  tyre: { n: 'Tyre', price: 8 },
+};
+export const REPAIR = { open: 1.0, replace: 2.0 }; // sekunder man håller E för att öppna luckan och byta delen
 
 // Lokaler. Spelet börjar i träskjulet; större lokaler kommer i Next 5.
 export const PREMISES = {
@@ -63,7 +79,7 @@ export const POTATO_PACKS = [ // bulk ger lägre styckpris
   { n: 50, price: 40 },
   { n: 200, price: 120 },
 ];
-export const DELIVERY = { potatoes: 45, machine: 60 }; // leveranstid i sekunder från beställning på datorn
+export const DELIVERY = { potatoes: 45, machine: 60, parts: 30 }; // leveranstid i sekunder från beställning på datorn
 export const BILLS = {
   electricityPerMachine: 4, // per maskin och dag
   waterBase: 2, // per dag

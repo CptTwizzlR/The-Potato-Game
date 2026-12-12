@@ -93,12 +93,57 @@ const BUILDERS = {
   },
 };
 
+// Serviceluckan på framsidan. Bakom luckan sitter maskinens delar; den trasiga lyser rött när luckan är öppen.
+// Läget [x, y, z] är i maskinens koordinater, luckan pekar mot spelaren (+z), på skåpbilen mot lådan.
+const HATCH = { in: [0.75, 1.1, 1.25], skal: [0.75, 1.1, 1.25], skiv: [0, 2.2, 1.25], fry: [1.2, 1.2, 1.35], krydd: [0.75, 1.1, 1.25], pase: [0.65, 1.0, 1.35], salj: [0.1, 1.2, -2.5] };
+const partMat = () => M(0xb8bec4, { metalness: 0.7, roughness: 0.35 });
+function partMesh(id, m) {
+  const g = new THREE.Group();
+  if (id === 'gear' || id === 'roller' || id === 'tyre') { // kugghjul: ring med kuggar
+    cyl(0.17, 0.17, 0.07, m, 0, 0, 0, g, 14).rotation.x = Math.PI / 2;
+    for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.283; box(0.06, 0.07, 0.07, m, Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0, g).rotation.z = a; }
+  } else if (id === 'belt') { // drivrem: avlång ögla
+    for (const y of [-0.12, 0.12]) box(0.36, 0.04, 0.05, m, 0, y, 0, g);
+    for (const x of [-0.18, 0.18]) cyl(0.12, 0.12, 0.05, m, x, 0, 0, g, 10).rotation.x = Math.PI / 2;
+  } else { // övriga: en kloss med en axel
+    box(0.3, 0.22, 0.1, m, 0, 0, 0, g);
+    cyl(0.04, 0.04, 0.2, m, 0.2, 0, 0, g, 8).rotation.z = Math.PI / 2;
+  }
+  return g;
+}
+function addHatch(s, mg) {
+  const [x, y, z] = HATCH[s.d.id];
+  const h = new THREE.Group(); h.position.set(x, y, z); mg.add(h);
+  box(1.3, 0.9, 0.14, mat.dark, 0, 0, -0.05, h); // fack
+  s.parts = {};
+  s.d.parts.forEach((id, i) => {
+    const pm = partMesh(id, partMat());
+    pm.position.set(-0.4 + i * (0.8 / Math.max(1, s.d.parts.length - 1)), 0, 0.06);
+    h.add(pm); s.parts[id] = pm;
+  });
+  const door = new THREE.Group(); door.position.set(-0.65, 0, 0.12); h.add(door); // gångjärn på vänster sida
+  box(1.3, 0.9, 0.05, M(0x6b7178, { metalness: 0.6, roughness: 0.4 }), 0.65, 0, 0, door);
+  box(0.08, 0.2, 0.06, mat.dark, 1.15, 0, 0.04, door); // handtag
+  box(0.5, 0.12, 0.02, M(0xf6c418), 0.65, 0.3, 0.03, door); // varningsdekal
+  s.door = door;
+}
+// Luckan öppnas och stängs mjukt; den trasiga delen lyser.
+export function animateHatch(s, dt, blink) {
+  if (!s.door) return;
+  const want = s.open ? -1.9 : 0;
+  s.door.rotation.y += (want - s.door.rotation.y) * Math.min(1, dt * 6);
+  for (const [id, g] of Object.entries(s.parts)) {
+    const bad = s.broken && id === s.part;
+    g.traverse((o) => { if (o.material) { o.material.emissive.setHex(bad ? (blink ? 0xaa1100 : 0x440000) : 0); o.material.color.setHex(bad ? 0x8a3a2a : 0xb8bec4); } });
+  }
+}
+
 // Byt maskinnivå på en station (0 = handarbete).
 export function setTier(s, t) {
   s.data.tier = t;
   if (s.mg) { s.g.remove(s.mg); s.mg = null; }
-  s.sp.length = 0; s.band = null; s.oil = null;
-  if (t > 0) { s.mg = new THREE.Group(); s.g.add(s.mg); BUILDERS[s.d.id](s.mg, s); }
+  s.sp.length = 0; s.band = null; s.oil = null; s.door = null; s.parts = {};
+  if (t > 0) { s.mg = new THREE.Group(); s.g.add(s.mg); BUILDERS[s.d.id](s.mg, s); addHatch(s, s.mg); }
   s.mp.visible = t === 0;
   if (s.busy && t > 0) { s.busy.g.visible = false; s.frying = false; s.t = 0; }
   drawSign(s);

@@ -74,3 +74,7 @@ table.fin td:last-child{text-align:right;font-weight:600}
 .classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:8px 0}
 #start .classes button{min-height:0;padding:12px;text-align:left;display:flex;flex-direction:column;gap:4px;font-size:18px}
 .classes small{font-size:13px;font-weight:400;color:#c9c6bc;line-height:1.35}
+/* Reservdelar (Next 4) */
+table.parts td{vertical-align:middle}
+table.parts small{display:block;font-weight:400}
+table.parts button{font-size:13px;min-height:34px;white-space:nowrap}

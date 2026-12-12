@@ -6,7 +6,7 @@ import { session } from './state.js';
 import { OFFICE, PLACE } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { holdRepair, isAuto, act } from './logic.js';
+import { isAuto, act } from './logic.js';
 import { closePanel } from './ui.js';
 
 export const P = { x: PLACE.start.x, z: PLACE.start.z, yaw: PLACE.start.yaw, pitch: -0.15, walk: 0, stamp: 0 };
@@ -60,7 +60,7 @@ export function updatePlayer(dt) {
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target !== 'office' && keys.KeyE && can) {
-    if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; holdRepair(target, dt); } }
+    if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } }
     else act('work', { s: target, dt });
   }
   const pnl = session.panel;

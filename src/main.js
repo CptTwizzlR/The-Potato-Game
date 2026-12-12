@@ -4,8 +4,9 @@ import { renderer, scene, cam, resize, rnd } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED } from './config.js';
 import { buildPremises, buildLine, lines, beltTex } from './world.js';
-import { updateLine, works, isAuto, act, updateClock } from './logic.js';
+import { updateLine, works, isAuto, act, updateClock, breakPart } from './logic.js';
 import { emit, updateParticles, pm } from './particles.js';
+import { animateHatch } from './machines.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { initUI, updateHUD, toast, renderClassPicker } from './ui.js';
@@ -29,6 +30,7 @@ function tick(now) {
     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;
     for (const p of s.sp) p[0].rotation[p[1]] += p[2] * r * dt;
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
+    animateHatch(s, dt, blink);
     if (s.oil) s.oil.material.emissiveIntensity = 0.45 + Math.sin(now * 0.004) * 0.1;
   }
 
@@ -73,7 +75,7 @@ function init() {
   b1.onclick = () => go('fp');
   b3.onclick = () => go('tp');
   requestAnimationFrame(tick);
-  if (import.meta.env.DEV) window.__game = { G, lines, session, act, P }; // hjälp vid felsökning
+  if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart }; // hjälp vid felsökning
 }
 
 // Vänta på typsnitten så att skyltarna ritas med rätt font.

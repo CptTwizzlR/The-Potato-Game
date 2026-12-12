@@ -7,7 +7,7 @@ export const newLedger = (day) => ({ day, income: 0, out: {} }); // dagens intä
 export const fresh = () => ({
   v: 4, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   time: 0, // spelade sekunder, ger dag och klocka
-  stock: { potatoes: START.potatoes },
+  stock: { potatoes: START.potatoes, parts: {} }, // parts: reservdelar i lagret, { gear: 2, ... }
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
@@ -20,6 +20,7 @@ function load() {
     if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) {
       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
+      s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       return s;
     }
   } catch (e) { /* ingen sparning */ }

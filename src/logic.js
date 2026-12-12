@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X } from './config.js';
 import { lines, buildLine, drawSign } from './world.js';
 import { setTier } from './machines.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
@@ -67,7 +67,7 @@ function sellCrate(line) {
   line.crate.length = 0;
   for (const m of line.pile) scene.remove(m);
   line.pile.length = 0;
-  emit(26, 1.6, line.z, pm.coin, 12, { s: 0.6, v: 2, vy: 4, g: 10, life: 1, size: 0.09 });
+  emit(CRATE_X, 1.6, line.z, pm.coin, 12, { s: 0.6, v: 2, vy: 4, g: 10, life: 1, size: 0.09 });
   toast(`+${money(sum)} for ${n} bags`);
   save();
   return sum;
@@ -80,7 +80,12 @@ export function updateLine(line, dt) {
   for (let k = 1; k < 6; k++) {
     const s = S[k];
     if (s.busy && works(s)) { s.t += dt; if (s.t >= ptime(s)) finish(s); }
-    else if (s.busy && !isAuto(s) && s.frying) { s.t += dt; s.busy.mat.color.copy(fryColor(s.t)); }
+    else if (s.busy && !isAuto(s) && s.frying) {
+      // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
+      if (s.held) { s.t += dt; s.busy.mat.color.copy(fryColor(s.t)); }
+      else liftBasket(s);
+    }
+    s.held = false;
   }
   const s6 = S[6];
   if (works(s6)) { s6.t += dt; if (s6.t >= ptime(s6)) { s6.t = 0; if (line.crate.length) { sellCrate(line); s6.done++; maybeBreak(s6); } } }
@@ -108,7 +113,7 @@ export function updateLine(line, dt) {
         it.done = true;
         const k = line.crate.length;
         line.crate.push({ p: bagPrice(it.q), q: it.q });
-        it.g.position.set(25.3 + (k % 4) * 0.45, 0.5 + Math.floor(k / 12) * 0.25, line.z - 0.6 + (Math.floor(k / 4) % 3) * 0.6);
+        it.g.position.set(CRATE_X - 0.7 + (k % 4) * 0.45, 0.5 + Math.floor(k / 12) * 0.25, line.z - 0.6 + (Math.floor(k / 4) % 3) * 0.6);
         it.g.rotation.set(-Math.PI / 2 + rnd(-0.2, 0.2), 0, rnd(-0.4, 0.4));
         line.pile.push(it.g);
         continue;
@@ -128,35 +133,52 @@ export function holdRepair(s, dt) {
   if (s.repair >= 1) { s.broken = false; s.repair = 0; toast(s.d.name + ' repaired!'); }
 }
 
-function work(s) {
-  if (s.k === 0) { if (spawnPotato(s.line)) { s.done++; P.stamp = 0.25; } else toast('The belt is full at the intake'); return; }
-  if (s.k === 6) { if (sellCrate(s.line)) P.stamp = 0.25; else toast('The crate is empty'); return; }
-  if (!s.busy) return;
-  P.stamp = 0.25;
+function liftBasket(s) {
+  const tt = s.t;
+  if (finish(s, fryQuality(tt))) { s.full = false; toast(tt < 2.5 ? 'Pale and soggy…' : tt > 5 ? 'Burnt!' : 'Perfectly golden!'); }
+  else if (!s.full) { s.full = true; toast('The belt is full after the fryer'); }
+}
+
+// Kan stationen arbetas på för hand just nu?
+export function canWork(s) {
+  if (isAuto(s)) return false;
+  if (s.k === 0) return spotFree(s.line, STATION_X[0] + 1.6);
+  if (s.k === 6) return s.line.crate.length > 0;
+  return !!s.busy;
+}
+
+// Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
+function work(s, dt) {
+  if (!canWork(s)) return;
+  P.stamp = P.stamp || 0.25;
   const bx = s.x, bz = s.z + 1.05;
   if (s.k === 3) {
     if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
-    else {
-      const tt = s.t;
-      if (finish(s, fryQuality(tt))) toast(tt < 2.5 ? 'Pale and soggy…' : tt > 5 ? 'Burnt!' : 'Perfectly golden!');
-      else toast('The belt is full after the fryer');
-    }
+    s.held = true;
     return;
   }
-  s.prog++;
-  s.busy.g.position.y += 0.08;
-  if (s.k === 1) emit(bx, 1.2, bz, pm.peel, 5, { s: 0.2, v: 1.4, vy: 1.8, g: 9, life: 0.7, size: 0.05 });
-  if (s.k === 2) emit(bx, 1.2, bz, pm.chip, 4, { s: 0.2, v: 1, vy: 1.5, g: 9, life: 0.6, size: 0.05 });
-  if (s.k === 4) emit(bx, 1.5, bz, pm.dust[G.flavor], 8, { s: 0.25, v: 0.4, vy: -0.5, life: 0.8, size: 0.04 });
-  if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 3, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
-  if (s.prog >= s.d.n && !finish(s)) { s.prog = s.d.n - 1; toast('The belt is full, wait a moment'); }
+  s.prog = Math.min(1, s.prog + dt / s.d.hold);
+  s.fxT = (s.fxT || 0) + dt;
+  if (s.fxT > 0.15 && s.k > 0 && s.k < 6) {
+    s.fxT = 0;
+    if (s.busy) s.busy.g.position.y = (s.d.id === 'fry' ? 1.05 : 0.92) + Math.random() * 0.05;
+    if (s.k === 1) emit(bx, 1.2, bz, pm.peel, 3, { s: 0.2, v: 1.4, vy: 1.8, g: 9, life: 0.7, size: 0.05 });
+    if (s.k === 2) emit(bx, 1.2, bz, pm.chip, 2, { s: 0.2, v: 1, vy: 1.5, g: 9, life: 0.6, size: 0.05 });
+    if (s.k === 4) emit(bx, 1.5, bz, pm.dust[G.flavor], 5, { s: 0.25, v: 0.4, vy: -0.5, life: 0.8, size: 0.04 });
+    if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
+  }
+  if (s.prog < 1) return;
+  if (s.k === 0) { spawnPotato(s.line); s.done++; s.prog = 0; return; }
+  if (s.k === 6) { sellCrate(s.line); s.prog = 0; return; }
+  if (finish(s)) s.full = false;
+  else if (!s.full) { s.full = true; toast('The belt is full, wait a moment'); }
 }
 
 // Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
 export function act(type, a = {}) {
   const s = a.s;
   switch (type) {
-    case 'work': work(s); break;
+    case 'work': work(s, a.dt); break;
     case 'buy': {
       const c = buyCost(s.k, a.t);
       if (G.money < c || a.t <= s.data.tier) return;

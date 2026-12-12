@@ -35,11 +35,11 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - [x] Prototyp 2 uppdelad i moduler: `config`, `state`, `logic`, `world`, `machines`, `items`, `player`, `input`, `ui`, `particles`, `engine`, `main`.
 - **Klart när:** `npm run dev` startar spelet och det beter sig som prototyp 2.
 
-### Next 1 – Träskjulet och håll-in-interaktion
-- [ ] Spelet startar i ett litet träskjul (trägolv, plankväggar, en glödlampa, en kort linje). Den stora hallen syns inte än.
-- [ ] Alla handarbetssteg kräver att man **håller in E** tills en mätare är full. Släpper man avbryts eller pausas momentet. Varje steg har en egen tid i `config.js`.
-- [ ] Fritering: håll E för att sänka ned korgen, släpp för att lyfta. Timingen avgör färgen som i dag.
-- [ ] Tydlig återkoppling medan man håller: mätare, animation och ljud-/partikeleffekt.
+### Next 1 – Träskjulet och håll-in-interaktion ✅
+- [x] Spelet startar i ett litet träskjul (trägolv, plankväggar, en glödlampa, en kort linje). Den stora hallen syns inte än.
+- [x] Alla handarbetssteg kräver att man **håller in E** tills en mätare är full. Släpper man avbryts eller pausas momentet. Varje steg har en egen tid i `config.js`.
+- [x] Fritering: håll E för att sänka ned korgen, släpp för att lyfta. Timingen avgör färgen som i dag.
+- [x] Tydlig återkoppling medan man håller: mätare, animation och ljud-/partikeleffekt.
 - **Klart när:** man kan göra en påse i skjulet bara med håll-in och det känns som arbete, inte som klickande.
 
 ### Next 2 – Ekonomi: inköp, lager och räkningar
@@ -134,3 +134,4 @@ Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget*
 - 2026-12-12: Next 0 klar: Vite-projekt med koden uppdelad i moduler under `src/`, plus CLAUDE.md för Claude Code.
 - 2026-12-12: Roadmap v2 efter Ottos nya önskemål: träskjulsstart, håll-in-interaktion, ekonomi med inköp, lager och räkningar, kontorsdator, reservdelar, utbyggnad, recept, kartonger och grossister, egen odling och supply chain. Det som fanns i prototyp 2 (maskinnivåer, haverier, fler linjer) byggs vidare inom de nya stegen.
 - 2026-12-12: Otto bestämde: spelet ska vara på engelska, en speldag är ungefär 10 minuter med löpande klocka, och konkurs är ett frivilligt val som avslutar spelet. Spelets texter översatta till engelska.
+- 2026-12-12: Next 1 klar: spelet startar i ett träskjul (plankgolv, sadeltak, glödlampor, skrivbord som kontor) med en kortare linje, och allt handarbete görs genom att hålla in E med en mätare. Fritering: håll för att sänka ned, släpp för att lyfta. Sparningar från prototyp 2 börjar om (sparversion 3).

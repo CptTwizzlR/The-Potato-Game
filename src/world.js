@@ -1,76 +1,119 @@
-// Fabrikshallen, produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
+// Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
 import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd } from './engine.js';
 import { addCollider } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, OFFICE } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE } from './config.js';
 import { setTier } from './machines.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
-const slots = []; // markeringar för ännu inte byggda linjer
 export let beltTex = null;
 export let bagMats = [];
 
 const FONT = '"Barlow Condensed",sans-serif';
 
-export function buildHall() {
-  const ft = ctex(256, 256, (g, w, h) => {
-    g.fillStyle = '#8d9397'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
-      g.fillStyle = (i + j) % 2 ? '#a1a7ab' : '#979da1';
-      g.fillRect(i * 128 + 3, j * 128 + 3, 122, 122);
+// Plankor: ljusa och mörka brädor med fogar.
+function planks(w, h, base, n, vertical) {
+  return ctex(w, h, (g) => {
+    const tones = ['#8a5a32', '#9a6a3c', '#7c5030', '#a37445', '#865833'];
+    for (let i = 0; i < n; i++) {
+      g.fillStyle = tones[(i * 7 + base) % tones.length];
+      if (vertical) g.fillRect((i * w) / n, 0, w / n - 2, h); else g.fillRect(0, (i * h) / n, w, h / n - 2);
     }
+    g.fillStyle = 'rgba(0,0,0,.18)';
+    for (let i = 0; i < 30; i++) g.fillRect(Math.random() * w, Math.random() * h, 3, 1);
   });
-  ft.wrapS = ft.wrapT = THREE.RepeatWrapping;
-  ft.repeat.set(34, 15);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(68, 30), M(0xffffff, { map: ft, roughness: 0.8 }));
+}
+
+export function buildPremises() {
+  const P = PLACE, hw = P.w / 2, hd = P.d / 2;
+
+  // golv av plankor
+  const ft = planks(256, 256, 1, 8, false);
+  ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(P.w / 4, P.d / 4);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.d), M(0xffffff, { map: ft, roughness: 0.95 }));
   fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
 
-  // väggar
-  box(68, 10, 0.4, mat.wall, 0, 5, -15.2); box(68, 10, 0.4, mat.wall, 0, 5, 15.2);
-  box(0.4, 10, 30, mat.wall, -34.2, 5, 0); box(0.4, 10, 30, mat.wall, 34.2, 5, 0);
-  box(68, 1.4, 0.1, mat.wallLow, 0, 0.7, -14.95); box(68, 1.4, 0.1, mat.wallLow, 0, 0.7, 14.95);
-  box(0.1, 1.4, 30, mat.wallLow, -33.95, 0.7, 0); box(0.1, 1.4, 30, mat.wallLow, 33.95, 0.7, 0);
-  addCollider(-40, -34, -20, 20); addCollider(34, 40, -20, 20); addCollider(-40, 40, -20, -15); addCollider(-40, 40, 15, 20);
+  // väggar av stående bräder
+  const wt = planks(256, 256, 3, 10, true);
+  wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(P.w / 5, 1);
+  const wm = M(0xffffff, { map: wt, roughness: 0.95 });
+  const wt2 = wt.clone(); wt2.needsUpdate = true; wt2.repeat.set(P.d / 5, 1);
+  const wm2 = M(0xffffff, { map: wt2, roughness: 0.95 });
+  box(P.w, P.wallH, 0.3, wm, 0, P.wallH / 2, -hd - 0.15);
+  box(P.w, P.wallH, 0.3, wm, 0, P.wallH / 2, hd + 0.15);
+  box(0.3, P.wallH, P.d, wm2, -hw - 0.15, P.wallH / 2, 0);
+  box(0.3, P.wallH, P.d, wm2, hw + 0.15, P.wallH / 2, 0);
+  // gavlar (trianglar ovanför kortväggarna)
+  const gable = new THREE.Shape([new THREE.Vector2(-hd, 0), new THREE.Vector2(hd, 0), new THREE.Vector2(0, P.roofH - P.wallH)]);
+  for (const x of [-hw - 0.15, hw + 0.15]) {
+    const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(0x7c5030, { roughness: 0.95, side: THREE.DoubleSide }));
+    gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
+  }
+  addCollider(-hw - 5, -hw, -hd - 5, hd + 5); addCollider(hw, hw + 5, -hd - 5, hd + 5);
+  addCollider(-hw - 5, hw + 5, -hd - 5, -hd); addCollider(-hw - 5, hw + 5, hd, hd + 5);
 
-  // tak, lampor, fönster
-  const lamp = M(0xffffff, { emissive: 0xfff2d0, emissiveIntensity: 1.4 });
-  for (let x = -30; x <= 30; x += 7.5) {
-    box(0.5, 0.6, 30.4, mat.dark, x, 10, 0);
-    for (const z of [-9, 0, 9]) {
-      const l = box(3, 0.15, 0.6, lamp, x, 8.6, z + 4.5); l.castShadow = false;
-      box(0.04, 1.4, 0.04, mat.dark, x, 9.3, z + 4.5);
+  // sadeltak med takstolar (kastar inga skuggor så att solen lyser in)
+  const slope = Math.hypot(hd, P.roofH - P.wallH), ang = Math.atan2(P.roofH - P.wallH, hd);
+  const roofM = M(0x5e4128, { roughness: 1, side: THREE.DoubleSide });
+  for (const sgn of [-1, 1]) {
+    const r = new THREE.Mesh(new THREE.PlaneGeometry(P.w + 1, slope + 0.6), roofM);
+    r.rotation.order = 'YXZ'; r.rotation.x = -Math.PI / 2 + sgn * -ang;
+    r.position.set(0, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
+    scene.add(r);
+  }
+  const beam = M(0x4a321e, { roughness: 1 });
+  for (let x = -hw + 2; x < hw; x += 4) {
+    box(0.18, 0.18, P.d, beam, x, P.wallH - 0.1, 0).castShadow = false;
+    for (const sgn of [-1, 1]) {
+      const b = box(0.15, 0.15, slope, beam, x, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
+      b.rotation.x = sgn * ang; b.castShadow = false;
     }
   }
-  const glass = M(0x9ec8e8, { emissive: 0x6a9cc4, emissiveIntensity: 0.6, metalness: 0.4, roughness: 0.2 });
-  for (let x = -28; x <= 28; x += 9.3) box(6.5, 2.2, 0.1, glass, x, 7, -14.95).castShadow = false;
+  box(P.w, 0.2, 0.2, beam, 0, P.roofH - 0.15, 0).castShadow = false;
 
+  // glödlampor i taket
+  const bulbM = M(0xfff2c0, { emissive: 0xffd27a, emissiveIntensity: 2 });
+  for (let x = -hw + 5; x < hw; x += 8) {
+    box(0.02, 1.6, 0.02, mat.dark, x, P.roofH - 1, 2);
+    mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbM, x, P.roofH - 1.9, 2).castShadow = false;
+    const pl = new THREE.PointLight(0xffd8a0, 0.55, 16, 2); pl.position.set(x, P.roofH - 2.1, 2); scene.add(pl);
+  }
+
+  // små fönster och en dörr
+  const glass = M(0x9ec8e8, { emissive: 0x6a9cc4, emissiveIntensity: 0.7, roughness: 0.2 });
+  for (let x = -hw + 6; x < hw - 3; x += 9) box(1.6, 1, 0.05, glass, x, 2.8, -hd + 0.02).castShadow = false;
+  box(2, 3, 0.06, M(0x3a2616, { roughness: 1 }), -hw + 7, 1.5, hd - 0.02);
+  box(0.12, 0.12, 0.12, mat.yel, -hw + 7.7, 1.5, hd - 0.1);
+
+  // namnskylt
   const sg = ctex(1024, 160, (g, w, h) => {
-    g.fillStyle = '#1c1e21'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#2a1c10'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#f6c418'; g.font = `700 116px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('THE POTATO GAME', w / 2, h / 2 + 6);
   });
-  const sm = new THREE.Mesh(new THREE.PlaneGeometry(16, 2.5), new THREE.MeshBasicMaterial({ map: sg }));
-  sm.position.set(0, 4.4, -14.9); scene.add(sm);
+  const sm = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: sg }));
+  sm.position.set(0, 3.7, -hd + 0.05); scene.add(sm);
 
-  // kontor
-  box(2.4, 0.95, 0.9, mat.wood, OFFICE.x, 0.48, 5.8);
-  const mon = box(0.9, 0.6, 0.06, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.8 }), OFFICE.x, 1.35, 5.6); mon.rotation.x = -0.15;
-  box(0.08, 0.4, 0.08, mat.dark, OFFICE.x, 1.05, 5.75);
+  // kontorshörna: ett enkelt skrivbord
+  box(1.8, 0.08, 0.8, mat.wood, OFFICE.x, 0.85, OFFICE.z + 1.4);
+  for (const a of [-0.8, 0.8]) for (const b of [-0.32, 0.32]) box(0.07, 0.83, 0.07, mat.wood, OFFICE.x + a, 0.42, OFFICE.z + 1.4 + b);
+  const pc = box(0.7, 0.45, 0.06, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.8 }), OFFICE.x, 1.2, OFFICE.z + 1.55);
+  pc.rotation.x = -0.1;
+  box(0.5, 0.03, 0.2, mat.dark, OFFICE.x, 0.9, OFFICE.z + 1.2);
   const ot = ctex(256, 64, (g, w, h) => {
     g.fillStyle = '#f6c418'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#14161a'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('OFFICE', w / 2, h / 2 + 3);
   });
-  const os = new THREE.Mesh(new THREE.PlaneGeometry(2, 0.5), new THREE.MeshBasicMaterial({ map: ot, side: THREE.DoubleSide }));
-  os.position.set(OFFICE.x, 2.4, 6.2); os.rotation.y = Math.PI; scene.add(os);
+  const os = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: ot, side: THREE.DoubleSide }));
+  os.position.set(OFFICE.x, 2.2, OFFICE.z + 1.9); os.rotation.y = Math.PI; scene.add(os);
   scene.add(ring(OFFICE.x, OFFICE.z, 0.6));
-  addCollider(-32.8, -30.2, 5.3, 6.3);
+  addCollider(OFFICE.x - 0.95, OFFICE.x + 0.95, OFFICE.z + 0.95, OFFICE.z + 1.85);
 
-  // potatissäckar vid ingången
+  // potatissäckar längs bakväggen
   const sack = M(0xa88a5c, { roughness: 1 });
-  for (let i = 0; i < 6; i++) mesh(new THREE.SphereGeometry(0.55, 10, 8), sack, -32 + (i % 3) * 1.1, 0.4, -3 + Math.floor(i / 3) * 1.1).scale.set(1, 0.7, 0.8);
-  addCollider(-33, -29.5, -3.7, -1.3);
+  for (let i = 0; i < 5; i++) mesh(new THREE.SphereGeometry(0.5, 10, 8), sack, -19.5 + (i % 3) * 1, 0.36, -5.5 + Math.floor(i / 3) * 0.9).scale.set(1, 0.7, 0.8);
 
   beltTex = ctex(128, 64, (g, w, h) => {
     g.fillStyle = '#2a2d30'; g.fillRect(0, 0, w, h);
@@ -85,25 +128,11 @@ export function buildHall() {
       g.fillStyle = '#f6c418'; g.beginPath(); g.ellipse(w / 2, h * 0.6, 46, 34, 0, 0, 7); g.fill();
       g.fillStyle = '#e8a93c'; g.beginPath(); g.ellipse(w / 2, h * 0.62, 30, 20, -0.3, 0, 7); g.fill();
       g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `700 44px ${FONT}`; g.fillText('CHIPS', w / 2, 52);
-      g.font = '600 15px Barlow,sans-serif'; g.fillText(f.n.toUpperCase(), w / 2, h - 14);
+      g.font = '600 13px Barlow,sans-serif'; g.fillText(f.n.toUpperCase(), w / 2, h - 14);
     });
     const side = M(f.c, { roughness: 0.35, metalness: 0.3 }), face = M(0xffffff, { map: t, roughness: 0.35, metalness: 0.2 });
     return [side, side, side, side, face, face];
   });
-
-  // golvmarkeringar för linjer som inte är byggda än
-  for (let i = 1; i < LINE_Z.length; i++) {
-    const g = new THREE.Group(); g.position.z = LINE_Z[i]; scene.add(g);
-    for (const z of [-1.5, 1.5]) box(BELT_END + 3 - BELT_START, 0.02, 0.15, mat.yel, (BELT_START + BELT_END + 3) / 2, 0.015, z, g);
-    for (const x of [BELT_START, BELT_END + 3]) box(0.15, 0.02, 3, mat.yel, x, 0.015, 0, g);
-    const t = ctex(512, 64, (c, w, h) => {
-      c.fillStyle = '#f6c418'; c.font = `700 44px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText('LINE ' + (i + 1) + ' · BUY AT THE OFFICE', w / 2, h / 2);
-    });
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.5), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
-    p.rotation.x = -Math.PI / 2; p.position.set(0, 0.03, 0); g.add(p);
-    slots[i] = g;
-  }
 }
 
 function ring(x, z, opacity) {
@@ -113,7 +142,6 @@ function ring(x, z, opacity) {
 }
 
 export function buildLine(i) {
-  if (slots[i]) { scene.remove(slots[i]); slots[i] = null; }
   const z = LINE_Z[i], g = new THREE.Group();
   g.position.z = z; scene.add(g);
   const line = { i, z, g, items: [], crate: [], pile: [], st: [] };
@@ -126,11 +154,11 @@ export function buildLine(i) {
   for (let x = BELT_START + 0.5; x < BELT_END; x += 3) for (const zz of [-0.6, 0.6]) box(0.1, BELT_Y, 0.1, mat.steel, x, BELT_Y / 2, zz, g);
 
   // försäljningslåda vid bandets slut
-  box(2.4, 0.3, 2.2, mat.wood, 26, 0.15, 0, g);
+  box(2.4, 0.3, 2.2, mat.wood, CRATE_X, 0.15, 0, g);
   const cb = M(0xc49a63, { roughness: 0.95 });
-  box(2.2, 1, 0.08, cb, 26, 0.8, 1.05, g); box(2.2, 1, 0.08, cb, 26, 0.8, -1.05, g);
-  box(0.08, 1, 2.1, cb, 27.1, 0.8, 0, g); box(0.08, 0.7, 2.1, cb, 24.9, 0.65, 0, g);
-  addCollider(BELT_START - 0.2, 27.4, z - 1.45, z + 1.45);
+  box(2.2, 1, 0.08, cb, CRATE_X, 0.8, 1.05, g); box(2.2, 1, 0.08, cb, CRATE_X, 0.8, -1.05, g);
+  box(0.08, 1, 2.1, cb, CRATE_X + 1.1, 0.8, 0, g); box(0.08, 0.7, 2.1, cb, CRATE_X - 1.1, 0.65, 0, g);
+  addCollider(BELT_START - 0.2, CRATE_X + 1.4, z - 1.45, z + 1.45);
 
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
@@ -162,9 +190,9 @@ function makeStation(line, k) {
     busy: null, t: 0, prog: 0, frying: false, broken: false, repair: 0, done: 0, sp: [], mg: null,
     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
   };
-  s.sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.3), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  s.sign.position.set(0, 7.4, 0); g.add(s.sign);
-  for (const xx of [-1.7, 1.7]) box(0.03, 1.3, 0.03, mat.dark, xx, 8.6, 0, g);
+  s.sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  s.sign.position.set(0, 4.1, 1.75); g.add(s.sign);
+  for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
   box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
   s.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0x555555 }));
   s.lamp.position.set(1.4, 5.5, -1.25); g.add(s.lamp);

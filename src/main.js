@@ -3,7 +3,7 @@ import './style.css';
 import { renderer, scene, cam, resize, rnd } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED } from './config.js';
-import { buildHall, buildLine, lines, beltTex } from './world.js';
+import { buildPremises, buildLine, lines, beltTex } from './world.js';
 import { updateLine, works, isAuto, act } from './logic.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { updatePlayer, updateCamera, P } from './player.js';
@@ -54,7 +54,7 @@ function tick(now) {
 }
 
 function init() {
-  buildHall();
+  buildPremises();
   G.lines.forEach((_, i) => buildLine(i));
   initInput();
   initUI();
@@ -67,7 +67,7 @@ function init() {
     session.started = true;
     last = performance.now();
     lockPointer();
-    if (G.sold === 0) toast('Go to station 1 and press E');
+    if (G.sold === 0) toast('Go to station 1 and hold E');
   };
   b1.onclick = () => go('fp');
   b3.onclick = () => go('tp');

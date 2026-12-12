@@ -2,7 +2,7 @@
 import { G, session } from './state.js';
 import { TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money } from './config.js';
 import { lines } from './world.js';
-import { act, ptime, isAuto } from './logic.js';
+import { act, ptime, isAuto, canWork } from './logic.js';
 import { fryColor } from './items.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,7 +39,7 @@ function renderOffice() {
   <div class="row"><span>Bags sold in total</span><b>${G.sold}</b></div>` +
   (n < LINE_Z.length
     ? `<button class="wide" data-a="line" ${G.money < LINE_COST[n] ? 'disabled' : ''}>Build line ${n + 1} – ${money(LINE_COST[n])}</button><p class="dim">A new line starts with manual work at every step, just like the first one.</p>`
-    : '<p class="ok">The hall is full. More buildings are coming later.</p>') +
+    : '<p class="ok">The shed only has room for one line. Bigger premises are coming later.</p>') +
   `<h3>Coming later</h3><p class="dim">Export chains, customers and orders, buying potatoes and multiplayer where you help each other out.</p>
   <button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
 }
@@ -51,7 +51,7 @@ function renderStation(s) {
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
     ? `<p class="bad">Broken: ${s.d.fault}. Hold E at the station to repair it.</p>`
-    : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. You do the job yourself with E.'}</p>`;
+    : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (s.d.id === 'krydd') h += `<h3>Flavour</h3><div class="seg">${FLAVORS.map((f, k) => `<button data-a="fl" data-v="${k}" class="${G.flavor === k ? 'on' : ''}">${f.n}</button>`).join('')}</div>`;
   h += '<h3>Machine</h3>' + [1, 2, 3].map((k) => {
     const c = buyCost(s.k, k);
@@ -90,7 +90,7 @@ export function initUI() {
 // ---------- HUD ----------
 function goal() {
   const st = G.lines[0].st, machines = G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
-  if (G.sold === 0) return ['Sell your first bag', 'Start at station 1: press E to put a potato on the belt. Follow the potato and do every step. Sell the crate at station 7.'];
+  if (G.sold === 0) return ['Sell your first bag', 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'];
   if (!machines) return ['Buy your first machine', 'Go to a station and press F. The intake is the cheapest to automate.'];
   if (st.some((s) => !s.tier)) return ['Automate line 1', `${st.filter((s) => s.tier).length} of 7 steps have a machine. Cheap machines break down more often, hold E to repair.`];
   if (G.lines.length < LINE_Z.length) return [`Build line ${G.lines.length + 1}`, `Go to the office by the entrance. Costs ${money(LINE_COST[G.lines.length])}.`];
@@ -104,16 +104,17 @@ function promptText() {
   const tail = ' <span class="dim">· F buy machine</span>';
   if (s.broken && isAuto(s)) return `<b>Hold E</b> repair ${s.d.name.toLowerCase()} <span class="dim">(${s.d.fault.toLowerCase()})</span><div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
   if (isAuto(s)) return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags in the crate` : ''} <span class="dim">· F upgrade</span>`;
-  if (s.k === 0) return `<b>E</b> ${s.d.verb.toLowerCase()}${tail}`;
+  const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+  if (s.k === 0) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()}${tail}${bar}` : `The belt is full at the intake${tail}`;
   if (s.k === 6) {
     const n = s.line.crate.length, sum = s.line.crate.reduce((a, c) => a + c.p, 0);
-    return n ? `<b>E</b> sell the crate: ${n} bags, ${money(sum)}${tail}` : 'The crate is empty' + tail;
+    return n ? `<b>Hold E</b> sell the crate: ${n} bags, ${money(sum)}${tail}${bar}` : 'The crate is empty' + tail;
   }
   if (!s.busy) return `${s.d.name}: waiting for potatoes${tail}`;
   if (s.k === 3) return s.frying
-    ? `<b>E</b> lift the basket <span style="color:#${fryColor(s.t).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around 3.5 s)</span>`
-    : '<b>E</b> lower into the oil' + tail;
-  return `<b>E</b> ${s.d.verb.toLowerCase()} (${s.prog}/${s.d.n})${tail}`;
+    ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around 3.5 s)</span>`
+    : '<b>Hold E</b> to lower the basket into the oil' + tail;
+  return `<b>Hold E</b> to ${s.d.verb.toLowerCase()}${tail}${bar}`;
 }
 
 let hudT = 0, lastPrompt = '';

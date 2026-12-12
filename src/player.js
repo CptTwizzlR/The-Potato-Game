@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
 import { session } from './state.js';
-import { OFFICE } from './config.js';
+import { OFFICE, PLACE } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { holdRepair, isAuto } from './logic.js';
+import { holdRepair, isAuto, act } from './logic.js';
 import { closePanel } from './ui.js';
 
-export const P = { x: -30, z: 3.2, yaw: -Math.PI / 2, pitch: -0.15, walk: 0, stamp: 0 };
+export const P = { x: PLACE.start.x, z: PLACE.start.z, yaw: PLACE.start.yaw, pitch: -0.15, walk: 0, stamp: 0 };
 
 const body = new THREE.Group();
 scene.add(body);
@@ -58,9 +58,10 @@ export function updatePlayer(dt) {
   for (const ln of lines) if (ln) for (const s of ln.st) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
   session.target = target;
 
-  if (target && target !== 'office' && target.broken && isAuto(target) && keys.KeyE && can) {
-    if (!P.stamp) P.stamp = 0.25;
-    holdRepair(target, dt);
+  // håll in E: laga en trasig maskin eller gör handarbete
+  if (target && target !== 'office' && keys.KeyE && can) {
+    if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; holdRepair(target, dt); } }
+    else act('work', { s: target, dt });
   }
   const pnl = session.panel;
   if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
@@ -68,7 +69,7 @@ export function updatePlayer(dt) {
 }
 
 const tmp = new THREE.Vector3();
-const shots = [[-3.5, 2.2, 4.5, 3, 1.8, 6.5], [3.5, 5.5, 5, -2, 3, 6], [-4, 1.4, 3.2, 4, 1.6, 3.6]];
+const shots = [[-3, 2.2, 4, 2.5, 1.8, 5.2], [3, 4, 4.5, -2, 3, 5.4], [-3.5, 1.4, 3.2, 3.5, 1.6, 3.6]];
 
 export function updateCamera(dt) {
   const mode = session.mode;
@@ -82,7 +83,7 @@ export function updateCamera(dt) {
     const p = clamp(P.pitch, -1.1, 0.5), d = 5.5;
     const dx = -Math.sin(P.yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(P.yaw) * Math.cos(p);
     tmp.set(P.x - dx * d, 2.4 - dy * d, P.z - dz * d);
-    tmp.x = clamp(tmp.x, -33.5, 33.5); tmp.z = clamp(tmp.z, -14.6, 14.6); tmp.y = clamp(tmp.y, 0.4, 9.5);
+    tmp.x = clamp(tmp.x, -PLACE.w / 2 + 0.4, PLACE.w / 2 - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2);
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
     cam.lookAt(P.x + dx * 2, 1.6 + dy * 2, P.z + dz * 2);
   } else {

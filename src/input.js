@@ -1,7 +1,6 @@
 // Tangentbord och mus.
 import { renderer } from './engine.js';
 import { session } from './state.js';
-import { act, isAuto } from './logic.js';
 import { openPanel, closePanel } from './ui.js';
 import { P } from './player.js';
 import { clamp } from './engine.js';
@@ -34,8 +33,8 @@ export function initInput() {
     if (e.code === 'KeyE') {
       if (session.panel) { closePanel(); return; }
       if (!t) return;
-      if (t === 'office') { openPanel('office'); return; }
-      if (!(t.broken && isAuto(t))) act('work', { s: t }); // trasig maskin lagas genom att hålla E (player.js)
+      if (t === 'office') openPanel('office');
+      // vid stationerna håller man in E, det sköts i player.js
     }
     if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t) openPanel(t); }
     if (e.code === 'Escape') closePanel();

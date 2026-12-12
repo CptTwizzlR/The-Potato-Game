@@ -3,12 +3,12 @@
 import { STATIONS, SAVE_KEY } from './config.js';
 
 export const newLine = () => ({ st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
-export const fresh = () => ({ v: 2, money: 0, sold: 0, flavor: 0, qs: [], lines: [newLine()] });
+export const fresh = () => ({ v: 3, money: 0, sold: 0, flavor: 0, qs: [], lines: [newLine()] });
 
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.v === 2 && s.lines && s.lines.length) return s;
+    if (s && s.v === 3 && s.lines && s.lines.length) return s;
   } catch (e) { /* ingen sparning */ }
   return fresh();
 }

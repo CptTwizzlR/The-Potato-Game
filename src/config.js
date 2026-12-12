@@ -101,11 +101,14 @@ const evenX = (n, step, x0) => Array.from({ length: n }, (_, i) => x0 + i * step
 export const PREMISES = {
   shed: {
     name: 'Wooden shed', style: 'wood', next: 'workshop',
-    w: 42, d: 13, wallH: 4.5, roofH: 8, // innermått och höjder
-    lineZ: [-0.5], // linjernas z-läge
+    // Ottos önskemål: ett trångt skjul där linjen står mot bakväggen och lagret mot framväggen.
+    w: 40, d: 9, wallH: 4.5, roofH: 7.5, // innermått och höjder
+    lineZ: [-2.95], // linjernas z-läge (här tätt mot bakväggen)
     lineCost: [0], // pris för att bygga varje linje
-    stationX: [-16, -11, -6, 0, 6, 11, 17], // stationernas x-läge längs linjen
-    office: { x: -18.5, z: 4.4 },
+    stationX: [-14, -9.5, -5, 0.2, 5.4, 9.9, 14.9], // stationernas x-läge längs linjen
+    office: { x: -17.8, z: 2.5 },
+    store: { x0: -11.3, front: true }, // lagret står längs framväggen, till höger om dörren
+    loadingBay: true, // lastport i bakväggen där skåpbilen står utanför
     rent: 25, // hyra per speldag
     slots: 6, // lagerplatser längs bakväggen (Next 7d)
     price: 0,

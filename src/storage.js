@@ -13,8 +13,8 @@ let group = null, insts = {}, spots = [], cols = [], sig = '';
 
 // Platsernas x-läge längs bakväggen, i köpordning.
 export function unitPositions(list = G.storage) {
-  const hw = PLACE.w / 2, z = -PLACE.d / 2 + 0.9;
-  let x = -hw + 0.9;
+  const hw = PLACE.w / 2, st = PLACE.store || {}, z = st.front ? PLACE.d / 2 - 0.9 : -PLACE.d / 2 + 0.9;
+  let x = st.x0 !== undefined ? st.x0 : -hw + 0.9;
   return list.map((id) => { const w = STORAGE_UNITS[id].w; const p = { x: x + w / 2, z }; x += w + 0.35; return p; });
 }
 

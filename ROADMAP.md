@@ -133,6 +133,14 @@ Otto 2026-12-12: potatisen i lagret ska synas. Har man 10 potatisar i lager ska 
 - [x] Leveranser och skörd fyller på synligt, och potatisen försvinner ur lagret när man tar ur säcken vid intaget.
 - **Klart när:** man ser hur mycket potatis man har genom att titta i lagret, och måste köpa förvaring för att kunna lagra mer.
 
+### Next 7e – Ett trängre, levande skjul ✅
+Otto 2026-12-12: skjulet ska kännas trängre, stationerna ska stå mot väggen och inte mitt i rummet, och det ska finnas saker som gör det levande.
+- [x] Skjulet är 40 × 9 m (tidigare 42 × 13). Linjen står tätt mot bakväggen och stationsskyltarna sitter på väggen, så att de inte skymmer kameran.
+- [x] Lagret står längs framväggen till höger om dörren. Kontoret står i främre vänstra hörnet.
+- [x] Lastport i bakväggen bakom försäljningen, där skåpbilen står utanför.
+- [x] Rekvisita: skurhink med mopp och kvast i hörnet, pall med termos, jacka på krok vid dörren, potatisaffisch, vägghylla med burkar och staplade lådor.
+- **Klart när:** skjulet känns trångt och bebott, och allt går fortfarande att nå.
+
 ### Next 8 – Egen potatisodling ✅
 - [x] Fältet köps på datorn (Supply chain, $500) och ytterdörren öppnas ut mot ett inhägnat fält med 6 rutor. Utbyggnad till 12 rutor.
 - [x] Håll E vid en tom ruta för att sätta en sättpotatis, vänta (4 min) och håll E för att skörda 12 potatisar till lagret. Sättmaskin och skördemaskin gör det själva.
@@ -210,3 +218,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Next 7c ändrad efter Ottos önskemål: Q plockar upp och lägger ned, E bearbetar det som ligger på bänken. G-tangenten är borttagen.
 - 2026-12-12: Next 12 klar: fliken Export med lastbilar, fem marknader, dagens favoritrecept och betalning vid framkomst (`EXPORT` i config.js).
 - 2026-12-12: Next 7d klar: fysiskt lager med säckar, pallar och hyllställ längs bakväggen. `PLACE.storage` är ersatt av `storageCap()` och lokalerna har `slots`.
+- 2026-12-12: Next 7e klar: trängre skjul med linjen mot bakväggen, lastport, lager vid framväggen och rekvisita (`buildShedProps` i world.js).

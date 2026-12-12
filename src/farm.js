@@ -9,7 +9,7 @@ import { DOOR } from './world.js';
 
 export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
 export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, planter: null, harvester: null };
-const soil = M(0x5a3b22, { roughness: 1 }), leaf = M(0x4f9a3a, { roughness: 0.9 }), ripe = M(0x9aa83a, { roughness: 0.9 });
+const soil = M(0x3a2414, { roughness: 1 }), leaf = M(0x4f9a3a, { roughness: 0.9 }), ripe = M(0x9aa83a, { roughness: 0.9 });
 const step = FARM.plot + FARM.gap;
 
 export const plotPos = (i) => ({ x: DOOR.x - 1 + (i % 3) * step, z: DOOR.z + 3 + Math.floor(i / 3) * step });
@@ -23,7 +23,7 @@ export function buildFarm() {
     scene.fog.color.set(0x9cc4e4);
     const x0 = DOOR.x - 5, x1 = DOOR.x + 11, z1 = DOOR.z + 15;
     Object.assign(FIELD, { x0, x1, z1 });
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - DOOR.z), M(0x6f9e4a, { roughness: 1 }));
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - DOOR.z), M(0x3f6a28, { roughness: 1 }));
     gr.rotation.x = -Math.PI / 2; gr.position.set((x0 + x1) / 2, 0.005, (DOOR.z + z1) / 2); gr.receiveShadow = true; scene.add(gr);
     // staket runt fältet
     const wood = mat.wood;

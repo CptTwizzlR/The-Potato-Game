@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM } from './config.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
+import { buildFarm, plots } from './farm.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, knownParts, marketDemand } from './recipes.js';
@@ -293,6 +294,7 @@ function deliver() {
   G.orders = G.orders.filter((o) => o.eta > G.time);
   for (const o of due) {
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
+    if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
@@ -304,6 +306,56 @@ function deliver() {
     }
   }
   save();
+}
+
+// ---------- odling (Next 8) ----------
+// Fältet ligger utanför ytterdörren. Sätt en sättpotatis per ruta (håll E), vänta, skörda (håll E).
+const growTime = () => FARM.grow * (hasClass('farmer') ? CLASSES.farmer.farm : 1); // Farmer på gården: allt växer 10 % snabbare
+export const growth = (d) => (d && d.v ? Math.min(1, (G.time - d.at) / growTime()) : 0);
+export const seedsOf = (v) => G.seeds[v] || 0;
+export const seedCost = (v) => price(seedPrice(Math.round(FARM.seedPrice * VARIETIES[v].cost)));
+export const growLeft = (d) => Math.max(0, Math.ceil(growTime() * (1 - growth(d))));
+const plantVariety = () => (seedsOf(G.field.v) > 0 ? G.field.v : Object.keys(G.seeds).find((v) => G.seeds[v] > 0) || null);
+function plant(i) {
+  const d = G.field.plots[i], v = plantVariety();
+  if (!d || d.v || !v) return false;
+  G.seeds[v]--; d.v = v; d.at = G.time;
+  return true;
+}
+function harvest(i) {
+  const d = G.field.plots[i];
+  if (!d || !d.v || growth(d) < 1) return false;
+  if (potTotal() + incomingPotatoes() + FARM.yield > PLACE.storage) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
+  harvest.warned = false;
+  addPotatoes(d.v, FARM.yield, FARM.quality); d.v = null; G.grown = (G.grown || 0) + FARM.yield;
+  return true;
+}
+// Handarbete på fältet (håll E vid en ruta).
+function farmWork(i, dt) {
+  const d = G.field && G.field.plots[i], p = plots[i];
+  if (!d || !p) return;
+  const hold = !d.v ? FARM.plantHold : growth(d) >= 1 ? FARM.harvestHold : 0;
+  if (!hold || (!d.v && !plantVariety())) { p.prog = 0; return; }
+  P.stamp = P.stamp || 0.25;
+  p.prog = (p.prog || 0) + (dt * farmSpeed()) / hold;
+  if (p.prog < 1) return;
+  p.prog = 0;
+  if (!d.v) { if (plant(i)) toast(`Planted ${VARIETIES[d.v].n} potatoes`); }
+  else if (harvest(i)) toast(`Harvested ${FARM.yield} potatoes into storage`);
+  save();
+}
+// Sättmaskin och skördemaskin tar en ruta i taget.
+function farmAuto(dt) {
+  const f = G.field;
+  if (!f) return;
+  for (const [key, m, fn, want] of [['planter', FARM.planter, plant, (d) => !d.v], ['harvester', FARM.harvester, harvest, (d) => d.v && growth(d) >= 1]]) {
+    if (!f[key]) continue;
+    session[key + 'T'] = (session[key + 'T'] || 0) + dt;
+    if (session[key + 'T'] < m.every) continue;
+    session[key + 'T'] = 0;
+    const i = f.plots.findIndex(want);
+    if (i >= 0 && fn(i)) save();
+  }
 }
 
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
@@ -622,6 +674,37 @@ export function act(type, a = {}) {
       save(); break;
     }
     case 'autoBuy': autoBuy(); break;
+    case 'farm': farmWork(a.i, a.dt); break;
+    case 'farmAuto': farmAuto(a.dt); break;
+    case 'buyField': {
+      if (G.field || G.money < price(FARM.price)) return;
+      spend('building', price(FARM.price));
+      G.field = { plots: Array.from({ length: FARM.plots }, () => ({ v: null, at: 0 })), v: 'russet', planter: false, harvester: false };
+      G.seeds.russet = seedsOf('russet') + FARM.seedPack; // en första pack sättpotatis ingår
+      buildFarm();
+      toast('The field is ready. Go out through the front door.'); save(); break;
+    }
+    case 'expandField': {
+      const f = G.field;
+      if (!f || f.plots.length >= FARM.plots + FARM.expandPlots || G.money < price(FARM.expandPrice)) return;
+      spend('building', price(FARM.expandPrice));
+      for (let k = 0; k < FARM.expandPlots; k++) f.plots.push({ v: null, at: 0 });
+      buildFarm(); toast(`The field now has ${f.plots.length} plots`); save(); break;
+    }
+    case 'buyFarmMachine': {
+      const f = G.field, m = FARM[a.m];
+      if (!f || !m || f[a.m] || G.money < price(m.price)) return;
+      spend('machines', price(m.price)); f[a.m] = true; buildFarm();
+      toast(a.m === 'planter' ? 'Planter bought. It plants empty plots by itself.' : 'Harvester bought. It harvests ripe plots by itself.'); save(); break;
+    }
+    case 'buySeeds': {
+      const v = VARIETIES[a.v] ? a.v : 'russet', c = seedCost(v);
+      if (!G.field || G.money < c) return;
+      spend('potatoes', c);
+      G.orders.push({ kind: 'seeds', v, n: FARM.seedPack, eta: G.time + DELIVERY.parts });
+      toast(`Ordered ${FARM.seedPack} ${VARIETIES[v].n} seed potatoes for ${money(c)}`); save(); break;
+    }
+    case 'fieldVar': if (G.field && VARIETIES[a.v]) { G.field.v = a.v; save(); } break;
     case 'upgradeOffice': {
       const nx = OFFICE_LEVELS[G.office + 1];
       if (!nx || G.money < price(nx.price)) return;

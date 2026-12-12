@@ -38,9 +38,9 @@ export function initInput() {
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
     }
-    const st = t && t !== 'office' && !t.pack ? t : null; // stationen man står vid, om någon
+    const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
     if (e.code === 'KeyQ' && !session.panel) act('q', { s: st }); // Q: plocka upp och lägg ned
-    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack) openPanel(t); }
+    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot) openPanel(t); }
     if (e.code === 'Escape') closePanel();
   });
   addEventListener('keyup', (e) => { keys[e.code] = false; });

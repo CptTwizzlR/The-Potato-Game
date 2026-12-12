@@ -7,6 +7,7 @@ import { OFFICE, PLACE } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act } from './logic.js';
+import { plots, outdoorBounds } from './farm.js';
 import { closePanel } from './ui.js';
 
 export const P = { x: PLACE.start.x, z: PLACE.start.z, yaw: PLACE.start.yaw, pitch: -0.15, walk: 0, stamp: 0 };
@@ -65,10 +66,12 @@ export function updatePlayer(dt) {
   let target = null, bd = 2;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack])) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
+  for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
   session.target = target;
 
   // håll in E: laga en trasig maskin eller gör handarbete
-  if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
+  if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
+  else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (target && target !== 'office' && keys.KeyE && can) {
     if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } }
     else act('work', { s: target, dt });
@@ -93,7 +96,9 @@ export function updateCamera(dt) {
     const p = clamp(P.pitch, -1.1, 0.5), d = 5.5;
     const dx = -Math.sin(P.yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(P.yaw) * Math.cos(p);
     tmp.set(P.x - dx * d, 2.4 - dy * d, P.z - dz * d);
-    tmp.x = clamp(tmp.x, -PLACE.w / 2 + 0.4, PLACE.w / 2 - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2);
+    const ob = outdoorBounds(), out = ob && P.z > PLACE.d / 2; // ute på fältet gäller fältets gränser och ingen takhöjd
+    if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, PLACE.d / 2 + 0.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
+    else { tmp.x = clamp(tmp.x, -PLACE.w / 2 + 0.4, PLACE.w / 2 - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
     cam.lookAt(P.x + dx * 2, 1.6 + dy * 2, P.z + dz * 2);
   } else {

@@ -190,7 +190,7 @@ export const FARM = {
   price: 500, // låser upp fältet (dörren öppnas)
   plots: 6, expandPlots: 6, expandPrice: 400, // rutor från start och utbyggnad
   seedPack: 5, seedPrice: 10, // 5 sättpotatisar, en per ruta
-  yield: 12, // potatisar per skördad ruta
+  yield: 12, quality: 1.05, // potatisar per skördad ruta och deras kvalitet (färsk egen potatis)
   grow: 240, // sekunder från sättning till skörd (Farmer: 10 % snabbare)
   plantHold: 1.5, harvestHold: 2.5, // sekunder man håller E
   planter: { price: 450, every: 5 }, harvester: { price: 650, every: 5 }, // maskiner som sätter och skördar själva

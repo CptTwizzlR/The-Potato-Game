@@ -132,11 +132,11 @@ Otto 2026-12-12: potatisen i lagret ska synas. Har man 10 potatisar i lager ska 
 - [ ] Leveranser fylls på synligt och potatisen tas från lagret när man tar ur säcken vid intaget.
 - **Klart när:** man ser hur mycket potatis man har genom att titta i lagret, och måste köpa förvaring för att kunna lagra mer.
 
-### Next 8 – Egen potatisodling
-- [ ] Uppgradering som låser upp ett fält utanför fabriken.
-- [ ] Plantera, vänta och skörda, för hand först och sedan med maskiner.
-- [ ] Egen potatis blir billigare per styck än inköpt, men tar tid och plats.
-- [ ] Farmer-klassens bonus kopplas in: 10 % snabbare odlingsarbete (`farmSpeed`) och 10 % billigare frön (`seedPrice`).
+### Next 8 – Egen potatisodling ✅
+- [x] Fältet köps på datorn (Supply chain, $500) och ytterdörren öppnas ut mot ett inhägnat fält med 6 rutor. Utbyggnad till 12 rutor.
+- [x] Håll E vid en tom ruta för att sätta en sättpotatis, vänta (4 min) och håll E för att skörda 12 potatisar till lagret. Sättmaskin och skördemaskin gör det själva.
+- [x] Egen potatis kostar runt $0,17 styck mot $0,60–1 för inköpt, men tar tid, plats och lagerutrymme. Egen potatis har lite bättre kvalitet (105 %).
+- [x] Farmer-bonusen är inkopplad: allt växer 10 % snabbare, handarbetet på fältet går 10 % snabbare (`farmSpeed`) och sättpotatis är 10 % billigare (`seedPrice`).
 - **Klart när:** odlingen sänker styckpriset märkbart men kräver planering.
 
 ### Next 9 – Kontorsuppgradering och supply chain ✅
@@ -200,3 +200,4 @@ Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 D
 - 2026-12-12: Next 7c klar: varor är fria föremål. Q plockar upp, G lägger ned (bord eller golv), handarbete tar varan ur handen. Lösa föremål på golvet sparas inte än, de försvinner vid omladdning.
 - 2026-12-12: Next 7c: Otto valde att behålla borden men göra dem tydligare (blå IN- och grön OUT-skylt, tydligare prompter).
 - 2026-12-12: Next 9 klar: fliken Supply chain med kontorsnivåer, leverantörer, kontrakt, prognos och inköpsregler. Kryddlager är fortfarande inte byggt.
+- 2026-12-12: Next 8 klar: fält utanför ytterdörren (farm.js), sätt och skörda med håll E, sätt- och skördemaskin, sättpotatis per sort och Farmer-bonus.

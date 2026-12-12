@@ -4,7 +4,8 @@ import { renderer, scene, cam, resize, rnd } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED } from './config.js';
 import { buildPremises, buildLine, lines, beltTex, showCartons } from './world.js';
-import { updateLine, works, isAuto, act, updateClock, breakPart } from './logic.js';
+import { updateLine, works, isAuto, act, updateClock, breakPart, growth } from './logic.js';
+import { buildFarm, updateFarmVisuals } from './farm.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { updatePlayer, updateCamera, P } from './player.js';
@@ -22,7 +23,8 @@ function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
   last = now; flash += dt; emitT += dt; saveT += dt;
-  if (session.started) { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); }
+  if (session.started) { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+  updateFarmVisuals(growth);
   beltTex.offset.x -= (BELT_SPEED * dt) / 1.4;
 
   const blink = Math.sin(flash * 10) > 0;
@@ -58,6 +60,7 @@ function tick(now) {
 
 function init() {
   buildPremises();
+  buildFarm();
   G.lines.forEach((_, i) => buildLine(i));
   initInput();
   initUI();

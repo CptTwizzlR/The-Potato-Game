@@ -261,3 +261,17 @@ def sphere(name, r, loc, mat, parent=None, scale=(1, 1, 1), seg=16):
     obj.location = loc
     obj.scale = scale
     return _finish(obj, mat, 0, parent, smooth_angle=80)
+
+
+def dome(name, r, loc, mat, parent=None, scale=(1, 1, 1), seg=24):
+    """Halvklot (öppet nedåt), t.ex. hjälm, hatt eller hår."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=seg, v_segments=seg // 2, radius=r)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -1e-4], context="VERTS")
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new(name, me)
+    obj.location = loc
+    obj.scale = scale
+    return _finish(obj, mat, 0, parent, smooth_angle=80)

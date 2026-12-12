@@ -40,6 +40,8 @@ def main(argv):
         print(f"[build] {out} ({os.path.getsize(out) // 1024} KB)")
         if want_preview:
             p = getattr(mod, "PREVIEW", {})
+            if hasattr(mod, "preview_setup"):
+                mod.preview_setup()
             lib.preview(os.path.join(ROOT, "docs", "models", f"{name}.png"), **p)
             hinge = bpy.data.objects.get("HatchHinge")
             if hinge and hinge.animation_data:

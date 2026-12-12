@@ -6,7 +6,8 @@ import { session } from './state.js';
 import { OFFICE, PLACE } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act } from './logic.js';
+import { isAuto, act, myClass } from './logic.js';
+import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { closePanel } from './ui.js';
 
@@ -15,15 +16,34 @@ export const P = { x: PLACE.start.x, z: PLACE.start.z, yaw: PLACE.start.yaw, pit
 const body = new THREE.Group();
 scene.add(body);
 const suit = M(0x2f5f9e), skin = M(0xe2b48c), pants = M(0x24324a);
-const legL = box(0.22, 0.8, 0.24, pants, -0.13, 0.8, 0, body), legR = box(0.22, 0.8, 0.24, pants, 0.13, 0.8, 0, body);
+let legL = box(0.22, 0.8, 0.24, pants, -0.13, 0.8, 0, body), legR = box(0.22, 0.8, 0.24, pants, 0.13, 0.8, 0, body);
 legL.geometry.translate(0, -0.4, 0); legR.geometry.translate(0, -0.4, 0);
 box(0.56, 0.7, 0.32, suit, 0, 1.15, 0, body);
 box(0.58, 0.12, 0.34, M(0xf6c418, { emissive: 0x6a5000 }), 0, 1.25, 0, body);
-const armL = box(0.16, 0.7, 0.18, suit, -0.37, 1.47, 0, body), armR = box(0.16, 0.7, 0.18, suit, 0.37, 1.47, 0, body);
+let armL = box(0.16, 0.7, 0.18, suit, -0.37, 1.47, 0, body), armR = box(0.16, 0.7, 0.18, suit, 0.37, 1.47, 0, body);
 armL.geometry.translate(0, -0.33, 0); armR.geometry.translate(0, -0.33, 0);
 mesh(new THREE.SphereGeometry(0.2, 14, 10), skin, 0, 1.72, 0, body);
 mesh(new THREE.SphereGeometry(0.23, 14, 8, 0, 6.283, 0, 1.57), mat.yel, 0, 1.8, 0, body);
 cyl(0.3, 0.3, 0.03, mat.yel, 0, 1.8, -0.03, body);
+
+// Next 7f: klassfigurerna från Blender (players.glb: Worker, Manager, Farmer med LegL/R, ArmL/R, Head).
+// Den procedurella gubben syns tills modellen har laddats och klassen är vald.
+const procParts = body.children.slice();
+let playersGltf = null, skinCls = null, skin3d = null;
+loadModel('players').then((g) => { playersGltf = g; }).catch((e) => console.warn('players.glb kunde inte laddas, behåller den enkla gubben', e));
+function applySkin(cls) {
+  const name = cls.charAt(0).toUpperCase() + cls.slice(1), src = playersGltf.scene.getObjectByName(name);
+  skinCls = cls;
+  if (!src) return;
+  const fig = prepare(src.clone(true)); fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0);
+  // Blender lägger till .001, .002 på dubblettnamn (ArmL001 osv.), så leden letas upp bland figurens egna barn
+  const n = (k) => fig.children.find((c) => new RegExp(`^${k}(\\d{3})?$`).test(c.name));
+  if (!n('LegL') || !n('LegR') || !n('ArmL') || !n('ArmR')) return;
+  if (skin3d) body.remove(skin3d);
+  for (const c of procParts) c.visible = false;
+  body.add(fig); skin3d = fig;
+  legL = n('LegL'); legR = n('LegR'); armL = n('ArmL'); armR = n('ArmR');
+}
 
 const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
 
@@ -44,6 +64,9 @@ export function updatePlayer(dt) {
   P.x += ((fx * mz + rx * mx) / l) * sp * dt;
   P.z += ((fz * mz + rz * mx) / l) * sp * dt;
   collide(P, 0.4);
+
+  const cls = myClass();
+  if (playersGltf && cls && cls !== skinCls) applySkin(cls);
 
   // animation: gång och "stamp" när man arbetar
   P.walk += moving ? dt * sp * 2.2 : 0;

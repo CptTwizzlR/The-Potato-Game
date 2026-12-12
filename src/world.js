@@ -6,7 +6,7 @@ import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
 import { setTier } from './machines.js';
 import { lineRecipe } from './recipes.js';
-import { loadModel, prepare } from './models.js';
+import { loadModel, prepare, swapDecoPotatoes } from './models.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
@@ -252,7 +252,7 @@ export function buildLine(i) {
   const sackM = M(0xb08d5a, { roughness: 1 });
   mesh(new THREE.SphereGeometry(0.4, 12, 10), sackM, STATION_X[0] - 0.75, 0.38, 0.75, g).scale.set(1, 1.15, 0.9);
   cyl(0.12, 0.2, 0.18, sackM, STATION_X[0] - 0.75, 0.86, 0.75, g);
-  for (let i = 0; i < 3; i++) mesh(new THREE.SphereGeometry(0.1, 8, 6), M(0xc9a46a), STATION_X[0] - 0.75 + (i - 1) * 0.15, 0.95, 0.75, g);
+  swapDecoPotatoes([0, 1, 2].map((i) => mesh(new THREE.SphereGeometry(0.1, 8, 6), M(0xc9a46a), STATION_X[0] - 0.75 + (i - 1) * 0.15, 0.95, 0.75, g)), 0xc9a46a);
 
   // försäljningslåda vid bandets slut
   box(2.4, 0.3, 2.2, mat.wood, CRATE_X, 0.15, 0, g);
@@ -336,7 +336,7 @@ function table(p) {
 function buildBench(s) {
   const p = s.mp, id = s.d.id;
   if (id !== 'salj') table(p);
-  if (id === 'in') for (let i = 0; i < 7; i++) mesh(new THREE.SphereGeometry(0.2, 8, 6), mat.potato, rnd(-0.5, 0.5), 1.02 + (i > 4 ? 0.15 : 0), 1.05 + rnd(-0.2, 0.2), p).scale.set(1, 0.8, 0.85);
+  if (id === 'in') swapDecoPotatoes([...Array(7)].map((_, i) => mesh(new THREE.SphereGeometry(0.2, 8, 6), mat.potato, rnd(-0.5, 0.5), 1.02 + (i > 4 ? 0.15 : 0), 1.05 + rnd(-0.2, 0.2), p)), 0xa8783e);
   if (id === 'skal') { box(0.3, 0.04, 0.06, mat.dark, 0.4, 0.94, 1.1, p); box(0.18, 0.02, 0.05, mat.steel, 0.62, 0.94, 1.1, p); cyl(0.28, 0.22, 0.18, M(0x6a8fb0), -0.4, 1.01, 1.05, p); }
   if (id === 'skiv') { box(0.7, 0.05, 0.45, M(0xe2c290), -0.1, 0.95, 1.05, p); box(0.5, 0.02, 0.05, mat.steel, 0.45, 0.96, 1.25, p); box(0.2, 0.05, 0.06, mat.dark, 0.75, 0.96, 1.25, p); }
   if (id === 'fry') {

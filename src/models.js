@@ -33,3 +33,43 @@ export function grab(scene, fn) {
   fn();
   return scene.children.filter((o) => !before.has(o) && !o.isLight);
 }
+
+// Potatisarna (Next 7f): tio former, Potato0..Potato9, med gropar och fläckar i vertexfärger.
+// POT.nodes[i] är formen som ett Object3D (mesh-barnet bär kvantiseringens skala och förskjutning).
+export const POT = { ready: false, nodes: [], skin: null, mats: {} };
+export const potatoesLoaded = loadModel('potatoes').then((g) => {
+  for (let i = 0; i < 10; i++) {
+    const n = g.scene.getObjectByName('Potato' + i);
+    if (!n) continue;
+    n.position.set(0, 0, 0); n.rotation.set(0, 0, 0); n.updateMatrixWorld(true);
+    POT.nodes.push(n);
+    n.traverse((o) => { if (o.isMesh) POT.skin = o.material; });
+  }
+  POT.ready = POT.nodes.length > 0 && !!POT.skin;
+}).catch((e) => console.warn('potatoes.glb kunde inte laddas, potatisarna förblir klot', e));
+
+// Potatisskal i en viss färg (sort, tvättad, skalad). Vertexfärgerna ger gropar och fläckar ovanpå.
+export function potatoMat(hex) {
+  if (!POT.ready) return null;
+  if (!POT.mats[hex]) { const m = POT.skin.clone(); m.color.setHex(hex); m.roughness = 0.9; m.metalness = 0; POT.mats[hex] = m; }
+  return POT.mats[hex];
+}
+
+// En potatis av form i (0–9) med material m, redo att läggas i en grupp.
+export function potatoMesh(i, m) {
+  const o = POT.nodes[i % POT.nodes.length].clone(true);
+  o.traverse((c) => { if (c.isMesh) { c.material = m; c.castShadow = true; } });
+  return o;
+}
+
+// Byt dekorpotatisar (klot) mot Blender-potatisar när formerna har laddats. Klotets storlek behålls.
+export function swapDecoPotatoes(list, hex) {
+  potatoesLoaded.then(() => {
+    if (!POT.ready) return;
+    list.forEach((sph, i) => {
+      const r = sph.geometry.parameters.radius, p = potatoMesh(i * 3 + 1, potatoMat(hex));
+      p.position.copy(sph.position); p.rotation.set(0.3 * (i % 3), i * 1.3, 0); p.scale.setScalar(Math.min(1.3, r / 0.115));
+      sph.parent.add(p); sph.visible = false;
+    });
+  });
+}

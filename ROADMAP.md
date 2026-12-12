@@ -241,3 +241,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Next 7f: skjulet och rekvisitan är nu Blender-modeller (`public/models/shed.glb`, `shed_props.glb`) som laddas i `src/models.js`. De procedurella delarna finns kvar som reserv och krockrutorna är oförändrade.
 - 2026-12-12: Next 7f: alla sju stationsmaskiner (washer, peeler, slicer, fryer, seasoner, bagger, van) är Blender-modeller. Luckan styrs av klippet HatchOpen, Run går i maskinens takt och trasig del lyser via materialet Part_<id>.
 - 2026-12-12: Next 15 förbrukning (krydda och frityrolja) inlagt i roadmapen på Ottos begäran, inte byggt.
+- 2026-12-12: Next 7f: potatisarna har tio Blender-former (`potatoes.glb`, slumpas per potatis, även i lagret) och spelaren är klassfiguren från `players.glb` (Worker, Manager, Farmer). Trattarna i tvätt, skalare och skärare är ihåliga.

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { M, mat, rnd, clamp } from './engine.js';
 import { BELT_Y, FRY_IDEAL, VARIETIES } from './config.js';
 import { bagMats } from './world.js';
+import { POT, potatoMat, potatoMesh } from './models.js';
 
 // Storlekar i meter. Lite större än i verkligheten så att de syns, men små bredvid spelaren.
 const potGeo = new THREE.SphereGeometry(0.11, 12, 8);
@@ -29,12 +30,21 @@ export function setStage(it, st) {
   const g = it.g;
   while (g.children.length) g.remove(g.children[0]);
   if (st < 2) {
-    const m = new THREE.Mesh(potGeo, st ? peeled : it.r && it.r.variety !== 'russet' ? varMat(it.r.variety) : mat.potato);
-    m.scale.set(1, 0.78, 0.85);
-    m.position.y = 0.09;
-    m.rotation.y = Math.random() * 3;
-    m.castShadow = true;
-    g.add(m);
+    if (it.shape === undefined) it.shape = Math.floor(Math.random() * 10); // potatisar ser olika ut
+    if (POT.ready) { // Blender-potatis: en av tio former, färgad efter sort eller skalad
+      const hex = st ? 0xf1d27a : it.r && it.r.variety !== 'russet' ? VARIETIES[it.r.variety].c : 0xa8783e;
+      const m = potatoMesh(it.shape, potatoMat(hex));
+      m.position.y = 0.09;
+      m.rotation.set(Math.random() * 0.4 - 0.2, Math.random() * 6.28, Math.random() * 0.4 - 0.2);
+      g.add(m);
+    } else {
+      const m = new THREE.Mesh(potGeo, st ? peeled : it.r && it.r.variety !== 'russet' ? varMat(it.r.variety) : mat.potato);
+      m.scale.set(1, 0.78, 0.85);
+      m.position.y = 0.09;
+      m.rotation.y = Math.random() * 3;
+      m.castShadow = true;
+      g.add(m);
+    }
   } else if (st < 5) {
     if (!it.mat) it.mat = M(0xf3e2a6, { roughness: 0.6 });
     for (let k = 0; k < 6; k++) {

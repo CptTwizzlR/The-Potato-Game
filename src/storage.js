@@ -6,10 +6,11 @@ import { COL } from './collision.js';
 import { G } from './state.js';
 import { STORAGE_UNITS, PLACE, VARIETIES } from './config.js';
 import { potStock } from './recipes.js';
+import { POT, potatoMat } from './models.js';
 
 const R = 0.075; // potatisarna i lagret är lite mindre än de man bär, så att de får plats
 const VCOL = { russet: 0x8a5a2c, yukon: 0xb8902c, sweet: 0xa8481e };
-let group = null, insts = {}, spots = [], cols = [], sig = '';
+let group = null, insts = {}, spots = [], cols = [], sig = '', withPot = false;
 
 // Platsernas x-läge längs bakväggen, i köpordning.
 export function unitPositions(list = G.storage) {
@@ -65,29 +66,40 @@ export function buildStorage() {
     const c = [p.x - w / 2, p.x + w / 2, p.z - 0.45, p.z + 0.45]; COL.push(c); cols.push(c);
   });
   // en InstancedMesh per sort, så att varje sort har sin färg
+  // med Blender-potatisarna blir det en InstancedMesh per sort och form (tio former)
+  insts = {}; withPot = POT.ready;
   const geo = new THREE.SphereGeometry(R, 8, 6); geo.scale(1, 0.75, 0.85);
-  insts = {};
+  const shapes = POT.ready ? POT.nodes.map((n) => { let m = null; n.traverse((o) => { if (o.isMesh) m = o; }); return m; }) : [null];
   for (const v of Object.keys(VARIETIES)) {
-    const im = new THREE.InstancedMesh(geo, M(VCOL[v] || VCOL.russet, { roughness: 0.9 }), Math.max(1, spots.length));
-    im.castShadow = true; im.count = 0; group.add(im); insts[v] = im;
+    insts[v] = shapes.map((sm) => {
+      const col = VCOL[v] || VCOL.russet;
+      const im = new THREE.InstancedMesh(sm ? sm.geometry : geo, sm ? potatoMat(col) : M(col, { roughness: 0.9 }), Math.max(1, spots.length));
+      im.userData.local = sm ? sm.matrix.clone() : null; // kvantiseringens skala och förskjutning
+      im.castShadow = true; im.count = 0; im.visible = false; group.add(im);
+      return im;
+    });
   }
   updateStorage();
 }
 
 // Visa lika många potatisar som det finns i lagret, sort för sort (en plats per potatis).
+const sc = new THREE.Vector3(0.65, 0.65, 0.65); // Blender-potatisen skalad till lagrets storlek
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3();
 export function updateStorage() {
   if (!group) return;
+  if (POT.ready && !withPot) { buildStorage(); return; } // potatisformerna laddades efter att lagret byggdes
   const vs = Object.keys(VARIETIES), counts = vs.map((v) => potStock(v)), ns = counts.join(',');
   if (ns === sig) return; sig = ns;
   let n = 0;
   vs.forEach((v, k) => {
-    const im = insts[v]; let c = 0;
-    for (let i = 0; i < counts[k] && n < spots.length; i++, n++, c++) {
-      const s = spots[n];
+    const ims = insts[v], cs = ims.map(() => 0);
+    for (let i = 0; i < counts[k] && n < spots.length; i++, n++) {
+      const s = spots[n], j = (n * 7) % ims.length, im = ims[j];
       e.set(0, (n * 2.39) % 6.28, ((n * 1.7) % 1) - 0.5); q.setFromEuler(e);
-      im.setMatrixAt(c, m4.compose(v3.set(s[0], s[1], s[2]), q, one));
+      m4.compose(v3.set(s[0], s[1], s[2]), q, im.userData.local ? sc : one);
+      if (im.userData.local) m4.multiply(im.userData.local);
+      im.setMatrixAt(cs[j]++, m4);
     }
-    im.count = c; im.instanceMatrix.needsUpdate = true;
+    ims.forEach((im, j) => { im.count = cs[j]; im.visible = cs[j] > 0; im.instanceMatrix.needsUpdate = true; });
   });
 }

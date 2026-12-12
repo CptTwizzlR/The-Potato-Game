@@ -37,7 +37,8 @@ function applySkin(cls) {
   if (!src) return;
   const fig = prepare(src.clone(true)); fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0);
   // Blender lägger till .001, .002 på dubblettnamn (ArmL001 osv.), så leden letas upp bland figurens egna barn
-  const n = (k) => fig.children.find((c) => new RegExp(`^${k}(\\d{3})?$`).test(c.name));
+  // lederna har userData.joint (LegL, ArmR …); namnen har suffix (ArmL001) eftersom Blender kräver unika namn
+  const n = (k) => fig.children.find((c) => c.userData.joint === k) || fig.children.find((c) => new RegExp(`^${k}(\\d{3})?$`).test(c.name));
   if (!n('LegL') || !n('LegR') || !n('ArmL') || !n('ArmR')) return;
   if (skin3d) body.remove(skin3d);
   for (const c of procParts) c.visible = false;

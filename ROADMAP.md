@@ -1,82 +1,132 @@
 # The Potato Game – roadmap
 
-**The Potato Game** är ett 3D-spel i webbläsaren där man driver en chipsfabrik, från potatis till färdig påse, med "How it's made"-känsla.
-Man börjar med att göra allt för hand, säljer chipsen och köper maskiner som automatiserar ett steg i taget. Sedan bygger man ut med fler linjer, och längre fram kommer multiplayer och exportkedjor (management/tycoon).
+**The Potato Game** är ett 3D-spel i webbläsaren där du driver en chipsfabrik, från potatis till färdig påse, med "How it's made"-känsla.
+Du börjar i ett litet träskjul och gör allt för hand. Du säljer chipsen, betalar hyra och räkningar och köper maskiner som tar över ett steg i taget. Med tiden växer skjulet till en fabrik med fler linjer, fler sorters chips, egen potatisodling och en hel försörjningskedja som du styr från kontorsdatorn. Längre fram kommer multiplayer och export.
 
 Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget**, i nummerordning. Ett steg är klart först när alla punkter under *Klart när* stämmer och spelet går att spela i webbläsaren utan fel i konsolen. Bocka av stegen här när de är klara och skriv en rad under *Logg* längst ned.
 
 ## Spelets grundregler
 
-- **Produktionssteg (7):** Intag → Skalning → Skivning → Fritering → Kryddning → Påsning → Försäljning.
-- **Handarbete först:** varje steg utan maskin görs av spelaren vid stationen med en interaktionsknapp (E). Fritering har timing: sänk ned med E och lyft med E. För kort tid ger blekt chips och för lång tid bränt.
-- **Pengar:** kommer bara från sålda påsar. Priset beror på kvaliteten.
-- **Maskiner:** varje steg kan automatiseras genom att man köper en maskin. Det finns tre nivåer: *Begagnad* (billig, går ofta sönder), *Ny* och *Industri* (dyr, går nästan aldrig sönder). Maskinens hastighet uppgraderas sedan med pengar.
-- **Haverier:** en trasig maskin stoppar linjen. Spelaren måste gå dit och laga den (håll E).
-- **Utbyggnad:** fler produktionslinjer köps via kontoret i fabriken.
-- **Kamera:** första- och tredjeperson går att växla mellan (V). Otto har inte bestämt sig än, så båda behålls tills vidare.
-- **Senare:** multiplayer (flera spelare hjälps åt i samma fabrik) och exportkedjor.
+- **Produktionssteg:** Intag → Skalning → Skivning → Fritering → Kryddning → Påsning → (Kartong) → Försäljning.
+- **Handarbete först:** varje steg utan maskin gör spelaren själv vid stationen genom att **hålla in** en knapp (E) tills en mätare är full. Att bara klicka räcker inte.
+- **Liten start:** spelet börjar i ett träskjul med plats för en kort linje. Man jobbar sig upp till en riktig fabrikshall.
+- **Ekonomi:** potatis kostar pengar (billigare per styck i bulk) och måste få plats i ett lager. Hyra, el och vatten dras per speldag. Maskiner kostar underhåll och reservdelar kostar pengar.
+- **Pengar in:** sålda påsar, och senare kartonger till grossister. Priset beror på kvalitet och vilken sorts chips det är.
+- **Maskiner:** varje steg kan automatiseras. Det finns tre nivåer (Begagnad, Ny, Industri) och hastighetsuppgraderingar. Billiga maskiner går oftare sönder.
+- **Reparation med reservdelar:** när en maskin går sönder är en bestämd del trasig (till exempel ett kugghjul, en kniv eller en drivrem). Du öppnar luckan, tar ut den trasiga delen och sätter i en ny från lagret.
+- **Kontorsdatorn** är navet för management: inköp, lager, ekonomi, recept, maskinbutik och senare supply chain.
+- **Recept:** fler sorters chips låses upp med tiden (potatissorter, kryddor, snitt, friteringssätt, påsstorlekar). Recept köps på datorn eller tas fram själv.
+- **Kamera:** första- och tredjeperson går att växla mellan (V). Otto har inte bestämt sig än.
 
 ## Teknik och arkitektur
 
-- Three.js, vanlig webbläsare. Prototypen ligger i `index.html` (en fil). När repot finns flyttas koden till moduler (Vite + ES-moduler).
-- **Spelstatus skiljs från grafik:** all status ligger i ett serialiserbart objekt (`G`: pengar, linjer, maskinnivåer och så vidare). Status ändras bara via `act(typ, data)`. Det gör det enkelt att senare skicka samma handlingar över nätet för multiplayer och att spara spelet.
-- Balansvärden (priser, tider, haverisannolikheter) ligger samlade i en konfigtabell och inte utspridda i koden.
+- Three.js och Vite, ES-moduler under `src/`. `prototype/` innehåller fristående referensversioner.
+- **Spelstatus skiljs från grafik:** all status ligger i `G` och ändras bara via `act(typ, data)`. Det gör sparning enkel och öppnar för multiplayer.
+- Balansvärden (priser, tider, haverichans, kostnader) ligger i `src/config.js`.
+- Nytt i `G` ska vara bakåtkompatibelt med gamla sparningar, eller höja versionsnumret och börja om på ett tydligt sätt.
 
 ## Steg
 
-### Next 0 – Repo och struktur
+### Next 0 – Repo och struktur ✅
 - [x] Repo: `CptTwizzlR/The-Potato-Game`, Vite-projekt, Three.js som beroende.
-- [x] Dela upp prototypen i moduler: `state` (G + act), `world` (hall, linjer), `stations`, `player` (rörelse + kamera), `ui` (HUD + paneler), `config`.
+- [x] Prototyp 2 uppdelad i moduler: `config`, `state`, `logic`, `world`, `machines`, `items`, `player`, `input`, `ui`, `particles`, `engine`, `main`.
 - **Klart när:** `npm run dev` startar spelet och det beter sig som prototyp 2.
 
-### Next 1 – Handarbete i alla steg
-- [ ] Spelaren börjar utan maskiner och med 0 kr.
-- [ ] E vid station: häll potatis, skala (3 tryck), skiva (3 tryck), fritera (timing), krydda (2 tryck), påsa (3 tryck), sälj lådan.
-- [ ] Synlig återkoppling vid varje tryck: animation på gubben, partiklar och föremålet ändrar utseende.
-- **Klart när:** man kan tillverka och sälja en påse helt för hand och få pengar.
+### Next 1 – Träskjulet och håll-in-interaktion
+- [ ] Spelet startar i ett litet träskjul (trägolv, plankväggar, en glödlampa, en kort linje). Den stora hallen syns inte än.
+- [ ] Alla handarbetssteg kräver att man **håller in E** tills en mätare är full. Släpper man avbryts eller pausas momentet. Varje steg har en egen tid i `config.js`.
+- [ ] Fritering: håll E för att sänka ned korgen, släpp för att lyfta. Timingen avgör färgen som i dag.
+- [ ] Tydlig återkoppling medan man håller: mätare, animation och ljud-/partikeleffekt.
+- **Klart när:** man kan göra en påse i skjulet bara med håll-in och det känns som arbete, inte som klickande.
 
-### Next 2 – Maskiner och uppgraderingar
-- [ ] Köppanel per station (F): Begagnad, Ny, Industri, med pris och hur ofta maskinen går sönder.
-- [ ] När en maskin köps byggs den i 3D där handarbetsbänken stod.
-- [ ] Hastighetsuppgradering i fyra nivåer per maskin.
-- [ ] Mål-ruta som guidar: sälj första påsen → köp första maskinen → automatisera alla steg.
-- **Klart när:** en helt automatiserad linje går att köpa ihop och producerar utan att spelaren gör något, så länge inget går sönder.
+### Next 2 – Ekonomi: inköp, lager och räkningar
+- [ ] Speldag med klocka i HUD (till exempel 1 speldag = 5 minuter).
+- [ ] Potatis har ett inköpspris. Bulkköp ger lägre styckpris (till exempel 10, 50 och 200 st).
+- [ ] Lager med begränsad plats. Intaget hämtar från lagret, och tomt lager betyder att linjen står still.
+- [ ] Hyra, el och vatten dras per speldag. El och vatten beror på hur många maskiner som går.
+- [ ] Maskiner har underhållskostnad per dag.
+- [ ] Ekonomiöversikt: intäkter och kostnader per dag. Varning när kassan blir negativ.
+- **Klart när:** man måste tänka på kassaflödet, och det går att gå med vinst genom att jobba effektivt.
 
-### Next 3 – Haverier och reparation
-- [ ] Haverisannolikhet per nivå. Blinkande lampa, varning i HUD och stoppad linje.
-- [ ] Håll E för att laga och se en förloppsindikator.
-- **Klart när:** billiga maskiner märkbart oftare kräver att man springer dit.
+### Next 3 – Kontorsdatorn
+- [ ] Ett kontorshörn med en dator (i skjulet: ett enkelt skrivbord).
+- [ ] Datorn får en egen skärm-UI med flikar: Inköp, Lager, Ekonomi, Maskinbutik.
+- [ ] Inköp av potatis och reservdelar sker här, med leveranstid.
+- [ ] Köp av maskiner flyttar från stationspanelen till datorns Maskinbutik. Maskinen levereras och installeras vid stationen.
+- **Klart när:** all management sköts från datorn och stationerna används bara till själva arbetet.
 
-### Next 4 – Fler produktionslinjer
-- [ ] Kontor med terminal: köp linje 2 och 3 (markerade platser på golvet).
-- [ ] Varje linje har egna maskiner och en egen försäljningslåda. Pengarna är gemensamma.
-- [ ] Spara framsteg i webbläsaren (localStorage) och lägg till en knapp för att börja om.
-- **Klart när:** tre linjer kan gå samtidigt och framsteget finns kvar när sidan laddas om.
+### Next 4 – Reservdelar och reparation
+- [ ] Varje maskin har 2–3 delar som kan gå sönder (till exempel skalmaskinen: kugghjul, slipvals, drivrem). Billiga maskiner går oftare sönder.
+- [ ] Haveri visar vilken del som är trasig. Spelaren går dit, **öppnar luckan** (håll E), plockar ut den trasiga delen och sätter i en ny.
+- [ ] Reservdelar köps på datorn och ligger i lagret. Saknas delen står maskinen still tills den levereras.
+- [ ] Maskinmodellerna får synliga luckor och delar inuti, till exempel en skalmaskin med ett band där potatisen åker igenom.
+- **Klart när:** ett haveri är ett litet uppdrag (hämta del, öppna, byt) som kostar tid och pengar.
 
-### Next 5 – Känsla och "How it's made"
-- [ ] Ljud: band, maskiner, fritös och kassaljud. Musik av/på.
+### Next 5 – Utbyggnad: från skjul till fabrik
+- [ ] Köp större lokaler i steg: träskjul → verkstad → fabrikshall.
+- [ ] Större lokal ger plats för längre linjer, fler linjer och större lager, men högre hyra.
+- [ ] Flytt eller ombyggnad sker via datorn. Maskinerna följer med.
+- **Klart när:** man känner att man har jobbat sig upp från skjulet, och det finns ett tydligt nästa mål.
+
+### Next 6 – Fler sorters chips och recept
+- [ ] **Potatissorter** med olika inköpspris och egenskaper (till exempel mjölig, fast, söt).
+- [ ] **Snitt:** tunna, vanliga, räfflade. Kräver rätt kniv eller maskin.
+- [ ] **Friteringssätt:** vanlig och deep fried/kettle med annan tid och textur.
+- [ ] **Kryddor:** fler smaker som köps in och lagras.
+- [ ] **Påsstorlekar:** vanlig och maxipåse.
+- [ ] **Recept** kombinerar sort, snitt, fritering, krydda och påse. Varje recept har ett försäljningspris.
+- [ ] Recept köps på datorn. Efter ett tag kan man ta fram egna recept i ett testkök och se vad marknaden tycker.
+- **Klart när:** man väljer vad linjen ska tillverka, och olika recept lönar sig olika mycket.
+
+### Next 7 – Kartonger och grossister
+- [ ] Nytt steg efter påsning: packa påsar i kartonger (för hand först, sedan maskin).
+- [ ] Grossister köper hela kartonger till bättre pris och betalar mot order.
+- [ ] Ordrar med recept, antal och leveransdag. Missad leverans ger sämre rykte.
+- **Klart när:** det lönar sig att producera mot grossistordrar i stället för att bara sälja lådan.
+
+### Next 8 – Egen potatisodling
+- [ ] Uppgradering som låser upp ett fält utanför fabriken.
+- [ ] Plantera, vänta och skörda, för hand först och sedan med maskiner.
+- [ ] Egen potatis blir billigare per styck än inköpt, men tar tid och plats.
+- **Klart när:** odlingen sänker styckpriset märkbart men kräver planering.
+
+### Next 9 – Kontorsuppgradering och supply chain
+- [ ] Uppgradera kontoret: fler skärmar och anställda inköpare.
+- [ ] Automatiska inköp med regler (till exempel köp 200 potatis när lagret är under 50).
+- [ ] Flera leverantörer med olika pris, kvalitet och leveranstid. Kontrakt.
+- [ ] Prognos för efterfrågan och lagerplanering.
+- **Klart när:** man kan driva en stor fabrik mest från kontoret, som i ett tycoon-spel.
+
+### Next 10 – Känsla och "How it's made"
+- [ ] Ljud: band, maskiner, fritös, kassaljud. Musik av/på.
 - [ ] Dokumentärläge (T) med kameraåkning och texter per steg. Eventuellt berättarröst.
-- [ ] Bättre modeller eller texturer för maskiner och potatis.
+- [ ] Bättre modeller och texturer för maskiner, potatis och lokaler.
 - **Klart när:** Otto tycker att det känns som ett riktigt avsnitt av How it's made.
 
-### Next 6 – Multiplayer (första version)
+### Next 11 – Multiplayer (första version)
 - [ ] Välj teknik (till exempel en WebSocket-server som Colyseus) och var den ska köras.
 - [ ] Servern äger `G`. Klienterna skickar `act(...)` och visar andra spelares gubbar.
-- [ ] Rum med kod eller länk så att vänner kan gå med.
+- [ ] Rum med kod eller länk så att vänner kan gå med och hjälpas åt.
 - **Klart när:** två spelare i olika webbläsare kan jobba i samma fabrik samtidigt.
 
-### Next 7 – Marknad och exportkedjor
-- [ ] Kunder och ordrar (butiker, kiosker), varierande pris per smak.
+### Next 12 – Export
 - [ ] Lastbilar och export till andra marknader, med transporttid och kostnad.
-- [ ] Inköp av potatis (råvarupris och kvalitet) i stället för gratis intag.
-- **Klart när:** man måste planera produktionen mot efterfrågan för att tjäna mest.
+- [ ] Olika marknader vill ha olika recept.
+- **Klart när:** export är ett eget lönsamt spår som kräver planering.
+
+## Inte med (förslag, Otto bekräftar)
+- Riktiga varumärken, butiker eller logotyper.
+- Köp med riktiga pengar.
+- Mobilstyrning, tills Next 12 är klar.
 
 ## Öppna frågor till Otto
 - Vilken kamera ska vara standard: första- eller tredjeperson?
 - Ska ljud och berättarröst med i dokumentärläget?
-- Balans: priser, tider och hur ofta maskiner går sönder (värdena i prototyp 2 är gissningar).
+- Hur lång ska en speldag vara, och ska man kunna gå i konkurs?
+- Ska multiplayer komma före export, eller tidigare än Next 11?
 
 ## Logg
 - 2026-12-12: Prototyp 1 (automatisk linje, kameraväxling, dokumentärläge) publicerad som privat artifact.
-- 2026-12-12: Prototyp 2 publicerad: täcker Next 1–4 i en fil (handarbete, maskiner i tre nivåer, haverier, tre linjer, sparning). Spelet heter nu The Potato Game. `prototyp1.html` är den gamla versionen.
-- 2026-12-12: Next 0 klar: Vite-projekt med koden uppdelad i moduler under `src/`, plus CLAUDE.md för Claude Code. Spelet beter sig som prototyp 2, så Next 1–4 är i praktiken på plats och behöver bara finslipas.
+- 2026-12-12: Prototyp 2 publicerad: handarbete, maskiner i tre nivåer, haverier, tre linjer, sparning. Spelet heter nu The Potato Game.
+- 2026-12-12: Next 0 klar: Vite-projekt med koden uppdelad i moduler under `src/`, plus CLAUDE.md för Claude Code.
+- 2026-12-12: Roadmap v2 efter Ottos nya önskemål: träskjulsstart, håll-in-interaktion, ekonomi med inköp, lager och räkningar, kontorsdator, reservdelar, utbyggnad, recept, kartonger och grossister, egen odling och supply chain. Det som fanns i prototyp 2 (maskinnivåer, haverier, fler linjer) byggs vidare inom de nya stegen.

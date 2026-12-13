@@ -199,6 +199,16 @@ Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas ell
 - [ ] Senare: automatisk påfyllning och oljefilter som uppgradering i större lokaler. Förbrukningstal och priser i `config.js`.
 - **Klart när:** kryddtrumman och fritösen måste skötas regelbundet, och det märks i ekonomin och kvaliteten om man slarvar.
 
+### Next 16 – Marknad: utbud och efterfrågan
+Otto 2026-12-13: en utbuds- och efterfrågegraf ska styra säljpriset. Vissa chips är dyrare redan från början, men säljer man industriella mängder sjunker priset. Byggs när Otto säger kör.
+- [ ] Varje recept har ett grundpris från början, som i dag (sort, snitt, fritering, krydda och påse ger receptets värde och marknadsbetyg).
+- [ ] Varje recept har en efterfrågan per dag. Säljer man mer än marknaden vill ha sjunker priset. Ju mer över efterfrågan, desto lägre pris, men aldrig under ett golvpris.
+- [ ] Mättnaden klingar av över tid, så priset hämtar sig om man säljer mindre eller byter recept. Lite slumpmässig variation per dag så att marknaden lever.
+- [ ] Ett diagram på kontorsdatorn (flik Market) per recept: pris och efterfrågan de senaste dagarna, och hur mycket man har sålt. Det visar var gränsen går innan priset faller.
+- [ ] Gäller både försäljning i skåpbilen, grossister och export. Varje exportmarknad har en egen efterfrågan, så att det lönar sig att sprida försäljningen.
+- [ ] Alla tal (efterfrågan per recept, hur snabbt priset faller, hur snabbt det hämtar sig, golvpris) i `config.js`.
+- **Klart när:** man ser i diagrammet hur priset faller när man säljer stora mängder av samma chips, och det lönar sig att ha flera recept och marknader.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -244,3 +254,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Next 7f: potatisarna har tio Blender-former (`potatoes.glb`, slumpas per potatis, även i lagret) och spelaren är klassfiguren från `players.glb` (Worker, Manager, Farmer). Trattarna i tvätt, skalare och skärare är ihåliga.
 - 2026-12-12: Ljuset i skjulet omgjort för Blender-modellerna: varmt miljöljus (PMREM i engine.js), glödlampor som spotlights med mjuka skuggor och snett dagsljus genom bakväggens fönster.
 - 2026-12-12: Next 13 klar: handkontroll i `src/gamepad.js`. Knapparna skickar samma tangenthändelser som tangentbordet (✕ = E, □ = Q, △ = F, ○ = Esc, R3/pekplatta = V, Create = T), spakarna ger analog gång och kamera, styrkorset styr menyerna och L1/R1 byter flik. Prompter visar DualSense-symboler när kontrollen används. Vibration vid haveri och såld påse. Inställningar i `PAD` i config.js.
+- 2026-12-13: Next 16 marknad med utbud och efterfrågan inlagt i roadmapen på Ottos begäran, inte byggt.

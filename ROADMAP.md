@@ -257,15 +257,20 @@ Otto 2026-12-13: ett segment där man själv kör från fabriken med en bil till
 - **Klart när:** man kan lasta bilen, köra till en försäljningsplats, sälja där och köra tillbaka, och det lönar sig ibland att göra det själv.
 
 ### Next 21 – Handverktyg före maskinerna
-Otto 2026-12-13: det ska finnas bättre verktyg innan man kan köpa maskinerna. Arbetet är fortfarande manuellt, men verktygen gör att man hinner mer.
-- [ ] Ett verktygssteg mellan handarbete och maskin på varje station. Verktyget köps på datorn (Machine shop) och syns på bänken.
-- [ ] Skivning: en skärmaskin med handtag som skär två potatisar i taget.
-- [ ] Skalning: en vevad potatisskalare (slunga) där man vevar med håll E och skalar flera potatisar samtidigt.
-- [ ] Fritering: flera frityrkorgar, så att man kan fritera två eller tre korgar samtidigt och lyfta dem var för sig.
-- [ ] Kryddning: en vevad kryddslunga som kryddar en större sats i taget.
-- [ ] Verktygen påverkar kvaliteten (Next 19) lite, och färdigheterna (Next 14) gör dem snabbare som vanligt.
-- [ ] Alla tal (pris, antal per sats, tider) i `config.js`.
-- **Klart när:** man kan köpa ett verktyg för varje station, använda det för hand med håll E och märkbart hinna mer än med bara händerna, innan man har råd med maskiner.
+Otto 2026-12-13: bättre verktyg innan man kan köpa maskinerna. Arbetet är fortfarande manuellt, men man hinner mer. Ottos beslut: man ska interagera med verktyget (veva i takt, inte bara hålla E), verktygen slits och byts, och de är valfria (inget krav för att köpa maskin).
+- [ ] Tre steg per station: händer → handverktyg → maskin. Verktyget köps i Machine shop (ungefär halva priset av en Used-maskin), syns på bänken och kan hoppas över.
+- [ ] Intag: tvättbalja med galler (~$8). Häll i 3 potatisar från säcken i stället för 1 och tvätta dem.
+- [ ] Skalning: vevad skalslunga (~$12). Upp till 3 potatisar, man vevar. Ungefär dubbelt så mycket per minut som för hand.
+- [ ] Skivning: skärmaskin med spak (~$18). Två potatisar i taget, varje tryck drar ner spaken. Jämnare skivor, +5 % kvalitet mot kniv.
+- [ ] Fritering: extra frityrkorgar (~$15 st, max 3). Varje korg har egen tid och lyfts för sig med Q. Lätt att bränna en.
+- [ ] Kryddning: vevad kryddslunga (~$14). 3 satser i taget, jämn kryddning.
+- [ ] Påsning: våg och handsvets (~$20). 2 påsar per gång.
+- [ ] Veva i takt: man trycker E i en jämn rytm (en mätare visar takten). Rätt takt ger full fart, för snabbt eller för långsamt går trögare. Vev och spak rör sig på bänken, med ljud per varv. På handkontrollen kan man även snurra höger spak.
+- [ ] Slitage: verktyget slits med användning (till exempel att bladet blir slött), går långsammare och ger sämre kvalitet när det är slitet, och byts billigt på datorn. Det går inte sönder som en maskin.
+- [ ] När man köper en maskin flyttas verktyget till lagret. Säljer man maskinen kommer verktyget tillbaka.
+- [ ] Samma erfarenhet per potatis som för hand (Next 14), så man levlar snabbare med verktyg.
+- [ ] Alla tal (pris, antal per sats, takt, slitage) i `config.js`.
+- **Klart när:** man kan köpa ett verktyg för varje station, veva eller dra i takt för att använda det, märkbart hinna mer än med händerna och byta det när det är slitet, utan att verktygen krävs för att köpa maskiner.
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
@@ -326,3 +331,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Fix efter Ottos test: spelet laggade av 15 skuggkastande ljus och 26 ljus totalt. Lamporna vid stationerna kastar inte längre egna skuggor och punktljusen är borta, skuggorna ritas varannan bildruta med billigare filter, upplösningen är högst 1,5× och sänks automatiskt om bildfrekvensen är under 40. Startskärmen är omgjord i tre steg (sparplats, klass, kamera) med en tydlig startknapp, och klassen kan ändras tills man trycker Start.
 - 2026-12-13: Startmenyn har nu Continue, New game och Load game (Ottos önskemål). New game väljer sparplats (en använd plats ersätts efter en extra bekräftelse) och sedan klass och kamera. Load game listar sparade företag och kan ta bort dem.
 - 2026-12-13: Next 21 handverktyg (skärmaskin, vevad skalare, flera frityrkorgar, vevad kryddslunga) inlagt i roadmapen på Ottos begäran.
+- 2026-12-13: Next 21 utvecklad med Otto: verktyg per station med priser och satsstorlek, vevning i takt, slitage och byte, och verktygen är valfria.

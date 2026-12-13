@@ -100,7 +100,7 @@ export function updatePlayer(dt) {
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (target && target !== 'office' && keys.KeyE && can) {
-    if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } }
+    if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }
     else act('work', { s: target, dt });
   }
   const pnl = session.panel;

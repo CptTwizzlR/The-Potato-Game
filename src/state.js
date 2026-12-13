@@ -1,14 +1,21 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { STATIONS, SAVE_KEY, START, START_STORAGE, SKILL_TREE, RECIPES } from './config.js';
+import { STATIONS, SAVE_KEY, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME } from './config.js';
 
 // crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
-export const newLine = () => ({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) }); // belt: har linjen transportband
+export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
+// Next 15: kryddbehållaren (hop) i kryddtrumman och oljans slitage (oil 0–1) i fritösen
+const consumables = (l) => {
+  const k = l.st[4], f = l.st[3];
+  if (!k.hop) k.hop = { f: 0, n: CONSUME.hopper };
+  if (f.oil === undefined) { f.oil = 0; f.filters = 0; }
+  return l;
+}; // belt: har linjen transportband
 export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // used = potatis som gått in i produktionen // dagens intäkter och utgifter per kategori
 export const fresh = () => ({
   v: 4, premises: 'shed', money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   time: 0, // spelade sekunder, ger dag och klocka
-  stock: { potatoes: START.potatoes, pv: {}, parts: {} }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
+  stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
@@ -57,6 +64,7 @@ function load() {
       if (s.office === undefined) Object.assign(s, supplyChain(), { nextAuto: s.time });
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       if (!s.tree) s.tree = oldTree(s); // före Next 14 köptes recept för pengar
+      if (!s.stock.spice) Object.assign(s.stock, { spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }); // före Next 15
       return s;
     }
   } catch (e) { /* ingen sparning */ }
@@ -64,6 +72,8 @@ function load() {
 }
 
 export const G = load();
+for (const l of G.lines) consumables(l);
+export const withConsumables = consumables;
 
 export function save() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* lagring saknas */ }

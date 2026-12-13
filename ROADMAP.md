@@ -193,12 +193,12 @@ Otto 2026-12-12: recepten och liknande ska bli ett skill/research tree. Otto 202
 - [x] Dagens receptköp och testköket flyttas in i trädet. Gamla sparningar får de noder som motsvarar det man redan äger.
 - **Klart när:** man blir märkbart bättre på det man gör ofta, och val i trädet styr vad fabriken kan tillverka.
 
-### Next 15 – Förbrukning: krydda och frityrolja
-Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas eller rengöras. Byggs när Otto säger kör.
-- [ ] Kryddor köps på datorn och ligger i lagret. Kryddtrumman har en behållare som töms för varje påse, och en tom behållare stoppar stationen.
-- [ ] Påfyllning: bär en kryddsäck till trumman (Q) och håll E för att fylla på. Behållarens nivå syns på maskinen.
-- [ ] Frityroljan slits för varje omgång och blir synligt mörkare. Gammal olja sänker kvaliteten och ger till slut brända chips.
-- [ ] Ny olja köps på datorn. Vid fritösen kan man byta oljan eller filtrera den (billigare, men räcker kortare) med håll E.
+### Next 15 – Förbrukning: krydda och frityrolja ✅
+Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas eller rengöras. Byggt 2026-12-13.
+- [x] Kryddor köps på datorn och ligger i lagret. Kryddtrumman har en behållare som töms för varje påse, och en tom behållare stoppar stationen.
+- [x] Påfyllning: håll E vid trumman så fylls den från lagret (förenklat, ingen säck att bära). Behållarens nivå syns i prompten och i stationens info (F).
+- [x] Frityroljan slits för varje omgång och blir synligt mörkare. Gammal olja sänker kvaliteten och ger till slut brända chips.
+- [x] Ny olja köps på datorn. Vid fritösen kan man byta oljan eller filtrera den (billigare, men räcker kortare) med håll E.
 - [ ] Senare: automatisk påfyllning och oljefilter som uppgradering i större lokaler. Förbrukningstal och priser i `config.js`.
 - **Klart när:** kryddtrumman och fritösen måste skötas regelbundet, och det märks i ekonomin och kvaliteten om man slarvar.
 
@@ -260,3 +260,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 16 marknad med utbud och efterfrågan inlagt i roadmapen på Ottos begäran, inte byggt.
 - 2026-12-13: Next 14 omskriven på Ottos begäran: erfarenhet per färdighet från att göra saker (learn by doing), nivåer ger poäng till trädet på datorn. Inte byggt.
 - 2026-12-13: Next 14 klar: färdigheter med XP per steg (`src/skills.js`, `SKILLS`, `SKILL` och `SKILL_TREE` i config.js). Ny flik Skills på datorn. Receptbutiken är ersatt av trädet: ett recept är ditt när alla delar är upplåsta. Gamla sparningar får noder för de recept de redan äger.
+- 2026-12-13: Next 15 klar: kryddbehållare per kryddtrumma (en portion per påse, fylls med håll E), frityrolja som slits och sänker kvaliteten, byts eller filtreras med håll E. Krydda, olja och filter köps under Purchasing. Värden i `CONSUME` i config.js. Automatisk påfyllning är kvar till senare.

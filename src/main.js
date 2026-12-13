@@ -12,6 +12,8 @@ import { animateHatch } from './machines.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
+import * as THREE from 'three';
+const OIL_DARK = new THREE.Color(0x2a1606);
 import { openPanel, initUI, updateHUD, toast, renderClassPicker, renderSlotPicker } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,7 +42,12 @@ function tick(now) {
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
     animateHatch(s, dt, blink);
     if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);
-    if (s.oil) s.oil.material.emissiveIntensity = 0.45 + Math.sin(now * 0.004) * 0.1;
+    if (s.oil) { // oljan mörknar när den slits (Next 15)
+      const m = s.oil.material, w = s.data.oil || 0;
+      if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex();
+      m.color.setHex(m.userData.c0).lerp(OIL_DARK, w * 0.85);
+      m.emissiveIntensity = (0.45 + Math.sin(now * 0.004) * 0.1) * (1 - w * 0.7);
+    }
   }
 
   if (emitT > 0.08) {

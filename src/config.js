@@ -304,3 +304,17 @@ export const SKILL_TREE = [
 ];
 // Delar som alla har från början (Classic Salted).
 export const BASE_PARTS = { variety: 'russet', cut: 'regular', fry: 'regular', flavor: 0, bag: 'regular' };
+
+// ---------- förbrukning: krydda och frityrolja (Next 15) ----------
+export const CONSUME = {
+  hopper: 30, // portioner krydda i kryddtrummans behållare, en portion per påse
+  spicePack: 50, spicePrice: 10, // en säck med 50 portioner, priset gånger smakens värdefaktor
+  startSpice: 40, // saltportioner i lagret från start (behållaren är full från start)
+  refillHold: 1.5, // sekunder man håller E för att fylla på
+  oilWear: 1 / 120, // så mycket slits oljan per friterad omgång (1 = helt slut)
+  oilBad: 0.5, oilWorst: 0.4, // över 0,5 sjunker kvaliteten, vid helt slut olja är den 40 %
+  oilPrice: 25, filterPrice: 6, // en dunk ny olja eller ett filter
+  filterCut: 0.35, maxFilters: 2, // ett filter tar bort 35 % av slitaget, högst två gånger per oljebyte
+  serviceHold: 2.5, // sekunder för att byta eller filtrera oljan
+  startOil: 1, // dunkar i lagret från start
+};

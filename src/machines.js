@@ -99,7 +99,7 @@ const BUILDERS = {
 // Läget [x, y, z] är i maskinens koordinater, luckan pekar mot spelaren (+z), på skåpbilen mot lådan.
 const HATCH = { in: [0.75, 1.1, 1.25], skal: [0.75, 1.1, 1.25], skiv: [0, 2.2, 1.25], fry: [1.2, 1.2, 1.35], krydd: [0.75, 1.1, 1.25], pase: [0.65, 1.0, 1.35], salj: [0.1, 1.2, -2.5] };
 const partMat = () => M(0xb8bec4, { metalness: 0.7, roughness: 0.35 });
-function partMesh(id, m) {
+export function partMesh(id, m) {
   const g = new THREE.Group();
   if (id === 'gear' || id === 'roller' || id === 'tyre') { // kugghjul: ring med kuggar
     cyl(0.17, 0.17, 0.07, m, 0, 0, 0, g, 14).rotation.x = Math.PI / 2;

@@ -9,6 +9,7 @@ import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
+import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
@@ -39,6 +40,7 @@ export function openPanel(t) {
   if (session.locked && document.exitPointerLock) document.exitPointerLock();
   $('panel').style.display = 'block';
   renderPanel();
+  if (t === 'office' && !thumbsReady()) setTimeout(() => makeThumbs(() => { sig = ''; renderPanel(); }), 50); // produktbilder till shoppen
 }
 export function closePanel() {
   session.panel = null;
@@ -60,47 +62,54 @@ const eta = (o) => { if (o.arrived) return 'waiting at the office'; const t = Ma
 let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
 // Sorter man har nytta av: de som ingår i ägda recept.
 const usefulVarieties = () => Object.keys(VARIETIES).filter((v) => v === 'russet' || allRecipes().some((r) => owns(r.id) && r.variety === v));
+// Webbshop (Otto 2026-12-13): produktkort med bild, namn, pris och köpknapp.
+const owned = () => '<span class="ok">✓ Owned</span>';
+const card = (img, name, desc, foot, tag = '', note = '', cls = '') => `<div class="pcard ${cls}">${tag ? `<em class="tag">${tag}</em>` : ''}<div class="pimg">${thumb(img)}</div><b>${name}</b><small>${desc}</small>${note ? `<small class="note">${note}</small>` : ''}<div class="pfoot">${foot}</div></div>`;
+const shop = (cards) => `<div class="shop">${cards.join('')}</div>`;
 function potatoSection() {
   const free = storageCap() - potTotal() - incomingPotatoes(), vs = usefulVarieties();
   if (!vs.includes(buyVar)) buyVar = 'russet';
-  const vc = VARIETIES[buyVar].cost;
   const sup = SUPPLIERS[G.supplier];
-  return `<h3>Potatoes</h3><p class="dim">From ${sup.n} (change it under Supply chain). Delivered to storage about ${sup.eta} seconds after you order. Bigger packs are cheaper per potato. Free storage: ${free} of ${storageCap()}.</p>` +
+  return `<h3>Potatoes</h3><p class="dim">From ${sup.n} (change it under Supply chain). Delivered to storage about ${sup.eta} seconds after you order. Free storage: ${free} of ${storageCap()}.</p>` +
     (vs.length > 1 ? `<div class="seg tabs">${vs.map((v) => `<button data-a="var" data-t="${v}" class="${buyVar === v ? 'on' : ''}">${VARIETIES[v].n} <span class="dim">(${potStock(v)})</span></button>`).join('')}</div><p class="dim">${VARIETIES[buyVar].n}: ${VARIETIES[buyVar].d}.</p>` : '') +
-    '<div class="seg">' +
-    POTATO_PACKS.map((p, i) => { const c = packCost(p.price, buyVar, G.supplier); return `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>${p.n} for ${money(c)} <span class="dim">(${money((c / p.n).toFixed(2))} each)</span></button>`; }).join('') + '</div>';
+    shop(POTATO_PACKS.map((p, i) => {
+      const c = packCost(p.price, buyVar, G.supplier), each = c / p.n, base = packCost(POTATO_PACKS[0].price, buyVar, G.supplier) / POTATO_PACKS[0].n, save = Math.round((1 - each / base) * 100);
+      return card('pot:' + Math.min(i, 2), `${p.n} ${VARIETIES[buyVar].n}`, `${money(each.toFixed(2))} each`, `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>🛒 ${money(c)}</button>`, save > 0 ? `Save ${save} %` : '', p.n > free ? 'No room in storage' : '');
+    }));
 }
 
 // Bärredskap: utan band bär man varorna mellan stationerna.
 function tabOrder() {
   const nDel = G.orders.length;
-  let h = intro('Order what the factory uses up and the equipment you keep. Potatoes go straight to storage, everything else arrives as a parcel at the office (pick it up with Q).');
+  let h = intro('The Potatozon shop. Potatoes go straight to storage, everything else arrives as a parcel at the office (pick it up with Q).');
   h += subTabs('order', [['use', 'Supplies'], ['keep', 'Equipment'], ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`]]);
   if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + `<h3>Spare parts</h3><p class="dim">Delivered about ${DELIVERY.parts} seconds after you order. A broken machine stands still until you open the hatch and fit a new part.</p>` + partsTable() + seedBuy();
   // utrustning man behåller
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
   h += equipTable() + storageUnits() + lineShop();
-  if (G.lines.length < LINE_Z.length) h += `<h4>New line</h4><button class="wide" data-a="line" ${G.money < price(LINE_COST[G.lines.length]) ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(price(LINE_COST[G.lines.length]))}</button>`;
-  h += `<h3>Office</h3><p class="dim">Now: ${OFFICE_LEVELS[lv].n}. ${OFFICE_LEVELS[lv].d}</p>` + (nx ? `<div class="mrow"><div><b>Upgrade to ${nx.n}</b><small>${nx.d}${nx.wage ? ` Wage ${money(nx.wage)} a day.` : ''}</small></div><div class="seg"><button data-a="office" ${G.money < price(nx.price) ? 'disabled' : ''}>Upgrade ${money(price(nx.price))}</button></div></div>` : '');
+  const big = [];
+  if (G.lines.length < LINE_Z.length) { const c = price(LINE_COST[G.lines.length]); big.push(card('line', `Line ${G.lines.length + 1}`, 'A new production line with its own stations', `<button data-a="line" ${G.money < c ? 'disabled' : ''}>🛒 Build · ${money(c)}</button>`)); }
+  big.push(card('office:' + Math.min(lv + 1, 3), nx ? nx.n : OFFICE_LEVELS[lv].n, nx ? `${nx.d}${nx.wage ? ` Wage ${money(nx.wage)} a day.` : ''}` : OFFICE_LEVELS[lv].d,
+    nx ? `<button data-a="office" ${G.money < price(nx.price) ? 'disabled' : ''}>🛒 Upgrade · ${money(price(nx.price))}</button>` : owned(), 'Office', nx ? `Now: ${OFFICE_LEVELS[lv].n}` : '', nx ? '' : 'own'));
+  if (G.export && G.export.trucks < EXPORT.maxTrucks) big.push(card('truck', 'Export truck', `Carries ${EXPORT.truckCap} cartons abroad`, `<button data-a="truck" ${G.money < price(EXPORT.truckPrice) ? 'disabled' : ''}>🛒 ${money(price(EXPORT.truckPrice))}</button>`, '', `You have ${G.export.trucks}`));
+  h += '<h3>Factory and office</h3>' + shop(big);
   h += '<h3>Farm</h3>' + farmBuy();
-  if (G.export && G.export.trucks < EXPORT.maxTrucks) h += `<h3>Trucks</h3><div class="mrow"><div><b>Export truck</b><small>Carries ${EXPORT.truckCap} cartons. You have ${G.export.trucks}.</small></div><div class="seg"><button data-a="truck" ${G.money < price(EXPORT.truckPrice) ? 'disabled' : ''}>Buy ${money(price(EXPORT.truckPrice))}</button></div></div>`;
   return h + premisesBox();
 }
 function equipTable() {
-  // Varje nivå har en egen rad: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
-  const row = (kind, list, cur, i, label) => {
+  // Varje nivå har ett eget kort: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
+  const one = (kind, list, cur, i, label) => {
     const c = list[i], o = G.orders.find((x) => x.kind === kind && x.lv === i), p = price(c.price);
-    const st = i <= cur ? '<span class="ok">Owned</span>' : o ? (o.arrived ? '<span class="ok">At the office, pick it up with Q</span>' : `<span class="dim">On its way · ${eta(o)}</span>`)
-      : `<div class="seg"><button data-a="${kind === 'carry' ? 'carry' : 'bpack'}" data-v="${i}" ${G.money < p ? 'disabled' : ''}>Buy · ${money(p)}</button></div>`;
-    return `<div class="mrow"><div><b>${c.n}</b><small>${label(c)}</small></div>${st}</div>`;
+    const st = i <= cur ? owned() : o ? (o.arrived ? '<span class="ok">At the office, pick it up</span>' : `<span class="dim">On its way · ${eta(o)}</span>`)
+      : `<button data-a="${kind === 'carry' ? 'carry' : 'bpack'}" data-v="${i}" ${G.money < p ? 'disabled' : ''}>🛒 ${money(p)}</button>`;
+    return card(`${kind}:${i}`, c.n, label(c), st, '', '', i <= cur ? 'own' : '');
   };
   const cur = G.equip.carry, bp = G.equip.pack || 0;
-  let h = `<h3>Carrying</h3><p class="dim">Without a conveyor belt you carry everything between the stations (Q). Now: ${CARRY[cur].n.toLowerCase()}${bp ? ` and ${BACKPACKS[bp].n.toLowerCase()}` : ''}, ${carryCap()} at a time. A better one replaces the one you have.</p>`;
-  for (let i = 1; i < CARRY.length; i++) h += row('carry', CARRY, cur, i, (c) => `In your hands: carry ${c.cap}`);
-  h += '<p class="dim">Backpacks work together with the basket or crate.</p>';
-  for (let i = 1; i < BACKPACKS.length; i++) h += row('pack', BACKPACKS, bp, i, (c) => `On your back: +${c.cap}`);
-  return h;
+  const cards = [];
+  for (let i = 1; i < CARRY.length; i++) cards.push(one('carry', CARRY, cur, i, (c) => `In your hands: carry ${c.cap}`));
+  for (let i = 1; i < BACKPACKS.length; i++) cards.push(one('pack', BACKPACKS, bp, i, (c) => `On your back: +${c.cap}, works with a basket or crate`));
+  return `<h3>Carrying</h3><p class="dim">Without a conveyor belt you carry everything between the stations. Now: ${CARRY[cur].n.toLowerCase()}${bp ? ` and ${BACKPACKS[bp].n.toLowerCase()}` : ''}, ${carryCap()} at a time.</p>` + shop(cards);
 }
 
 // Vilka delar väntar trasiga maskiner på just nu?
@@ -115,22 +124,21 @@ const usedIn = (id) => [...new Set(lines.filter(Boolean).flatMap((l) => l.st.fil
 function suppliesTable() {
   const fl = FLAVORS.map((f, i) => i).filter((i) => partOpen('flavor', i));
   const inc = (it, f) => G.orders.filter((o) => o.kind === 'supply' && o.item === it && (it !== 'spice' || o.f === f)).reduce((a, o) => a + o.n, 0);
-  const row = (name, sub, have, it, f, c) => `<tr><td><b>${name}</b><small class="dim">${sub}</small></td><td>${have} in storage${inc(it, f) ? `, ${inc(it, f)} on the way` : ''}</td><td><button data-a="supply" data-t="${it}" data-v="${f}" ${G.money < c ? 'disabled' : ''}>Buy · ${money(c)}</button></td></tr>`;
-  return `<h3>Seasoning and frying oil</h3><p class="dim">The seasoning drum uses one serving per bag. Hold E at the drum to refill it. Frying oil wears out batch by batch and the chips get worse. Hold E at the fryer to change the oil, or filter it (cheaper, but it only lasts ${CONSUME.maxFilters} times).</p><table class="fin parts">` +
-    fl.map((f) => row(`${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings`, spiceOf(f), 'spice', f, price(Math.round(CONSUME.spicePrice * FLAVORS[f].v)))).join('') +
-    row('Frying oil', 'One can, a full oil change', G.stock.oil, 'oil', 0, price(CONSUME.oilPrice)) +
-    row('Oil filter', `Removes ${Math.round(CONSUME.filterCut * 100)} % of the wear`, G.stock.filters, 'filter', 0, price(CONSUME.filterPrice)) + '</table>';
+  const one = (img, name, sub, have, it, f, c) => card(img, name, sub, `<button data-a="supply" data-t="${it}" data-v="${f}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`, '', `${have} in storage${inc(it, f) ? ` · ${inc(it, f)} on the way` : ''}`);
+  return `<h3>Seasoning and frying oil</h3><p class="dim">The seasoning drum uses one serving per bag. Hold E at the drum to refill it. Frying oil wears out batch by batch; hold E at the fryer to change it, or filter it (cheaper, but only ${CONSUME.maxFilters} times).</p>` +
+    shop(fl.map((f) => one('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings`, spiceOf(f), 'spice', f, price(Math.round(CONSUME.spicePrice * FLAVORS[f].v))))
+      .concat([one('oil', 'Frying oil', 'One can, a full oil change', G.stock.oil, 'oil', 0, price(CONSUME.oilPrice)),
+        one('filter', 'Oil filter', `Removes ${Math.round(CONSUME.filterCut * 100)} % of the wear`, G.stock.filters, 'filter', 0, price(CONSUME.filterPrice))]));
 }
 
 function partsTable() {
   const need = partsNeeded();
   const ids = Object.keys(PARTS).sort((a, b) => (need[b] || 0) - (need[a] || 0) || (usedIn(b).length > 0) - (usedIn(a).length > 0));
-  return '<table class="fin parts">' + ids.map((id) => {
+  return shop(ids.map((id) => {
     const p = PARTS[id], c = price(p.price), u = usedIn(id);
-    const tag = need[id] ? ` <span class="bad">needed by ${need[id]} machine${need[id] > 1 ? 's' : ''}</span>` : '';
-    return `<tr><td><b>${p.n}</b>${tag}<small class="dim">${u.length ? 'Fits ' + u.join(', ') : 'Not used by your machines yet'} · ${partsInStock(id)} in storage${incomingParts(id) ? `, ${incomingParts(id)} on the way` : ''}</small></td>` +
-      `<td><button data-a="part" data-p="${id}" ${G.money < c ? 'disabled' : ''}>Order 1 · ${money(c)}</button></td></tr>`;
-  }).join('') + '</table>';
+    return card('part:' + id, p.n, u.length ? 'Fits ' + u.join(', ') : 'Not used by your machines yet', `<button data-a="part" data-p="${id}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`,
+      need[id] ? `Needed by ${need[id]}` : '', `${partsInStock(id)} in storage${incomingParts(id) ? ` · ${incomingParts(id)} on the way` : ''}`, need[id] ? 'hot' : '');
+  }));
 }
 
 function orderList() {
@@ -150,10 +158,9 @@ function orderList() {
 function storageUnits() {
   // köps under Ordering, syns under Inventory
   const cnt = (id) => G.storage.filter((x) => x === id).length, pend = pendingStorage()[0], full = G.storage.length >= PLACE.slots;
-  let h = `<h3>Storage units: ${G.storage.length} of ${PLACE.slots} places</h3><p class="dim">Potatoes need somewhere to be. New units are placed along the back wall. ${full ? 'All places are taken, so a new unit replaces your smallest one.' : ''}</p>`;
+  let h = `<h3>Storage: ${G.storage.length} of ${PLACE.slots} places</h3><p class="dim">New units are placed along the back wall. ${full ? 'All places are taken, so a new unit replaces your smallest one.' : ''}</p>`;
   if (pend) h += `<p class="ok">${STORAGE_UNITS[pend.id].n} on its way · ${eta(pend)}</p>`;
-  return h + '<table class="fin parts">' + Object.entries(STORAGE_UNITS).map(([id, u]) =>
-    `<tr><td><b>${u.n}</b> <span class="dim">· holds ${u.cap} · you have ${cnt(id)}</span><small class="dim">${u.d}</small></td><td><button data-a="stor" data-t="${id}" ${canBuyStorage(id) ? '' : 'disabled'}>Buy ${money(price(u.price))}</button></td></tr>`).join('') + '</table>';
+  return h + shop(Object.entries(STORAGE_UNITS).map(([id, u]) => card('stor:' + id, u.n, `${u.d} Holds ${u.cap}.`, `<button data-a="stor" data-t="${id}" ${canBuyStorage(id) ? '' : 'disabled'}>🛒 ${money(price(u.price))}</button>`, '', `You have ${cnt(id)}`)));
 }
 
 function tabInv() {
@@ -206,43 +213,42 @@ function tabFin() {
 }
 
 function lineShop() {
-  let h = `<h3>Machines and lines</h3><p class="dim">Machines are delivered and installed at the station about ${DELIVERY.machine} seconds after you order. A machine can break each time it handles a potato: ${TIERS.slice(1).map((t) => `${t.n.toLowerCase()} about 1 in ${Math.round(1 / t.brk)}`).join(', ')}. Hand work never breaks.</p>`;
+  let h = `<h3>Machines</h3><p class="dim">Installed at the station about ${DELIVERY.machine} seconds after you order. A machine can break each time it handles a potato: ${TIERS.slice(1).map((t) => `${t.n.toLowerCase()} about 1 in ${Math.round(1 / t.brk)}`).join(', ')}. Hand work never breaks.</p>`;
   for (const l of lines) {
     if (!l) continue;
-    h += `<h4>Line ${l.i + 1}</h4>`;
-    const bp = G.orders.find((o) => o.kind === 'belt' && o.line === l.i);
-    const lp = G.lines[l.i].packer, pc = price(CARTON.packerCost);
-    h += `<div class="mrow"><div><b>Carton packer</b><small>${lp ? 'Installed: packs a carton when 12 bags of one recipe are in the crate' : 'None: you pack cartons by hand at the packing table'}</small></div>` +
-      (lp ? '<span></span>' : `<div class="seg"><button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>Buy ${money(pc)}</button></div>`) + '</div>';
-    h += `<div class="mrow"><div><b>Conveyor belt</b><small>${hasBelt(l) ? 'Installed: goods roll from station to station by themselves' : 'None: you carry everything by hand'}</small></div>` +
-      (hasBelt(l) ? '<span></span>' : bp ? `<span class="dim">On its way · ${eta(bp)}</span>` : `<div class="seg"><button data-a="belt" data-l="${l.i}" ${G.money < price(BELT_COST) ? 'disabled' : ''}>Buy belt ${money(price(BELT_COST))}</button></div>`) + '</div>';
-    h += l.st.map((s) => {
+    if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
+    const cards = l.st.map((s) => {
       const t = s.data.tier, lv = s.data.lvl, pend = pendingMachine(l.i, s.k);
-      const now = t ? `${TIERS[t].n}, level ${lv + 1}${s.broken ? ' · <span class="bad">broken</span>' : ''}` : 'Manual';
-      let ctl;
-      if (pend) ctl = `<span class="dim">${TIERS[pend.tier].n} on its way · ${eta(pend)}</span>`;
+      const now = t ? `${TIERS[t].n}, speed ${lv + 1}${s.broken ? ' · broken' : ''}` : 'Done by hand now';
+      let foot;
+      if (pend) foot = `<span class="dim">${TIERS[pend.tier].n} on its way · ${eta(pend)}</span>`;
       else {
-        ctl = '<div class="seg">' + [1, 2, 3].filter((k) => k > t).map((k) => {
+        foot = [1, 2, 3].filter((k) => k > t).map((k) => {
           const c = price(buyCost(s.k, k));
           return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d} · breaks about 1 in ${Math.round(1 / TIERS[k].brk)} potatoes" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
         }).join('');
-        if (t && lv < MAX_LEVEL) { const c = price(upgradeCost(s.k, t, lv)); ctl += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed level ${lv + 2} ${money(c)}</button>`; }
-        ctl += '</div>';
+        if (t && lv < MAX_LEVEL) { const c = price(upgradeCost(s.k, t, lv)); foot += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed ${lv + 2} · ${money(c)}</button>`; }
+        if (!foot) foot = owned();
       }
-      return `<div class="mrow"><div><b>${s.k + 1}. ${s.d.name}</b><small>${now}</small></div>${ctl}</div>`;
-    }).join('');
-    h += `<p class="dim" style="margin-top:10px"><b>Hand tools</b> sit between your hands and a machine. You use them by pressing E when the moving line is in the green: better timing gives better quality. They wear out but never break, and you never need one to buy a machine.</p>` + l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
+      return card(s.d.id === 'salj' ? 'truck' : 'm:' + s.d.id, `${s.k + 1}. ${s.d.name}`, now, foot, '', '', t ? 'own' : '');
+    });
+    const bp = G.orders.find((o) => o.kind === 'belt' && o.line === l.i), lp = G.lines[l.i].packer, pc = price(CARTON.packerCost);
+    cards.push(card('belt', 'Conveyor belt', 'Goods roll from station to station by themselves',
+      hasBelt(l) ? owned() : bp ? `<span class="dim">On its way · ${eta(bp)}</span>` : `<button data-a="belt" data-l="${l.i}" ${G.money < price(BELT_COST) ? 'disabled' : ''}>🛒 ${money(price(BELT_COST))}</button>`, '', '', hasBelt(l) ? 'own' : ''));
+    cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are in the crate',
+      lp ? owned() : `<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
+    h += shop(cards);
+    h += `<h4>Hand tools${G.lines.length > 1 ? ` · line ${l.i + 1}` : ''}</h4><p class="dim">Tools sit between your hands and a machine. Press E when the moving line is in the green: better timing, better quality. They wear out but never break.</p>`;
+    h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
       const T = TOOLS[s.d.id], tl = s.data.tool, pend = toolPending(s), c = price(T.price), fry = s.d.id === 'fry', n = tl ? tl.n || 0 : 0;
-      const st = !tl ? 'Not bought' : `${fry ? `${n} extra basket${n > 1 ? 's' : ''}` : 'Owned'}${s.data.tier ? ' · in storage while the machine runs' : ''} · ${Math.round(tl.w * 100)} % worn`;
-      let ctl = '<div class="seg">';
-      if (pend) ctl += `<span class="dim">On its way · ${eta(pend)}</span>`;
-      else if (fry ? n < T.max : !tl) ctl += `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>${fry && n ? 'Another basket' : 'Buy'} ${money(c)}</button>`;
-      if (tl && tl.w >= 0.05) { const fc = toolFixCost(s); ctl += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
-      ctl += '</div>';
-      return `<div class="mrow"><div><b>${s.k + 1}. ${T.n}</b><small>${T.d} ${st}</small></div>${ctl}</div>`;
-    }).join('');
+      let foot = '';
+      if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
+      else if (fry ? n < T.max : !tl) foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${fry && n ? 'Another' : ''} ${money(c)}</button>`;
+      if (tl && tl.w >= 0.05) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
+      if (!foot) foot = owned();
+      return card('tool:' + s.d.id, T.n, T.d, foot, '', tl ? `${fry ? `${n} extra · ` : ''}${Math.round(tl.w * 100)} % worn` : '', tl ? 'own' : '');
+    }));
   }
-  if (G.lines.length < LINE_Z.length) h += `<h3>New line</h3><button class="wide" data-a="line" ${G.money < price(LINE_COST[G.lines.length]) ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(price(LINE_COST[G.lines.length]))}</button>`;
   return h;
 }
 // Factory: se och sköta fabriken. Köp sker under Ordering.
@@ -265,12 +271,11 @@ function tabFactory() {
 
 // Lokalen och nästa steg: skjul → verkstad → fabrikshall.
 function premisesBox() {
-  const nx = PREMISES[PLACE.next];
-  let h = `<h3>Premises</h3><p>Now: ${PLACE.name}, room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} per day.</p>`;
+  const nx = PREMISES[PLACE.next], idx = Object.keys(PREMISES);
+  let h = `<h3>Premises</h3><p class="dim">Now: ${PLACE.name}, room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} a day.</p>`;
   if (!nx) return h + '<p class="dim">This is the biggest factory you can have for now.</p>';
   const c = price(nx.price);
-  return h + `<div class="mrow"><div><b>Move to: ${nx.name}</b><small>${nx.d1} Your machines, lines and belts come with you.</small></div>` +
-    `<div class="seg"><button data-a="move" ${G.money < c ? 'disabled' : ''}>Move · ${money(c)}</button></div></div>`;
+  return h + shop([card('prem:' + idx.indexOf(PLACE.next), nx.name, `${nx.d1} Your machines, lines and belts come with you.`, `<button data-a="move" ${G.money < c ? 'disabled' : ''}>🛒 Move · ${money(c)}</button>`, 'Bigger')]);
 }
 
 // Recept: vad linjerna tillverkar, receptbutik och testkök.
@@ -365,18 +370,17 @@ const days = (d) => (d === Infinity ? '–' : d >= 10 ? '10+ days' : `${d.toFixe
 // Potatisfältet (Next 8): köp, utbyggnad, maskiner och sättpotatis.
 function farmBuy() {
   const f = G.field;
-  if (!f) return `<h4>Potato field</h4><p class="dim">Grow your own potatoes on a field outside the front door. A seed potato costs about ${money(seedCost('russet') / FARM.seedPack)} and gives ${FARM.yield} potatoes after ${Math.round(FARM.grow / 60)} minutes. ${FARM.plots} plots and ${FARM.seedPack} seed potatoes included.</p><button class="wide" data-a="field" ${G.money < price(FARM.price) ? 'disabled' : ''}>Buy the field · ${money(price(FARM.price))}</button>`;
-  let h = '<h4>Potato field</h4>';
-  if (f.plots.length < FARM.plots + FARM.expandPlots) h += `<div class="mrow"><div><b>Bigger field</b><small>${FARM.expandPlots} more plots</small></div><div class="seg"><button data-a="fexpand" ${G.money < price(FARM.expandPrice) ? 'disabled' : ''}>Buy ${money(price(FARM.expandPrice))}</button></div></div>`;
-  for (const [m, n, d] of [['planter', 'Planter', 'Plants empty plots by itself, one every few seconds'], ['harvester', 'Harvester', 'Harvests ripe plots by itself and puts the potatoes in storage']]) {
-    h += `<div class="mrow"><div><b>${n}</b><small>${f[m] ? 'Working on the field' : d}</small></div>` + (f[m] ? '<span class="ok">Owned</span>' : `<div class="seg"><button data-a="fmach" data-t="${m}" ${G.money < price(FARM[m].price) ? 'disabled' : ''}>Buy ${money(price(FARM[m].price))}</button></div>`) + '</div>';
+  if (!f) return shop([card('field', 'Potato field', `Grow your own outside the front door. ${FARM.plots} plots and ${FARM.seedPack} seed potatoes included. Each seed gives ${FARM.yield} potatoes after ${Math.round(FARM.grow / 60)} minutes.`, `<button data-a="field" ${G.money < price(FARM.price) ? 'disabled' : ''}>🛒 ${money(price(FARM.price))}</button>`)]);
+  const cards = [];
+  if (f.plots.length < FARM.plots + FARM.expandPlots) cards.push(card('fexpand', 'Bigger field', `${FARM.expandPlots} more plots`, `<button data-a="fexpand" ${G.money < price(FARM.expandPrice) ? 'disabled' : ''}>🛒 ${money(price(FARM.expandPrice))}</button>`));
+  for (const [m, n, d] of [['planter', 'Planter', 'Plants empty plots by itself'], ['harvester', 'Harvester', 'Harvests ripe plots and puts the potatoes in storage']]) {
+    cards.push(card(m, n, d, f[m] ? owned() : `<button data-a="fmach" data-t="${m}" ${G.money < price(FARM[m].price) ? 'disabled' : ''}>🛒 ${money(price(FARM[m].price))}</button>`, '', '', f[m] ? 'own' : ''));
   }
-  return h;
+  return cards.length ? shop(cards) : '<p class="dim">You have everything for the farm.</p>';
 }
 function seedBuy() {
   if (!G.field) return '';
-  return `<h3>Seed potatoes</h3><table class="fin parts">` + usefulVarieties().map((v) =>
-    `<tr><td><b>${VARIETIES[v].n}</b><small class="dim">${seedsOf(v)} in storage</small></td><td><button data-a="seeds" data-t="${v}" ${G.money < seedCost(v) ? 'disabled' : ''}>${FARM.seedPack} for ${money(seedCost(v))}</button></td></tr>`).join('') + '</table>';
+  return '<h3>Seed potatoes</h3>' + shop(usefulVarieties().map((v) => card('seeds', `${FARM.seedPack} ${VARIETIES[v].n} seeds`, 'For your field', `<button data-a="seeds" data-t="${v}" ${G.money < seedCost(v) ? 'disabled' : ''}>🛒 ${money(seedCost(v))}</button>`, '', `${seedsOf(v)} in storage`)));
 }
 function tabFarm() {
   const f = G.field;

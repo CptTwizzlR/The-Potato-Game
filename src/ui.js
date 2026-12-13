@@ -87,7 +87,7 @@ function tabOrder() {
   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + `<h3>Spare parts</h3><p class="dim">Delivered about ${DELIVERY.parts} seconds after you order. A broken machine stands still until you open the hatch and fit a new part.</p>` + partsTable() + seedBuy();
   // utrustning man behåller
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
-  h += equipTable() + storageUnits() + lineShop();
+  h += equipTable() + storageUnits() + toolShop() + lineShop();
   const big = [];
   if (G.lines.length < LINE_Z.length) { const c = price(LINE_COST[G.lines.length]); big.push(card('line', `Line ${G.lines.length + 1}`, 'A new production line with its own stations', `<button data-a="line" ${G.money < c ? 'disabled' : ''}>🛒 Build · ${money(c)}</button>`)); }
   big.push(card('office:' + Math.min(lv + 1, 3), nx ? nx.n : OFFICE_LEVELS[lv].n, nx ? `${nx.d}${nx.wage ? ` Wage ${money(nx.wage)} a day.` : ''}` : OFFICE_LEVELS[lv].d,
@@ -212,6 +212,24 @@ function tabFin() {
   return h + '<p class="dim">Saving and starting over are in the menu (Esc, or Options on the controller).</p>';
 }
 
+// Handverktyg (Otto: före maskinerna i shoppen)
+function toolShop() {
+  let h = '<h3>Hand tools</h3><p class="dim">Tools sit between your hands and a machine. Press E when the moving line is in the green: better timing, better quality. They wear out but never break, and you never need one to buy a machine.</p>';
+  for (const l of lines) {
+    if (!l) continue;
+    if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
+    h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
+      const T = TOOLS[s.d.id], tl = s.data.tool, pend = toolPending(s), c = price(T.price), fry = s.d.id === 'fry', n = tl ? tl.n || 0 : 0;
+      let foot = '';
+      if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
+      else if (fry ? n < T.max : !tl) foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${fry && n ? 'Another' : ''} ${money(c)}</button>`;
+      if (tl && tl.w >= 0.05) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
+      if (!foot) foot = owned();
+      return card('tool:' + s.d.id, T.n, T.d, foot, '', tl ? `${fry ? `${n} extra · ` : ''}${Math.round(tl.w * 100)} % worn` : '', tl ? 'own' : '');
+    }));
+  }
+  return h;
+}
 function lineShop() {
   let h = `<h3>Machines</h3><p class="dim">Installed at the station about ${DELIVERY.machine} seconds after you order. A machine can break each time it handles a potato: ${TIERS.slice(1).map((t) => `${t.n.toLowerCase()} about 1 in ${Math.round(1 / t.brk)}`).join(', ')}. Hand work never breaks.</p>`;
   for (const l of lines) {
@@ -238,16 +256,6 @@ function lineShop() {
     cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are in the crate',
       lp ? owned() : `<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
     h += shop(cards);
-    h += `<h4>Hand tools${G.lines.length > 1 ? ` · line ${l.i + 1}` : ''}</h4><p class="dim">Tools sit between your hands and a machine. Press E when the moving line is in the green: better timing, better quality. They wear out but never break.</p>`;
-    h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
-      const T = TOOLS[s.d.id], tl = s.data.tool, pend = toolPending(s), c = price(T.price), fry = s.d.id === 'fry', n = tl ? tl.n || 0 : 0;
-      let foot = '';
-      if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
-      else if (fry ? n < T.max : !tl) foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${fry && n ? 'Another' : ''} ${money(c)}</button>`;
-      if (tl && tl.w >= 0.05) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
-      if (!foot) foot = owned();
-      return card('tool:' + s.d.id, T.n, T.d, foot, '', tl ? `${fry ? `${n} extra · ` : ''}${Math.round(tl.w * 100)} % worn` : '', tl ? 'own' : '');
-    }));
   }
   return h;
 }

@@ -229,8 +229,8 @@ export function updatePlayer(dt) {
 }
 
 const tmp = new THREE.Vector3();
-// Kamerasväng i tredjeperson (L1 + höger spak, eller C + mus). Läggs ovanpå figurens riktning.
-export const orbit = { yaw: 0, pitch: 0, pad: false }; // pad = L1 hålls in
+// Kamerasväng i tredjeperson (R1 + höger spak, eller C + mus). Läggs ovanpå figurens riktning.
+export const orbit = { yaw: 0, pitch: 0, pad: false }; // pad = R1 hålls in
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const shots = [[-3, 2.2, 4, 2.5, 1.8, 5.2], [3, 4, 4.5, -2, 3, 5.4], [-3.5, 1.4, 3.2, 3.5, 1.6, 3.6]];
 
@@ -246,7 +246,7 @@ export function updateCamera(dt) {
     cam.updateMatrixWorld(true);
     layoutFp();
   } else if (mode === 'tp') {
-    // släpper man L1 (eller C) glider kameran tillbaka bakom figuren
+    // släpper man R1 (eller C) glider kameran tillbaka bakom figuren
     if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
     const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
     const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);

@@ -11,7 +11,7 @@ import { PAD } from './config.js';
 // 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
 const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
 // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
-// ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, L1 + höger spak svänger kameran.
+// ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L1 tar eller lägger det man tittar på.
 const GAME_KEYS = { r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
 
 export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
@@ -149,7 +149,6 @@ function watchEvents() {
 }
 
 // Anropas varje bildruta från main.js.
-let l1Moved = false;
 export function pollGamepad(dt) {
   const gp = getPad();
   pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
@@ -176,16 +175,10 @@ export function pollGamepad(dt) {
       pad.mx = lx; pad.mz = -ly;
       pad.run = now.l3; // L3 springer
       const inv = PAD.invertY ? -1 : 1;
-      // L1 lägger ned (Otto). I tredjeperson: håll L1 och använd höger spak för att svänga kameran,
-      // släpps L1 utan att spaken rörts räknas det som lägg ned. I förstaperson lägger L1 ned direkt.
-      if (session.mode !== 'tp') { if (down.l1) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); } }
-      else {
-        if (down.l1) l1Moved = false;
-        if (now.l1 && (rx || ry)) l1Moved = true;
-        if (up.l1 && !l1Moved) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); }
-      }
-      orbit.pad = now.l1 && session.mode === 'tp' && l1Moved;
-      if (orbit.pad) { // L1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
+      // L1 plockar upp eller lägger ned det man tittar på (Otto). Håll R1 och rör höger spak för att svänga kameran i tredjeperson.
+      if (down.l1) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); }
+      orbit.pad = now.r1 && session.mode === 'tp';
+      if (orbit.pad) { // R1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
         orbit.yaw -= rx * PAD.lookSpeed * dt;
         orbit.pitch = clamp(orbit.pitch - ry * PAD.lookSpeed * 0.7 * dt * inv, -0.9, 0.8);
       } else {

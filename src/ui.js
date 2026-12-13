@@ -583,9 +583,12 @@ function renderOffice() {
   if (ns === sig) return; sig = ns;
   const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, sales: tabSales, sc: tabSupply, farm: tabFarm, fin: tabFin }[pcTab]();
   const pts = pointsLeft(me());
+  // Fast skärmstorlek (Otto): bara innehållet scrollar, så scrollen sparas när sidan ritas om.
+  const old = document.querySelector('#pBody .pcBody'), key = pcTab + (sub[pcTab] || ''), top = old && old.dataset.k === key ? old.scrollTop : 0;
   $('pBody').innerHTML = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>` +
     `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}</button>`).join('')}</div>` +
-    `<div class="pcBody">${body}</div><p class="dim">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
+    `<div class="pcBody" data-k="${key}">${body}</div><p class="dim pcFoot">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
+  $('pBody').querySelector('.pcBody').scrollTop = top;
 }
 
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.

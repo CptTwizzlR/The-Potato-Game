@@ -27,6 +27,7 @@ export const fresh = () => ({
   ...supplyChain(), ...farm(), export: null,
   storage: [...START_STORAGE], // köpt förvaring i platsordning (Next 7d)
   tree: [], // upplåsta noder i trädet (Next 14), gäller hela företaget
+  market: { sat: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
 });
 // Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
 const supplyChain = () => ({ office: 0, supplier: 'local', rules: [], contracts: [], pq: {}, nextAuto: 0 });
@@ -65,6 +66,7 @@ function load() {
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       if (!s.tree) s.tree = oldTree(s); // före Next 14 köptes recept för pengar
       if (!s.stock.spice) Object.assign(s.stock, { spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }); // före Next 15
+      if (!s.market) s.market = { sat: {}, today: {}, hist: {} }; // före Next 16
       return s;
     }
   } catch (e) { /* ingen sparning */ }

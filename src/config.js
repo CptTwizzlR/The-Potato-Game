@@ -211,6 +211,20 @@ export const EXPORT = {
   },
 };
 
+// Next 16: utbud och efterfrågan. Varje recept har en efterfrågan i påsar per dag på hemmamarknaden.
+// Säljer man mer än så faller priset, men bara vid industriella mängder (Otto: efterfrågan ska vara STOR).
+// Dyrare recept har mindre efterfrågan: demand / recipeMult^demandPow.
+export const MARKET = {
+  demand: 1500, // påsar per dag för Classic Salted på hemmamarknaden
+  demandPow: 0.8,
+  memory: 1, // dagar: hur länge marknaden minns det man sålt (utjämning med exponentiellt avtagande)
+  slope: 0.9, // hur snabbt priset faller när utbudet är större än efterfrågan
+  floor: 0.45, // lägsta prisfaktor
+  noise: 0.08, // dagligt brus i priset, ±8 %
+  exportShare: 0.5, // varje exportmarknad tål hälften så mycket som hemmamarknaden
+  history: 10, // dagar som visas i grafen
+};
+
 // Next 8: egen potatisodling på ett fält utanför ytterdörren.
 export const FARM = {
   price: 500, // låser upp fältet (dörren öppnas)

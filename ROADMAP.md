@@ -202,14 +202,14 @@ Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas ell
 - [ ] Senare: automatisk påfyllning och oljefilter som uppgradering i större lokaler. Förbrukningstal och priser i `config.js`.
 - **Klart när:** kryddtrumman och fritösen måste skötas regelbundet, och det märks i ekonomin och kvaliteten om man slarvar.
 
-### Next 16 – Marknad: utbud och efterfrågan
-Otto 2026-12-13: en utbuds- och efterfrågegraf ska styra säljpriset. Vissa chips är dyrare redan från början, men säljer man industriella mängder sjunker priset. Byggs när Otto säger kör.
-- [ ] Varje recept har ett grundpris från början, som i dag (sort, snitt, fritering, krydda och påse ger receptets värde och marknadsbetyg).
-- [ ] Varje recept har en efterfrågan per dag, men den är STOR (Otto 2026-12-13): skjulet och verkstaden märker inget, det är först med industriella volymer senare i spelet som priset börjar falla. Ju mer över efterfrågan, desto lägre pris, men aldrig under ett golvpris.
-- [ ] Mättnaden klingar av över tid, så priset hämtar sig om man säljer mindre eller byter recept. Lite slumpmässig variation per dag så att marknaden lever.
-- [ ] Ett diagram på kontorsdatorn (flik Market) per recept: pris och efterfrågan de senaste dagarna, och hur mycket man har sålt. Det visar var gränsen går innan priset faller.
-- [ ] Gäller både försäljning i skåpbilen, grossister och export. Varje exportmarknad har en egen efterfrågan, så att det lönar sig att sprida försäljningen.
-- [ ] Alla tal (efterfrågan per recept, hur snabbt priset faller, hur snabbt det hämtar sig, golvpris) i `config.js`.
+### Next 16 – Marknad: utbud och efterfrågan ✅
+Otto 2026-12-13: en utbuds- och efterfrågegraf ska styra säljpriset. Vissa chips är dyrare redan från början, men säljer man industriella mängder sjunker priset.
+- [x] Varje recept har ett grundpris från början, som i dag (sort, snitt, fritering, krydda och påse ger receptets värde och marknadsbetyg).
+- [x] Varje recept har en efterfrågan per dag, men den är STOR (Otto 2026-12-13): skjulet och verkstaden märker inget, det är först med industriella volymer senare i spelet som priset börjar falla. Ju mer över efterfrågan, desto lägre pris, men aldrig under ett golvpris.
+- [x] Mättnaden klingar av över tid, så priset hämtar sig om man säljer mindre eller byter recept. Lite slumpmässig variation per dag så att marknaden lever.
+- [x] Ett diagram på kontorsdatorn (flik Market) per recept: pris och efterfrågan de senaste dagarna, och hur mycket man har sålt. Det visar var gränsen går innan priset faller.
+- [x] Gäller både försäljning i skåpbilen, grossister och export. Varje exportmarknad har en egen efterfrågan, så att det lönar sig att sprida försäljningen.
+- [x] Alla tal (efterfrågan per recept, hur snabbt priset faller, hur snabbt det hämtar sig, golvpris) i `config.js`.
 - **Klart när:** man ser i diagrammet hur priset faller när man säljer stora mängder av samma chips, och det lönar sig att ha flera recept och marknader.
 
 ## Idéer (inte Next-steg)
@@ -261,3 +261,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 14 omskriven på Ottos begäran: erfarenhet per färdighet från att göra saker (learn by doing), nivåer ger poäng till trädet på datorn. Inte byggt.
 - 2026-12-13: Next 14 klar: färdigheter med XP per steg (`src/skills.js`, `SKILLS`, `SKILL` och `SKILL_TREE` i config.js). Ny flik Skills på datorn. Receptbutiken är ersatt av trädet: ett recept är ditt när alla delar är upplåsta. Gamla sparningar får noder för de recept de redan äger.
 - 2026-12-13: Next 15 klar: kryddbehållare per kryddtrumma (en portion per påse, fylls med håll E), frityrolja som slits och sänker kvaliteten, byts eller filtreras med håll E. Krydda, olja och filter köps under Purchasing. Värden i `CONSUME` i config.js. Automatisk påfyllning är kvar till senare.
+- 2026-12-13: Next 16 klar: marknaden i `src/market.js` och `MARKET` i config.js. Efterfrågan 1 500 påsar om dagen för Classic (mindre för dyrare recept), priset faller först när man säljer mer än så och hämtar sig på ungefär en dag. Gäller skåpbilen, grossister och export (egen efterfrågan per land). Ny flik Market med diagram över sålda påsar mot efterfrågan och priset per dag.

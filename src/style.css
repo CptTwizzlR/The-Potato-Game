@@ -96,3 +96,14 @@ body.pad #padKeys{display:block}body.pad #keys{display:none}
 
 /* Next 14: erfarenhetsmätare */
 .xpbar{height:8px;background:#2a2d31;border-radius:4px;overflow:hidden;margin:4px 0 2px}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#4fd6a4,#f6c418)}
+/* Next 16: marknadsgrafer */
+svg.chart{display:block;width:100%;height:auto;margin:4px 0 10px}
+svg.chart .ax{stroke:#5a5d62;stroke-width:1}
+svg.chart .tk{fill:#a9a69c;font-size:11px}
+svg.chart .lb{fill:#d6d3c8;font-size:12px;font-weight:600}
+svg.chart .bar{fill:var(--y)}
+svg.chart .bar.now{fill:var(--y);opacity:.55}
+svg.chart .dem{stroke:#d6d3c8;stroke-width:2;stroke-dasharray:6 4}
+svg.chart .pl{fill:none;stroke:var(--y);stroke-width:2}
+svg.chart .pt{fill:var(--y);stroke:var(--k);stroke-width:2}
+svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
@@ -10,6 +10,7 @@ import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
+import { marketMult, satOf, marketKey } from './market.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand } from './recipes.js';
 import { toast } from './ui.js';
 import { P } from './player.js';
@@ -188,7 +189,7 @@ function newOffer() {
   const own = ownedRecipes(), r = own[Math.floor(Math.random() * own.length)];
   const big = Math.min(4, 1 + Math.floor(G.rep / 30) + (PLACE.next ? 0 : 1));
   const n = 1 + Math.floor(Math.random() * big);
-  const ppc = Math.round(CARTON.size * bagPrice(0.9, recipeMult(r)) * (WHOLESALE.premium + repBonus()));
+  const ppc = Math.round(CARTON.size * bagPrice(0.9, recipeMult(r)) * (WHOLESALE.premium + repBonus()) * marketMult(r.id)); // Next 16: dagens marknadspris
   G.offers.push({ id: Math.floor(G.time * 10) + G.offers.length, buyer: WHOLESALE.buyers[Math.floor(Math.random() * WHOLESALE.buyers.length)], rid: r.id, n, ppc, due: gameDay() + 1 + (n > 2 ? 1 : 0), expires: G.time + DAY_LENGTH });
 }
 function updateWholesale() {
@@ -410,7 +411,7 @@ export function exportPrice(m, rid, q) {
   const mk = EXPORT.markets[m];
   if (!mk.likes.includes(rid)) return 0;
   const bonus = hotRecipe(m) === rid ? 1 + EXPORT.hotBonus : 1;
-  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid))) * mk.mult * bonus));
+  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid))) * mk.mult * bonus * marketMult(rid, m)));
 }
 export const freeTrucks = () => (G.export ? G.export.trucks - G.export.trips.length : 0);
 // Lasta automatiskt: de kartonger marknaden vill ha, mest värda först, upp till en lastbil.
@@ -425,7 +426,7 @@ function sendTruck(m) {
   if (!e || !mk || freeTrucks() < 1) return;
   const fee = price(mk.fee), pl = planLoad(m);
   if (!pl.n || G.money < fee) return;
-  for (const l of pl.load) { G.cartons[l.rid].n -= l.n; if (!G.cartons[l.rid].n) delete G.cartons[l.rid]; }
+  for (const l of pl.load) { G.cartons[l.rid].n -= l.n; if (!G.cartons[l.rid].n) delete G.cartons[l.rid]; addSale(l.rid, l.n * CARTON.size, m); }
   spend('export', fee);
   e.trips.push({ id: Math.floor(G.time * 10), m, load: pl.load, pay: pl.pay, arrive: G.time + mk.trip, back: G.time + 2 * mk.trip, paid: false });
   toast(`Truck to ${mk.n} with ${pl.n} cartons. Paid on arrival.`); save();
@@ -547,12 +548,30 @@ function finish(s, manualQ) {
   return true;
 }
 
+// ---------- marknaden (Next 16) ----------
+// Lådans värde med dagens marknadspris per recept.
+export const crateValue = (crate) => salePrice(crate.reduce((a, c) => a + c.p * marketMult(c.rid), 0));
+// Registrera en försäljning: marknaden mättas (m = exportmarknad, annars hemmamarknaden).
+function addSale(rid, n, m, f) {
+  const key = marketKey(rid, m);
+  G.market.sat[key] = { s: satOf(key) + n, t: G.time };
+  if (!m) { const t = G.market.today[rid] || (G.market.today[rid] = { n: 0, v: 0 }); t.n += n; t.v += n * f; }
+}
+function closeMarketDay(d) {
+  const ids = new Set(ownedRecipes().map((r) => r.id).concat(Object.keys(G.market.today)));
+  for (const rid of ids) {
+    const t = G.market.today[rid], h = G.market.hist[rid] || (G.market.hist[rid] = []);
+    h.push({ d, n: t ? t.n : 0, f: +(t && t.n ? t.v / t.n : marketMult(rid)).toFixed(3) });
+    while (h.length > MARKET.history) h.shift();
+  }
+  G.market.today = {};
+}
+
 function sellCrate(line) {
   const n = line.crate.length;
   if (!n) return 0;
-  let sum = 0;
-  for (const c of line.crate) { sum += c.p; G.qs.push(c.q); }
-  sum = salePrice(sum);
+  const sum = crateValue(line.crate);
+  for (const c of line.crate) { addSale(c.rid, 1, null, marketMult(c.rid)); G.qs.push(c.q); }
   while (G.qs.length > 12) G.qs.shift();
   earn(sum); G.sold += n;
   line.crate.length = 0;
@@ -721,7 +740,7 @@ export function act(type, a = {}) {
       const c = G.cartons[d.rid], pay = salePrice(Math.round(d.ppc * d.n * (0.8 + 0.2 * c.q)));
       c.n -= d.n; if (!c.n) delete G.cartons[d.rid];
       G.deals.splice(i, 1);
-      earn(pay); G.sold += d.n * CARTON.size;
+      earn(pay); G.sold += d.n * CARTON.size; addSale(d.rid, d.n * CARTON.size, null, marketMult(d.rid));
       G.rep = Math.min(100, G.rep + WHOLESALE.repWin);
       toast(`${d.buyer} paid ${money(pay)} for ${d.n} carton${d.n > 1 ? 's' : ''}. Reputation ${G.rep}.`);
       save(); break;
@@ -819,6 +838,7 @@ export function act(type, a = {}) {
       const total = Object.values(b).reduce((x, y) => x + y, 0);
       const t = G.today, out = Object.values(t.out).reduce((x, y) => x + y, 0);
       G.days.push({ day: t.day, income: t.income, expenses: out, used: t.used || 0 });
+      closeMarketDay(t.day);
       if (G.days.length > 14) G.days.shift();
       G.today = newLedger(gameDay());
       toast(`Day ${gameDay()} begins. Rent and bills paid: ${money(total)}`);

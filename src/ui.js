@@ -4,13 +4,14 @@ import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgrad
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage } from './logic.js';
+import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
 import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
-import { SKILLS, SKILL, SKILL_TREE } from './config.js';
+import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
+import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -42,7 +43,7 @@ const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
-const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['skill', 'Skills'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
+const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['skill', 'Skills'], ['mkt', 'Market'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
 let pcTab = 'buy';
 const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
@@ -335,6 +336,59 @@ function tabSkills() {
   return h;
 }
 
+// ---------- Next 16: marknaden ----------
+const pct = (f) => `${Math.round(f * 100)} %`;
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const priceClass = (f) => (f < 0.97 ? 'neg' : f > 1.03 ? 'ok' : '');
+// Stapeldiagram: sålda påsar per dag mot efterfrågan (samma enhet, en axel).
+function soldChart(rid, D, hist) {
+  const days = hist.concat([{ d: gameDay(), n: soldToday(rid), today: true }]);
+  const W = 520, H = 120, L = 46, B = 18, T = 8, top = Math.max(D * 1.25, ...days.map((x) => x.n)) || 1;
+  const bw = (W - L - 8) / MARKET.history - 2, y = (v) => T + (H - T - B) * (1 - v / top), x0 = W - 8 - days.length * (bw + 2);
+  let g = `<line x1="${L}" x2="${W - 4}" y1="${y(0)}" y2="${y(0)}" class="ax"/>` +
+    `<text x="${L - 6}" y="${y(0) + 4}" class="tk" text-anchor="end">0</text><text x="${L - 6}" y="${y(top) + 4}" class="tk" text-anchor="end">${fmt(top)}</text>`;
+  days.forEach((dd, i) => {
+    const bx = x0 + i * (bw + 2), by = y(dd.n), h = Math.max(dd.n ? 1.5 : 0, y(0) - by);
+    g += `<g class="hit"><rect x="${bx - 1}" y="${T}" width="${bw + 2}" height="${H - T - B}" fill="transparent"/>` +
+      `<rect x="${bx}" y="${y(0) - h}" width="${bw}" height="${h}" rx="2" class="${dd.today ? 'bar now' : 'bar'}"/>` +
+      `<text x="${bx + bw / 2}" y="${H - 4}" class="tk" text-anchor="middle">${dd.today ? 'today' : dd.d}</text>` +
+      `<title>Day ${dd.d}${dd.today ? ' (so far)' : ''}: ${fmt(dd.n)} bags sold · demand ${fmt(D)} a day</title></g>`;
+  });
+  g += `<line x1="${L}" x2="${W - 4}" y1="${y(D)}" y2="${y(D)}" class="dem"><title>Demand: ${fmt(D)} bags a day</title></line>` +
+    `<text x="${L + 4}" y="${y(D) - 4}" class="lb">Demand ${fmt(D)} a day</text>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Bags sold per day compared with demand">${g}</svg>`;
+}
+// Linjediagram: priset man fick, i procent av grundpriset.
+function priceChart(hist) {
+  if (hist.length < 2) return '';
+  const W = 520, H = 70, L = 46, T = 8, B = 14, lo = MARKET.floor, hi = 1 + MARKET.noise + 0.02;
+  const x = (i) => L + 6 + (i * (W - L - 18)) / (hist.length - 1), y = (f) => T + (H - T - B) * (1 - (f - lo) / (hi - lo));
+  let g = `<line x1="${L}" x2="${W - 4}" y1="${y(1)}" y2="${y(1)}" class="ax"/><text x="${L - 6}" y="${y(1) + 4}" class="tk" text-anchor="end">100 %</text>` +
+    `<text x="${L - 6}" y="${y(lo) + 4}" class="tk" text-anchor="end">${pct(lo)}</text>` +
+    `<polyline points="${hist.map((p, i) => `${x(i)},${y(p.f)}`).join(' ')}" class="pl"/>`;
+  hist.forEach((p, i) => { g += `<g class="hit"><circle cx="${x(i)}" cy="${y(p.f)}" r="9" fill="transparent"/><circle cx="${x(i)}" cy="${y(p.f)}" r="4" class="pt"/><title>Day ${p.d}: price ${pct(p.f)} of base</title></g>`; });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Price per day in percent of the base price">${g}</svg>`;
+}
+function tabMarket() {
+  let h = `<h3>Supply and demand</h3><p class="dim">Each recipe has a daily demand on the home market. Sell more than that and the price starts to fall, so it matters once you produce at industrial scale. Fancier recipes sell for more per bag but fewer people buy them. The market forgets about a day after you stop flooding it.</p>`;
+  for (const r of ownedRecipes()) {
+    const D = demandOf(r.id), f = marketMult(r.id), hist = historyOf(r.id), base = bagPrice(1, recipeMult(r));
+    h += `<h4>${r.n}</h4><table class="fin"><tr><td>Price now <small class="dim">top-quality bag, before sales bonuses</small></td><td><span class="${priceClass(f)}">${pct(f)}</span> · ${money(Math.round(base * f))} a bag</td></tr>` +
+      `<tr><td>Demand</td><td>${fmt(D)} bags a day</td></tr><tr><td>You sell <small class="dim">rolling rate</small></td><td>${fmt(rateOf(r.id))} a day · ${fmt(soldToday(r.id))} today</td></tr></table>` +
+      soldChart(r.id, D, hist) + priceChart(hist);
+  }
+  const used = Object.entries(EXPORT.markets).filter(([, mk]) => mk.likes.some((rid) => owns(rid)));
+  if (G.export && used.length) {
+    h += `<h3>Export markets</h3><p class="dim">Each country has its own demand, ${Math.round(MARKET.exportShare * 100)} % of the home market's.</p><table class="fin">`;
+    for (const [m, mk] of used) for (const rid of mk.likes.filter((x) => owns(x))) {
+      const fm = marketMult(rid, m);
+      h += `<tr><td>${mk.n} · ${recipeById(rid).n} <small class="dim">demand ${fmt(demandOf(rid, m))} bags a day</small></td><td class="${priceClass(fm)}">${pct(fm)}</td></tr>`;
+    }
+    h += '</table>';
+  }
+  return h;
+}
+
 function tabExport() {
   const e = G.export;
   if (!e) return `<h3>Export</h3><p class="dim">Send trucks full of cartons to other countries. Each market wants its own recipes and pays much more than the shops, but the trip takes time and costs money. A truck carries ${EXPORT.truckCap} cartons.</p><button class="wide" data-a="exp" ${G.money < price(EXPORT.price) ? 'disabled' : ''}>Sign an export deal · ${money(price(EXPORT.price))} (first truck included)</button>`;
@@ -354,10 +408,10 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, pcTab === 'mkt' ? [Math.floor(G.time / 5), G.market.today] : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
   if (ns === sig) return; sig = ns;
-  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, skill: tabSkills, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
+  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, skill: tabSkills, mkt: tabMarket, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
   $('pBody').innerHTML = `<div class="pcHead"><b>SpudOS</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div>` +
     `<div class="tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="pcBody">${body}</div><p class="dim">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
@@ -523,9 +577,9 @@ function promptText() {
     return room ? `<b>Q</b> take a potato from the sack ${stock}${tail}` : `Your hands are full. Take the potato to peeling.${tail}`;
   }
   if (s.k === 6) {
-    const n = s.line.crate.length, sum = s.line.crate.reduce((a, x) => a + x.p, 0);
+    const n = s.line.crate.length, sum = crateValue(s.line.crate);
     const q = fit ? `<b>Q</b> put ${fit} bag${fit > 1 ? 's' : ''} in the crate` : '';
-    return n ? `${q}${q ? sep : ''}<b>Hold E</b> sell the crate: ${n} bags, ${money(salePrice(sum))}${tail}${bar}` : (q || 'The crate is empty') + tail;
+    return n ? `${q}${q ? sep : ''}<b>Hold E</b> sell the crate: ${n} bags, ${money(sum)}${tail}${bar}` : (q || 'The crate is empty') + tail;
   }
   if (belt) { // handarbete vid bandet: varorna kommer själva
     if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${svc}${tail}`;

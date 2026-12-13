@@ -13,7 +13,8 @@ import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBloc
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
-import { QUALITY, BUYERS, SALES } from './config.js';
+import { QUALITY, BUYERS, SALES, SEASON } from './config.js';
+import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { repOf, boughtToday, takes, exclusive, contractOf, canReach, contractOffer } from './sales.js';
 
 const $ = (id) => document.getElementById(id);
@@ -294,10 +295,20 @@ function fieldSection() {
   return h;
 }
 
+// Next 18: säsong, väder och prognos.
+const pctDiff = (f) => (Math.abs(f - 1) < 0.005 ? 'normal' : f > 1 ? `+${Math.round((f - 1) * 100)} %` : `−${Math.round((1 - f) * 100)} %`);
+function seasonSection() {
+  const s = seasonOf();
+  let h = `<h3>${s.n}, year ${yearOf()}</h3><p class="dim">Each season lasts ${SEASON.days} days. Potatoes are cheapest after the autumn harvest and dearest in spring. People buy the most chips in summer and at weekends. ${s.plant ? 'Rain and sun make the field grow faster, heat and frost slow it down.' : 'The ground is frozen, so nothing can be planted until spring.'}${badHarvest() ? ' <span class="bad">Poor harvest this year: potatoes cost more.</span>' : ''}</p>`;
+  h += '<table class="fin"><tr><td><b>Forecast</b></td><td><span class="dim">potato price · chip demand · field growth</span></td></tr>' + forecastDays(4).map((f, i) =>
+    `<tr><td>${i ? `Day ${f.d}` : 'Today'} · ${f.s.n} · ${f.w.n}${f.weekend ? ' · weekend' : ''}</td><td>${pctDiff(potatoSeason(f.d))} · ${pctDiff(demandSeason(f.d))} · ${f.s.plant ? pctDiff(f.s.grow * f.w.grow) : 'frozen'}</td></tr>`).join('') + '</table>';
+  return h;
+}
+
 function tabSupply() {
   const lv = G.office, cur = OFFICE_LEVELS[lv], nx = OFFICE_LEVELS[lv + 1], vs = usefulVarieties();
   if (!vs.includes(scVar)) scVar = 'russet';
-  let h = `<h3>Office: ${cur.n}</h3><p class="dim">${cur.d}</p>`;
+  let h = seasonSection() + `<h3>Office: ${cur.n}</h3><p class="dim">${cur.d}</p>`;
   if (nx) h += `<div class="mrow"><div><b>Upgrade to ${nx.n}</b><small>${nx.d}${nx.wage ? ` Wage ${money(nx.wage)} a day.` : ''}</small></div><div class="seg"><button data-a="office" ${G.money < price(nx.price) ? 'disabled' : ''}>Upgrade ${money(price(nx.price))}</button></div></div>`;
   h += '<h3>Suppliers</h3><p class="dim">Your orders and the clerk\'s orders go to the selected supplier. Better potatoes give better bags.</p><table class="fin parts">' +
     Object.entries(SUPPLIERS).map(([id, p]) => `<tr><td><b>${p.n}</b><small class="dim">${p.d} Price ${pctTxt(p.price)} · quality ${Math.round(p.q * 100)} % · delivery ${p.eta} s</small></td>` +
@@ -454,7 +465,7 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, pcTab === 'mkt' ? [Math.floor(G.time / 5), G.market.today] : 0, pcTab === 'sales' ? [G.sales, recentPct()] : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, pcTab === 'mkt' ? [Math.floor(G.time / 5), G.market.today] : 0, pcTab === 'sales' ? [G.sales, recentPct()] : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(),
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
   if (ns === sig) return; sig = ns;
   const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, skill: tabSkills, sales: tabBuyers, mkt: tabMarket, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
@@ -580,6 +591,7 @@ function promptText() {
   if (s === 'office') return '<b>E</b> use the office computer';
   if (s.plot) {
     const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;
+    if (!d.v && !canPlant()) return 'The ground is frozen. You can plant again in spring.';
     if (!d.v) return Object.values(G.seeds).some((n) => n > 0) ? `<b>Hold E</b> plant a seed potato <span class="dim">(${Object.values(G.seeds).reduce((a, b) => a + b, 0)} left)</span>${pb}` : 'No seed potatoes. Order them at the office computer (Supply chain).';
     if (growth(d) < 1) return `${VARIETIES[d.v].n} growing · ready in ${growLeft(d)} s <div class="pb"><i style="width:${Math.round(growth(d) * 100)}%"></i></div>`;
     return `<b>Hold E</b> harvest ${FARM.yield} ${VARIETIES[d.v].n} potatoes${pb}`;
@@ -657,7 +669,7 @@ export function updateHUD(dt) {
   $('hMoney').textContent = money(G.money);
   $('hMoney').classList.toggle('neg', G.money < 0);
   const f = (G.time % DAY_LENGTH) / DAY_LENGTH, mins = Math.floor((6 * 60 + f * 24 * 60) % (24 * 60));
-  $('hDayL').textContent = 'Day ' + gameDay();
+  $('hDayL').textContent = `Day ${gameDay()} · ${seasonOf().n} · ${weather().n}`; // Next 18
   $('hClock').textContent = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
   $('hPot').textContent = potTotal();
   $('hBags').textContent = G.sold;

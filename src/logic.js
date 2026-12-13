@@ -13,6 +13,7 @@ import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey } from './market.js';
 import { qualityPct, gradeOf, gradePrice } from './quality.js';
 import { routeCrate, contractOf, contractOffer } from './sales.js';
+import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand } from './recipes.js';
 import { toast } from './ui.js';
 import { P } from './player.js';
@@ -361,7 +362,7 @@ export const incomingOf = (v) => G.orders.filter((o) => o.kind === 'potatoes' &&
 
 // ---------- supply chain (Next 9) ----------
 // Pris för en potatispack från en leverantör. disc = kontraktsrabatt.
-export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * (1 - disc)));
+export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * (1 - disc) * potatoSeason())); // Next 18: säsongens potatispris
 // Kontrakt: styckpriset från närmaste större pack, minus kontraktsrabatten.
 export function contractCost(c) {
   const p = POTATO_PACKS.find((x) => x.n >= c.n) || POTATO_PACKS[POTATO_PACKS.length - 1];
@@ -466,15 +467,16 @@ function updateExport() {
 // ---------- odling (Next 8) ----------
 // Fältet ligger utanför ytterdörren. Sätt en sättpotatis per ruta (håll E), vänta, skörda (håll E).
 const growTime = () => FARM.grow * (hasClass('farmer') ? CLASSES.farmer.farm : 1); // Farmer på gården: allt växer 10 % snabbare
-export const growth = (d) => (d && d.v ? Math.min(1, (G.time - d.at) / growTime()) : 0);
+// Next 18: växten räknas upp i farmAuto med säsongens och vädrets fart (d.g = 0–1). Äldre rutor räknas från planteringstiden.
+export const growth = (d) => (d && d.v ? (d.g !== undefined ? d.g : Math.min(1, (G.time - d.at) / growTime())) : 0);
 export const seedsOf = (v) => G.seeds[v] || 0;
 export const seedCost = (v) => price(seedPrice(Math.round(FARM.seedPrice * VARIETIES[v].cost)));
-export const growLeft = (d) => Math.max(0, Math.ceil(growTime() * (1 - growth(d))));
+export const growLeft = (d) => Math.max(0, Math.ceil((growTime() * (1 - growth(d))) / Math.max(0.05, growSeason())));
 const plantVariety = () => (seedsOf(G.field.v) > 0 ? G.field.v : Object.keys(G.seeds).find((v) => G.seeds[v] > 0) || null);
 function plant(i) {
   const d = G.field.plots[i], v = plantVariety();
-  if (!d || d.v || !v) return false;
-  G.seeds[v]--; d.v = v; d.at = G.time;
+  if (!d || d.v || !v || !canPlant()) return false; // Next 18: på vintern är marken frusen
+  G.seeds[v]--; d.v = v; d.at = G.time; d.g = 0;
   return true;
 }
 const farmYield = () => FARM.yield + (hasEff('greenthumb') ? 2 : 0); // Green thumb
@@ -492,6 +494,8 @@ function farmWork(i, dt) {
   if (!d || !p) return;
   const hold = !d.v ? FARM.plantHold : growth(d) >= 1 ? FARM.harvestHold : 0;
   if (!hold || (!d.v && !plantVariety())) { p.prog = 0; return; }
+  if (!d.v && !canPlant()) { p.prog = 0; if (!farmWork.warned) toast('The ground is frozen. Plant again in spring.'); farmWork.warned = true; return; }
+  farmWork.warned = false;
   P.stamp = P.stamp || 0.25;
   p.prog = (p.prog || 0) + (dt * farmSpeed() * skillSpeed('farm')) / hold;
   if (p.prog < 1) return;
@@ -504,6 +508,8 @@ function farmWork(i, dt) {
 function farmAuto(dt) {
   const f = G.field;
   if (!f) return;
+  const gs = (dt * growSeason()) / growTime();
+  for (const d of f.plots) if (d.v && growth(d) < 1) d.g = Math.min(1, growth(d) + gs);
   for (const [key, m, fn, want] of [['planter', FARM.planter, plant, (d) => !d.v], ['harvester', FARM.harvester, harvest, (d) => d.v && growth(d) >= 1]]) {
     if (!f[key]) continue;
     session[key + 'T'] = (session[key + 'T'] || 0) + dt;
@@ -897,6 +903,7 @@ export function act(type, a = {}) {
       G.days.push({ day: t.day, income: t.income, expenses: out, used: t.used || 0 });
       closeMarketDay(t.day);
       closeSalesDay();
+      if (dayInSeason() === 1) toast(`${seasonOf().n} begins. ${seasonOf().plant ? '' : 'The ground is frozen, no planting until spring. '}${seasonOf().id === 'autumn' && badHarvest() ? 'Poor harvest this year: potatoes cost more.' : ''}`);
       if (G.days.length > 14) G.days.shift();
       G.today = newLedger(gameDay());
       toast(`Day ${gameDay()} begins. Rent and bills paid: ${money(total)}`);

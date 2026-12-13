@@ -260,6 +260,25 @@ export const SALES = {
   agentPrice: 1200, agentWage: 40, commission: 0.06, // säljagent: väljer bästa köpare per påse och skriver avtal själv
 };
 
+// Next 18: säsonger och väder. Ett år = 4 säsonger × days speldagar. Spelet börjar på våren.
+// potato = faktor på potatispriset, demand = faktor på chipsens efterfrågan, grow = växtfart på fältet, plant = går att sätta potatis.
+export const SEASON = {
+  days: 3,
+  list: [
+    { id: 'spring', n: 'Spring', potato: 1.25, demand: 1, grow: 1.1, plant: true, w: { sun: 0.35, cloud: 0.3, rain: 0.35 } },
+    { id: 'summer', n: 'Summer', potato: 1.1, demand: 1.25, grow: 1.2, plant: true, w: { sun: 0.5, cloud: 0.2, rain: 0.15, heat: 0.15 } },
+    { id: 'autumn', n: 'Autumn', potato: 0.8, demand: 0.95, grow: 0.9, plant: true, w: { sun: 0.2, cloud: 0.4, rain: 0.4 } },
+    { id: 'winter', n: 'Winter', potato: 1, demand: 0.85, grow: 0.5, plant: false, w: { cloud: 0.3, snow: 0.45, frost: 0.25 } },
+  ],
+  weekend: 1.15, // dag 6 och 7 i varje vecka säljer mer
+  badHarvest: 0.3, badHarvestPrice: 1.2, // chans per år för dålig skörd, då är potatisen dyrare från hösten och ett år framåt
+  // grow = växtfart, light = dagsljus genom fönstren
+  weather: {
+    sun: { n: 'Sunny', grow: 1.15, light: 1.1 }, cloud: { n: 'Cloudy', grow: 1, light: 0.75 }, rain: { n: 'Rain', grow: 1.3, light: 0.55 },
+    heat: { n: 'Heatwave', grow: 0.7, light: 1.2 }, snow: { n: 'Snow', grow: 0.3, light: 0.7 }, frost: { n: 'Frost', grow: 0.4, light: 0.85 },
+  },
+};
+
 // Next 8: egen potatisodling på ett fält utanför ytterdörren.
 export const FARM = {
   price: 500, // låser upp fältet (dörren öppnas)

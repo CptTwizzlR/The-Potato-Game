@@ -225,14 +225,14 @@ Otto 2026-12-13: man ska kunna välja vilka företag man säljer chipsen till oc
 - [x] Alla tal (köpare, priser, volymer, provision, straff) i `config.js`.
 - **Klart när:** man kan välja och byta köpare på datorn, skriva ett avtal med en köpare och leverera mot det, och det spelar roll vem man knyter sig till.
 
-### Next 18 – Säsonger och väder
-Otto 2026-12-13: säsonger och väder, absolut. Byggs när Otto säger kör.
-- [ ] Året har fyra säsonger med ett bestämt antal speldagar var. Säsong och väder syns på HUD:en och på datorn.
-- [ ] Potatispriset svänger med skördarna: billigt efter skörden på hösten, dyrt på våren när lagren tar slut. Dålig skörd (torka, regn) ger högre priser ett tag.
-- [ ] Efterfrågan på chips toppar på sommaren och på helger och högtider, och är lägre mitt i veckan och på vintern. Påverkar efterfrågan från Next 16.
-- [ ] Vädret påverkar det egna fältet (Next 8): regn och sol ger snabbare växt, frost och torka ger sämre skörd. Man kan bara sätta potatis under vissa säsonger.
-- [ ] Synligt väder utanför fönstren och vid fältet (regn, snö, sol), och en enkel prognos på datorn så att man kan planera inköp.
-- [ ] Alla tal (säsongslängd, prissvängningar, väderchanser) i `config.js`.
+### Next 18 – Säsonger och väder ✅
+Otto 2026-12-13: säsonger och väder, absolut.
+- [x] Året har fyra säsonger med ett bestämt antal speldagar var. Säsong och väder syns på HUD:en och på datorn.
+- [x] Potatispriset svänger med skördarna: billigt efter skörden på hösten, dyrt på våren när lagren tar slut. Dålig skörd (torka, regn) ger högre priser ett tag.
+- [x] Efterfrågan på chips toppar på sommaren och på helger och högtider, och är lägre mitt i veckan och på vintern. Påverkar efterfrågan från Next 16.
+- [x] Vädret påverkar det egna fältet (Next 8): regn och sol ger snabbare växt, frost och torka ger sämre skörd. Man kan bara sätta potatis under vissa säsonger.
+- [x] Synligt väder utanför fönstren och vid fältet (regn, snö, sol), och en enkel prognos på datorn så att man kan planera inköp.
+- [x] Alla tal (säsongslängd, prissvängningar, väderchanser) i `config.js`.
 - **Klart när:** man märker skillnad mellan säsongerna i både potatispris och försäljning, och det lönar sig att planera inköp och odling efter dem.
 
 ### Next 19 – Kvalitetsnivåer ✅
@@ -299,3 +299,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 18 säsonger och väder och Next 19 kvalitetsnivåer inlagda i roadmapen på Ottos begäran, inte byggda.
 - 2026-12-13: Next 19 klar (byggd före 17 och 18, eftersom köparna behöver nivåerna): kvalitet i procent per påse i `src/quality.js` och `QUALITY` i config.js. Fyra delar: hantering, maskiner, färdigheter och recept. Start för hand ger runt 10 %. Nivå 1–10 syns på HUD:en, i fliken Production och på kartongerna, och priset går från 80 % till 135 %. Kartonger sparas per nivå. Köparnas krav kommer i Next 17.
 - 2026-12-13: Next 17 klar: sju köpare i `BUYERS` (från hörnbutik till restaurangkoncern) med kvalitetskrav, pris, volym och recept. Ny flik Buyers där man väljer vem skåpbilen säljer till, skriver 7-dagarsavtal (vanliga eller exklusiva) och anlitar en säljagent. Logik i `src/sales.js`, värden i `SALES`. Grossisternas kartongordrar finns kvar som förut.
+- 2026-12-13: Next 18 klar: fyra säsonger à 3 speldagar i `src/season.js` och `SEASON` i config.js. Potatispriset följer skörden (−20 % på hösten, +25 % på våren, dålig skörd vissa år), efterfrågan på chips toppar på sommaren och helger, vädret styr växtfarten på fältet och på vintern går det inte att sätta potatis. Regn och snö syns utomhus (`src/weather.js`) och dagsljuset genom fönstren följer vädret. HUD:en visar säsong och väder, prognosen ligger under Supply chain.

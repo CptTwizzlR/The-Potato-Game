@@ -7,12 +7,14 @@
 import { G } from './state.js';
 import { MARKET, DAY_LENGTH } from './config.js';
 import { recipeById, recipeMult } from './recipes.js';
+import { demandSeason } from './season.js';
 
 const tau = () => MARKET.memory * DAY_LENGTH;
 const day = () => Math.floor(G.time / DAY_LENGTH) + 1;
 
 // Efterfrågan i påsar per dag. Exportmarknader tål en andel av hemmamarknaden.
-export const demandOf = (rid, m) => Math.round((MARKET.demand / Math.pow(recipeMult(recipeById(rid)), MARKET.demandPow)) * (m ? MARKET.exportShare : 1));
+// Next 18: säsong och helg ändrar efterfrågan (gäller hemmamarknaden och export).
+export const demandOf = (rid, m, day) => Math.round((MARKET.demand / Math.pow(recipeMult(recipeById(rid)), MARKET.demandPow)) * (m ? MARKET.exportShare : 1) * demandSeason(day));
 export const marketKey = (rid, m) => (m ? `m:${m}:${rid}` : rid);
 
 // Hur mycket marknaden "har kvar" av det man sålt, i påsar.

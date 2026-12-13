@@ -12,6 +12,7 @@ import { animateHatch } from './machines.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
+import { updateWeather } from './weather.js';
 import * as THREE from 'three';
 const OIL_DARK = new THREE.Color(0x2a1606);
 import { openPanel, initUI, updateHUD, toast, renderClassPicker, renderSlotPicker } from './ui.js';
@@ -29,6 +30,7 @@ function tick(now) {
   last = now; flash += dt; emitT += dt; saveT += dt;
   if (session.started) { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
   updateFarmVisuals(growth);
+  updateWeather(dt); // Next 18
   updateStorage();
   // ute på fältet tonar ljuset över till dagsljus
   if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));

@@ -202,7 +202,7 @@ Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas ell
 ### Next 16 – Marknad: utbud och efterfrågan
 Otto 2026-12-13: en utbuds- och efterfrågegraf ska styra säljpriset. Vissa chips är dyrare redan från början, men säljer man industriella mängder sjunker priset. Byggs när Otto säger kör.
 - [ ] Varje recept har ett grundpris från början, som i dag (sort, snitt, fritering, krydda och påse ger receptets värde och marknadsbetyg).
-- [ ] Varje recept har en efterfrågan per dag. Säljer man mer än marknaden vill ha sjunker priset. Ju mer över efterfrågan, desto lägre pris, men aldrig under ett golvpris.
+- [ ] Varje recept har en efterfrågan per dag, men den är STOR (Otto 2026-12-13): skjulet och verkstaden märker inget, det är först med industriella volymer senare i spelet som priset börjar falla. Ju mer över efterfrågan, desto lägre pris, men aldrig under ett golvpris.
 - [ ] Mättnaden klingar av över tid, så priset hämtar sig om man säljer mindre eller byter recept. Lite slumpmässig variation per dag så att marknaden lever.
 - [ ] Ett diagram på kontorsdatorn (flik Market) per recept: pris och efterfrågan de senaste dagarna, och hur mycket man har sålt. Det visar var gränsen går innan priset faller.
 - [ ] Gäller både försäljning i skåpbilen, grossister och export. Varje exportmarknad har en egen efterfrågan, så att det lönar sig att sprida försäljningen.

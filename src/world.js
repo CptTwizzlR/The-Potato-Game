@@ -284,7 +284,7 @@ export function buildLine(i) {
     c.fillStyle = '#f3f1ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#2b6cb0'; c.fillRect(0, 0, w, 30);
     c.fillStyle = '#fff'; c.font = `700 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PACKED CARTONS', w / 2, 16);
     c.fillStyle = '#222'; c.font = `600 21px ${FONT}`; c.fillText('Sold at the office computer', w / 2, 56);
-    c.fillStyle = '#555'; c.font = `500 19px ${FONT}`; c.fillText('Wholesale or Export tab', w / 2, 86);
+    c.fillStyle = '#555'; c.font = `500 19px ${FONT}`; c.fillText('Sales: Orders or Export', w / 2, 86);
   });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.28), new THREE.MeshBasicMaterial({ map: sign }));
   sm.position.set(px + 1.4, 1.75, 1.62); g.add(sm);

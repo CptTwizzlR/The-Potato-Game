@@ -27,7 +27,7 @@ export const fresh = () => ({
   ...supplyChain(), ...farm(), export: null,
   storage: [...START_STORAGE], // köpt förvaring i platsordning (Next 7d)
   tree: [], // upplåsta noder i trädet (Next 14), gäller hela företaget
-  market: { sat: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
+  market: { sat: {}, stk: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
   sales: { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }, // köpare och avtal (Next 17), se sales.js
 });
 // Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
@@ -71,6 +71,7 @@ function load() {
       for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå
       if (!s.sales) s.sales = { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }; // före Next 17
       if (!s.market) s.market = { sat: {}, today: {}, hist: {} }; // före Next 16
+      if (!s.market.stk) s.market.stk = {}; // köparnas lager (Potatozon, 2026-12-13)
       return s;
     }
   } catch (e) { /* ingen sparning */ }

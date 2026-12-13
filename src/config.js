@@ -223,6 +223,7 @@ export const MARKET = {
   memory: 1, // dagar: hur länge marknaden minns det man sålt (utjämning med exponentiellt avtagande)
   slope: 0.9, // hur snabbt priset faller när utbudet är större än efterfrågan
   floor: 0.45, // lägsta prisfaktor
+  shelf: 1, // köparnas lager: så många dagars efterfrågan tar de emot innan priset börjar falla (Otto: marknaden ska inte glömma efter en dag)
   noise: 0.08, // dagligt brus i priset, ±8 %
   exportShare: 0.5, // varje exportmarknad tål hälften så mycket som hemmamarknaden
   history: 10, // dagar som visas i grafen

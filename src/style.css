@@ -147,3 +147,67 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #start .menu button:disabled{opacity:.5}
 #start button.back{min-height:34px;font-size:14px;padding:0 12px;margin-top:10px}
 #start .slots button.warn{border-color:var(--r);background:#3a1a16}
+/* Potatozon.com (Otto 2026-12-13): enkel och trevlig, med känslan av en grön CRT-skärm. */
+#panel.pc{--crt:#8dfcb0;--crt2:#5fc98a;--crtd:#3f8a5f;--crtbg:#04100a;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,#0b2416 0%,#061409 65%,#020805 100%);
+  color:var(--crt);border:3px solid #1d2a22;border-radius:18px;box-shadow:0 0 0 12px #26282c,0 0 0 14px #111,inset 0 0 60px rgba(0,0,0,.75),0 0 40px rgba(80,255,150,.08),0 20px 60px rgba(0,0,0,.6);
+  text-shadow:0 0 4px rgba(120,255,170,.45);font-family:ui-monospace,'Cascadia Mono',Menlo,Consolas,monospace;scrollbar-color:var(--crtd) transparent}
+#panel.pc h2,#panel.pc h3,#panel.pc h4{color:var(--crt);font-family:inherit;letter-spacing:.5px}
+#panel.pc h3{font-size:17px;text-transform:uppercase;border-bottom:1px dashed var(--crtd);padding-bottom:3px}
+#panel.pc h4{font-size:15px;margin:12px 0 4px}
+#panel.pc .dim,#panel.pc small,#panel.pc .mrow small{color:var(--crt2)}
+#panel.pc .ok{color:#c8ffd9}
+#panel.pc .bad,#panel.pc .neg{color:#ffc26b;text-shadow:0 0 4px rgba(255,190,90,.45)}
+#panel.pc table.fin td,#panel.pc .mrow{border-top:1px solid #163a26}
+#panel.pc button{background:transparent;color:var(--crt);border:1px solid var(--crtd);border-radius:3px;font-family:inherit;text-shadow:inherit}
+#panel.pc button:hover:not(:disabled){background:rgba(141,252,176,.12);border-color:var(--crt)}
+#panel.pc button:disabled{opacity:.4}
+#panel.pc button.on,#panel.pc .tabs button.on{background:var(--crt);color:var(--crtbg);border-color:var(--crt);text-shadow:none}
+#panel.pc button.go{background:var(--crt);color:var(--crtbg);font-weight:700;text-shadow:none;animation:crtPulse 1.2s ease-in-out infinite}
+#panel.pc #x{color:var(--crt)}
+#panel.pc .pb{background:#0d2a19;border:1px solid #1d4a30}
+#panel.pc .pb i{background:var(--crt);box-shadow:0 0 6px rgba(141,252,176,.6)}
+.pcHead{color:var(--crt,#9fe0a8);border-bottom:1px solid #1d4a30}
+.pcHead b{font-size:22px;letter-spacing:1px}
+.pcHead b::after{content:'_';animation:crtBlink 1s steps(1) infinite}
+.pcSeason{font-size:13px;color:var(--crt2,#b9b6ac);margin:-4px 0 8px}
+.tabs.sub{margin:10px 0 4px;padding-top:6px;border-top:1px dashed #1d4a30}
+.tabs.sub button{font-size:13px;padding:4px 10px}
+.intro{margin:6px 0 10px!important;padding:6px 10px;border-left:3px solid var(--crt,#9fe0a8);background:rgba(141,252,176,.06)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.kpis>div{border:1px solid #1d4a30;padding:6px 10px;border-radius:3px}
+.kpis small{display:block;font-size:12px}
+.kpis b{font-size:19px}
+.badge{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:#ffc26b;color:#1a1000;font-style:normal;font-size:11px;text-shadow:none;margin-left:2px}
+.order{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:8px 10px;margin:6px 0;border:1px solid #1d4a30;border-radius:3px}
+.order small{display:block;margin:2px 0 5px}
+.order.warn{border-color:#ffc26b;box-shadow:0 0 8px rgba(255,194,107,.3)}
+.order.ready{border-color:var(--crt,#9fe0a8);box-shadow:0 0 8px rgba(141,252,176,.3)}
+#panel.pc svg.chart .ax{stroke:#2a6a44}
+#panel.pc svg.chart .tk{fill:var(--crt2)}
+#panel.pc svg.chart .lb{fill:var(--crt)}
+#panel.pc svg.chart .bar,#panel.pc svg.chart .bar.now{fill:var(--crt)}
+#panel.pc svg.chart .bar.now{opacity:.5}
+#panel.pc svg.chart .bar.neg{fill:#ffc26b}
+#panel.pc svg.chart .dem{stroke:#ffc26b}
+#panel.pc svg.chart .pl{stroke:var(--crt);filter:drop-shadow(0 0 3px rgba(141,252,176,.6))}
+#panel.pc svg.chart .pt{fill:var(--crt);stroke:var(--crtbg)}
+#panel.pc svg.chart .pt.now{animation:crtBlink 1s steps(1) infinite}
+#panel.pc svg.chart .hit:hover .bar,#panel.pc svg.chart .hit:hover .pt{fill:#e4ffee}
+.side .ord.warn{color:#ffd08a}.side .ord.warn em{color:#ffc26b}.side .ord.warn .pb i{background:#ff9d3d}
+@keyframes crtBlink{50%{opacity:0}}
+@keyframes crtPulse{50%{box-shadow:0 0 10px rgba(141,252,176,.7)}}
+@media (prefers-reduced-motion:reduce){.pcHead b::after,#panel.pc button.go,#panel.pc svg.chart .pt.now{animation:none}}
+/* R&D: forskningsträdet som grenar */
+.tree{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px 12px;margin:8px 0 12px}
+.branch{display:flex;flex-direction:column;align-items:stretch}
+.branch .root{border:1px solid var(--crt,#9fe0a8);background:rgba(141,252,176,.1);padding:5px 8px;border-radius:3px}
+.branch .root small{display:block}
+.branch .node{position:relative;margin-top:16px;margin-left:14px;border:1px solid #1d4a30;padding:6px 8px;border-radius:3px;font-size:13px}
+.branch .node::before{content:'';position:absolute;left:-9px;top:-17px;height:calc(17px + 50%);width:8px;border-left:1px solid var(--crtd,#3f8a5f);border-bottom:1px solid var(--crtd,#3f8a5f)}
+.branch .node small{display:block;margin:2px 0 4px}
+.branch .node button{font-size:12px;padding:4px 8px}
+.branch .node.own{border-color:var(--crt,#9fe0a8);background:rgba(141,252,176,.1)}
+.branch .node.open{border-color:#ffc26b;box-shadow:0 0 8px rgba(255,194,107,.25)}
+.branch .node.locked{opacity:.6}
+.branch .node .lock{color:var(--crt2,#b9b6ac)}

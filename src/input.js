@@ -51,7 +51,7 @@ export function initInput() {
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
     if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot) openPanel(t); } // ✕: interagera
     if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot) openPanel(t); }
-    if (e.code === 'Escape') closePanel();
+    if (e.code === 'Escape') { if (session.panel) closePanel(); else if (session.started && !session.moving) openPanel('menu'); } // Esc: stäng eller öppna menyn
   });
   addEventListener('keyup', (e) => { keys[e.code] = false; });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });

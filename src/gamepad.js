@@ -115,6 +115,7 @@ function menuButtons(down, gp, dt) {
   if (down.right) moveFocus(1, 0);
   if (down.cross) { if (!focusEl || !focusables().includes(focusEl)) moveFocus(0, 1); else focusEl.click(); }
   if (down.circle && session.panel) key('keydown', 'Escape');
+  if (session.started && down.options && !session.panel) key('keydown', 'Escape'); // Options i spelet öppnar menyn
   if (!session.started) {
     // ◯ backar ett steg i startmenyn, Options startar direkt när Start-knappen syns
     if (down.circle) { const bk = document.querySelector('#slotPick .back'); if (bk) { bk.click(); setFocus(null); } }

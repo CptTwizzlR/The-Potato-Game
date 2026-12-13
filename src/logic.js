@@ -10,7 +10,7 @@ import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
-import { marketMult, satOf, marketKey } from './market.js';
+import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice } from './quality.js';
 import { routeCrate, contractOf, contractOffer } from './sales.js';
 import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
@@ -41,7 +41,7 @@ function gainXp(sk, n) {
   const before = level(sk, p);
   p.xp[sk] = (p.xp[sk] || 0) + n;
   const after = level(sk, p);
-  if (after > before) toast(`${SKILLS[sk].n} reached level ${after}! +1 skill point (office computer, Skills)`);
+  if (after > before) toast(`${SKILLS[sk].n} reached level ${after}! +1 skill point (office computer, R&D)`);
 }
 const stationSkill = (s) => SKILL_OF_STATION[s.k];
 
@@ -228,7 +228,7 @@ function packCarton(line) {
   c.q = (c.q * c.n + q / n) / (c.n + 1); c.n++; // medelkvalitet för kartongerna
   const g = gradeOf(Math.floor(pct / n)); c.gs = c.gs || {}; c.gs[g] = (c.gs[g] || 0) + 1; // kartongens nivå = påsarnas snitt
   G.sold += 0; // påsarna räknas som sålda först när grossisten betalar
-  toast(`Packed a grade ${gradeOf(Math.floor(pct / n))} carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage). Sell cartons at the office computer: Wholesale or Export.`);
+  toast(`Packed a grade ${gradeOf(Math.floor(pct / n))} carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage). Sell cartons on the office computer: Sales → Orders or Export.`);
   save();
   return true;
 }
@@ -246,7 +246,7 @@ function updateWholesale() {
   G.offers = G.offers.filter((o) => o.expires > G.time);
   if (G.time >= G.nextOffer) {
     G.nextOffer = G.time + WHOLESALE.every;
-    if (G.offers.length < WHOLESALE.maxOffers) { newOffer(); toast('New wholesale offer on the office computer'); }
+    if (G.offers.length < WHOLESALE.maxOffers) { newOffer(); toast('New carton order offer on the office computer (Sales → Orders)'); }
   }
   for (const d of G.deals) if (gameDay() > d.due && !d.missed) {
     d.missed = true;
@@ -715,6 +715,7 @@ export function crateValue(crate) {
 function addSale(rid, n, m, f) {
   const key = marketKey(rid, m);
   G.market.sat[key] = { s: satOf(key) + n, t: G.time };
+  G.market.stk[key] = { s: stockOf(key, demandOf(rid, m)) + n, t: G.time }; // köparnas lager säljs av över några dagar
   if (!m) { const t = G.market.today[rid] || (G.market.today[rid] = { n: 0, v: 0 }); t.n += n; t.v += n * f; }
 }
 // Next 17: avtalen stäms av varje morgon. För lite levererat ger straff och sämre rykte.
@@ -883,7 +884,7 @@ function wearTool(s, n) {
   if (!t || !n) return;
   const was = t.w;
   t.w = Math.min(1, t.w + TOOLS[s.d.id].wear * n);
-  if (was < 0.8 && t.w >= 0.8) toast(`The ${TOOLS[s.d.id].n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts at the office computer (Machine shop).`);
+  if (was < 0.8 && t.w >= 0.8) toast(`The ${TOOLS[s.d.id].n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts on the office computer (Factory).`);
 }
 // Taktmätaren: strecket pendlar fram och tillbaka (0–1). pass = vilken väg det är på, så att man bara får en träff per väg.
 export function rhythmPos(s, now) {

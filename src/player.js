@@ -152,10 +152,10 @@ export function updateCamera(dt) {
   const mode = session.mode;
   body.visible = mode !== 'fp';
   document.getElementById('cross').style.display = mode === 'fp' && session.started && !session.panel ? 'block' : 'none';
-  const sh = P.stamp > 0 ? Math.sin(P.stamp * 60) * 0.015 : 0;
   if (mode === 'fp') {
-    cam.position.set(P.x, 1.68 + Math.abs(Math.sin(P.walk)) * 0.04 + sh, P.z);
-    cam.rotation.set(P.pitch - sh, P.yaw, 0);
+    // ingen skakning när man arbetar, bara lite gungning när man går (Otto: kameran skakade)
+    cam.position.set(P.x, 1.68 + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
+    cam.rotation.set(P.pitch, P.yaw, 0);
   } else if (mode === 'tp') {
     const p = clamp(P.pitch, -1.1, 0.5), d = 5.5;
     const dx = -Math.sin(P.yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(P.yaw) * Math.cos(p);

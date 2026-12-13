@@ -1,0 +1,245 @@
+// Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
+// Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
+import * as THREE from 'three';
+import { M, mat, box, cyl } from './engine.js';
+import { emit, pm } from './particles.js';
+
+const R = 0.1; // ungefärlig potatisradie
+const BOARD_TOP = 0.975; // skärbrädans ovansida
+const FRY = { x: 0, z: 1.0, up: 1.42, down: 1.13, oil: 1.262 }; // frityrkorgens botten uppe och nere, oljeytan
+
+// Var varan ligger på bänken [x, y] (lokalt, z = 1.05). Fritösen: varan ligger i korgen.
+export const BENCH_POS = { skal: [0, 0.92], skiv: [-0.12, 0.975], fry: [FRY.x, FRY.up + 0.005], krydd: [-0.2, 0.93] };
+
+// Öppen skål (cylinder utan lock) så att man ser vad som ligger i den.
+function bowl(rt, rb, h, color, x, y, z, p) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 28, 1, true), M(color, { side: THREE.DoubleSide }));
+  const bot = new THREE.Mesh(new THREE.CircleGeometry(rb, 28), m.material);
+  bot.rotation.x = -Math.PI / 2; bot.position.y = -h / 2 + 0.002; m.add(bot);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; p.add(m);
+  return m;
+}
+
+const ease = (dt, k) => 1 - Math.exp(-k * dt);
+const tmpV = new THREE.Vector3();
+const world = (s, x, y, z) => tmpV.set(s.x + x, y, s.z + z);
+
+// ---------- bygg ----------
+
+export function buildTools(s, flavorColor) {
+  const p = s.mp, id = s.d.id;
+  if (id === 'skal') buildPeel(s, p);
+  if (id === 'skiv') buildSlice(s, p);
+  if (id === 'fry') buildFryer(s, p);
+  if (id === 'krydd') buildSeason(s, p, flavorColor);
+}
+
+function buildPeel(s, p) {
+  bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.45, 0.98, 1.0, p); // skålen för skalen
+  // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
+  const g = new THREE.Group();
+  box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
+  for (const z of [-0.03, 0.03]) box(0.06, 0.008, 0.008, mat.steel, 0.03, 0.008, z, g);
+  box(0.012, 0.006, 0.066, mat.steel, 0, 0.004, 0, g);
+  g.scale.setScalar(1.3);
+  p.add(g);
+  s.tool = { kind: 'skal', g, ph: 0, a: 0, rest: new THREE.Vector3(0.42, 0.935, 1.18) };
+  g.position.copy(s.tool.rest);
+}
+
+function buildSlice(s, p) {
+  box(0.7, 0.05, 0.45, M(0xe2c290), -0.1, 0.95, 1.05, p); // skärbräda
+  // kokkniv: bladet står i y–z-planet, handtaget pekar mot spelaren. Origo = eggens mitt.
+  const g = new THREE.Group();
+  box(0.005, 0.07, 0.26, mat.steel, 0, 0.035, -0.05, g);
+  box(0.022, 0.034, 0.13, M(0x3a2a1e), 0, 0.045, 0.13, g);
+  p.add(g);
+  // skivor som läggs upp bredvid potatisen medan man skär
+  const sm = M(0xf1d27a, { roughness: 0.6 }), slices = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const d = cyl(0.062, 0.062, 0.008, sm, 0.13 + i * 0.014, BOARD_TOP + 0.05, 1.05, slices, 16);
+    d.rotation.z = Math.PI / 2 - 0.55; d.visible = false;
+  }
+  p.add(slices);
+  s.tool = { kind: 'skiv', g, slices, ph: 0, n: 0, rest: new THREE.Vector3(0.38, BOARD_TOP + 0.003, 1.22), restRot: -Math.PI / 2 };
+  g.position.copy(s.tool.rest); g.rotation.z = s.tool.restRot;
+}
+
+// Trådkorg av linjer: stänger på alla sidor, en botten och tre varv runt om.
+function wireBasket(w, h, d) {
+  const v = [], seg = (a, b) => v.push(...a, ...b), nx = 9, nz = 7;
+  for (let i = 0; i <= nx; i++) {
+    const x = -w / 2 + (i * w) / nx;
+    seg([x, 0, -d / 2], [x, h, -d / 2]); seg([x, 0, d / 2], [x, h, d / 2]); seg([x, 0, -d / 2], [x, 0, d / 2]);
+  }
+  for (let i = 0; i <= nz; i++) {
+    const z = -d / 2 + (i * d) / nz;
+    seg([-w / 2, 0, z], [-w / 2, h, z]); seg([w / 2, 0, z], [w / 2, h, z]); seg([-w / 2, 0, z], [w / 2, 0, z]);
+  }
+  for (const y of [h / 2]) {
+    seg([-w / 2, y, -d / 2], [w / 2, y, -d / 2]); seg([-w / 2, y, d / 2], [w / 2, y, d / 2]);
+    seg([-w / 2, y, -d / 2], [-w / 2, y, d / 2]); seg([w / 2, y, -d / 2], [w / 2, y, d / 2]);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xb9bfc5 }));
+}
+
+function buildFryer(s, p) {
+  const dark = M(0x1c1e21, { roughness: 0.5 }), steel = mat.steel;
+  // stålhus med fötter, bakstänkskydd och krokskena
+  box(0.8, 0.32, 0.56, steel, 0, 1.1, FRY.z, p);
+  for (const a of [-0.36, 0.36]) for (const b of [-0.24, 0.24]) cyl(0.02, 0.02, 0.02, dark, a, 0.93, FRY.z + b, p, 8);
+  box(0.8, 0.34, 0.03, steel, 0, 1.43, FRY.z - 0.27, p);
+  box(0.62, 0.025, 0.03, dark, 0, 1.56, FRY.z - 0.245, p);
+  for (const a of [-0.2, 0.2]) box(0.015, 0.06, 0.015, dark, a, 1.53, FRY.z - 0.23, p);
+  // oljebrunnen med kant
+  const oil = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.38), M(0xc07a18, { emissive: 0x7a3c06, emissiveIntensity: 0.45, roughness: 0.08, metalness: 0 }));
+  oil.rotation.x = -Math.PI / 2; oil.position.set(FRY.x, FRY.oil, FRY.z); p.add(oil);
+  for (const z of [-0.2, 0.2]) box(0.56, 0.03, 0.03, steel, 0, FRY.oil + 0.01, FRY.z + z, p);
+  for (const x of [-0.265, 0.265]) box(0.03, 0.03, 0.4, steel, x, FRY.oil + 0.01, FRY.z, p);
+  // kontrollpanel på framsidan: två rattar, termometer och en lampa som lyser när korgen är nere
+  const panel = box(0.72, 0.13, 0.02, dark, 0, 1.12, FRY.z + 0.285, p);
+  panel.rotation.x = -0.15;
+  for (const x of [-0.24, -0.1]) {
+    const k = cyl(0.028, 0.028, 0.03, M(0x111111), x, 1.12, FRY.z + 0.305, p, 16); k.rotation.x = Math.PI / 2;
+    box(0.006, 0.02, 0.005, M(0xffffff), x, 1.13, FRY.z + 0.322, p);
+  }
+  const dial = cyl(0.035, 0.035, 0.008, M(0xf3f1ea), 0.08, 1.12, FRY.z + 0.3, p, 20); dial.rotation.x = Math.PI / 2;
+  const needle = box(0.004, 0.028, 0.004, M(0xc0392b), 0.08, 1.125, FRY.z + 0.306, p);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: 0x552200 }));
+  lamp.position.set(0.24, 1.12, FRY.z + 0.302); p.add(lamp);
+  // korgen med långt handtag mot spelaren
+  const g = new THREE.Group();
+  g.add(wireBasket(0.36, 0.15, 0.28));
+  for (const z of [-0.14, 0.14]) box(0.37, 0.012, 0.012, steel, 0, 0.15, z, g);
+  for (const x of [-0.18, 0.18]) box(0.012, 0.012, 0.29, steel, x, 0.15, 0, g);
+  const rod = box(0.018, 0.018, 0.34, steel, 0, 0.21, 0.29, g); rod.rotation.x = -0.35;
+  box(0.035, 0.035, 0.13, dark, 0, 0.285, 0.5, g).rotation.x = -0.35;
+  g.position.set(FRY.x, FRY.up, FRY.z); p.add(g);
+  s.tool = { kind: 'fry', g, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0 };
+}
+
+function buildSeason(s, p, color) {
+  const bw = bowl(0.27, 0.17, 0.13, 0xe6e2d8, -0.2, 0.985, 1.05, p);
+  const g = new THREE.Group();
+  s.shaker = cyl(0.055, 0.055, 0.2, M(color), 0, 0, 0, g); // färgen följer receptets krydda
+  cyl(0.058, 0.058, 0.04, mat.steel, 0, 0.115, 0, g);
+  cyl(0.04, 0.058, 0.02, mat.steel, 0, 0.145, 0, g);
+  p.add(g);
+  s.tool = { kind: 'krydd', g, bowl: bw, ph: 0, dust: 0, rest: new THREE.Vector3(0.42, 1.02, 1.15) };
+  g.position.copy(s.tool.rest);
+}
+
+// ---------- animera ----------
+
+// Anropas varje bildruta. s.wt sätts av handarbetet i logic.js och betyder "spelaren håller E just nu".
+export function animateTools(s, dt) {
+  const T = s.tool;
+  if (!T || !s.mp.visible) return;
+  s.wt = Math.max(0, (s.wt || 0) - dt);
+  const on = s.wt > 0 && !!s.busy;
+  if (T.kind === 'skal') peel(s, T, on, dt);
+  else if (T.kind === 'skiv') slice(s, T, on, dt);
+  else if (T.kind === 'fry') fry(s, T, dt);
+  else if (T.kind === 'krydd') season(s, T, on, dt);
+}
+
+const tgt = new THREE.Vector3();
+
+function peel(s, T, on, dt) {
+  const [bx, by] = BENCH_POS.skal, cy = by + 0.09, cz = 1.05;
+  let rot = 0;
+  if (on) {
+    const before = T.ph;
+    T.ph += dt * 1.5; // drag per sekund
+    const u = T.ph % 1, a = 0.75; // a = vinkel från toppen mot spelaren
+    const stroke = u < 0.7 ? u / 0.7 : 1 - (u - 0.7) / 0.3;
+    const lift = u < 0.7 ? 0 : 0.04 * Math.sin(((u - 0.7) / 0.3) * Math.PI);
+    tgt.set(bx - 0.1 + 0.18 * stroke, cy + (R + lift) * Math.cos(a), cz + (R + lift) * Math.sin(a));
+    rot = a;
+    // ett drag är klart: ett skal flyger iväg och potatisen vrids ett snäpp
+    if ((before % 1) < 0.7 && u >= 0.7) {
+      const w = world(s, tgt.x, tgt.y, tgt.z);
+      emit(w.x, w.y, w.z, pm.peel, 3, { s: 0.03, v: 0.5, vy: 0.9, g: 9, life: 0.45, size: 0.035 });
+      T.turn = (T.turn || 0) + 0.85;
+    }
+  } else tgt.copy(T.rest);
+  // potatisen vrids mjukt mot nästa läge
+  const m = s.busy && s.busy.g.children[0];
+  if (m && T.turn) { const d = Math.min(T.turn, dt * 4); m.rotation.x += d; T.turn -= d; }
+  if (!s.busy) T.turn = 0;
+  T.g.position.lerp(tgt, ease(dt, on ? 25 : 8));
+  T.a += (rot - T.a) * ease(dt, 12);
+  T.g.rotation.x = T.a;
+}
+
+function slice(s, T, on, dt) {
+  const [bx] = BENCH_POS.skiv, it = s.busy, prog = it ? s.prog : 0;
+  let rz = T.restRot;
+  if (on) {
+    const before = T.ph;
+    T.ph += dt * 3.2; // hugg per sekund
+    const h = 0.5 - 0.5 * Math.cos(T.ph * Math.PI * 2); // 0 = eggen mot brädan
+    tgt.set(bx + 0.09 - 0.18 * prog, BOARD_TOP + h * 0.22, 1.05);
+    rz = 0;
+    if (Math.floor(before) !== Math.floor(T.ph)) { // hugget når brädan
+      const w = world(s, tgt.x, BOARD_TOP + 0.02, 1.05);
+      emit(w.x, w.y, w.z, pm.chip, 2, { s: 0.03, v: 0.4, vy: 0.6, g: 9, life: 0.35, size: 0.03 });
+    }
+  } else tgt.copy(T.rest);
+  T.g.position.lerp(tgt, ease(dt, on ? 30 : 8));
+  T.g.rotation.z += (rz - T.g.rotation.z) * ease(dt, 12);
+  T.g.rotation.y += ((on ? -0.6 : 0) - T.g.rotation.y) * ease(dt, 12); // vriden så att bladet syns från spelaren
+  // skivorna läggs upp i takt med arbetet, potatisen krymper
+  const n = it && !s.ready ? Math.floor(prog * 8) : 0;
+  if (n !== T.n) { T.n = n; T.slices.children.forEach((d, i) => { d.visible = i < n; }); }
+  const m = it && it.stage < 2 && it.g.children[0];
+  if (m) { if (m.userData.s0 === undefined) m.userData.s0 = m.scale.x; m.scale.setScalar(m.userData.s0 * (1 - 0.55 * prog)); }
+}
+
+function fry(s, T, dt) {
+  const down = !!s.frying, it = s.busy || s.ready;
+  T.y += ((down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
+  T.g.position.y = T.y;
+  if (it) it.g.position.set(s.x + FRY.x, T.y + 0.005, s.z + FRY.z);
+  T.temp += ((down ? 1 : 0) - T.temp) * ease(dt, 1.5);
+  T.needle.rotation.z = 0.9 - T.temp * 1.8; // termometern sjunker när kall mat läggs i, stiger igen
+  T.lamp.material.color.setHex(down ? 0xff7a1a : 0x552200);
+  T.oil.material.emissiveIntensity = down ? 0.6 + Math.sin(performance.now() * 0.02) * 0.12 : 0.45;
+  // bubblor i oljan medan korgen är nere
+  if (down && T.y < FRY.oil) {
+    T.bub += dt;
+    if (T.bub > 0.05) {
+      T.bub = 0;
+      const w = world(s, FRY.x + (Math.random() - 0.5) * 0.34, FRY.oil + 0.01, FRY.z + (Math.random() - 0.5) * 0.26);
+      emit(w.x, w.y, w.z, pm.steam, 1, { s: 0.01, v: 0.05, vy: 0.25, life: 0.35, size: 0.035, grow: 1.5 });
+    }
+  }
+}
+
+function season(s, T, on, dt) {
+  const [bx, by] = BENCH_POS.krydd;
+  let rz = 0;
+  if (on) {
+    T.ph += dt;
+    const sh = Math.sin(T.ph * 24);
+    tgt.set(bx + 0.12 + sh * 0.02, 1.27 + Math.abs(sh) * 0.03, 1.02);
+    rz = 2.35; // locket snett ned mot skålen
+    T.dust += dt;
+    if (T.dust > 0.08) {
+      T.dust = 0;
+      const w = world(s, bx + 0.03, 1.17, 1.03), fl = s.busy.r ? s.busy.r.flavor : 0;
+      emit(w.x, w.y, w.z, pm.dust[fl], 3, { s: 0.03, v: 0.12, vy: -0.7, life: 0.5, size: 0.025 });
+    }
+    // skålen vickas så att chipsen vänds
+    T.bowl.rotation.z = Math.sin(T.ph * 5) * 0.08;
+    s.busy.g.rotation.y += dt * 1.5;
+    s.busy.g.position.y = by + Math.max(0, Math.sin(T.ph * 5)) * 0.03; // chipsen hoppar lite i skålen
+  } else {
+    tgt.copy(T.rest);
+    T.bowl.rotation.z *= 1 - ease(dt, 8);
+  }
+  T.g.position.lerp(tgt, ease(dt, on ? 20 : 8));
+  T.g.rotation.z += (rz - T.g.rotation.z) * ease(dt, 10);
+}

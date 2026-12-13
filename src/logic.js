@@ -740,16 +740,9 @@ function work(s, dt) {
     return;
   }
   s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, s.busy && s.busy.r)));
+  s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
   s.fxT = (s.fxT || 0) + dt;
-  if (s.fxT > 0.15 && s.k > 0 && s.k < 6) {
-    s.fxT = 0;
-    if (s.busy) s.busy.g.position.y = (s.d.id === 'fry' ? 1.05 : 0.92) + Math.random() * 0.02; // liten skakning, inte ett hopp
-    // Spån och krydda yr lågt och kort, så att de inte flyger upp i ansiktet på spelaren (Otto: det flimrade)
-    if (s.k === 1) emit(bx, 1.05, bz, pm.peel, 3, { s: 0.15, v: 0.7, vy: 1.2, g: 9, life: 0.5, size: 0.04 });
-    if (s.k === 2) emit(bx, 1.05, bz, pm.chip, 2, { s: 0.15, v: 0.5, vy: 1, g: 9, life: 0.45, size: 0.04 });
-    if (s.k === 4) emit(bx, 1.25, bz, pm.dust[s.busy && s.busy.r ? s.busy.r.flavor : 0], 4, { s: 0.15, v: 0.15, vy: -0.6, life: 0.6, size: 0.03 });
-    if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
-  }
+  if (s.fxT > 0.15 && s.k === 5) { s.fxT = 0; emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 }); }
   if (s.prog < 1) return;
   if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
   if (s.k === 6) { sellCrate(s.line); s.prog = 0; gainXp('sell', SKILL.xpHand); return; }

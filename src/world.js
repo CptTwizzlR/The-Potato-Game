@@ -5,6 +5,7 @@ import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
 import { setTier } from './machines.js';
+import { buildTools } from './benchfx.js';
 import { lineRecipe } from './recipes.js';
 import { loadModel, prepare, swapDecoPotatoes } from './models.js';
 
@@ -346,14 +347,7 @@ function buildBench(s) {
   const p = s.mp, id = s.d.id;
   if (id !== 'salj') table(p);
   if (id === 'in') swapDecoPotatoes([...Array(7)].map((_, i) => mesh(new THREE.SphereGeometry(0.2, 8, 6), mat.potato, rnd(-0.5, 0.5), 1.02 + (i > 4 ? 0.15 : 0), 1.05 + rnd(-0.2, 0.2), p)), 0xa8783e);
-  if (id === 'skal') { box(0.3, 0.04, 0.06, mat.dark, 0.4, 0.94, 1.1, p); box(0.18, 0.02, 0.05, mat.steel, 0.62, 0.94, 1.1, p); cyl(0.28, 0.22, 0.18, M(0x6a8fb0), -0.4, 1.01, 1.05, p); }
-  if (id === 'skiv') { box(0.7, 0.05, 0.45, M(0xe2c290), -0.1, 0.95, 1.05, p); box(0.5, 0.02, 0.05, mat.steel, 0.45, 0.96, 1.25, p); box(0.2, 0.05, 0.06, mat.dark, 0.75, 0.96, 1.25, p); }
-  if (id === 'fry') {
-    cyl(0.3, 0.3, 0.08, mat.dark, 0, 0.96, 1.05, p); cyl(0.36, 0.3, 0.38, mat.steel, 0, 1.19, 1.05, p);
-    const o = new THREE.Mesh(new THREE.CircleGeometry(0.33, 20), M(0xd99a2b, { emissive: 0x8a4a08, emissiveIntensity: 0.5, roughness: 0.1 }));
-    o.rotation.x = -Math.PI / 2; o.position.set(0, 1.33, 1.05); p.add(o);
-  }
-  if (id === 'krydd') { cyl(0.35, 0.25, 0.2, M(0xe6e2d8), -0.2, 1.02, 1.05, p); s.shaker = cyl(0.07, 0.07, 0.25, M(FLAVORS[lineRecipe(s.line.i).flavor].c), 0.45, 1.05, 1.15, p); }
+  buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
   if (id === 'pase') for (let i = 0; i < 5; i++) box(0.5, 0.03, 0.7, M(FLAVORS[i % 4].c), 0.2, 0.94 + i * 0.03, 1.05, p).rotation.y = rnd(-0.1, 0.1);
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
 }

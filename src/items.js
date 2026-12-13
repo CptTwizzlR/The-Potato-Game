@@ -1,5 +1,6 @@
 // Varorna på bandet: potatis (0), skalad (1), skivor (2), friterat (3), kryddat (4), påse (5).
 import * as THREE from 'three';
+import { BENCH_POS } from './benchfx.js';
 import { M, mat, rnd, clamp } from './engine.js';
 import { BELT_Y, FRY_IDEAL, VARIETIES } from './config.js';
 import { bagMats } from './world.js';
@@ -70,6 +71,8 @@ export function placeOnBelt(it, line) {
 }
 
 export function placeOnBench(it, s) {
+  const b = BENCH_POS[s.d.id] || [0, 0.92];
   it.g.visible = true;
-  it.g.position.set(s.x, s.d.id === 'fry' ? 1.05 : 0.92, s.z + 1.05);
+  it.g.rotation.set(0, 0, 0);
+  it.g.position.set(s.x + b[0], b[1], s.z + (s.d.id === 'fry' ? 1.0 : 1.05));
 }

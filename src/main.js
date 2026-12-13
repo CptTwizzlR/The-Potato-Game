@@ -9,6 +9,7 @@ import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage } from './storage.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
+import { animateTools } from './benchfx.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
@@ -45,6 +46,7 @@ function tick(now) {
     if (s.mixer) s.mixer.update(r * dt); // Blender-modellens Run-klipp går i maskinens takt
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
     animateHatch(s, dt, blink);
+    animateTools(s, dt); // handverktygen på bänkarna
     if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);
     if (s.oil) { // oljan mörknar när den slits (Next 15)
       const m = s.oil.material, w = s.data.oil || 0;

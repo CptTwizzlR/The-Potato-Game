@@ -10,9 +10,9 @@ import { PAD } from './config.js';
 // Standardmappning (W3C): 0 kryss, 1 cirkel, 2 fyrkant, 3 triangel, 4 L1, 5 R1, 6 L2, 7 R2,
 // 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
 const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
-// knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: R2 plockar upp och lägger ned, L2 utför (håll),
+// knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
 // ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, L1 + höger spak svänger kameran.
-const GAME_KEYS = { l2: 'KeyE', r2: 'KeyQ', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+const GAME_KEYS = { r2: 'KeyE', l2: 'KeyQ', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
 
 export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
 const prev = [];
@@ -173,7 +173,7 @@ export function pollGamepad(dt) {
     }
     if (session.mode !== 'tour') {
       pad.mx = lx; pad.mz = -ly;
-      pad.run = now.l3; // L3 springer (R2 plockar upp)
+      pad.run = now.l3; // L3 springer
       const inv = PAD.invertY ? -1 : 1;
       orbit.pad = now.l1 && session.mode === 'tp';
       if (orbit.pad) { // L1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
@@ -191,7 +191,7 @@ export function pollGamepad(dt) {
 
 // Knappsymboler: DualSense när kontrollen används, annars tangenter.
 const GLYPH = {
-  E: '<i class="ps l2">L2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps r2">R2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
+  E: '<i class="ps r2">R2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps l2">L2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
 };
 export function glyphs(html) {
   if (!pad.active || !html) return html;

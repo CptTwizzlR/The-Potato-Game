@@ -13,7 +13,7 @@ import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBloc
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
-import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK } from './config.js';
+import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { repOf, boughtToday, takes, exclusive, contractOf, canReach, contractOffer } from './sales.js';
 
@@ -678,10 +678,15 @@ function promptText() {
   const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
   if (s.k === 0) {
     const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ', stock = `<span class="dim">(${potStock(v)} ${vn}in storage)</span>`;
-    if (!potStock(v)) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
+    const n = s.insp.length, cbar = s.cur ? bar : '';
+    // kontrollbordet: håll E för att väga och kontrollera, Q tar de kontrollerade (eller en okontrollerad ur lagret)
+    const check = belt ? '' : n >= INSPECT.tray ? 'The tray is full' : s.cur ? '<b>Hold E</b> check the potato on the scale'
+      : potStock(v) ? `<b>Hold E</b> check a potato <span class="dim">(sorts out bad ones, +${Math.round((INSPECT.bonus - 1) * 100)} % quality)</span>` : '';
+    if (n) return `${room ? `<b>Q</b> take ${n} checked potato${n > 1 ? 'es' : ''}` : 'Your hands are full'}${check ? sep + check : ''}${tail}${cbar}`;
+    if (!potStock(v) && !s.cur) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
     if (belt) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} ${stock}${tail}${bar}` : `The belt is full here.${tail}`;
-    if (toolOf(s)) return room ? `<b>Q</b> take up to ${TOOLS.in.batch} washed potatoes ${stock}${toolWear(s)}${tail}` : `Your hands are full. Take the potatoes to peeling.${tail}`;
-    return room ? `<b>Q</b> take a potato from the sack ${stock}${tail}` : `Your hands are full. Take the potato to peeling.${tail}`;
+    const take = !potStock(v) ? '' : room ? `<b>Q</b> take ${toolOf(s) ? `up to ${TOOLS.in.batch} unchecked potatoes` : 'an unchecked potato'} ${stock}` : 'Your hands are full';
+    return `${check}${check && take ? sep : ''}${take}${toolWear(s)}${tail}${cbar}`;
   }
   if (s.k === 6) {
     const n = s.line.crate.length, sum = crateValue(s.line.crate);

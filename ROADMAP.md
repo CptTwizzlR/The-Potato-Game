@@ -341,3 +341,6 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
   - Uppe till höger finns nu en räknare för vad man bär och laddningsstaplar för beställningar.
   - Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) levereras som paket till kontoret och plockas upp med Q.
   - Ny layout för handkontrollen: R2 plockar upp, L2 utför, ✕ interagerar, ◯ backar och □ hoppar (mellanslag på tangentbordet).
+- 2026-12-13: Startmenyn går att styra med DualSense. Vänster spak och styrkorset flyttar markeringen, som syns tydligt. ✕ väljer, ◯ backar och Options startar, och knapptips visas.
+- 2026-12-13: L2 och R2 har bytt plats (Otto): L2 plockar upp och lägger ned, R2 utför.
+- 2026-12-13: Första bordet är nu kontrollstationen (Otto). Håll E så vägs och kontrolleras en potatis i taget, och dåliga potatisar (`INSPECT.bad` 10 %) kastas i hinken REJECTS (`G.stock.rejects`, kan bli djurfoder senare). Bra potatisar läggs på brickan med +4 % kvalitet. Q tar de kontrollerade. En okontrollerad potatis ur lagret kan vara dålig och ger då sämre kvalitet.

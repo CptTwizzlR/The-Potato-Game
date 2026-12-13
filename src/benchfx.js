@@ -1,10 +1,10 @@
 // Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
 // Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
 import * as THREE from 'three';
-import { M, mat, box, cyl } from './engine.js';
+import { M, mat, box, cyl, ctex, scene } from './engine.js';
 import { emit, pm } from './particles.js';
 import { FLAVORS, CARTON } from './config.js';
-import { recipeById } from './recipes.js';
+import { recipeById, potStock, lineRecipe } from './recipes.js';
 
 const R = 0.1; // ungefärlig potatisradie
 const BOARD_TOP = 0.975; // skärbrädans ovansida
@@ -37,7 +37,7 @@ export function buildTools(s, flavorColor) {
   if (id === 'fry') buildFryer(s, p);
   if (id === 'krydd') { buildSeason(s, p, flavorColor); s.handG.push(s.tool.g, s.tool.bowl); s.ht = crankDrum(p, 0xe6e2d8, true); }
   if (id === 'pase') s.ht = scaleSealer(p);
-  if (id === 'in') s.ht = washTub(p);
+  if (id === 'in') { s.ht = washTub(p); buildInspect(s, p); }
   if (s.ht) s.ht.g.visible = false;
 }
 
@@ -233,6 +233,7 @@ export function animateTools(s, dt) {
   if (s.ht) s.ht.g.visible = has;
   if (s.handG) for (const o of s.handG) o.visible = !has;
   s.wt = Math.max(0, (s.wt || 0) - dt);
+  if (s.insG) animateInspect(s, dt); // kontrollbordet
   if (has && s.ht) { animateHandTool(s, s.ht, dt); return; }
   const T = s.tool;
   if (!T) return;
@@ -460,4 +461,56 @@ export function animatePack(line, dt) {
   V.gun.position.x = -CW / 2 + tp * CW;
   V.bx.position.x = V.x + slide * 0.9;
   if (!doneA && st === 0) V.bx.position.x = V.x;
+}
+
+// ---------- kontrollstationen: våg med display, bricka för kontrollerade, hink för kasserade ----------
+function drawScale(tex, txt) {
+  const c = tex.image, g = c.getContext('2d');
+  g.fillStyle = '#0d1a10'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#43e07a'; g.font = '700 34px monospace'; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.fillText(txt, c.width - 10, c.height / 2 + 2);
+  tex.needsUpdate = true;
+}
+function buildInspect(s, p) {
+  const g = new THREE.Group(); p.add(g);
+  // vågen mitt på bordet
+  box(0.3, 0.04, 0.26, M(0xe8e4da), 0, 0.94, 1.05, g);
+  box(0.24, 0.01, 0.2, mat.steel, 0, 0.965, 1.05, g);
+  const tex = ctex(128, 48, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
+  const disp = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.05), new THREE.MeshBasicMaterial({ map: tex }));
+  disp.position.set(0, 0.945, 1.185); disp.rotation.x = -0.5; g.add(disp);
+  drawScale(tex, '0 g');
+  // brickan för kontrollerade potatisar till höger
+  const wood = M(0xb88a55, { roughness: 0.9 });
+  box(0.34, 0.015, 0.3, wood, 0.46, 0.89, 1.03, g);
+  for (const z of [-0.15, 0.15]) box(0.34, 0.05, 0.015, wood, 0.46, 0.91, 1.03 + z, g);
+  for (const x of [-0.17, 0.17]) box(0.015, 0.05, 0.3, wood, 0.46 + x, 0.91, 1.03, g);
+  // hinken för kasserade potatisar på golvet
+  const bin = M(0xb8322a, { roughness: 0.6, side: THREE.DoubleSide });
+  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.4, 20, 1, true), bin);
+  b.position.set(-1.05, 0.2, 1.65); b.castShadow = true; g.add(b);
+  const bot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), bin); bot.rotation.x = -Math.PI / 2; bot.position.set(-1.05, 0.01, 1.65); g.add(bot);
+  const lbl = ctex(128, 40, (c, w, h) => { c.fillStyle = '#f3f1ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#b8322a'; c.font = '700 26px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('REJECTS', w / 2, h / 2 + 2); });
+  const lm = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.06), new THREE.MeshBasicMaterial({ map: lbl }));
+  lm.position.set(-1.05, 0.3, 1.852); g.add(lm);
+  s.insG = { g, tex, w: -1 };
+}
+function animateInspect(s, dt) {
+  const I = s.insG;
+  if (s.pileG) s.pileG.visible = potStock(lineRecipe(s.line.i).variety) > 0;
+  const it = s.cur;
+  if (it) {
+    it.g.visible = true;
+    if (s.wt > 0) it.g.rotation.y += dt * 2.5; // vänds och granskas
+    const shown = Math.round(it.w * Math.min(1, s.prog * 3)); // vågen räknar upp
+    if (shown !== I.w) { I.w = shown; drawScale(I.tex, `${shown} g`); }
+  } else if (I.w !== 0) { I.w = 0; drawScale(I.tex, '0 g'); }
+  // kasserade potatisar flyger i en båge ned i hinken
+  for (let i = s.toss.length - 1; i >= 0; i--) {
+    const f = s.toss[i]; f.t += dt / 0.55;
+    const k = Math.min(1, f.t), x0 = s.x, z0 = s.z + 1.05, x1 = s.x - 1.05, z1 = s.z + 1.65;
+    f.it.g.position.set(x0 + (x1 - x0) * k, 0.975 + Math.sin(k * Math.PI) * 0.45 - k * 0.8, z0 + (z1 - z0) * k);
+    f.it.g.rotation.x += dt * 8;
+    if (k >= 1) { scene.remove(f.it.g); s.toss.splice(i, 1); }
+  }
 }

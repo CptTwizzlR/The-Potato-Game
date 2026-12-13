@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
@@ -278,6 +278,11 @@ function dropNear(it, x, z) {
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 function qAction(s) {
   const c = session.carry;
+  if (s && s.k === 0 && s.insp.length) { // kontrollerade potatisar på brickan
+    if (invFull()) return fullMsg();
+    while (s.insp.length && !invFull()) { const it = s.insp.shift(); it.inside = false; toHand(it); }
+    layoutInsp(s); return;
+  }
   if (s && s.k === 0 && manualStation(s)) { // potatissäcken, med tvättbalja tar man tre åt gången (Next 21)
     if (invFull()) return fullMsg();
     const tub = toolOf(s), n = tub ? TOOLS.in.batch : 1;
@@ -619,13 +624,20 @@ export const potatoQ = (v) => G.pq[v] || 1;
 const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
 // hand = spelaren tar potatisen ur säcken (Q). Annars läggs den på bandet eller intagsmaskinens OUT-bord.
 const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
-function spawnPotato(line, hand) {
-  if (!canSpawn(line, hand)) return false;
+// En potatis ur lagret. Okontrollerad kan den vara dålig (ruttnen, grön), vilket syns först i kvaliteten.
+function newPotato(line) {
   const r = lineRecipe(line.i); // varan följer linjens recept hela vägen
+  if (potStock(r.variety) <= 0) return null;
   addPotatoes(r.variety, -1); G.today.used = (G.today.used || 0) + 1;
-  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(r.variety), fl: r.flavor, r };
+  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(r.variety), fl: r.flavor, r, bad: Math.random() < INSPECT.bad };
   scene.add(it.g);
   setStage(it, 0);
+  return it;
+}
+function spawnPotato(line, hand) {
+  if (!canSpawn(line, hand)) return false;
+  const it = newPotato(line);
+  if (it.bad) it.q *= INSPECT.badQ; // ingen kontroll: den dåliga följer med
   if (hand) { toHand(it); return true; }
   return release(line.st[0], it);
 }
@@ -828,7 +840,7 @@ export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.w
 export const toolQ = (s) => (toolOf(s) ? (TOOLS[s.d.id].q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
 export const toolFixCost = (s) => price(Math.max(2, Math.round(TOOLS[s.d.id].price * CRANK.fix)));
 export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
-const onBench = (st) => (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
+const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
 function wearTool(s, n) {
   const t = toolOf(s);
   if (!t || !n) return;
@@ -909,8 +921,45 @@ function liftBk(s, b) {
   return true;
 }
 
+// ---------- kontrollstationen (första bordet) ----------
+// Håll E: en potatis i taget läggs på vågen, vägs och kontrolleras. Dåliga kastas i hinken bredvid,
+// bra läggs på brickan med lite bättre kvalitet. Q tar de kontrollerade, eller en okontrollerad ur lagret.
+export function layoutInsp(s) {
+  s.insp.forEach((it, i) => {
+    it.g.visible = true; it.g.rotation.set(0, i * 1.7, 0);
+    it.g.position.set(s.x + 0.36 + (i % 3) * 0.1, 0.9, s.z + 0.97 + Math.floor(i / 3) * 0.13);
+  });
+}
+function inspect(s, dt) {
+  if (s.insp.length >= INSPECT.tray) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
+  s.full = false;
+  if (!s.cur) {
+    const it = newPotato(s.line);
+    if (!it) { if (!s.emptyWarned) { s.emptyWarned = true; toast('No potatoes in storage. Order more at the office computer.'); } return; }
+    s.emptyWarned = false;
+    it.inside = true; it.w = Math.round(140 + Math.random() * 160); // gram, visas på vågen
+    it.g.position.set(s.x, 0.975, s.z + 1.05);
+    s.cur = it; s.prog = 0;
+  }
+  s.wt = 0.12;
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash')) / INSPECT.hold);
+  if (s.prog < 1) return;
+  const it = s.cur;
+  s.cur = null; s.prog = 0; s.done++;
+  gainXp('wash', SKILL.xpHand);
+  if (it.bad) {
+    G.stock.rejects = (G.stock.rejects || 0) + 1; // sparas, kan bli djurfoder senare
+    s.toss.push({ it, t: 0 });
+    toast(`Sorted out a ${['rotten', 'green', 'damaged'][Math.floor(Math.random() * 3)]} potato`);
+  } else {
+    it.q *= INSPECT.bonus; it.ok = true;
+    s.insp.push(it); layoutInsp(s);
+  }
+}
+
 // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
 function work(s, dt) {
+  if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
   if (fryTool(s)) { service(s, dt); return; } // med flera korgar sköts fritösen med Q, E är för oljan
   if (!canWork(s)) { service(s, dt); return; }
   if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan

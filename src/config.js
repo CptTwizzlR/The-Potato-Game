@@ -62,7 +62,7 @@ export const TEST_KITCHEN = { unlockSold: 60, cost: 50 }; // egna recept efter 6
 
 // Produktionsstegen i ordning. hold = sekunder man håller in E för handarbete, base = maskinens grundtid i sekunder.
 export const STATIONS = [
-  { id: 'in', parts: ['filter', 'gear', 'belt'], hold: 0.6, name: 'Intake', verb: 'Take a potato from the sack', n: 1, base: 2.4, cost: 15, info: 'The potatoes arrive straight from the farm. Dirt and stones are washed away in a water flume before the potatoes drop onto the belt.' },
+  { id: 'in', parts: ['filter', 'gear', 'belt'], hold: 0.6, name: 'Inspection', verb: 'Take a potato from the sack', n: 1, base: 2.4, cost: 15, info: 'Potatoes come in from storage. By hand you weigh and check each one and throw rotten, green or damaged ones in the rejects bin. The machine washes them in a water flume instead.' },
   { id: 'skal', parts: ['roller', 'gear', 'belt'], hold: 1.8, name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 25, info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
   { id: 'skiv', parts: ['blade', 'gear', 'belt'], hold: 1.5, name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 35, info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
   { id: 'fry', parts: ['heater', 'pump'], hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 60, info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
@@ -412,3 +412,8 @@ export const CRANK = { beat: 0.38, tol: 0.35, slow: 0.35, wornSpeed: 0.5, wornQ:
 
 // Hopp (□ eller mellanslag): fart uppåt i m/s och tyngdkraft i m/s².
 export const JUMP = { v: 4.2, g: 14 };
+
+// Kontrollstationen (första bordet, Otto): håll E för att väga och kontrollera en potatis i taget.
+// bad = andel dåliga potatisar (ruttna, gröna, skadade), badQ = kvalitet om en dålig följer med okontrollerad,
+// bonus = kvalitet för en kontrollerad potatis, hold = sekunder per potatis, tray = plats för kontrollerade på bordet.
+export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6 };

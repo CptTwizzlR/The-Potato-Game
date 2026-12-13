@@ -1,6 +1,6 @@
 // Enkla partiklar (ånga, skal, kryddor, mynt) från en återanvänd pool.
 import * as THREE from 'three';
-import { scene, M, rnd, mat } from './engine.js';
+import { scene, M, rnd, mat, cam } from './engine.js';
 import { FLAVORS } from './config.js';
 
 const geo = new THREE.SphereGeometry(1, 6, 4);
@@ -46,5 +46,7 @@ export function updateParticles(dt) {
     p.m.position.addScaledVector(p.v, dt);
     const k = p.life / p.max;
     p.m.scale.setScalar(p.size * (p.grow ? (1 + (1 - k) * p.grow) * Math.min(1, k * 3) : k));
+    // Partiklar precis framför kameran blir stora fläckar som flimrar (Otto). Dölj dem på nära håll.
+    p.m.visible = p.m.position.distanceToSquared(cam.position) > 0.8 * 0.8;
   }
 }

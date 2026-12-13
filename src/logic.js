@@ -741,10 +741,11 @@ function work(s, dt) {
   s.fxT = (s.fxT || 0) + dt;
   if (s.fxT > 0.15 && s.k > 0 && s.k < 6) {
     s.fxT = 0;
-    if (s.busy) s.busy.g.position.y = (s.d.id === 'fry' ? 1.05 : 0.92) + Math.random() * 0.05;
-    if (s.k === 1) emit(bx, 1.2, bz, pm.peel, 3, { s: 0.2, v: 1.4, vy: 1.8, g: 9, life: 0.7, size: 0.05 });
-    if (s.k === 2) emit(bx, 1.2, bz, pm.chip, 2, { s: 0.2, v: 1, vy: 1.5, g: 9, life: 0.6, size: 0.05 });
-    if (s.k === 4) emit(bx, 1.5, bz, pm.dust[s.busy && s.busy.r ? s.busy.r.flavor : 0], 5, { s: 0.25, v: 0.4, vy: -0.5, life: 0.8, size: 0.04 });
+    if (s.busy) s.busy.g.position.y = (s.d.id === 'fry' ? 1.05 : 0.92) + Math.random() * 0.02; // liten skakning, inte ett hopp
+    // Spån och krydda yr lågt och kort, så att de inte flyger upp i ansiktet på spelaren (Otto: det flimrade)
+    if (s.k === 1) emit(bx, 1.05, bz, pm.peel, 3, { s: 0.15, v: 0.7, vy: 1.2, g: 9, life: 0.5, size: 0.04 });
+    if (s.k === 2) emit(bx, 1.05, bz, pm.chip, 2, { s: 0.15, v: 0.5, vy: 1, g: 9, life: 0.45, size: 0.04 });
+    if (s.k === 4) emit(bx, 1.25, bz, pm.dust[s.busy && s.busy.r ? s.busy.r.flavor : 0], 4, { s: 0.15, v: 0.15, vy: -0.6, life: 0.6, size: 0.03 });
     if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
   }
   if (s.prog < 1) return;

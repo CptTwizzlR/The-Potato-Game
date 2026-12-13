@@ -157,7 +157,7 @@ function tabFin() {
 }
 
 function tabShop() {
-  let h = `<p class="dim">Machines are delivered and installed at the station about ${DELIVERY.machine} seconds after you order.</p>`;
+  let h = `<p class="dim">Machines are delivered and installed at the station about ${DELIVERY.machine} seconds after you order. A machine can break each time it handles a potato: ${TIERS.slice(1).map((t) => `${t.n.toLowerCase()} about 1 in ${Math.round(1 / t.brk)}`).join(', ')}. Hand work never breaks.</p>`;
   for (const l of lines) {
     if (!l) continue;
     h += `<h3>Line ${l.i + 1}</h3>`;
@@ -175,7 +175,7 @@ function tabShop() {
       else {
         ctl = '<div class="seg">' + [1, 2, 3].filter((k) => k > t).map((k) => {
           const c = price(buyCost(s.k, k));
-          return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d}" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
+          return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d} · breaks about 1 in ${Math.round(1 / TIERS[k].brk)} potatoes" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
         }).join('');
         if (t && lv < MAX_LEVEL) { const c = price(upgradeCost(s.k, t, lv)); ctl += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed level ${lv + 2} ${money(c)}</button>`; }
         ctl += '</div>';

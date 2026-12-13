@@ -245,6 +245,17 @@ Otto 2026-12-13: ju bättre chipsen är, desto högre kvalitet i procent, med en
 - [x] Alla gränser och prisfaktorer i `config.js`.
 - **Klart när:** man börjar på en låg nivå, ser kvaliteten stiga när man förbättrar fabriken, och en högre nivå låser upp bättre köpare och märkbart bättre betalt.
 
+### Next 20 – Köra ut och sälja
+Otto 2026-12-13: ett segment där man själv kör från fabriken med en bil till en försäljningsplats i närheten och säljer där. Byggs när Otto säger kör.
+- [ ] Man lastar påsar och kartonger i skåpbilen vid lastporten (Q, eller automatiskt från lådan) och sätter sig i den (E).
+- [ ] En kort körsträcka utanför fabriken: en liten väg med några svängar. Man styr själv (WASD eller spakarna på handkontrollen), och kamera och fart känns som att köra.
+- [ ] Några försäljningsplatser i närheten: torget, en bensinmack, en kiosk och senare en köpgata. Varje plats hör ihop med en köpare från Next 17 och har samma kvalitetskrav och recept.
+- [ ] På platsen säljer man själv (håll E vid ståndet eller disken). Kunder kommer fram, och man får bättre betalt än när skåpbilen åker själv, eftersom man säljer direkt.
+- [ ] Dagstid och väder (Next 18) påverkar: fler kunder på torget på helger och sommar, färre när det regnar.
+- [ ] Att köra själv är valfritt. Skåpbilen kan fortfarande sälja automatiskt, men till ett lägre pris än när man säljer på plats själv.
+- [ ] Alla tal (avstånd, kundtakt, prisbonus för egen försäljning) i `config.js`.
+- **Klart när:** man kan lasta bilen, köra till en försäljningsplats, sälja där och köra tillbaka, och det lönar sig ibland att göra det själv.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -300,3 +311,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 19 klar (byggd före 17 och 18, eftersom köparna behöver nivåerna): kvalitet i procent per påse i `src/quality.js` och `QUALITY` i config.js. Fyra delar: hantering, maskiner, färdigheter och recept. Start för hand ger runt 10 %. Nivå 1–10 syns på HUD:en, i fliken Production och på kartongerna, och priset går från 80 % till 135 %. Kartonger sparas per nivå. Köparnas krav kommer i Next 17.
 - 2026-12-13: Next 17 klar: sju köpare i `BUYERS` (från hörnbutik till restaurangkoncern) med kvalitetskrav, pris, volym och recept. Ny flik Buyers där man väljer vem skåpbilen säljer till, skriver 7-dagarsavtal (vanliga eller exklusiva) och anlitar en säljagent. Logik i `src/sales.js`, värden i `SALES`. Grossisternas kartongordrar finns kvar som förut.
 - 2026-12-13: Next 18 klar: fyra säsonger à 3 speldagar i `src/season.js` och `SEASON` i config.js. Potatispriset följer skörden (−20 % på hösten, +25 % på våren, dålig skörd vissa år), efterfrågan på chips toppar på sommaren och helger, vädret styr växtfarten på fältet och på vintern går det inte att sätta potatis. Regn och snö syns utomhus (`src/weather.js`) och dagsljuset genom fönstren följer vädret. HUD:en visar säsong och väder, prognosen ligger under Supply chain.
+- 2026-12-13: Next 20 köra ut och sälja inlagt i roadmapen på Ottos begäran, inte byggt.

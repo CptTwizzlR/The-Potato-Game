@@ -83,14 +83,44 @@ function moveFocus(dx, dy) {
   }
   if (best) setFocus(best);
 }
-function menuButtons(down, gp) {
+// Vänster spak flyttar också fokus, med en kort paus innan det upprepas (som styrkorset hållet).
+let stickDir = null, stickT = 0;
+function stickNav(gp, dt) {
+  const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
+  const dir = Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
+  if (dir !== stickDir) { stickDir = dir; stickT = 0.38; return dir; }
+  if (!dir) return null;
+  stickT -= dt;
+  if (stickT <= 0) { stickT = 0.16; return dir; }
+  return null;
+}
+// Det som får fokus först: huvudknappen i startmenyn, annars första knappen som inte är Back eller Close.
+function defaultFocus() {
+  const els = focusables(), go = document.getElementById('goBtn');
+  const main = els.find((el) => el.classList.contains('main'));
+  if (main) return main;
+  const cls = document.getElementById('classPick');
+  if (!session.started && els.includes(go) && !(cls && cls.offsetParent && cls.querySelector('button'))) return go; // Fortsätt: rakt på Start
+  return els.find((el) => el.id !== 'x' && !el.classList.contains('back') && el.tagName !== 'SUMMARY') || els[0];
+}
+function menuButtons(down, gp, dt) {
   refocus();
+  const sd = stickNav(gp, dt);
+  if (sd) down[sd] = true;
+  // startskärmen byter innehåll när man väljer: ge fokus till något direkt så att markeringen alltid syns
+  if (pad.active && (!focusEl || !focusEl.isConnected || !focusables().includes(focusEl))) { const d = defaultFocus(); if (d) setFocus(d); }
   if (down.up) moveFocus(0, -1);
   if (down.down) moveFocus(0, 1);
   if (down.left) moveFocus(-1, 0);
   if (down.right) moveFocus(1, 0);
   if (down.cross) { if (!focusEl || !focusables().includes(focusEl)) moveFocus(0, 1); else focusEl.click(); }
   if (down.circle && session.panel) key('keydown', 'Escape');
+  if (!session.started) {
+    // ◯ backar ett steg i startmenyn, Options startar direkt när Start-knappen syns
+    if (down.circle) { const bk = document.querySelector('#slotPick .back'); if (bk) { bk.click(); setFocus(null); } }
+    const go = document.getElementById('goBtn');
+    if (down.options && go && go.offsetParent && !go.disabled) go.click();
+  }
   // L1/R1 byter flik på kontorsdatorn
   if (down.l1 || down.r1) {
     const tabs = [...document.querySelectorAll('#pBody .tabs button')];
@@ -134,7 +164,7 @@ export function pollGamepad(dt) {
   if (menuOpen()) {
     // släpp en hållen E om en meny öppnas mitt i
     for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && code === 'KeyE') key('keyup', code);
-    menuButtons(down, gp);
+    menuButtons(down, gp, dt);
   } else {
     setFocus(null);
     for (const [n, code] of Object.entries(GAME_KEYS)) {

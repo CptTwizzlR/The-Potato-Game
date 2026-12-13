@@ -107,7 +107,9 @@ table.parts button{font-size:13px;min-height:34px;white-space:nowrap}
 #padKeys{left:12px;bottom:12px;font-size:13px;color:#d6d3c8;background:var(--p);padding:6px 10px;border-radius:4px;display:none}
 #padKeys b{color:var(--y)}
 body.pad #padKeys{display:block}body.pad #keys{display:none}
-.padfocus{outline:3px solid #7fa7ff !important;outline-offset:2px}
+.padfocus{outline:3px solid #7fa7ff !important;outline-offset:2px;box-shadow:0 0 0 7px rgba(127,167,255,.25) !important;transform:scale(1.03);transition:transform .08s}
+.padonly{display:none}body.pad .padonly{display:block}
+#padHint{margin-top:10px;font-size:14px;color:#d6d3c8}
 @media(max-width:640px){body.pad #padKeys{display:none}}
 
 /* Next 14: erfarenhetsmätare */

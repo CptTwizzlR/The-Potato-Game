@@ -15,7 +15,7 @@ import { pollGamepad } from './gamepad.js';
 import { updateWeather } from './weather.js';
 import * as THREE from 'three';
 const OIL_DARK = new THREE.Color(0x2a1606);
-import { openPanel, initUI, updateHUD, toast, renderClassPicker, renderSlotPicker, pendingClass } from './ui.js';
+import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
 import { myClass } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
@@ -87,13 +87,12 @@ function init() {
   G.lines.forEach((_, i) => buildLine(i));
   initInput();
   initUI();
-  // Startskärmen (Otto: tydligare flöde): 1 sparplats, 2 klass (kan ändras tills Start), 3 kamera, sedan Start.
+  // Startmenyn (Otto): Continue, New game och Load game. Nytt företag väljer klass (kan ändras tills Start) och kamera.
   const goBtn = $('goBtn'), cams = [$('go1'), $('go3')];
   let cam = 'tp';
   cams.forEach((b) => { b.onclick = () => { cam = b.dataset.cam; cams.forEach((x) => x.classList.toggle('on', x === b)); }; });
   const fresh = !myClass() && G.sold === 0 && G.time < 1;
-  renderSlotPicker();
-  renderClassPicker((ready) => {
+  renderStartMenu(startView(), (ready) => {
     goBtn.disabled = !ready;
     goBtn.textContent = !ready ? 'Choose a class to start' : myClass() ? `Continue · day ${Math.floor(G.time / DAY_LENGTH) + 1}` : `Start as ${CLASSES[pendingClass()].n}`;
   });

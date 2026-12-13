@@ -713,26 +713,74 @@ const slotText = (s) => {
   const cls = s.players && s.players.p1 && s.players.p1.cls;
   return `<small>Day ${Math.floor((s.time || 0) / DAY_LENGTH) + 1} · ${money(s.money)} · ${(PREMISES[s.premises] || PREMISES.shed).name}${cls ? ' · ' + CLASSES[cls].n : ''} · ${s.sold} bags sold</small>`;
 };
-let slotDel = 0;
-export function renderSlotPicker() {
-  const box = $('slotPick');
-  box.innerHTML = '<h3>1. Save slot</h3><p class="dim">Each slot is its own company. Click a slot to switch to it.</p><div class="classes slots">' + Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) =>
-    `<div class="slot${n === SLOT ? ' on' : ''}"><button data-slot="${n}" class="${n === SLOT ? 'on' : ''}"><b>Slot ${n}${n === SLOT ? ' (selected)' : ''}</b>${slotText(slotInfo(n))}</button>` +
-    (slotInfo(n) ? `<button class="del" data-del="${n}">${slotDel === n ? 'Click again to delete' : 'Delete'}</button>` : '') + '</div>').join('') + '</div>';
+// ---------- startmeny (Otto: tydlig New game / Load game) ----------
+// Vyer: menu = huvudmeny, new = välj plats för nytt företag, load = välj sparat företag,
+// setup = nytt företag väljer klass och kamera, cont = fortsätt med kameraval.
+// Byte av sparplats laddar om sidan; vyn efter omladdningen sparas i sessionStorage.
+const hasGame = (s) => !!(s && !s.bankrupt && s.players && s.players.p1 && s.players.p1.cls);
+const slotsAll = () => Array.from({ length: SLOTS }, (_, i) => i + 1);
+const gotoSlot = (n, view, wipe) => {
+  try {
+    if (wipe) localStorage.removeItem(slotKey(n));
+    localStorage.setItem('potatogame-slot', String(n));
+    sessionStorage.setItem('potatogame-view', view);
+  } catch (err) { /* lagring saknas */ }
+  location.reload(); // config och spelstatus läses om för den nya platsen
+};
+let slotDel = 0, menuReady = null;
+export function startView() {
+  let v = null;
+  try { v = sessionStorage.getItem('potatogame-view'); sessionStorage.removeItem('potatogame-view'); } catch (e) { /* ingen lagring */ }
+  return v || 'menu';
+}
+export function renderStartMenu(view, onReady) {
+  if (onReady) menuReady = onReady;
+  const box = $('slotPick'), show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+  const cur = slotInfo(SLOT), saved = slotsAll().filter((n) => hasGame(slotInfo(n)));
+  show('classPick', view === 'setup'); show('camPick', view === 'setup' || view === 'cont'); show('goBtn', view === 'setup' || view === 'cont');
+  const back = '<button class="back" data-v="menu">‹ Back</button>';
+  if (view === 'menu') {
+    box.innerHTML = '<div class="menu">' +
+      (hasGame(cur) ? `<button data-v="cont" class="main"><b>Continue</b><small>Slot ${SLOT} · ${slotText(cur).replace(/<\/?small>/g, '')}</small></button>` : '') +
+      '<button data-v="new"><b>New game</b><small>Start a new company in a save slot</small></button>' +
+      `<button data-v="load" ${saved.length ? '' : 'disabled'}><b>Load game</b><small>${saved.length ? `${saved.length} saved compan${saved.length > 1 ? 'ies' : 'y'}` : 'No saved games yet'}</small></button></div>`;
+  } else if (view === 'new') {
+    box.innerHTML = back + '<h3>New game: choose a save slot</h3><p class="dim">Each slot holds one company. Starting over in a used slot replaces that game.</p><div class="classes slots">' + slotsAll().map((n) => {
+      const info = slotInfo(n), used = hasGame(info);
+      return `<div class="slot"><button data-new="${n}" class="${used && slotDel === n ? 'warn' : ''}"><b>Slot ${n}</b>${used ? (slotDel === n ? '<small>Click again to replace this game</small>' : slotText(info)) : '<small>Empty</small>'}</button></div>`;
+    }).join('') + '</div>';
+  } else if (view === 'load') {
+    box.innerHTML = back + '<h3>Load game</h3><div class="classes slots">' + saved.map((n) =>
+      `<div class="slot"><button data-load="${n}" class="${n === SLOT ? 'on' : ''}"><b>Slot ${n}</b>${slotText(slotInfo(n))}</button>` +
+      `<button class="del" data-del="${n}">${slotDel === n ? 'Click again to delete' : 'Delete'}</button></div>`).join('') + '</div>';
+  } else if (view === 'setup') {
+    box.innerHTML = back + `<h3>New company in slot ${SLOT}</h3>`;
+  } else if (view === 'cont') {
+    box.innerHTML = back + `<h3>Slot ${SLOT}</h3><p>${slotText(cur).replace(/<\/?small>/g, '')}</p>`;
+  }
+  if (view === 'setup') renderClassPicker(menuReady);
+  else if (view === 'cont') menuReady(true);
   box.onclick = (e) => {
     const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.slot) {
-      const n = +b.dataset.slot;
-      if (n === SLOT) return;
-      try { localStorage.setItem('potatogame-slot', String(n)); } catch (err) { /* lagring saknas */ }
-      location.reload(); // config och spelstatus läses om för den nya platsen
+    if (!b || b.disabled) return;
+    if (b.dataset.v) {
+      slotDel = 0;
+      if (b.dataset.v === 'cont' && SLOT && hasGame(cur)) return renderStartMenu('cont');
+      return renderStartMenu(b.dataset.v);
     }
+    if (b.dataset.new) {
+      const n = +b.dataset.new, used = hasGame(slotInfo(n));
+      if (used && slotDel !== n) { slotDel = n; return renderStartMenu('new'); }
+      if (n === SLOT && !used && !hasGame(cur)) return renderStartMenu('setup'); // redan här, och tom
+      return gotoSlot(n, 'setup', true);
+    }
+    if (b.dataset.load) { const n = +b.dataset.load; return n === SLOT ? renderStartMenu('cont') : gotoSlot(n, 'cont'); }
     if (b.dataset.del) {
       const n = +b.dataset.del;
-      if (slotDel !== n) { slotDel = n; renderSlotPicker(); return; }
+      if (slotDel !== n) { slotDel = n; return renderStartMenu('load'); }
       try { localStorage.removeItem(slotKey(n)); } catch (err) { /* lagring saknas */ }
-      if (n === SLOT) location.reload(); else { slotDel = 0; renderSlotPicker(); }
+      if (n === SLOT) { try { sessionStorage.setItem('potatogame-view', 'load'); } catch (err) { /* */ } location.reload(); return; }
+      slotDel = 0; renderStartMenu(slotsAll().some((k) => hasGame(slotInfo(k))) ? 'load' : 'menu');
     }
   };
 }
@@ -748,7 +796,7 @@ export function renderClassPicker(onReady) {
     box.innerHTML = `<h3>2. Class</h3><p>This company plays as <b>${CLASSES[fixed].n}</b>. ${CLASSES[fixed].d}</p><p class="dim">The class stays the same for the whole company. Pick an empty slot, or delete this one, to start over with another class.</p>`;
     onReady(true); return;
   }
-  box.innerHTML = '<h3>2. Choose your class</h3><p class="dim">You can change your mind until you press Start.</p><div class="classes">' + Object.entries(CLASSES).map(([id, c]) =>
+  box.innerHTML = '<h3>Choose your class</h3><p class="dim">You can change your mind until you press Start.</p><div class="classes">' + Object.entries(CLASSES).map(([id, c]) =>
     `<button data-c="${id}" class="${pickCls === id ? 'on' : ''}"><b>${c.n}${pickCls === id ? ' ✓' : ''}</b><small>${c.d}</small></button>`).join('') + '</div>';
   box.onclick = (e) => {
     const b = e.target.closest('button[data-c]');

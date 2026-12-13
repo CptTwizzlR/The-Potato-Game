@@ -343,13 +343,20 @@ function season(s, T, on, dt) {
       const w = world(s, bx + 0.03, 1.17, 1.03), fl = s.busy.r ? s.busy.r.flavor : 0;
       emit(w.x, w.y, w.z, pm.dust[fl], 3, { s: 0.03, v: 0.12, vy: -0.7, life: 0.5, size: 0.025 });
     }
-    // skålen vickas så att chipsen vänds
+    // skålen vickas och varje chips hoppar och vänds för sig (Otto)
     T.bowl.rotation.z = Math.sin(T.ph * 5) * 0.08;
-    s.busy.g.rotation.y += dt * 1.5;
-    s.busy.g.position.y = by + Math.max(0, Math.sin(T.ph * 5)) * 0.03; // chipsen hoppar lite i skålen
+    s.busy.g.rotation.y += dt * 0.6;
+    s.busy.g.children.forEach((c, i) => {
+      const b = c.userData.base, r = c.userData.rot;
+      if (!b) return;
+      const ph = T.ph * 6.5 + i * 1.7, hop = Math.max(0, Math.sin(ph)), sw = T.ph * 2 + i;
+      c.position.set(b.x + Math.cos(sw) * 0.025, b.y + hop * (0.05 + (i % 3) * 0.015), b.z + Math.sin(sw) * 0.025);
+      c.rotation.set(r.x + Math.sin(ph) * 0.9, r.y + T.ph * (i % 2 ? 1.4 : -1.1), r.z + Math.cos(ph * 0.7) * 0.6);
+    });
   } else {
     tgt.copy(T.rest);
     T.bowl.rotation.z *= 1 - ease(dt, 8);
+    if (s.busy) s.busy.g.children.forEach((c) => { const b = c.userData.base; if (b) c.position.lerp(b, ease(dt, 8)); });
   }
   T.g.position.lerp(tgt, ease(dt, on ? 20 : 8));
   T.g.rotation.z += (rz - T.g.rotation.z) * ease(dt, 10);
@@ -539,8 +546,14 @@ function buildBagging(s, p, color) {
   box(0.2, BAG.h, 0.08, bagM, 0, BAG.h / 2, 0, body);
   box(0.12, 0.08, 0.002, M(0xf3f1ea), 0, BAG.h * 0.55, 0.041, body); // etiketten
   const mouth = box(0.18, 0.004, 0.06, M(0x1a1a1a), 0, BAG.h + 0.002, 0, body);
-  const heap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), M(0xe2b65a, { roughness: 0.7 }));
-  heap.scale.set(1.1, 0.01, 0.4); heap.position.y = BAG.h; body.add(heap);
+  // chipsen som syns i påsens öppning: små böjda skivor som läggs dit en i taget
+  const heap = new THREE.Group(); heap.position.y = BAG.h - 0.005; body.add(heap);
+  const chipM = M(0xe2b65a, { roughness: 0.55, side: THREE.DoubleSide });
+  for (let i = 0; i < 6; i++) {
+    const c = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), chipM);
+    c.position.set(-0.06 + (i % 3) * 0.055, 0.004 + Math.floor(i / 3) * 0.008, -0.012 + Math.floor(i / 3) * 0.02);
+    c.rotation.set(-Math.PI / 2 + (i % 2 ? 0.5 : -0.4), (i * 1.3) % 3, 0.3 * ((i % 3) - 1)); c.visible = false; heap.add(c);
+  }
   const flap = new THREE.Group(); flap.position.set(0, BAG.h, 0.04); body.add(flap);
   box(0.2, 0.07, 0.006, bagM, 0, 0.035, -0.04, flap);
   const seam = box(0.2, 0.012, 0.012, M(0xc0c4c8, { metalness: 0.7, roughness: 0.3 }), 0, BAG.h - 0.01, 0.045, body); seam.visible = false;
@@ -567,17 +580,18 @@ function bagging(s, T, on, dt) {
   const it = s.busy, p = it ? s.prog : 0, [cx, cy] = BENCH_POS.pase;
   const open = seg(p, 0, 0.2), fill = seg(p, 0.2, 0.65), weigh = seg(p, 0.65, 0.8), seal = seg(p, 0.8, 1);
   T.bag.visible = !!it;
-  if (s.ready && s.ready.stage === 5) { s.ready.g.visible = true; s.ready.g.scale.setScalar(1); s.ready.g.position.set(s.x + BAG.x, BAG.y, s.z + BAG.z); }
+  if (s.ready && s.ready.stage === 5) { s.ready.g.visible = true; s.ready.g.position.set(s.x + BAG.x, BAG.y, s.z + BAG.z); }
   if (it) {
     // 1. påsen tas från högen och vecklas ut på vågen
     T.bag.position.set(BAG.stackX + (BAG.x - BAG.stackX) * Math.min(1, open * 1.6), BAG.y + Math.sin(Math.min(1, open * 1.6) * Math.PI) * 0.12, BAG.z);
     T.body.scale.set(1, 0.06 + 0.94 * open, 0.25 + 0.75 * open);
     T.mouth.visible = open > 0.6 && seal < 0.3;
     // 2. chipsen minskar på bänken och växer i påsen
-    T.heap.scale.y = 0.01 + 0.5 * fill;
-    T.heap.visible = fill > 0 && seal < 0.3;
-    const m = it.stage < 5 && it.g;
-    if (m) { m.visible = fill < 1; m.scale.setScalar(Math.max(0.15, 1 - 0.85 * fill)); }
+    T.heap.children.forEach((c, i) => { c.visible = fill > (i + 0.5) / 7; });
+    T.heap.visible = seal < 0.3;
+    if (T.chipC !== it) { T.chipC = it; if (it.mat) { T.heap.children[0].material.color.copy(it.mat.map ? new THREE.Color(0xffffff) : it.mat.color); T.heap.children[0].material.map = it.mat.map || null; T.heap.children[0].material.needsUpdate = true; } }
+    // chipsen på bänken tas ett i taget i stället för att krympa (Otto: de såg mosade ut)
+    if (it.stage < 5) { const ch = it.g.children, left = Math.ceil(ch.length * (1 - fill)); ch.forEach((c, i) => { c.visible = i < left; }); }
     // 4. fliken viks ned och svetsen kläms över den
     T.flap.rotation.x = -seal * 2.6;
     T.seam.visible = seal > 0.75;

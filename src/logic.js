@@ -687,12 +687,11 @@ function finish(s, manualQ) {
     if (s.data.oil >= 0.8 && !s.oilWarned) { s.oilWarned = true; toast(`The oil in the fryer on line ${line.i + 1} is nearly spent. Change or filter it.`); }
     if (s.data.oil < 0.8) s.oilWarned = false;
     setStage(it, 3);
-    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdeal(it.r)));
+    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdeal(it.r))).convertSRGBToLinear(); // hex är sRGB
   } else {
     if (auto) it.q *= TIERS[s.data.tier].q;
     if (k === 4) { it.fl = it.r ? it.r.flavor : 0; s.data.hop.n = Math.max(0, s.data.hop.n - 1); } // en portion krydda
     setStage(it, k);
-    if (k === 4) it.mat.color.lerp(new THREE.Color(FLAVORS[it.fl].c), 0.18);
   }
   it.inside = false;
   if (!auto && k === 1 && hasEff('cleanpeel')) it.q *= 1.05; // Clean peel
@@ -786,7 +785,7 @@ export function updateLine(line, dt) {
     if (k === 3 && fryTool(s)) { // Next 21: flera korgar, var och en med egen tid
       const bk = fryBaskets(s);
       if (s.busy) { const f = bk.find((b) => !b.it); if (f) { f.it = s.busy; f.t = 0; f.down = true; s.busy = null; s.frying = false; } }
-      for (const b of bk) if (b.it && b.down) { b.t += dt; b.it.mat.color.copy(fryColor(b.t, fryIdeal(b.it.r))); }
+      for (const b of bk) if (b.it && b.down) { b.t += dt; b.it.mat.color.copy(fryColor(b.t, fryIdeal(b.it.r))).convertSRGBToLinear(); }
       s.held = false; continue;
     }
     if (s.busy && works(s) && k === 4 && !spiceOk(s, s.busy)) { // tom behållare: kryddtrumman står still
@@ -794,7 +793,7 @@ export function updateLine(line, dt) {
     } else if (s.busy && works(s)) { s.spiceWarned = false; s.t += dt; if (s.t >= ptime(s)) finish(s); }
     else if (s.busy && !isAuto(s) && s.frying) {
       // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
-      if (s.held) { s.t += dt; s.busy.mat.color.copy(fryColor(s.t, fryIdeal(s.busy.r))); }
+      if (s.held) { s.t += dt; s.busy.mat.color.copy(fryColor(s.t, fryIdeal(s.busy.r))).convertSRGBToLinear(); }
       else liftBasket(s);
     }
     s.held = false;

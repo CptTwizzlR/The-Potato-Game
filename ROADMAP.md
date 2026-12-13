@@ -256,6 +256,17 @@ Otto 2026-12-13: ett segment där man själv kör från fabriken med en bil till
 - [ ] Alla tal (avstånd, kundtakt, prisbonus för egen försäljning) i `config.js`.
 - **Klart när:** man kan lasta bilen, köra till en försäljningsplats, sälja där och köra tillbaka, och det lönar sig ibland att göra det själv.
 
+### Next 21 – Handverktyg före maskinerna
+Otto 2026-12-13: det ska finnas bättre verktyg innan man kan köpa maskinerna. Arbetet är fortfarande manuellt, men verktygen gör att man hinner mer.
+- [ ] Ett verktygssteg mellan handarbete och maskin på varje station. Verktyget köps på datorn (Machine shop) och syns på bänken.
+- [ ] Skivning: en skärmaskin med handtag som skär två potatisar i taget.
+- [ ] Skalning: en vevad potatisskalare (slunga) där man vevar med håll E och skalar flera potatisar samtidigt.
+- [ ] Fritering: flera frityrkorgar, så att man kan fritera två eller tre korgar samtidigt och lyfta dem var för sig.
+- [ ] Kryddning: en vevad kryddslunga som kryddar en större sats i taget.
+- [ ] Verktygen påverkar kvaliteten (Next 19) lite, och färdigheterna (Next 14) gör dem snabbare som vanligt.
+- [ ] Alla tal (pris, antal per sats, tider) i `config.js`.
+- **Klart när:** man kan köpa ett verktyg för varje station, använda det för hand med håll E och märkbart hinna mer än med bara händerna, innan man har råd med maskiner.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -314,3 +325,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 20 köra ut och sälja inlagt i roadmapen på Ottos begäran, inte byggt.
 - 2026-12-13: Fix efter Ottos test: spelet laggade av 15 skuggkastande ljus och 26 ljus totalt. Lamporna vid stationerna kastar inte längre egna skuggor och punktljusen är borta, skuggorna ritas varannan bildruta med billigare filter, upplösningen är högst 1,5× och sänks automatiskt om bildfrekvensen är under 40. Startskärmen är omgjord i tre steg (sparplats, klass, kamera) med en tydlig startknapp, och klassen kan ändras tills man trycker Start.
 - 2026-12-13: Startmenyn har nu Continue, New game och Load game (Ottos önskemål). New game väljer sparplats (en använd plats ersätts efter en extra bekräftelse) och sedan klass och kamera. Load game listar sparade företag och kan ta bort dem.
+- 2026-12-13: Next 21 handverktyg (skärmaskin, vevad skalare, flera frityrkorgar, vevad kryddslunga) inlagt i roadmapen på Ottos begäran.

@@ -248,7 +248,7 @@ Otto 2026-12-13: ju bättre chipsen är, desto högre kvalitet i procent, med en
 ### Next 20 – Köra ut och sälja
 Otto 2026-12-13: ett segment där man själv kör från fabriken med en bil till en försäljningsplats i närheten och säljer där. Byggs när Otto säger kör.
 - [ ] Man lastar påsar och kartonger i skåpbilen vid lastporten (Q, eller automatiskt från lådan) och sätter sig i den (E).
-- [ ] En kort körsträcka utanför fabriken: en liten väg med några svängar. Man styr själv (WASD eller spakarna på handkontrollen), och kamera och fart känns som att köra.
+- [ ] En kort tur (Otto: inte så långt bort): fabriken ligger i ett industriområde, och man kör ut därifrån längs en liten väg med några svängar förbi andra fabriker och lager, till försäljningsplatsen strax utanför. Man styr själv (WASD eller spakarna på handkontrollen), och kamera och fart känns som att köra.
 - [ ] Några försäljningsplatser i närheten: torget, en bensinmack, en kiosk och senare en köpgata. Varje plats hör ihop med en köpare från Next 17 och har samma kvalitetskrav och recept.
 - [ ] På platsen säljer man själv (håll E vid ståndet eller disken). Kunder kommer fram, och man får bättre betalt än när skåpbilen åker själv, eftersom man säljer direkt.
 - [ ] Dagstid och väder (Next 18) påverkar: fler kunder på torget på helger och sommar, färre när det regnar.

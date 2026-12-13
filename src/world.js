@@ -351,7 +351,6 @@ function buildBench(s) {
     swapDecoPotatoes([...Array(4)].map((_, i) => mesh(new THREE.SphereGeometry(0.11, 8, 6), mat.potato, -0.55 + (i % 2) * 0.14, 1.0 + (i > 1 ? 0.07 : 0), 0.98 + (i % 3) * 0.1, s.pileG)), 0xa8783e);
   }
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
-  if (id === 'pase') for (let i = 0; i < 5; i++) { const m = box(0.5, 0.03, 0.7, M(FLAVORS[i % 4].c), 0.2, 0.94 + i * 0.03, 1.05, p); m.rotation.y = rnd(-0.1, 0.1); s.handG.push(m); } // påsarna göms när vågen står där
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
 }
 

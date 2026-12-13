@@ -9,6 +9,7 @@ import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
+import { PASE_STEPS, paseStep } from './benchfx.js';
 import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
@@ -69,16 +70,18 @@ function tabBuy() {
 
 // Bärredskap: utan band bär man varorna mellan stationerna.
 function equipTable() {
-  const cur = G.equip.carry, pend = G.orders.find((o) => o.kind === 'carry');
-  let h = `<h3>Carrying</h3><p class="dim">Without a conveyor belt you carry everything between the stations (Q). Now: ${CARRY[cur].n.toLowerCase()}, ${carryCap()} at a time.</p>`;
-  const next = CARRY.map((c, i) => [c, i]).filter(([, i]) => i > cur);
-  if (pend) h += `<p class="ok">${CARRY[pend.lv].n} on its way · ${eta(pend)}</p>`;
-  else if (next.length) h += '<div class="seg">' + next.map(([c, i]) => `<button data-a="carry" data-v="${i}" ${G.money < price(c.price) ? 'disabled' : ''}>${c.n} (carry ${c.cap}) · ${money(price(c.price))}</button>`).join('') + '</div>';
-  // Ryggsäckar: egen plats, går att ha samtidigt som korg eller låda
-  const bp = G.equip.pack || 0, bpend = G.orders.find((o) => o.kind === 'pack'), bnext = BACKPACKS.map((c, i) => [c, i]).filter(([, i]) => i > bp);
-  h += `<p class="dim">Backpack: ${bp ? `${BACKPACKS[bp].n.toLowerCase()}, ${BACKPACKS[bp].cap} more` : 'none'}. A backpack works together with the basket or crate.</p>`;
-  if (bpend) h += `<p class="ok">${BACKPACKS[bpend.lv].n} on its way · ${eta(bpend)}</p>`;
-  else if (bnext.length) h += '<div class="seg">' + bnext.map(([c, i]) => `<button data-a="bpack" data-v="${i}" ${G.money < price(c.price) ? 'disabled' : ''}>${c.n} (+${c.cap}) · ${money(price(c.price))}</button>`).join('') + '</div>';
+  // Varje nivå har en egen rad: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
+  const row = (kind, list, cur, i, label) => {
+    const c = list[i], o = G.orders.find((x) => x.kind === kind && x.lv === i), p = price(c.price);
+    const st = i <= cur ? '<span class="ok">Owned</span>' : o ? (o.arrived ? '<span class="ok">At the office, pick it up with Q</span>' : `<span class="dim">On its way · ${eta(o)}</span>`)
+      : `<div class="seg"><button data-a="${kind === 'carry' ? 'carry' : 'bpack'}" data-v="${i}" ${G.money < p ? 'disabled' : ''}>Buy · ${money(p)}</button></div>`;
+    return `<div class="mrow"><div><b>${c.n}</b><small>${label(c)}</small></div>${st}</div>`;
+  };
+  const cur = G.equip.carry, bp = G.equip.pack || 0;
+  let h = `<h3>Carrying</h3><p class="dim">Without a conveyor belt you carry everything between the stations (Q). Now: ${CARRY[cur].n.toLowerCase()}${bp ? ` and ${BACKPACKS[bp].n.toLowerCase()}` : ''}, ${carryCap()} at a time. A better one replaces the one you have.</p>`;
+  for (let i = 1; i < CARRY.length; i++) h += row('carry', CARRY, cur, i, (c) => `In your hands: carry ${c.cap}`);
+  h += '<p class="dim">Backpacks work together with the basket or crate.</p>';
+  for (let i = 1; i < BACKPACKS.length; i++) h += row('pack', BACKPACKS, bp, i, (c) => `On your back: +${c.cap}`);
   return h;
 }
 
@@ -711,6 +714,7 @@ function promptText() {
   if (s.k === 3) return s.frying
     ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around ${fryIdeal(s.busy.r).toFixed(1)} s)</span>`
     : '<b>Hold E</b> to lower the basket into the oil' + tail;
+  if (s.d.id === 'pase' && s.busy && !belt) { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }
   return `<b>Hold E</b> to ${s.d.verb.toLowerCase()}${tail}${bar}`;
 }
 

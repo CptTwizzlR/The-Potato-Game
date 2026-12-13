@@ -1075,14 +1075,14 @@ export function act(type, a = {}) {
     }
     case 'buyCarry': { // bärredskap: korg, trälåda
       const lv = a.lv, c = CARRY[lv];
-      if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry') || G.money < price(c.price)) return;
+      if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry' && o.lv === lv) || G.money < price(c.price)) return; // nivåerna kan beställas var för sig
       spend('equipment', price(c.price));
       G.orders.push({ kind: 'carry', lv, eta: G.time + DELIVERY.equipment });
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
     }
     case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
       const lv = a.lv, c = BACKPACKS[lv];
-      if (!c || lv <= (G.equip.pack || 0) || G.orders.some((o) => o.kind === 'pack') || G.money < price(c.price)) return;
+      if (!c || lv <= (G.equip.pack || 0) || G.orders.some((o) => o.kind === 'pack' && o.lv === lv) || G.money < price(c.price)) return;
       spend('equipment', price(c.price));
       G.orders.push({ kind: 'pack', lv, eta: G.time + DELIVERY.equipment });
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;

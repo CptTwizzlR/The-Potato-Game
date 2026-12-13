@@ -211,3 +211,9 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .branch .node.open{border-color:#ffc26b;box-shadow:0 0 8px rgba(255,194,107,.25)}
 .branch .node.locked{opacity:.6}
 .branch .node .lock{color:var(--crt2,#b9b6ac)}
+/* Flikar som i Chrome (Otto): en rad, aktiv flik hänger ihop med innehållet nedanför */
+#panel.pc .tabs.top{flex-wrap:nowrap;gap:2px;margin:6px 0 0;padding:0 4px;border-bottom:1px solid var(--crt);overflow:hidden}
+#panel.pc .tabs.top button{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;padding:7px 4px 6px;border-radius:8px 8px 0 0;border:1px solid #1d4a30;border-bottom:none;background:rgba(141,252,176,.04);color:var(--crt2);margin-bottom:0}
+#panel.pc .tabs.top button:hover:not(.on){background:rgba(141,252,176,.1);color:var(--crt)}
+#panel.pc .tabs.top button.on{background:#0b2416;color:var(--crt);border-color:var(--crt);font-weight:700;text-shadow:0 0 4px rgba(120,255,170,.45);position:relative;margin-bottom:-1px;padding-bottom:7px}
+#panel.pc .tabs.top .badge{margin-left:4px}

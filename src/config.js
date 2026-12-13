@@ -237,6 +237,29 @@ export const QUALITY = {
   priceLo: 0.8, priceHi: 1.35, // prisfaktor vid 0 % och 100 % kvalitet
 };
 
+// Next 17: köpare och säljavtal. Skåpbilen säljer till den köpare man valt.
+// minG = lägsta kvalitetsnivå (Next 19), pay = prisfaktor, vol = påsar per dag de tar emot, likes = recept de tar (null = alla).
+export const BUYERS = {
+  corner: { n: 'Corner Shop', kind: 'Small shop', minG: 1, pay: 1, vol: 300, likes: null },
+  kiosk: { n: 'Kiosk & Co', kind: 'Kiosks', minG: 2, pay: 1.08, vol: 300, likes: null },
+  fuel: { n: 'FuelStop', kind: 'Petrol stations', minG: 3, pay: 1.15, vol: 600, likes: null },
+  grocer: { n: 'Northside Grocers', kind: 'Supermarket chain', minG: 4, pay: 1.22, vol: 1500, likes: null },
+  cinema: { n: 'Silver Screen', kind: 'Cinemas', minG: 5, pay: 1.3, vol: 500, likes: ['classic', 'maxibbq', 'sweetchili', 'crinkpap'] },
+  deli: { n: 'Gourmet Deli', kind: 'Delicatessen', minG: 7, pay: 1.5, vol: 250, likes: ['kettledill', 'truffle', 'sweetchili', 'thinsco', 'vinegar'] },
+  resto: { n: 'Bellman Restaurant Group', kind: 'Restaurant group', minG: 8, pay: 1.7, vol: 400, likes: ['truffle', 'kettledill', 'sweetchili'] },
+};
+export const SALES = {
+  fallback: 'corner', // påsar som den valda köparen inte tar säljs här
+  repPerBags: 100, // +1 rykte per så många påsar till en köpare
+  contractRep: 10, // rykte som krävs för ett avtal
+  contractDays: 7, contractShare: 0.3, // avtalets volym per dag = vol × share × (1 + rykte/100)
+  contractBonus: 0.1, // avtalspris: köparens pris +10 % och marknadens prisfall gäller inte
+  exclusiveBonus: 0.15, // extra med exklusivitet; då säljer skåpbilen bara till den köparen
+  penalty: 1.5, // straff i kronor per påse man inte levererat en dag
+  repLoss: 8, maxContracts: 3,
+  agentPrice: 1200, agentWage: 40, commission: 0.06, // säljagent: väljer bästa köpare per påse och skriver avtal själv
+};
+
 // Next 8: egen potatisodling på ett fält utanför ytterdörren.
 export const FARM = {
   price: 500, // låser upp fältet (dörren öppnas)

@@ -13,7 +13,8 @@ import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBloc
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
-import { QUALITY } from './config.js';
+import { QUALITY, BUYERS, SALES } from './config.js';
+import { repOf, boughtToday, takes, exclusive, contractOf, canReach, contractOffer } from './sales.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,11 +42,11 @@ export function closePanel() {
   $('panel').style.display = 'none';
 }
 
-const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment' };
+const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment', fines: 'Contract penalties' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
-const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['skill', 'Skills'], ['mkt', 'Market'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
+const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['skill', 'Skills'], ['sales', 'Buyers'], ['mkt', 'Market'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
 let pcTab = 'buy';
 const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
@@ -410,6 +411,30 @@ function tabMarket() {
   return h;
 }
 
+// ---------- Next 17: köpare och säljavtal ----------
+function tabBuyers() {
+  const S = G.sales, ex = exclusive(), my = recentPct();
+  let h = `<h3>Buyers</h3><p class="dim">The sales van sells each crate to the buyer you choose. Finer buyers pay more but want a higher quality grade, and some only take certain recipes. Bags they don't take, or more than they want in a day, go to the corner shop. Your quality right now: ${my ? `${my} %, grade ${gradeOf(my)}` : 'sell a crate first'}.</p>`;
+  if (ex) h += `<p class="ok">Exclusive contract with ${BUYERS[ex.b].n} until day ${ex.end}. The van sells only to them.</p>`;
+  h += '<table class="fin parts">';
+  for (const [id, B] of Object.entries(BUYERS)) {
+    const on = S.to === id, reach = canReach(id), o = contractOffer(id), ct = contractOf(id);
+    const likes = B.likes ? B.likes.filter((r) => owns(r)).map((r) => recipeById(r).n).join(', ') || 'none of your recipes' : 'all recipes';
+    let btn = on ? '<span class="ok">Selling here</span>' : ex ? '' : `<button data-a="sellto" data-t="${id}">Sell here</button>`;
+    if (o) btn += ` <button data-a="contract" data-t="${id}">Contract</button>` + (S.contracts.length ? '' : ` <button data-a="contract" data-t="${id}" data-x="1">Exclusive</button>`);
+    h += `<tr><td><b>${B.n}</b> <span class="dim">${B.kind} · grade ${B.minG}+ · pays ${Math.round(B.pay * 100)} %</span>` +
+      `<small class="${reach ? 'dim' : 'bad'}">${reach ? '' : `Needs grade ${B.minG}. `}Takes ${likes} · up to ${fmt(B.vol)} bags a day, ${fmt(boughtToday(id))} today · reputation ${repOf(id)}</small>` +
+      (ct ? `<small class="ok">Contract: ${ct.got} of ${ct.perDay} bags today · until day ${ct.end}${ct.excl ? ' · exclusive' : ''}</small>` : '') +
+      `</td><td>${btn}</td></tr>`;
+  }
+  h += '</table>';
+  h += `<h3>Contracts</h3><p class="dim">With ${SALES.contractRep} reputation a buyer offers a ${SALES.contractDays}-day contract: a set number of bags every day at ${Math.round(SALES.contractBonus * 100)} % over their price, and the market price drop doesn't touch it. Exclusive gives another ${Math.round(SALES.exclusiveBonus * 100)} %, but then you sell only to them. Every bag short in a day costs ${money(SALES.penalty)} and reputation. Up to ${SALES.maxContracts} contracts.</p>`;
+  h += '<h3>Sales agent</h3>' + (S.agent
+    ? `<p class="ok">Your agent sends every bag to the best buyer that takes it and signs new contracts each morning. Commission ${Math.round(SALES.commission * 100)} %, wage ${money(SALES.agentWage)} a day.</p>`
+    : `<p class="dim">An agent picks the best-paying buyer for every bag and signs contracts for you. Commission ${Math.round(SALES.commission * 100)} % of sales and ${money(SALES.agentWage)} a day.</p><button class="wide" data-a="agent" ${G.money < price(SALES.agentPrice) ? 'disabled' : ''}>Hire a sales agent · ${money(price(SALES.agentPrice))}</button>`);
+  return h;
+}
+
 function tabExport() {
   const e = G.export;
   if (!e) return `<h3>Export</h3><p class="dim">Send trucks full of cartons to other countries. Each market wants its own recipes and pays much more than the shops, but the trip takes time and costs money. A truck carries ${EXPORT.truckCap} cartons.</p><button class="wide" data-a="exp" ${G.money < price(EXPORT.price) ? 'disabled' : ''}>Sign an export deal · ${money(price(EXPORT.price))} (first truck included)</button>`;
@@ -429,10 +454,10 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, pcTab === 'mkt' ? [Math.floor(G.time / 5), G.market.today] : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, pcTab === 'mkt' ? [Math.floor(G.time / 5), G.market.today] : 0, pcTab === 'sales' ? [G.sales, recentPct()] : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
   if (ns === sig) return; sig = ns;
-  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, skill: tabSkills, mkt: tabMarket, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
+  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, skill: tabSkills, sales: tabBuyers, mkt: tabMarket, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
   $('pBody').innerHTML = `<div class="pcHead"><b>SpudOS</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div>` +
     `<div class="tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="pcBody">${body}</div><p class="dim">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
@@ -476,6 +501,9 @@ export function initUI() {
     if (a === 'var') buyVar = b.dataset.t;
     if (a === 'slots') { save(); location.reload(); return; }
     if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
+    if (a === 'sellto') act('sellTo', { b: b.dataset.t });
+    if (a === 'contract') act('signContract', { b: b.dataset.t, excl: b.dataset.x === '1' });
+    if (a === 'agent') act('hireAgent');
     if (a === 'deliverdeal') act('deliverDeal', { id: +b.dataset.t });
     if (a === 'cmode') act('crateMode', { line: +b.dataset.l, mode: b.dataset.t });
     if (a === 'packer') act('buyPacker', { line: +b.dataset.l });

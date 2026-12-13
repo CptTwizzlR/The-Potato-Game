@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
@@ -12,6 +12,7 @@ import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PA
 import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey } from './market.js';
 import { qualityPct, gradeOf, gradePrice } from './quality.js';
+import { routeCrate, contractOf, contractOffer } from './sales.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand } from './recipes.js';
 import { toast } from './ui.js';
 import { P } from './player.js';
@@ -303,7 +304,7 @@ export function dailyBills() {
     electricity: n * BILLS.electricityPerMachine,
     water: BILLS.waterBase + n * BILLS.waterPerMachine,
     upkeep: Math.round(upkeep),
-    wages: OFFICE_LEVELS[G.office].wage, // anställd inköpare (Next 9)
+    wages: OFFICE_LEVELS[G.office].wage + (G.sales.agent ? SALES.agentWage : 0), // anställd inköpare (Next 9) och säljagent (Next 17)
   };
 }
 export const gameDay = () => Math.floor(G.time / DAY_LENGTH) + 1;
@@ -570,12 +571,42 @@ function finish(s, manualQ) {
 
 // ---------- marknaden (Next 16) ----------
 // Lådans värde med dagens marknadspris per recept.
-export const crateValue = (crate) => salePrice(crate.reduce((a, c) => a + c.p * marketMult(c.rid), 0));
+// Next 17: påsarna går till köpare (routeCrate), med köparens pris eller avtalspris. Säljagenten tar provision.
+export function crateValue(crate) {
+  const r = routeCrate(crate);
+  const sum = crate.reduce((a, c, i) => a + c.p * r[i].f * (r[i].mk ? marketMult(c.rid) : 1), 0);
+  return salePrice(sum * (G.sales.agent ? 1 - SALES.commission : 1));
+}
 // Registrera en försäljning: marknaden mättas (m = exportmarknad, annars hemmamarknaden).
 function addSale(rid, n, m, f) {
   const key = marketKey(rid, m);
   G.market.sat[key] = { s: satOf(key) + n, t: G.time };
   if (!m) { const t = G.market.today[rid] || (G.market.today[rid] = { n: 0, v: 0 }); t.n += n; t.v += n * f; }
+}
+// Next 17: avtalen stäms av varje morgon. För lite levererat ger straff och sämre rykte.
+function closeSalesDay() {
+  const S = G.sales;
+  for (const c of S.contracts) {
+    const miss = Math.max(0, c.perDay - c.got);
+    if (miss) {
+      spend('fines', Math.round(miss * SALES.penalty));
+      S.rep[c.b] = Math.max(0, (S.rep[c.b] || 0) - SALES.repLoss);
+      toast(`${BUYERS[c.b].n} got ${c.got} of ${c.perDay} bags. Penalty ${money(Math.round(miss * SALES.penalty))}.`);
+    }
+    c.got = 0;
+  }
+  const done = S.contracts.filter((c) => gameDay() > c.end);
+  for (const c of done) toast(`Your contract with ${BUYERS[c.b].n} has ended`);
+  S.contracts = S.contracts.filter((c) => gameDay() <= c.end);
+  S.today = {};
+  if (S.agent) for (const b of Object.keys(BUYERS).reverse()) { // agenten skriver de finaste avtalen först
+    const o = contractOffer(b);
+    if (o) { signContract(o, false); toast(`Your sales agent signed a contract with ${BUYERS[b].n}`); }
+  }
+}
+function signContract(o, excl) {
+  G.sales.contracts.push({ id: Math.floor(G.time * 10) + G.sales.contracts.length, b: o.b, perDay: o.perDay, end: gameDay() + o.days - 1, excl, got: 0 });
+  if (excl) G.sales.to = o.b;
 }
 function closeMarketDay(d) {
   const ids = new Set(ownedRecipes().map((r) => r.id).concat(Object.keys(G.market.today)));
@@ -591,7 +622,14 @@ function sellCrate(line) {
   const n = line.crate.length;
   if (!n) return 0;
   const sum = crateValue(line.crate);
-  for (const c of line.crate) { addSale(c.rid, 1, null, marketMult(c.rid)); G.qs.push(c.g); }
+  const route = routeCrate(line.crate);
+  line.crate.forEach((c, i) => {
+    const b = route[i].b, ct = contractOf(b);
+    addSale(c.rid, 1, null, marketMult(c.rid)); G.qs.push(c.g);
+    G.sales.today[b] = (G.sales.today[b] || 0) + 1;
+    G.sales.rep[b] = Math.min(100, (G.sales.rep[b] || 0) + 1 / SALES.repPerBags);
+    if (ct) ct.got++;
+  });
   while (G.qs.length > 30) G.qs.shift(); // Next 19: kvalitet i procent
   earn(sum); G.sold += n;
   line.crate.length = 0;
@@ -858,6 +896,7 @@ export function act(type, a = {}) {
       const t = G.today, out = Object.values(t.out).reduce((x, y) => x + y, 0);
       G.days.push({ day: t.day, income: t.income, expenses: out, used: t.used || 0 });
       closeMarketDay(t.day);
+      closeSalesDay();
       if (G.days.length > 14) G.days.shift();
       G.today = newLedger(gameDay());
       toast(`Day ${gameDay()} begins. Rent and bills paid: ${money(total)}`);
@@ -868,6 +907,17 @@ export function act(type, a = {}) {
       save(); break;
     }
     case 'autoBuy': autoBuy(); break;
+    case 'sellTo': if (BUYERS[a.b] && !G.sales.contracts.some((c) => c.excl)) { G.sales.to = a.b; save(); } break;
+    case 'signContract': {
+      const o = contractOffer(a.b);
+      if (!o || (a.excl && G.sales.contracts.length)) return; // exklusivt avtal bara när man inte har andra
+      signContract(o, !!a.excl);
+      toast(`Contract signed with ${BUYERS[a.b].n}: ${o.perDay} bags a day for ${o.days} days${a.excl ? ', exclusive' : ''}`); save(); break;
+    }
+    case 'hireAgent':
+      if (G.sales.agent || G.money < price(SALES.agentPrice)) return;
+      spend('wages', price(SALES.agentPrice)); G.sales.agent = true;
+      toast('You hired a sales agent'); save(); break;
     case 'buyStorage': {
       if (!canBuyStorage(a.id)) return;
       spend('equipment', price(STORAGE_UNITS[a.id].price));

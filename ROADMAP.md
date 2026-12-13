@@ -212,17 +212,17 @@ Otto 2026-12-13: en utbuds- och efterfrågegraf ska styra säljpriset. Vissa chi
 - [x] Alla tal (efterfrågan per recept, hur snabbt priset faller, hur snabbt det hämtar sig, golvpris) i `config.js`.
 - **Klart när:** man ser i diagrammet hur priset faller när man säljer stora mängder av samma chips, och det lönar sig att ha flera recept och marknader.
 
-### Next 17 – Köpare och säljavtal
-Otto 2026-12-13: man ska kunna välja vilka företag man säljer chipsen till och knyta sig till olika säljare. Byggs när Otto säger kör.
-- [ ] Namngivna köpare med egen profil: butikskedjor, grossister, bensinstationer, kiosker, restauranger och biografer. De betalar olika, vill ha olika recept och volymer och ställer olika krav på kvalitet och leveranstid.
-- [ ] Man väljer själv vilka köpare man säljer till. Skåpbilens försäljning går till den köpare man har valt, i stället för till en anonym butik.
-- [ ] Säljavtal: man knyter sig till en köpare eller säljare under en period (till exempel 7 dagar) med fast pris och daglig volym. Bättre pris och säker försäljning, men straff eller sämre rykte om man inte levererar.
-- [ ] Exklusivitet: vissa köpare betalar extra om man bara säljer till dem, vilket stänger andra köpare under avtalet.
-- [ ] Ryktet per köpare växer med leveranser i tid och låser upp större avtal och bättre villkor.
-- [ ] Säljare/agenter man kan anlita (mot provision) som hittar nya köpare och sköter avtal automatiskt, som inköparen gör för potatis.
-- [ ] Köparna köper på samma marknad som i Next 16: deras volymer räknas in i utbud och efterfrågan.
-- [ ] Köparna kräver en lägsta kvalitetsnivå (Next 19): små butiker i början, restaurangkoncerner för lyxchips.
-- [ ] Alla tal (köpare, priser, volymer, provision, straff) i `config.js`.
+### Next 17 – Köpare och säljavtal ✅
+Otto 2026-12-13: man ska kunna välja vilka företag man säljer chipsen till och knyta sig till olika säljare.
+- [x] Namngivna köpare med egen profil: butikskedjor, grossister, bensinstationer, kiosker, restauranger och biografer. De betalar olika, vill ha olika recept och volymer och ställer olika krav på kvalitet och leveranstid.
+- [x] Man väljer själv vilka köpare man säljer till. Skåpbilens försäljning går till den köpare man har valt, i stället för till en anonym butik.
+- [x] Säljavtal: man knyter sig till en köpare eller säljare under en period (till exempel 7 dagar) med fast pris och daglig volym. Bättre pris och säker försäljning, men straff eller sämre rykte om man inte levererar.
+- [x] Exklusivitet: vissa köpare betalar extra om man bara säljer till dem, vilket stänger andra köpare under avtalet.
+- [x] Ryktet per köpare växer med leveranser i tid och låser upp större avtal och bättre villkor.
+- [x] Säljare/agenter man kan anlita (mot provision) som hittar nya köpare och sköter avtal automatiskt, som inköparen gör för potatis.
+- [x] Köparna köper på samma marknad som i Next 16: deras volymer räknas in i utbud och efterfrågan.
+- [x] Köparna kräver en lägsta kvalitetsnivå (Next 19): små butiker i början, restaurangkoncerner för lyxchips.
+- [x] Alla tal (köpare, priser, volymer, provision, straff) i `config.js`.
 - **Klart när:** man kan välja och byta köpare på datorn, skriva ett avtal med en köpare och leverera mot det, och det spelar roll vem man knyter sig till.
 
 ### Next 18 – Säsonger och väder
@@ -298,3 +298,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 17 köpare och säljavtal inlagt i roadmapen på Ottos begäran, inte byggt.
 - 2026-12-13: Next 18 säsonger och väder och Next 19 kvalitetsnivåer inlagda i roadmapen på Ottos begäran, inte byggda.
 - 2026-12-13: Next 19 klar (byggd före 17 och 18, eftersom köparna behöver nivåerna): kvalitet i procent per påse i `src/quality.js` och `QUALITY` i config.js. Fyra delar: hantering, maskiner, färdigheter och recept. Start för hand ger runt 10 %. Nivå 1–10 syns på HUD:en, i fliken Production och på kartongerna, och priset går från 80 % till 135 %. Kartonger sparas per nivå. Köparnas krav kommer i Next 17.
+- 2026-12-13: Next 17 klar: sju köpare i `BUYERS` (från hörnbutik till restaurangkoncern) med kvalitetskrav, pris, volym och recept. Ny flik Buyers där man väljer vem skåpbilen säljer till, skriver 7-dagarsavtal (vanliga eller exklusiva) och anlitar en säljagent. Logik i `src/sales.js`, värden i `SALES`. Grossisternas kartongordrar finns kvar som förut.

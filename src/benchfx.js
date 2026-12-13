@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { M, mat, box, cyl, ctex, scene } from './engine.js';
 import { emit, pm } from './particles.js';
-import { FLAVORS, CARTON } from './config.js';
+import { FLAVORS, CARTON, TOOLS } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 
 const R = 0.1; // ungefärlig potatisradie
@@ -299,18 +299,21 @@ function slice(s, T, on, dt) {
 }
 
 function fry(s, T, dt) {
-  const multi = !!(s.data.tool && s.bk), nb = multi ? 1 + (s.data.tool.n || 0) : 0;
+  // Otto: med flera korgar går alla ned och upp tillsammans, de är egentligen en större korg
+  const multi = !!(s.data.tool && !s.data.tier), lv = multi ? s.data.tool.lv || 0 : 0;
+  const nb = multi ? (lv ? TOOLS.fry.up[lv - 1].batch : TOOLS.fry.batch) : 0;
   T.g.visible = !multi;
+  const its = multi ? (s.busy ? [s.busy, ...(s.more || [])] : [s.ready, ...(s.rdy || [])].filter(Boolean)) : [];
   T.small.forEach((b, i) => {
-    const bk = multi && i < nb ? s.bk[i] : null;
-    b.g.visible = !!bk;
-    if (!bk) return;
-    const dn = bk.down;
+    b.g.visible = multi && i < nb;
+    if (!b.g.visible) return;
+    const dn = !!s.frying;
     b.y += ((dn ? FRY.down : FRY.up) - b.y) * ease(dt, dn ? 6 : 5);
     b.g.position.y = b.y;
-    if (bk.it) { bk.it.g.visible = true; bk.it.g.rotation.set(0, 0, 0); bk.it.g.position.set(s.x + b.x, b.y + 0.005, s.z + FRY.z); }
+    const it = its[i];
+    if (it) { it.g.visible = true; it.g.rotation.set(0, 0, 0); it.g.position.set(s.x + b.x, b.y + 0.005, s.z + FRY.z); }
   });
-  const down = multi ? s.bk.slice(0, nb).some((b) => b.down) : !!s.frying, it = multi ? null : s.busy || s.ready;
+  const down = !!s.frying, it = multi ? null : s.busy || s.ready;
   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
   T.g.position.y = T.y;
   if (it) { it.g.position.set(s.x + FRY.x, T.y + 0.005, s.z + FRY.z); }

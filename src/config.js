@@ -47,7 +47,7 @@ export const RECIPES = [
 export const CARTON = {
   size: 12, // påsar per kartong, samma recept
   packHold: 4, // sekunder man håller E för att packa en kartong för hand (15 steg: vika, 12 påsar, stänga, tejpa). Trycker man E går det fortare.
-  packerCost: 250, // kartongmaskin per linje
+  packerCost: 3500, // kartongmaskin per linje (Otto: maskiner ska vara dyra)
   packerTime: 6, // sekunder per kartong för maskinen
 };
 export const WHOLESALE = {
@@ -309,7 +309,7 @@ export const BACKPACKS = [
   { n: 'Hiking backpack', cap: 10, price: 60 },
   { n: 'Expedition pack', cap: 20, price: 140 },
 ];
-export const BELT_COST = 150; // transportband för en linje, köps i maskinbutiken
+export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
 export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
 export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
 export const BILLS = {
@@ -320,8 +320,10 @@ export const BILLS = {
 };
 
 export const entryOffset = (k) => (STATIONS[k].id === 'fry' ? 2.5 : 1.6);
-export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul;
-export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * 0.6 * (l + 1));
+// Otto 2026-12-13: maskinerna ska vara DYRA, tusentals dollar, så att handverktygen blir mellansteget.
+export const MACHINE_PRICE = 40;
+export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul * MACHINE_PRICE;
+export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * MACHINE_PRICE * 0.3 * (l + 1));
 export const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(v);
 export const bagPrice = (q, mult = 1) => Math.round((4 + 6 * q) * mult); // mult kommer från receptet
 
@@ -402,12 +404,19 @@ export const CONSUME = {
 // batch = varor på bänken samtidigt, time = tid per vara mot handarbete (0,5 = dubbelt så snabbt),
 // q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
 export const TOOLS = {
-  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Take 3 potatoes from the sack at once, washed clean.' },
-  skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank when the line is in the green: about twice as fast as by hand.' },
-  skiv: { n: 'Lever slicer', price: 18, batch: 2, time: 0.6, q: 1.05, wear: 1 / 150, d: 'Two potatoes at a time, one pull per press. Even slices, +5 % quality.' },
-  fry: { n: 'Extra fry basket', price: 15, max: 2, q: 1, wear: 1 / 300, d: 'Each basket has its own timer. Drop slices in and lift each basket with Q.' },
-  krydd: { n: 'Crank seasoner', price: 14, batch: 3, time: 0.5, q: 1.03, wear: 1 / 150, d: '3 batches at a time, evenly seasoned.' },
-  pase: { n: 'Scale and heat sealer', price: 20, batch: 2, time: 0.6, q: 1, wear: 1 / 150, d: '2 bags per round. Press E on the green to weigh and seal.' },
+  // up = bättre varianter (Otto 2026-12-13): handverktygen är mellansteget mellan händerna och de dyra maskinerna.
+  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Wash each potato while you check it: +2 % quality.',
+    up: [{ n: 'Rinse trough', price: 60, q: 1.05, d: 'Running water: +5 % quality on every potato you check.' }] },
+  skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank when the line is in the green: about twice as fast as by hand.',
+    up: [{ n: 'Big crank peeler', price: 70, batch: 6, time: 0.4, d: 'Up to 6 potatoes in a bigger drum, and a bit faster.' }] },
+  skiv: { n: 'Lever slicer', price: 18, batch: 2, time: 0.6, q: 1.05, wear: 1 / 150, d: 'Two potatoes at a time, one pull per press. Even slices, +5 % quality.',
+    up: [{ n: 'Multi-blade slicer', price: 90, batch: 5, time: 0.45, q: 1.06, d: 'Slices 5 potatoes at a time with a row of blades.' }] },
+  fry: { n: 'Double fry basket', price: 15, batch: 2, q: 1, wear: 1 / 300, d: 'Two baskets that go down together: twice as much in one frying.',
+    up: [{ n: 'Triple fry basket', price: 80, batch: 3, d: 'Three baskets on one handle, three times as much per frying.' }] },
+  krydd: { n: 'Crank seasoner', price: 14, batch: 3, time: 0.5, q: 1.03, wear: 1 / 150, d: '3 batches at a time, evenly seasoned.',
+    up: [{ n: 'Big seasoning drum', price: 75, batch: 6, time: 0.4, q: 1.04, d: 'A bigger drum: 6 batches at a time.' }] },
+  pase: { n: 'Scale and heat sealer', price: 20, batch: 2, time: 0.6, q: 1, wear: 1 / 150, d: '2 bags per round. Press E on the green to weigh and seal.',
+    up: [{ n: 'Double heat sealer', price: 95, batch: 4, time: 0.45, d: '4 bags per round with two sealing jaws.' }] },
 };
 // Veva i takt: beat = sekunder mellan trycken som ger full fart, tol = tillåten avvikelse (andel),
 // slow = farten när man är helt ur takt. Slitet verktyg: wornSpeed och wornQ vid 100 % slitage. fix = andel av priset för att byta delar.
@@ -421,4 +430,4 @@ export const JUMP = { v: 4.2, g: 14 };
 // Kontrollstationen (första bordet, Otto): håll E för att väga och kontrollera en potatis i taget.
 // bad = andel dåliga potatisar (ruttna, gröna, skadade), badQ = kvalitet om en dålig följer med okontrollerad,
 // bonus = kvalitet för en kontrollerad potatis, hold = sekunder per potatis, tray = plats för kontrollerade på bordet.
-export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6 };
+export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken

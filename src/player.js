@@ -9,6 +9,7 @@ import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose } from './logic.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
+import { storeTargets } from './storage.js';
 import { closePanel } from './ui.js';
 import { pad } from './gamepad.js';
 
@@ -207,6 +208,7 @@ export function updatePlayer(dt) {
   let target = null, bd = 2;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack])) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
+  for (const u of storeTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // lagret längs väggen
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
   if (target !== session.target) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
   session.target = target;
@@ -218,6 +220,7 @@ export function updatePlayer(dt) {
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
+  else if (target && target.store) { /* lagret: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (target && target !== 'office' && keys.KeyE && can) {
     if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }

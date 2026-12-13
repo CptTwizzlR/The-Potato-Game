@@ -11,6 +11,9 @@ import { POT, potatoMat } from './models.js';
 const R = 0.075; // potatisarna i lagret är lite mindre än de man bär, så att de får plats
 const VCOL = { russet: 0x8a5a2c, yukon: 0xb8902c, sweet: 0xa8481e };
 let group = null, insts = {}, spots = [], cols = [], sig = '', withPot = false;
+// Platserna framför förvaringen där man hämtar potatis med Q (Otto: man bär dem själv till vågen).
+const targets = [];
+export const storeTargets = () => targets;
 
 // Platsernas x-läge längs bakväggen, i köpordning.
 export function unitPositions(list = G.storage) {
@@ -58,10 +61,12 @@ export function buildStorage() {
   for (const c of cols) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
   cols = []; spots = []; sig = '';
   group = new THREE.Group(); scene.add(group);
-  const pos = unitPositions();
+  const pos = unitPositions(), front = PLACE.store && PLACE.store.front;
+  targets.length = 0;
   G.storage.forEach((id, k) => {
     const p = pos[k], w = STORAGE_UNITS[id].w;
     buildUnit(id, p);
+    targets.push({ store: true, k, id, x: p.x, w, sx: p.x, sz: p.z + (front ? -1.15 : 1.15) });
     for (const s of unitSpots(id)) spots.push([p.x + s[0], s[1], p.z + s[2]]);
     const c = [p.x - w / 2, p.x + w / 2, p.z - 0.45, p.z + 0.45]; COL.push(c); cols.push(c);
   });

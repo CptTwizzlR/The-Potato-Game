@@ -4,7 +4,7 @@ import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgrad
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
+import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -219,13 +219,15 @@ function toolShop() {
     if (!l) continue;
     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
     h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
-      const T = TOOLS[s.d.id], tl = s.data.tool, pend = toolPending(s), c = price(T.price), fry = s.d.id === 'fry', n = tl ? tl.n || 0 : 0;
+      // Otto: bättre varianter av verktygen. Kortet visar nästa variant man kan köpa.
+      const tl = s.data.tool, cur = tl ? toolDef(s) : null, nx = nextTool(s), pend = toolPending(s), T = nx || cur;
       let foot = '';
       if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
-      else if (fry ? n < T.max : !tl) foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${fry && n ? 'Another' : ''} ${money(c)}</button>`;
-      if (tl && tl.w >= 0.05) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
+      else if (nx) { const c = price(nx.price); foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${tl ? 'Upgrade ' : ''}${money(c)}</button>`; }
+      if (tl && tl.w >= 0.05 && !nx) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
       if (!foot) foot = owned();
-      return card('tool:' + s.d.id, T.n, T.d, foot, '', tl ? `${fry ? `${n} extra · ` : ''}${Math.round(tl.w * 100)} % worn` : '', tl ? 'own' : '');
+      const lvl = TOOLS[s.d.id].up ? ` <span class="dim">${nx ? (tl ? (tl.lv || 0) + 2 : 1) : (tl.lv || 0) + 1}/${TOOLS[s.d.id].up.length + 1}</span>` : '';
+      return card('tool:' + s.d.id, T.n + lvl, T.d, foot, tl && nx ? 'Better' : '', tl ? `You have: ${cur.n} · ${Math.round(tl.w * 100)} % worn` : '', tl && !nx ? 'own' : '');
     }));
   }
   return h;
@@ -269,7 +271,7 @@ function tabFactory() {
     h += l.st.map((s) => {
       const t = s.data.tier, pend = pendingMachine(l.i, s.k), tl = s.data.tool, T = TOOLS[s.d.id];
       const m = t ? `${TIERS[t].n}, level ${s.data.lvl + 1}${s.broken ? ` · <span class="bad">broken ${PARTS[s.part].n.toLowerCase()}</span>` : ' · <span class="ok">running</span>'}` : 'Hand work';
-      const tool = tl && T ? `<small class="${tl.w >= 0.8 ? 'bad' : 'dim'}">${T.n}${s.d.id === 'fry' ? ` (+${tl.n || 0})` : ''} · ${Math.round(tl.w * 100)} % worn${t ? ' · stored while the machine runs' : ''}</small>` : '';
+      const tool = tl && T ? `<small class="${tl.w >= 0.8 ? 'bad' : 'dim'}">${toolDef(s).n} · ${Math.round(tl.w * 100)} % worn${t ? ' · stored while the machine runs' : ''}</small>` : '';
       const fix = tl && tl.w >= 0.05 ? `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < toolFixCost(s) ? 'disabled' : ''}>New parts ${money(toolFixCost(s))}</button>` : '';
       return `<tr><td><b>${s.k + 1}. ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${fix}</td></tr>`;
     }).join('') + '</table>';
@@ -702,7 +704,7 @@ function goal() {
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
     ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the crate at station 7.'
-    : 'Press Q at the sack to take a potato. At peeling, press Q to put it on the bench, hold E to peel it and press Q to take it again. Do the same at every station, and sell the crate at station 7.'];
+    : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Sell the crate at station 7.'];
   if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Ordering → Equipment on the office computer. It is placed along the back wall.`];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket on the office computer (Ordering → Equipment).`];
   const canUnlock = SKILL_TREE.some((n) => !nodeBlock(n) && G.money >= price(n.price));
@@ -769,6 +771,11 @@ function stationPrompt(s) {
     return n && !drop ? '<span class="dim">Look at something on the floor to pick it up</span>' : drop;
   }
   if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
+  if (s.store) { // lagret längs väggen (Otto): Q tar så många potatisar man kan bära
+    const u = STORAGE_UNITS[s.id], n = potTotal();
+    if (!n) return `${u.n}: empty. Order potatoes at the office computer.`;
+    return session.carry.length < carryCap() ? `<b>Q</b> take ${Math.min(n, carryCap() - session.carry.length)} potato${n > 1 ? 'es' : ''} <span class="dim">(${n} in storage)</span>` : `Your hands are full <span class="dim">(${n} in storage)</span>`;
+  }
   if (s.plot) {
     const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;
     if (!d.v && !canPlant()) return 'The ground is frozen. You can plant again in spring.';
@@ -819,41 +826,45 @@ function stationPrompt(s) {
     const n = s.insp.length, cbar = s.cur ? bar : '';
     // kontrollbordet: håll E för att väga och kontrollera, Q tar de kontrollerade (eller en okontrollerad ur lagret)
     const check = belt ? '' : n >= INSPECT.tray ? 'The tray is full' : s.cur ? '<b>Hold E</b> check the potato on the scale'
-      : potStock(v) ? `<b>Hold E</b> check a potato <span class="dim">(sorts out bad ones, +${Math.round((INSPECT.bonus - 1) * 100)} % quality)</span>` : '';
+      : (s.back && s.back.length) ? `<b>Hold E</b> check a potato <span class="dim">(sorts out bad ones, +${Math.round((INSPECT.bonus - 1) * 100)} % quality)</span>` : '';
     const unc = belt ? 0 : session.carry.filter((it) => it.stage === 0 && !it.ok && !it.fresh).length, nb = s.back ? s.back.length : 0;
-    if (unc) return `<b>Q</b> put ${unc} unchecked potato${unc > 1 ? 'es' : ''} back on the bench to check ${unc > 1 ? 'them' : 'it'}${nb || s.cur ? `${sep}<b>Hold E</b> check the potatoes on the bench` : ''}${tail}${cbar}`;
-    if (nb && !s.cur && n < INSPECT.tray) return `<b>Hold E</b> check the ${nb} potato${nb > 1 ? 'es' : ''} you put back${n ? `${sep}<b>Q</b> take ${n} checked` : ''}${tail}${cbar}`;
+    const free = INSPECT.bench - nb;
+    if (unc && free > 0) return `<b>Q</b> put ${Math.min(unc, free)} unchecked potato${unc > 1 ? 'es' : ''} on the bench <span class="dim">(room for ${free})</span>${nb || s.cur ? `${sep}<b>Hold E</b> check the potatoes on the bench` : ''}${tail}${cbar}`;
+    if (unc && n && room) return `The bench is full${sep}<b>Q</b> take ${n} checked${sep}<b>Hold E</b> check more${tail}${cbar}`;
+    if (unc) return `The bench is full${n >= INSPECT.tray ? ' and so is the tray' : ''}${n < INSPECT.tray ? `${sep}<b>Hold E</b> check the potatoes on it` : `${sep}Put something down to take the checked ones`}${tail}${cbar}`;
+    if (nb && !s.cur && n < INSPECT.tray) return `<b>Hold E</b> check the ${nb} potato${nb > 1 ? 'es' : ''} on the bench${n ? `${sep}<b>Q</b> take ${n} checked` : ''}${tail}${cbar}`;
     if (n) return `${room ? `<b>Q</b> take ${n} checked potato${n > 1 ? 'es' : ''}` : 'Your hands are full'}${check ? sep + check : ''}${tail}${cbar}`;
-    if (!potStock(v) && !s.cur && !nb) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
+    if (belt && !potStock(v) && !s.cur && !nb) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
     if (belt) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} ${stock}${tail}${bar}` : `The belt is full here.${tail}`;
-    const take = !potStock(v) ? '' : room ? `<b>Q</b> take ${toolOf(s) ? `up to ${TOOLS.in.batch} unchecked potatoes` : 'an unchecked potato'} ${stock}` : 'Your hands are full';
-    const fr = session.carry.filter((it) => it.stage === 0 && !it.ok && it.fresh).length;
-    const backHint = fr && pad.active ? `${sep}<i class="ps l1">L1</i> put ${fr > 1 ? 'them' : 'it'} back to check` : '';
-    return `${check}${check && take ? sep : ''}${take}${backHint}${toolWear(s)}${tail}${cbar}`;
+    // Otto: ingen säck här längre, potatisarna hämtas från lagret längs väggen
+    if (!nb && !s.cur) return `Fetch potatoes from the storage by the wall <span class="dim">(${potTotal()} in storage)</span>, then put them on the bench with <b>Q</b>${toolWear(s)}${tail}`;
+    return `${check}${toolWear(s)}${tail}${cbar}`;
   }
   if (s.k === 6) {
     const n = s.line.crate.length, sum = crateValue(s.line.crate);
     const q = fit ? `<b>Q</b> put ${fit} bag${fit > 1 ? 's' : ''} in the crate` : '';
     return n ? `${q}${q ? sep : ''}<b>Hold E</b> sell the crate: ${n} bags, ${money(sum)}${tail}${bar}` : (q || 'The crate is empty') + tail;
   }
-  if (fryTool(s)) return fryPrompt(s, fit, room, sep, svc, tail);
   if (belt) { // handarbete vid bandet: varorna kommer själva
     if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${svc}${tail}`;
   } else {
     if (s.ready) return room ? `<b>Q</b> take the ${nm(s.k)} <span class="dim">(${[s.ready, ...(s.rdy || [])].map((it) => `${itemPct(it)} %`).join(', ')})</span>${tail}` : `The ${nm(s.k)} is ready. Your hands are full.${tail}`;
-    const where = crankTool(s) ? `in the ${TOOLS[s.d.id].n.toLowerCase()}` : 'on the bench';
+    const where = crankTool(s) ? `in the ${toolDef(s).n.toLowerCase()}` : 'on the bench';
     if (!s.busy) return fit ? `<b>Q</b> put ${crankTool(s) ? `${Math.min(fit, toolBatch(s))} × ${nm(s.k - 1)}` : `the ${nm(s.k - 1)}`} ${where}${svc}${tail}` : `${s.d.name}: bring a ${nm(s.k - 1)} and press Q to put it ${where}${svc}${tail}`;
   }
   if (crankTool(s)) { // Next 21: tryck E i takt
-    const n = 1 + s.more.length, b = toolBatch(s), T = TOOLS[s.d.id];
+    const n = 1 + s.more.length, b = toolBatch(s), T = toolDef(s);
     const add = !belt && fit && s.prog === 0 && n < b ? `${sep}<b>Q</b> add ${Math.min(fit, b - n)} more` : '';
     const idle = performance.now() / 1000 - (s.lastCrank || -9) > 1.5, r = s.rhy;
     const rt = idle || !r ? '' : r.hit ? ' <span class="ok">hit!</span>' : r.early ? ' <span class="bad">too early</span>' : ' <span class="bad">too late</span>';
     return `<b>Tap E</b> when the line is in the green to use the ${T.n.toLowerCase()} <span class="dim">(${n}/${b})</span>${rt}${add}${toolWear(s)}${svc}${tail}${rhythmBar(s)}${bar}`;
   }
-  if (s.k === 3) return s.frying
-    ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdeal(s.busy.r))}`
-    : '<b>Hold E</b> to lower the basket into the oil' + tail;
+  if (s.k === 3) { // med flera korgar går alla ned tillsammans (Otto)
+    const nb = toolBatch(s), n = 1 + s.more.length, more = nb > 1 && n < nb && fit ? `${sep}<b>Q</b> fill another basket <span class="dim">(${n}/${nb})</span>` : nb > 1 ? ` <span class="dim">(${n}/${nb} baskets)</span>` : '';
+    return s.frying
+      ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdeal(s.busy.r))}`
+      : `<b>Hold E</b> to lower the basket${nb > 1 ? 's' : ''} into the oil${more}${tail}`;
+  }
   if (s.d.id === 'pase' && s.busy && !belt) { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }
   return `<b>Hold E</b> to ${s.d.verb.toLowerCase()}${tail}${bar}`;
 }

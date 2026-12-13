@@ -258,18 +258,17 @@ export function buildLine(i) {
     }
   });
 
-  // potatissäcken på golvet vid intaget: Q tar en potatis
-  const sackM = M(0xb08d5a, { roughness: 1 });
-  mesh(new THREE.SphereGeometry(0.4, 12, 10), sackM, STATION_X[0] - 0.75, 0.38, 0.75, g).scale.set(1, 1.15, 0.9);
-  cyl(0.12, 0.2, 0.18, sackM, STATION_X[0] - 0.75, 0.86, 0.75, g);
-  swapDecoPotatoes([0, 1, 2].map((i) => mesh(new THREE.SphereGeometry(0.1, 8, 6), M(0xc9a46a), STATION_X[0] - 0.75 + (i - 1) * 0.15, 0.95, 0.75, g)), 0xc9a46a);
+  // Ingen potatissäck vid intaget längre (Otto): potatisarna hämtas från lagret längs väggen.
 
   // försäljningslåda vid bandets slut
   box(2.4, 0.3, 2.2, mat.wood, CRATE_X, 0.15, 0, g);
   const cb = M(0xc49a63, { roughness: 0.95 });
   box(2.2, 1, 0.08, cb, CRATE_X, 0.8, 1.05, g); box(2.2, 1, 0.08, cb, CRATE_X, 0.8, -1.05, g);
   box(0.08, 1, 2.1, cb, CRATE_X + 1.1, 0.8, 0, g); box(0.08, 0.7, 2.1, cb, CRATE_X - 1.1, 0.65, 0, g);
-  addCollider(BELT_START - 0.2, CRATE_X + 1.4, z - 1.45, z + 1.45);
+  // Otto: ingen osynlig vägg längs hela linjen. Bara lådan, borden/maskinerna och bandet (om det finns) stoppar.
+  addCollider(CRATE_X - 1.25, CRATE_X + 1.25, z - 1.15, z + 1.15);
+  for (const x of STATION_X.slice(0, 6)) addCollider(x - 0.8, x + 0.8, z - 0.9, z + 1.4);
+  line.beltCol = [BELT_START - 0.1, BELT_END + 0.5, z - 0.45, z + 0.45];
 
   // packbord för kartonger bredvid lådan (Next 7). Kartongerna i lagret staplas bredvid.
   const px = CRATE_X + 2.6, cardboard = M(0xb8895a, { roughness: 1 });
@@ -303,6 +302,8 @@ export function buildLine(i) {
 export function setBelt(line) {
   const on = !!G.lines[line.i].belt;
   line.beltG.visible = on; line.shelfG.visible = !on;
+  const i = COL.indexOf(line.beltCol); // bandet stoppar bara när det finns
+  if (on && i < 0) COL.push(line.beltCol); else if (!on && i >= 0) COL.splice(i, 1);
 }
 
 export function drawSign(s) {

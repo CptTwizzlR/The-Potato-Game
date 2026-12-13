@@ -41,11 +41,12 @@ export function initInput() {
       else if (!t.pack && !t.plot && crankTool(t)) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
     const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
-    // Q plockar upp och lägger ned. Handkontrollen: L2 (PadPick) bara upp, L1 (PadDrop) bara ned (Otto).
-    const qk = e.code === 'KeyQ' ? '' : e.code === 'PadPick' ? 'pick' : e.code === 'PadDrop' ? 'drop' : null;
+    // Q plockar upp och lägger ned. Handkontrollen (Otto): L2 (PadPick) sköter stationerna som förut,
+    // L1 (PadDrop) plockar upp eller lägger ned exakt det man tittar på.
+    const qk = e.code === 'KeyQ' ? '' : e.code === 'PadPick' ? 'station' : e.code === 'PadDrop' ? 'look' : null;
     if (qk !== null && !session.panel) {
-      if (qk !== 'drop' && t === 'office' && parcels().length && !session.look) act('pickParcels'); // paketen vid kontoret
-      else act('q', { s: st, mode: qk || undefined, look: session.look });
+      if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
+      else act('q', { s: st, mode: qk || undefined, look: session.look, aim: session.aim });
     }
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
     if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot) openPanel(t); } // ✕: interagera

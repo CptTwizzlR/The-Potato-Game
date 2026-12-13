@@ -636,7 +636,12 @@ function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
   const lk = session.look;
-  if (lk) return session.carry.length < carryCap() ? `<b>Q</b> pick up the ${STAGE_NAMES[lk.stage]} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${STAGE_NAMES[lk.stage]}, ${itemPct(lk)} %)</span>`;
+  const lkTxt = !lk ? '' : session.carry.length < carryCap() ? `<b>Q</b> pick up the ${STAGE_NAMES[lk.stage]} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${STAGE_NAMES[lk.stage]}, ${itemPct(lk)} %)</span>`;
+  if (lk && (!s || !pad.active)) return lkTxt; // med handkontroll sköter L2 stationen samtidigt, då visas båda
+  if (lk) { const b = stationPrompt(s); return b ? `${lkTxt} <span class="dim">·</span> ${b}` : lkTxt; }
+  return stationPrompt(s);
+}
+function stationPrompt(s) {
   if (!s) {
     const n = nearLoose(), c = session.carry;
     const worst = c.length ? c.reduce((a, b) => (b.q < a.q ? b : a)) : null;
@@ -695,14 +700,16 @@ function promptText() {
     // kontrollbordet: håll E för att väga och kontrollera, Q tar de kontrollerade (eller en okontrollerad ur lagret)
     const check = belt ? '' : n >= INSPECT.tray ? 'The tray is full' : s.cur ? '<b>Hold E</b> check the potato on the scale'
       : potStock(v) ? `<b>Hold E</b> check a potato <span class="dim">(sorts out bad ones, +${Math.round((INSPECT.bonus - 1) * 100)} % quality)</span>` : '';
-    const unc = belt ? 0 : session.carry.filter((it) => it.stage === 0 && !it.ok).length, nb = s.back ? s.back.length : 0;
+    const unc = belt ? 0 : session.carry.filter((it) => it.stage === 0 && !it.ok && !it.fresh).length, nb = s.back ? s.back.length : 0;
     if (unc) return `<b>Q</b> put ${unc} unchecked potato${unc > 1 ? 'es' : ''} back on the bench to check ${unc > 1 ? 'them' : 'it'}${nb || s.cur ? `${sep}<b>Hold E</b> check the potatoes on the bench` : ''}${tail}${cbar}`;
     if (nb && !s.cur && n < INSPECT.tray) return `<b>Hold E</b> check the ${nb} potato${nb > 1 ? 'es' : ''} you put back${n ? `${sep}<b>Q</b> take ${n} checked` : ''}${tail}${cbar}`;
     if (n) return `${room ? `<b>Q</b> take ${n} checked potato${n > 1 ? 'es' : ''}` : 'Your hands are full'}${check ? sep + check : ''}${tail}${cbar}`;
     if (!potStock(v) && !s.cur && !nb) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
     if (belt) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} ${stock}${tail}${bar}` : `The belt is full here.${tail}`;
     const take = !potStock(v) ? '' : room ? `<b>Q</b> take ${toolOf(s) ? `up to ${TOOLS.in.batch} unchecked potatoes` : 'an unchecked potato'} ${stock}` : 'Your hands are full';
-    return `${check}${check && take ? sep : ''}${take}${toolWear(s)}${tail}${cbar}`;
+    const fr = session.carry.filter((it) => it.stage === 0 && !it.ok && it.fresh).length;
+    const backHint = fr && pad.active ? `${sep}<i class="ps l1">L1</i> put ${fr > 1 ? 'them' : 'it'} back to check` : '';
+    return `${check}${check && take ? sep : ''}${take}${backHint}${toolWear(s)}${tail}${cbar}`;
   }
   if (s.k === 6) {
     const n = s.line.crate.length, sum = crateValue(s.line.crate);

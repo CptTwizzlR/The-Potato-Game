@@ -285,19 +285,28 @@ function dropNear(it, x, z) {
   loose.push(it);
 }
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
-// mode: 'pick' (L2) tar bara upp, 'drop' (L1) lägger bara ned, utan mode (Q) gör det som passar.
-// look = föremålet på golvet som spelaren tittar på (player.js). Det tas före allt annat.
-function qAction(s, mode, look) {
-  const c = session.carry, pick = mode !== 'drop', put = mode !== 'pick';
+// mode: 'station' (L2) sköter stationerna som förut, 'look' (L1) plockar upp eller lägger ned exakt där man tittar.
+// Utan mode (Q) gör det som passar. look = föremålet på golvet som spelaren tittar på, aim = punkten på golvet (player.js).
+function qAction(s, mode, look, aim) {
+  const c = session.carry, pick = true, put = true;
+  if (mode === 'station') look = null;
+  if (mode === 'look' && !look && s && s.k === 0 && manualStation(s) && c.some(unchecked)) c.forEach((it) => { it.fresh = false; }); // L1 vid kontrollbordet: tillbaka på bänken
+  else if (mode === 'look') {
+    if (look && loose.includes(look)) { if (invFull()) return fullMsg(); loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${STAGE_NAMES[look.stage]} · ${itemPct(look)} %`); return; }
+    if (!c.length) return;
+    let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; });
+    const it = c.splice(w, 1)[0], p = aim || { x: P.x - Math.sin(P.yaw) * 0.9, z: P.z - Math.cos(P.yaw) * 0.9 };
+    toast(`Put down a ${STAGE_NAMES[it.stage]} · ${itemPct(it)} %`); dropNear(it, p.x, p.z); return;
+  }
   if (pick && look && loose.includes(look)) { // exakt det man tittar på
     if (invFull()) return fullMsg();
     loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${STAGE_NAMES[look.stage]} · ${itemPct(look)} %`); return;
   }
-  if (put && s && s.k === 0 && manualStation(s) && c.some(unchecked)) { // okontrollerade potatisar tillbaka till vågen (Otto)
+  if (put && s && s.k === 0 && manualStation(s) && c.some((it) => unchecked(it) && !it.fresh)) { // okontrollerade potatisar tillbaka till vågen (Otto)
     const room = Math.max(0, INSPECT.tray - s.back.length);
     if (!room) return toast('The bench is full. Check the potatoes on it first.');
     let n = 0;
-    for (let i = c.length - 1; i >= 0 && n < room; i--) if (unchecked(c[i])) { const it = c.splice(i, 1)[0]; it.inside = true; s.back.push(it); n++; }
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (unchecked(c[i]) && !c[i].fresh) { const it = c.splice(i, 1)[0]; it.inside = true; s.back.push(it); n++; }
     layoutBack(s); toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} on the bench. Hold E to check ${n > 1 ? 'them' : 'it'}.`); return;
   }
   if (pick && s && s.k === 0 && s.insp.length) { // kontrollerade potatisar på brickan
@@ -311,7 +320,7 @@ function qAction(s, mode, look) {
     if (invFull()) return fullMsg();
     const tub = toolOf(s), n = tub ? TOOLS.in.batch : 1;
     let got = 0;
-    while (got < n && !invFull() && spawnPotato(s.line, true)) { got++; if (tub) session.carry[session.carry.length - 1].q *= toolQ(s); }
+    while (got < n && !invFull() && spawnPotato(s.line, true)) { got++; const t = session.carry[session.carry.length - 1]; t.fresh = true; if (tub) t.q *= toolQ(s); } // fresh: nyss tagen, läggs inte tillbaka förrän man gått därifrån
     if (!got) return toast('No potatoes in storage. Order more at the office computer.');
     toast(`Took ${got > 1 ? `${got} potatoes` : 'a potato'}: ${pctList(session.carry.slice(-got))}`);
     s.done += got; gainXp('wash', SKILL.xpHand * got);
@@ -1064,7 +1073,7 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts });
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
-    case 'q': qAction(s, a.mode, a.look); break;
+    case 'q': qAction(s, a.mode, a.look, a.aim); break;
     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
       const line = a.line;
       if (!packable(line)) { resetPack(line); return; }

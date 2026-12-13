@@ -142,6 +142,17 @@ function findLook() {
   return best;
 }
 
+// Var på golvet man tittar (förstaperson), annars en bit framför figuren. Används när L1 lägger ned.
+function aimPoint() {
+  const ahead = { x: P.x - Math.sin(P.yaw) * 0.9, z: P.z - Math.cos(P.yaw) * 0.9 };
+  if (session.mode !== 'fp') return ahead;
+  cam.getWorldDirection(cdir);
+  if (cdir.y > -0.05) return ahead;
+  const t = (cam.position.y - 0.12) / -cdir.y, x = cam.position.x + cdir.x * t, z = cam.position.z + cdir.z * t;
+  const d = Math.hypot(x - P.x, z - P.z);
+  return d < 0.45 || d > 2.2 ? ahead : { x, z };
+}
+
 const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
 
 export function updatePlayer(dt) {
@@ -197,9 +208,11 @@ export function updatePlayer(dt) {
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack])) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
+  if (target !== session.target) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
   session.target = target;
   const lk = can && session.started ? findLook() : null;
   session.look = lk;
+  session.aim = aimPoint();
   lookRing.visible = !!lk;
   if (lk) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
 

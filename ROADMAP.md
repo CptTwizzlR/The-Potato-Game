@@ -258,18 +258,18 @@ Otto 2026-12-13: ett segment där man själv kör från fabriken med en bil till
 
 ### Next 21 – Handverktyg före maskinerna
 Otto 2026-12-13: bättre verktyg innan man kan köpa maskinerna. Arbetet är fortfarande manuellt, men man hinner mer. Ottos beslut: man ska interagera med verktyget (veva i takt, inte bara hålla E), verktygen slits och byts, och de är valfria (inget krav för att köpa maskin).
-- [ ] Tre steg per station: händer → handverktyg → maskin. Verktyget köps i Machine shop (ungefär halva priset av en Used-maskin), syns på bänken och kan hoppas över.
-- [ ] Intag: tvättbalja med galler (~$8). Häll i 3 potatisar från säcken i stället för 1 och tvätta dem.
-- [ ] Skalning: vevad skalslunga (~$12). Upp till 3 potatisar, man vevar. Ungefär dubbelt så mycket per minut som för hand.
-- [ ] Skivning: skärmaskin med spak (~$18). Två potatisar i taget, varje tryck drar ner spaken. Jämnare skivor, +5 % kvalitet mot kniv.
-- [ ] Fritering: extra frityrkorgar (~$15 st, max 3). Varje korg har egen tid och lyfts för sig med Q. Lätt att bränna en.
-- [ ] Kryddning: vevad kryddslunga (~$14). 3 satser i taget, jämn kryddning.
-- [ ] Påsning: våg och handsvets (~$20). 2 påsar per gång.
-- [ ] Veva i takt: man trycker E i en jämn rytm (en mätare visar takten). Rätt takt ger full fart, för snabbt eller för långsamt går trögare. Vev och spak rör sig på bänken, med ljud per varv. På handkontrollen kan man även snurra höger spak.
-- [ ] Slitage: verktyget slits med användning (till exempel att bladet blir slött), går långsammare och ger sämre kvalitet när det är slitet, och byts billigt på datorn. Det går inte sönder som en maskin.
-- [ ] När man köper en maskin flyttas verktyget till lagret. Säljer man maskinen kommer verktyget tillbaka.
-- [ ] Samma erfarenhet per potatis som för hand (Next 14), så man levlar snabbare med verktyg.
-- [ ] Alla tal (pris, antal per sats, takt, slitage) i `config.js`.
+- [x] Tre steg per station: händer → handverktyg → maskin. Verktyget köps i Machine shop (ungefär halva priset av en Used-maskin), syns på bänken och kan hoppas över.
+- [x] Intag: tvättbalja med galler (~$8). Häll i 3 potatisar från säcken i stället för 1 och tvätta dem.
+- [x] Skalning: vevad skalslunga (~$12). Upp till 3 potatisar, man vevar. Ungefär dubbelt så mycket per minut som för hand.
+- [x] Skivning: skärmaskin med spak (~$18). Två potatisar i taget, varje tryck drar ner spaken. Jämnare skivor, +5 % kvalitet mot kniv.
+- [x] Fritering: extra frityrkorgar (~$15 st, max 3 korgar totalt, alltså 2 extra). Varje korg har egen tid och lyfts för sig med Q. Lätt att bränna en.
+- [x] Kryddning: vevad kryddslunga (~$14). 3 satser i taget, jämn kryddning.
+- [x] Påsning: våg och handsvets (~$20). 2 påsar per gång.
+- [x] Veva i takt: man trycker E i en jämn rytm (en mätare visar takten). Rätt takt ger full fart, för snabbt eller för långsamt går trögare. Vev och spak rör sig på bänken, med ljud per varv. På handkontrollen kan man även snurra höger spak. *(Byggt: takt, mätare och rörelse. Ljud och höger spak väntar, spelet har inget ljud än.)*
+- [x] Slitage: verktyget slits med användning (till exempel att bladet blir slött), går långsammare och ger sämre kvalitet när det är slitet, och byts billigt på datorn. Det går inte sönder som en maskin.
+- [x] När man köper en maskin flyttas verktyget till lagret. Säljer man maskinen kommer verktyget tillbaka. *(Verktyget ligger kvar i stationens data och används igen om maskinen försvinner. Maskiner går inte att sälja än.)*
+- [x] Samma erfarenhet per potatis som för hand (Next 14), så man levlar snabbare med verktyg.
+- [x] Alla tal (pris, antal per sats, takt, slitage) i `config.js`.
 - **Klart när:** man kan köpa ett verktyg för varje station, veva eller dra i takt för att använda det, märkbart hinna mer än med händerna och byta det när det är slitet, utan att verktygen krävs för att köpa maskiner.
 
 ## Idéer (inte Next-steg)
@@ -334,3 +334,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 21 utvecklad med Otto: verktyg per station med priser och satsstorlek, vevning i takt, slitage och byte, och verktygen är valfria.
 - 2026-12-13: Bära (Ottos önskemål): korgen och trälådan syns i händerna med potatisarna i. Nya ryggsäckar (`BACKPACKS` i config.js: +5, +10, +20) köps under Purchasing och går att kombinera med korg eller låda. Det som inte får plats i händerna ligger i ryggsäcken.
 - 2026-12-13: Kamera och handarbete (Ottos önskemål): first person-kameran skakar inte längre när man arbetar. Bänkarna har synliga verktyg (`src/benchfx.js`): skalaren drar längs potatisen som vrids, kniven hackar och skivorna läggs upp, ny detaljerad fritös med trådkorg som sänks i oljan, rattar, termometer och lampa, och kryddströaren skakas över en öppen skål där chipsen vänds.
+- 2026-12-13: Next 21 klart (Otto: "Kör next 21"). Handverktyg per station (`TOOLS`, `CRANK` i config.js) köps under Machine shop: tvättbalja (3 potatisar per Q), vevad skalslunga och kryddslunga (3 åt gången), skärmaskin med spak (2, +5 % kvalitet), våg och handsvets (2 påsar) och upp till två extra frityrkorgar som lyfts var för sig med Q. Man trycker E i takt med en mätare, verktygen slits och får nya delar på datorn. Logik i logic.js (crank, finishBatch, fryQ), modeller och animering i benchfx.js.

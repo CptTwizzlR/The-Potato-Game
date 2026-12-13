@@ -1,6 +1,6 @@
 // Varorna på bandet: potatis (0), skalad (1), skivor (2), friterat (3), kryddat (4), påse (5).
 import * as THREE from 'three';
-import { BENCH_POS } from './benchfx.js';
+import { BENCH_POS, toolSlot } from './benchfx.js';
 import { M, mat, rnd, clamp } from './engine.js';
 import { BELT_Y, FRY_IDEAL, VARIETIES } from './config.js';
 import { bagMats } from './world.js';
@@ -70,9 +70,12 @@ export function placeOnBelt(it, line) {
   it.g.position.set(it.x, BELT_Y + 0.07, line.z);
 }
 
-export function placeOnBench(it, s) {
+// i = plats i ordningen när flera varor ligger på bänken (Next 21: handverktyg tar flera åt gången)
+export function placeOnBench(it, s, i = 0) {
   const b = BENCH_POS[s.d.id] || [0, 0.92];
+  const ts = s.data.tool && !s.data.tier ? toolSlot(s.d.id, i) : null;
   it.g.visible = true;
   it.g.rotation.set(0, 0, 0);
-  it.g.position.set(s.x + b[0], b[1], s.z + (s.d.id === 'fry' ? 1.0 : 1.05));
+  if (ts) it.g.position.set(s.x + ts[0], ts[1], s.z + ts[2]);
+  else it.g.position.set(s.x + b[0] + i * 0.16, b[1], s.z + (s.d.id === 'fry' ? 1.0 : 1.05));
 }

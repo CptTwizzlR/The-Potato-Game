@@ -4,7 +4,7 @@ import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgrad
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue } from './logic.js';
+import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolFixCost, toolPending } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -13,7 +13,7 @@ import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBloc
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
-import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS } from './config.js';
+import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { repOf, boughtToday, takes, exclusive, contractOf, canReach, contractOffer } from './sales.js';
 
@@ -187,6 +187,16 @@ function tabShop() {
         ctl += '</div>';
       }
       return `<div class="mrow"><div><b>${s.k + 1}. ${s.d.name}</b><small>${now}</small></div>${ctl}</div>`;
+    }).join('');
+    h += `<p class="dim" style="margin-top:10px"><b>Hand tools</b> sit between your hands and a machine. You use them by pressing E in rhythm. They wear out but never break, and you never need one to buy a machine.</p>` + l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
+      const T = TOOLS[s.d.id], tl = s.data.tool, pend = toolPending(s), c = price(T.price), fry = s.d.id === 'fry', n = tl ? tl.n || 0 : 0;
+      const st = !tl ? 'Not bought' : `${fry ? `${n} extra basket${n > 1 ? 's' : ''}` : 'Owned'}${s.data.tier ? ' · in storage while the machine runs' : ''} · ${Math.round(tl.w * 100)} % worn`;
+      let ctl = '<div class="seg">';
+      if (pend) ctl += `<span class="dim">On its way · ${eta(pend)}</span>`;
+      else if (fry ? n < T.max : !tl) ctl += `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>${fry && n ? 'Another basket' : 'Buy'} ${money(c)}</button>`;
+      if (tl && tl.w >= 0.05) { const fc = toolFixCost(s); ctl += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
+      ctl += '</div>';
+      return `<div class="mrow"><div><b>${s.k + 1}. ${T.n}</b><small>${T.d} ${st}</small></div>${ctl}</div>`;
     }).join('');
   }
   if (G.lines.length < LINE_Z.length) h += `<h3>New line</h3><button class="wide" data-a="line" ${G.money < price(LINE_COST[G.lines.length]) ? 'disabled' : ''}>Build line ${G.lines.length + 1} – ${money(price(LINE_COST[G.lines.length]))}</button>`;
@@ -472,7 +482,7 @@ function tabExport() {
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
   const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, pcTab === 'mkt' ? [Math.floor(G.time / 5), G.market.today] : 0, pcTab === 'sales' ? [G.sales, recentPct()] : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(),
-    lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
+    lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   if (ns === sig) return; sig = ns;
   const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, skill: tabSkills, sales: tabBuyers, mkt: tabMarket, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
   $('pBody').innerHTML = `<div class="pcHead"><b>SpudOS</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div>` +
@@ -532,6 +542,8 @@ export function initUI() {
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
     if (a === 'bpack') act('buyPack', { lv: v });
+    if (a === 'tool') act('buyTool', { s: target });
+    if (a === 'fixtool') act('fixTool', { s: target });
     if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(`Moving to the ${session.moving.toLowerCase()}…`); } }
     if (a === 'belt') act('buyBelt', { line: +b.dataset.l });
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
@@ -586,6 +598,30 @@ function goal() {
 
 // Lösa föremål på golvet inom räckhåll (Next 7c)
 const nearLoose = () => loose.filter((it) => Math.hypot(it.g.position.x - P.x, it.g.position.z - P.z) < 1.8).length;
+
+// Next 21: slitage på handverktyget och taktmätaren. Markören går från vänster sedan förra trycket;
+// tryck när den är i det gröna fältet.
+function toolWear(s) {
+  const t = toolOf(s);
+  if (!t || t.w < 0.05) return '';
+  return ` <span class="${t.w >= 0.8 ? 'bad' : 'dim'}">· tool ${Math.round(t.w * 100)} % worn</span>`;
+}
+function rhythmBar(s) {
+  const since = performance.now() / 1000 - (s.lastCrank || -9), w = 2 * CRANK.beat;
+  const x = Math.min(1, since / w) * 100, lo = ((1 - CRANK.tol) / 2) * 100, hi = ((1 + CRANK.tol) / 2) * 100;
+  return `<div class="rhy"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(0)}%"></i></div>`;
+}
+function fryPrompt(s, fit, room, sep, svc, tail) {
+  const bk = fryBaskets(s), id = (b) => fryIdeal(b.it.r);
+  const parts = bk.map((b, i) => !b.it ? `${i + 1}: empty` : b.down ? `${i + 1}: <span style="color:#${fryColor(b.t, id(b)).getHexString()}">${b.t.toFixed(1)} s</span>` : `${i + 1}: <span class="ok">done</span>`).join(' · ');
+  let q;
+  if (bk.some((b) => b.it && b.down && b.t >= id(b) * 0.8)) q = '<b>Q</b> lift the basket';
+  else if (bk.some((b) => !b.it) && fit) q = '<b>Q</b> drop slices into a basket';
+  else if (bk.some((b) => b.it && !b.down)) q = room ? '<b>Q</b> take the fried chips' : 'The chips are done. Your hands are full.';
+  else if (bk.some((b) => b.it && b.down)) q = '<b>Q</b> lift a basket early';
+  else q = 'Bring slices and press Q';
+  return `${q}${sep}<span class="dim">Baskets</span> ${parts} <span class="dim">(best around ${fryIdeal(lineRecipe(s.line.i)).toFixed(1)} s)</span>${toolWear(s)}${svc}${tail}`;
+}
 
 function promptText() {
   const s = session.target;
@@ -642,6 +678,7 @@ function promptText() {
     const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ', stock = `<span class="dim">(${potStock(v)} ${vn}in storage)</span>`;
     if (!potStock(v)) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
     if (belt) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} ${stock}${tail}${bar}` : `The belt is full here.${tail}`;
+    if (toolOf(s)) return room ? `<b>Q</b> take up to ${TOOLS.in.batch} washed potatoes ${stock}${toolWear(s)}${tail}` : `Your hands are full. Take the potatoes to peeling.${tail}`;
     return room ? `<b>Q</b> take a potato from the sack ${stock}${tail}` : `Your hands are full. Take the potato to peeling.${tail}`;
   }
   if (s.k === 6) {
@@ -649,11 +686,20 @@ function promptText() {
     const q = fit ? `<b>Q</b> put ${fit} bag${fit > 1 ? 's' : ''} in the crate` : '';
     return n ? `${q}${q ? sep : ''}<b>Hold E</b> sell the crate: ${n} bags, ${money(sum)}${tail}${bar}` : (q || 'The crate is empty') + tail;
   }
+  if (fryTool(s)) return fryPrompt(s, fit, room, sep, svc, tail);
   if (belt) { // handarbete vid bandet: varorna kommer själva
     if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${svc}${tail}`;
   } else {
     if (s.ready) return room ? `<b>Q</b> take the ${nm(s.k)}${tail}` : `The ${nm(s.k)} is ready. Your hands are full.${tail}`;
-    if (!s.busy) return fit ? `<b>Q</b> put the ${nm(s.k - 1)} on the bench${svc}${tail}` : `${s.d.name}: bring a ${nm(s.k - 1)} and press Q to put it on the bench${svc}${tail}`;
+    const where = crankTool(s) ? `in the ${TOOLS[s.d.id].n.toLowerCase()}` : 'on the bench';
+    if (!s.busy) return fit ? `<b>Q</b> put ${crankTool(s) ? `${Math.min(fit, toolBatch(s))} × ${nm(s.k - 1)}` : `the ${nm(s.k - 1)}`} ${where}${svc}${tail}` : `${s.d.name}: bring a ${nm(s.k - 1)} and press Q to put it ${where}${svc}${tail}`;
+  }
+  if (crankTool(s)) { // Next 21: tryck E i takt
+    const n = 1 + s.more.length, b = toolBatch(s), T = TOOLS[s.d.id];
+    const add = !belt && fit && s.prog === 0 && n < b ? `${sep}<b>Q</b> add ${Math.min(fit, b - n)} more` : '';
+    const idle = performance.now() / 1000 - (s.lastCrank || -9) > 1.5, r = s.rhy;
+    const rt = idle || !r || r.first ? '' : r.eff >= 1 ? ' <span class="ok">good rhythm</span>' : r.fast ? ' <span class="bad">too fast</span>' : ' <span class="bad">too slow</span>';
+    return `<b>Tap E</b> in rhythm to use the ${T.n.toLowerCase()} <span class="dim">(${n}/${b})</span>${rt}${add}${toolWear(s)}${svc}${tail}${rhythmBar(s)}${bar}`;
   }
   if (s.k === 3) return s.frying
     ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around ${fryIdeal(s.busy.r).toFixed(1)} s)</span>`

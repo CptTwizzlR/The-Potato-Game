@@ -6,7 +6,7 @@ import { session, G } from './state.js';
 import { OFFICE, PLACE } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass, handCap } from './logic.js';
+import { isAuto, act, myClass, handCap, canWork, crankTool } from './logic.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { closePanel } from './ui.js';
@@ -138,7 +138,7 @@ export function updatePlayer(dt) {
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (target && target !== 'office' && keys.KeyE && can) {
     if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }
-    else act('work', { s: target, dt });
+    else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
   }
   const pnl = session.panel;
   if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
@@ -251,19 +251,32 @@ function dropNear(it, x, z) {
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 function qAction(s) {
   const c = session.carry;
-  if (s && s.k === 0 && manualStation(s)) { // potatissäcken
+  if (s && s.k === 0 && manualStation(s)) { // potatissäcken, med tvättbalja tar man tre åt gången (Next 21)
     if (invFull()) return fullMsg();
-    if (!spawnPotato(s.line, true)) return toast('No potatoes in storage. Order more at the office computer.');
-    s.done++; gainXp('wash', SKILL.xpHand); return;
+    const tub = toolOf(s), n = tub ? TOOLS.in.batch : 1;
+    let got = 0;
+    while (got < n && !invFull() && spawnPotato(s.line, true)) { got++; if (tub) session.carry[session.carry.length - 1].q *= toolQ(s); }
+    if (!got) return toast('No potatoes in storage. Order more at the office computer.');
+    s.done += got; gainXp('wash', SKILL.xpHand * got);
+    if (tub) { wearTool(s, got); emit(s.x + 0.85, 0.3, s.z + 1.15, pm.steam, 4, { s: 0.15, v: 0.4, vy: 1, life: 0.5, size: 0.05 }); }
+    return;
   }
+  if (s && s.k === 3 && manualStation(s) && fryTool(s) && fryQ(s)) return; // flera frityrkorgar
   if (s && s.k > 0 && s.k < 6 && manualStation(s)) {
-    if (s.ready) { // ta upp den färdiga varan från bänken
+    if (s.ready) { // ta upp de färdiga varorna från bänken
       if (invFull()) return fullMsg();
-      toHand(s.ready); s.ready = null; return;
+      while (s.ready && !invFull()) { toHand(s.ready); s.ready = s.rdy.shift() || null; }
+      layoutBench(s); return;
     }
-    if (!s.busy && handHas(s.k - 1) >= 0) { // lägg varan på bänken
-      const it = takeFromHand(s.k - 1);
-      it.inside = true; s.busy = it; s.t = 0; s.prog = 0; placeOnBench(it, s); return;
+    // lägg varan på bänken. Med handverktyg får flera plats innan man börjar veva.
+    if (handHas(s.k - 1) >= 0 && (!s.busy || (s.prog === 0 && 1 + s.more.length < toolBatch(s)))) {
+      while (handHas(s.k - 1) >= 0) {
+        const it = takeFromHand(s.k - 1);
+        it.inside = true;
+        if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+        if (1 + s.more.length >= toolBatch(s)) break;
+      }
+      layoutBench(s); return;
     }
   }
   if (s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
@@ -416,6 +429,16 @@ function deliver() {
       else if (o.item === 'oil') { G.stock.oil++; toast('Delivery: a can of frying oil'); }
       else { G.stock.filters++; toast('Delivery: an oil filter'); }
     }
+    if (o.kind === 'tool') {
+      const s = lines[o.line] && lines[o.line].st[o.k];
+      if (s) {
+        const d = s.data;
+        d.tool = d.tool || { w: 0, n: 0 };
+        if (s.d.id === 'fry') d.tool.n = (d.tool.n || 0) + 1;
+        layoutBench(s);
+        toast(`Delivery: ${TOOLS[s.d.id].n.toLowerCase()} at ${s.d.name}${d.tier ? ' (in storage while the machine runs)' : ''}`);
+      }
+    }
     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
     if (o.kind === 'machine') {
       const s = lines[o.line] && lines[o.line].st[o.k];
@@ -525,7 +548,7 @@ function farmAuto(dt) {
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
   if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
-  return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !s.busy && !s.ready && !s.inQ.length && !s.out.length)));
+  return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !s.out.length)));
 }
 
 // q = leverantörens kvalitet. Lagret håller en medelkvalitet per sort.
@@ -570,7 +593,7 @@ function finish(s, manualQ) {
   it.inside = false;
   if (!auto && k === 1 && hasEff('cleanpeel')) it.q *= 1.05; // Clean peel
   gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
-  if (bench) { s.ready = it; placeOnBench(it, s); } // färdig, ligger på bänken tills spelaren tar den med Q
+  if (bench) { if (s.ready) s.rdy.push(it); else s.ready = it; placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length); } // färdig, ligger på bänken tills spelaren tar den med Q
   else release(s, it);
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
   if (auto) maybeBreak(s);
@@ -656,6 +679,12 @@ export function updateLine(line, dt) {
   if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
   for (let k = 1; k < 6; k++) {
     const s = S[k];
+    if (k === 3 && fryTool(s)) { // Next 21: flera korgar, var och en med egen tid
+      const bk = fryBaskets(s);
+      if (s.busy) { const f = bk.find((b) => !b.it); if (f) { f.it = s.busy; f.t = 0; f.down = true; s.busy = null; s.frying = false; } }
+      for (const b of bk) if (b.it && b.down) { b.t += dt; b.it.mat.color.copy(fryColor(b.t, fryIdeal(b.it.r))); }
+      s.held = false; continue;
+    }
     if (s.busy && works(s) && k === 4 && !spiceOk(s, s.busy)) { // tom behållare: kryddtrumman står still
       if (!s.spiceWarned) { s.spiceWarned = true; toast(`The seasoning on line ${line.i + 1} has run out. Refill it with E.`); }
     } else if (s.busy && works(s)) { s.spiceWarned = false; s.t += dt; if (s.t >= ptime(s)) finish(s); }
@@ -729,9 +758,103 @@ export function canWork(s) {
   return !!s.busy;
 }
 
+// ---------- handverktyg (Next 21) ----------
+// Verktyget sparas i stationens data (s.data.tool = { w: slitage 0–1, n: extra frityrkorgar }).
+// Det används bara utan maskin: när en maskin står där ligger verktyget kvar i lagret.
+export const toolOf = (s) => (s && s.k !== undefined && s.data && s.data.tool && !isAuto(s) && TOOLS[s.d.id] ? s.data.tool : null);
+export const crankTool = (s) => !!toolOf(s) && s.d.id !== 'in' && s.d.id !== 'fry';
+export const fryTool = (s) => !!toolOf(s) && s.d.id === 'fry';
+export const toolBatch = (s) => (crankTool(s) && !hasBelt(s.line) ? TOOLS[s.d.id].batch : 1);
+export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.wornSpeed);
+export const toolQ = (s) => (toolOf(s) ? (TOOLS[s.d.id].q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
+export const toolFixCost = (s) => price(Math.max(2, Math.round(TOOLS[s.d.id].price * CRANK.fix)));
+export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
+const onBench = (st) => (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
+function wearTool(s, n) {
+  const t = toolOf(s);
+  if (!t || !n) return;
+  const was = t.w;
+  t.w = Math.min(1, t.w + TOOLS[s.d.id].wear * n);
+  if (was < 0.8 && t.w >= 0.8) toast(`The ${TOOLS[s.d.id].n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts at the office computer (Machine shop).`);
+}
+// Hur bra takten är: 1 = full fart. gap = sekunder sedan förra trycket.
+export function rhythmEff(gap) {
+  if (gap > 1.5) return CRANK.slow;
+  const r = Math.abs(gap - CRANK.beat) / CRANK.beat;
+  return r <= CRANK.tol ? 1 : Math.max(CRANK.slow, 1 - (r - CRANK.tol) * 1.2);
+}
+export function fryBaskets(s) {
+  const n = 1 + (fryTool(s) ? toolOf(s).n || 0 : 0);
+  s.bk = s.bk || [];
+  while (s.bk.length < n) s.bk.push({ it: null, t: 0, down: false });
+  return s.bk.slice(0, n);
+}
+function layoutBench(s) {
+  if (s.busy) [s.busy, ...s.more].forEach((it, i) => placeOnBench(it, s, i));
+  if (s.ready) [s.ready, ...s.rdy].forEach((it, i) => placeOnBench(it, s, i));
+}
+// Ett tryck på E vid ett vevat verktyg. now = sekunder (lokal klocka).
+function crank(s, now) {
+  if (!crankTool(s) || !canWork(s)) return;
+  const gap = now - (s.lastCrank === undefined ? -9 : s.lastCrank);
+  s.lastCrank = now;
+  const eff = rhythmEff(gap);
+  s.rhy = { eff, fast: gap < CRANK.beat, first: gap > 1.5 };
+  s.cr = (s.cr || 0) + 1; s.crT = now; s.wt = 0.45;
+  const n = 1 + s.more.length, T = TOOLS[s.d.id];
+  const dur = (s.d.hold * stepTime(s.k, s.busy && s.busy.r) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s));
+  s.prog = Math.min(1, s.prog + (eff * CRANK.beat) / dur);
+  if (s.prog >= 1) finishBatch(s);
+}
+function finishBatch(s) {
+  const all = [s.busy, ...s.more], qm = toolQ(s), left = [];
+  s.more = [];
+  for (const it of all) {
+    if (left.length) { left.push(it); continue; }
+    s.busy = it; it.q *= qm;
+    if (!finish(s)) { it.q /= qm; left.push(it); }
+  }
+  wearTool(s, all.length - left.length);
+  if (left.length) { s.busy = left.shift(); s.more = left; s.prog = 1; if (!s.full) { s.full = true; toast('No room after the station, carry the finished ones away'); } }
+  else s.full = false;
+  layoutBench(s);
+}
+// Q vid fritösen med flera korgar: lyft en klar korg, släpp skivor i en ledig, ta upp friterade chips.
+function fryQ(s) {
+  const bk = fryBaskets(s), ideal = (b) => fryIdeal(b.it.r);
+  const byTime = (a, b) => b.t - a.t;
+  const done = bk.filter((b) => b.it && b.down && b.t >= ideal(b) * 0.8).sort(byTime)[0];
+  if (done) return liftBk(s, done);
+  const free = bk.find((b) => !b.it);
+  if (free && handHas(2) >= 0) {
+    const it = takeFromHand(2);
+    it.inside = true; free.it = it; free.t = 0; free.down = true;
+    emit(s.x, 1.4, s.z + 1.0, pm.steam, 3, { s: 0.2, v: 0.3, vy: 1, life: 1, size: 0.12, grow: 2 });
+    return true;
+  }
+  const up = bk.find((b) => b.it && !b.down);
+  if (up) { if (invFull()) { fullMsg(); return true; } up.it.inside = false; toHand(up.it); up.it = null; return true; }
+  const any = bk.filter((b) => b.it && b.down).sort(byTime)[0];
+  if (any) return liftBk(s, any);
+  return false;
+}
+function liftBk(s, b) {
+  const it = b.it, tt = b.t, ideal = fryIdeal(it.r);
+  s.busy = it; s.t = tt;
+  if (!finish(s, fryQuality(tt, ideal) * toolQ(s))) { s.busy = null; s.t = 0; toast('No room after the fryer'); return true; }
+  toast(tt < ideal - 1 ? 'Pale and soggy…' : tt > ideal + 1.5 ? 'Burnt!' : 'Perfectly golden!');
+  b.down = false; b.t = 0;
+  if (s.ready === it) s.ready = null; // ligger kvar i korgen tills spelaren tar den
+  else b.it = null; // med band rullar den vidare
+  wearTool(s, 1);
+  return true;
+}
+
 // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
 function work(s, dt) {
-  if (!canWork(s)) { service(s, dt); return; } // fylla på krydda eller sköta oljan
+  if (fryTool(s)) { service(s, dt); return; } // med flera korgar sköts fritösen med Q, E är för oljan
+  if (!canWork(s)) { service(s, dt); return; }
+  if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan
   P.stamp = P.stamp || 0.25;
   const bx = s.x, bz = s.z + 1.05;
   if (s.k === 3) {
@@ -755,6 +878,25 @@ export function act(type, a = {}) {
   const s = a.s;
   switch (type) {
     case 'work': work(s, a.dt); break;
+    case 'crank': crank(s, a.now); break;
+    case 'buyTool': { // Next 21: handverktyg levereras som utrustning
+      const T = TOOLS[s.d.id], t = s.data.tool;
+      if (!T || toolPending(s)) return;
+      if (s.d.id === 'fry' ? t && (t.n || 0) >= T.max : t) return;
+      const c = price(T.price);
+      if (G.money < c) return;
+      spend('equipment', c);
+      G.orders.push({ kind: 'tool', line: s.line.i, k: s.k, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${T.n.toLowerCase()}`); save(); break;
+    }
+    case 'fixTool': { // nya delar (blad, rem, lager): verktyget blir som nytt
+      const t = s.data.tool, T = TOOLS[s.d.id];
+      if (!t || !T || t.w <= 0) return;
+      const c = toolFixCost(s);
+      if (G.money < c) return;
+      spend('parts', c); t.w = 0;
+      toast(`New parts fitted on the ${T.n.toLowerCase()}`); save(); break;
+    }
     case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
       const c = price(buyCost(s.k, a.t));
       if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
@@ -810,7 +952,7 @@ export function act(type, a = {}) {
       spend('building', cost);
       let back = session.carry.length;
       for (const l of lines) if (l) {
-        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + (st.busy ? 1 : 0) + (st.ready ? 1 : 0), 0);
+        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + onBench(st), 0);
         if (l.crate.length) sellCrate(l);
       }
       G.stock.potatoes += back;

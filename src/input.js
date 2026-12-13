@@ -3,7 +3,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P } from './player.js';
-import { act } from './logic.js';
+import { act, crankTool } from './logic.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -37,6 +37,7 @@ export function initInput() {
       if (!t) return;
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
+      else if (!t.pack && !t.plot && crankTool(t)) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
     const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
     if (e.code === 'KeyQ' && !session.panel) act('q', { s: st }); // Q: plocka upp och lägg ned

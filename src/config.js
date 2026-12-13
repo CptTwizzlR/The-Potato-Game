@@ -394,3 +394,18 @@ export const CONSUME = {
   serviceHold: 2.5, // sekunder för att byta eller filtrera oljan
   startOil: 1, // dunkar i lagret från start
 };
+
+// Next 21: handverktyg, ett steg mellan händerna och maskinen. Valfria, krävs inte för att köpa maskin.
+// batch = varor på bänken samtidigt, time = tid per vara mot handarbete (0,5 = dubbelt så snabbt),
+// q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
+export const TOOLS = {
+  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Take 3 potatoes from the sack at once, washed clean.' },
+  skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank in rhythm: about twice as fast as by hand.' },
+  skiv: { n: 'Lever slicer', price: 18, batch: 2, time: 0.6, q: 1.05, wear: 1 / 150, d: 'Two potatoes at a time, one pull per press. Even slices, +5 % quality.' },
+  fry: { n: 'Extra fry basket', price: 15, max: 2, q: 1, wear: 1 / 300, d: 'Each basket has its own timer. Drop slices in and lift each basket with Q.' },
+  krydd: { n: 'Crank seasoner', price: 14, batch: 3, time: 0.5, q: 1.03, wear: 1 / 150, d: '3 batches at a time, evenly seasoned.' },
+  pase: { n: 'Scale and heat sealer', price: 20, batch: 2, time: 0.6, q: 1, wear: 1 / 150, d: '2 bags per round. Press E in rhythm to weigh and seal.' },
+};
+// Veva i takt: beat = sekunder mellan trycken som ger full fart, tol = tillåten avvikelse (andel),
+// slow = farten när man är helt ur takt. Slitet verktyg: wornSpeed och wornQ vid 100 % slitage. fix = andel av priset för att byta delar.
+export const CRANK = { beat: 0.38, tol: 0.35, slow: 0.35, wornSpeed: 0.5, wornQ: 0.9, fix: 0.35 };

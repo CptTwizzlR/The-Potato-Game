@@ -319,7 +319,7 @@ function makeStation(line, k) {
     busy: null, t: 0, prog: 0, frying: false, repair: 0, done: 0, sp: [], mg: null,
     broken: !!G.lines[line.i].st[k].broken, part: G.lines[line.i].st[k].broken || null, open: false, // haveri sparas i data.broken
     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
-    inQ: [], out: [], // varor som väntar på hyllan före och efter stationen
+    inQ: [], out: [], more: [], rdy: [], // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
     inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
   s.sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
@@ -348,7 +348,7 @@ function buildBench(s) {
   if (id !== 'salj') table(p);
   if (id === 'in') swapDecoPotatoes([...Array(7)].map((_, i) => mesh(new THREE.SphereGeometry(0.2, 8, 6), mat.potato, rnd(-0.5, 0.5), 1.02 + (i > 4 ? 0.15 : 0), 1.05 + rnd(-0.2, 0.2), p)), 0xa8783e);
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
-  if (id === 'pase') for (let i = 0; i < 5; i++) box(0.5, 0.03, 0.7, M(FLAVORS[i % 4].c), 0.2, 0.94 + i * 0.03, 1.05, p).rotation.y = rnd(-0.1, 0.1);
+  if (id === 'pase') for (let i = 0; i < 5; i++) { const m = box(0.5, 0.03, 0.7, M(FLAVORS[i % 4].c), 0.2, 0.94 + i * 0.03, 1.05, p); m.rotation.y = rnd(-0.1, 0.1); s.handG.push(m); } // påsarna göms när vågen står där
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
 }
 

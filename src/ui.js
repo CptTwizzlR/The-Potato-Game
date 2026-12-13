@@ -1,10 +1,10 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES } from './config.js';
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
+import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -87,7 +87,7 @@ function tabOrder() {
   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + `<h3>Spare parts</h3><p class="dim">Delivered about ${DELIVERY.parts} seconds after you order. A broken machine stands still until you open the hatch and fit a new part.</p>` + partsTable() + seedBuy();
   // utrustning man behåller
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
-  h += equipTable() + storageUnits() + toolShop() + lineShop();
+  h += equipTable() + storageUnits() + toolShop() + surfShop() + lineShop();
   const big = [];
   if (G.lines.length < LINE_Z.length) { const c = price(LINE_COST[G.lines.length]); big.push(card('line', `Line ${G.lines.length + 1}`, 'A new production line with its own stations', `<button data-a="line" ${G.money < c ? 'disabled' : ''}>🛒 Build · ${money(c)}</button>`)); }
   big.push(card('office:' + Math.min(lv + 1, 3), nx ? nx.n : OFFICE_LEVELS[lv].n, nx ? `${nx.d}${nx.wage ? ` Wage ${money(nx.wage)} a day.` : ''}` : OFFICE_LEVELS[lv].d,
@@ -228,6 +228,25 @@ function toolShop() {
       if (!foot) foot = owned();
       const lvl = TOOLS[s.d.id].up ? ` <span class="dim">${nx ? (tl ? (tl.lv || 0) + 2 : 1) : (tl.lv || 0) + 1}/${TOOLS[s.d.id].up.length + 1}</span>` : '';
       return card('tool:' + s.d.id, T.n + lvl, T.d, foot, tl && nx ? 'Better' : '', tl ? `You have: ${cur.n} · ${Math.round(tl.w * 100)} % worn` : '', tl && !nx ? 'own' : '');
+    }));
+  }
+  return h;
+}
+// IN- och OUT-ytor vid stationerna (Otto): IN till vänster, OUT till höger
+function surfShop() {
+  let h = '<h3>Work tables</h3><p class="dim">An <b>IN table</b> on the left lets you queue more before you start. The finished ones land on the <b>OUT table</b> on the right, so you can keep working and take them all at once.</p>';
+  for (const l of lines) {
+    if (!l) continue;
+    if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
+    h += shop(l.st.filter((s) => s.k < 6).map((s) => {
+      const btn = (side) => {
+        const lv = surfLv(s, side), nx = SURFACES[side][lv + 1], pend = surfPending(s, side), lab = side === 'in' ? 'IN' : 'OUT';
+        if (pend) return `<span class="dim">${lab} on its way · ${eta(pend)}</span>`;
+        if (!nx) return `<span class="ok">✓ ${lab} max</span>`;
+        const c = price(nx.price);
+        return `<button data-a="surf" data-l="${l.i}" data-k="${s.k}" data-t="${side}" title="${nx.n}: holds ${nx.cap}" ${G.money < c ? 'disabled' : ''}>🛒 ${lab} ${nx.cap} · ${money(c)}</button>`;
+      };
+      return card('surf', `${s.k + 1}. ${s.d.name}`, `IN: ${SURFACES.in[surfLv(s, 'in')].n} (${inCap(s)}) · OUT: ${SURFACES.out[surfLv(s, 'out')].n} (${outCap(s)})`, btn('in') + btn('out'));
     }));
   }
   return h;
@@ -668,6 +687,7 @@ export function initUI() {
     if (a === 'carry') act('buyCarry', { lv: v });
     if (a === 'bpack') act('buyPack', { lv: v });
     if (a === 'tool') act('buyTool', { s: target });
+    if (a === 'surf') act('buySurf', { s: target, side: b.dataset.t });
     if (a === 'fixtool') act('fixTool', { s: target });
     if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(`Moving to the ${session.moving.toLowerCase()}…`); } }
     if (a === 'belt') act('buyBelt', { line: +b.dataset.l });
@@ -795,7 +815,7 @@ function stationPrompt(s) {
   const fit = c.filter((it) => it.stage === s.k - 1).length;
   const sep = ' <span class="dim">·</span> ';
   const nm = (k) => STAGE_NAMES[k];
-  const tail = ' <span class="dim">· F info</span>';
+  let tail = ' <span class="dim">· F info</span>';
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
     if (!s.open) return `<b>Hold E</b> open the hatch on the ${s.d.name.toLowerCase()} <span class="dim">(broken ${pn})</span>${rb}`;
@@ -825,14 +845,14 @@ function stationPrompt(s) {
     const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ', stock = `<span class="dim">(${potStock(v)} ${vn}in storage)</span>`;
     const n = s.insp.length, cbar = s.cur ? bar : '';
     // kontrollbordet: håll E för att väga och kontrollera, Q tar de kontrollerade (eller en okontrollerad ur lagret)
-    const check = belt ? '' : n >= INSPECT.tray ? 'The tray is full' : s.cur ? '<b>Hold E</b> check the potato on the scale'
+    const check = belt ? '' : n >= outCap(s) ? 'The tray is full' : s.cur ? '<b>Hold E</b> check the potato on the scale'
       : (s.back && s.back.length) ? `<b>Hold E</b> check a potato <span class="dim">(sorts out bad ones, +${Math.round((INSPECT.bonus - 1) * 100)} % quality)</span>` : '';
     const unc = belt ? 0 : session.carry.filter((it) => it.stage === 0 && !it.ok && !it.fresh).length, nb = s.back ? s.back.length : 0;
-    const free = INSPECT.bench - nb;
+    const free = inCap(s) - nb;
     if (unc && free > 0) return `<b>Q</b> put ${Math.min(unc, free)} unchecked potato${unc > 1 ? 'es' : ''} on the bench <span class="dim">(room for ${free})</span>${nb || s.cur ? `${sep}<b>Hold E</b> check the potatoes on the bench` : ''}${tail}${cbar}`;
     if (unc && n && room) return `The bench is full${sep}<b>Q</b> take ${n} checked${sep}<b>Hold E</b> check more${tail}${cbar}`;
-    if (unc) return `The bench is full${n >= INSPECT.tray ? ' and so is the tray' : ''}${n < INSPECT.tray ? `${sep}<b>Hold E</b> check the potatoes on it` : `${sep}Put something down to take the checked ones`}${tail}${cbar}`;
-    if (nb && !s.cur && n < INSPECT.tray) return `<b>Hold E</b> check the ${nb} potato${nb > 1 ? 'es' : ''} on the bench${n ? `${sep}<b>Q</b> take ${n} checked` : ''}${tail}${cbar}`;
+    if (unc) return `The bench is full${n >= outCap(s) ? ' and so is the tray' : ''}${n < outCap(s) ? `${sep}<b>Hold E</b> check the potatoes on it` : `${sep}Put something down to take the checked ones`}${tail}${cbar}`;
+    if (nb && !s.cur && n < outCap(s)) return `<b>Hold E</b> check the ${nb} potato${nb > 1 ? 'es' : ''} on the bench${n ? `${sep}<b>Q</b> take ${n} checked` : ''}${tail}${cbar}`;
     if (n) return `${room ? `<b>Q</b> take ${n} checked potato${n > 1 ? 'es' : ''}` : 'Your hands are full'}${check ? sep + check : ''}${tail}${cbar}`;
     if (belt && !potStock(v) && !s.cur && !nb) return `No ${vn}potatoes in storage. Order more at the office computer.${tail}`;
     if (belt) return canWork(s) ? `<b>Hold E</b> ${s.d.verb.toLowerCase()} ${stock}${tail}${bar}` : `The belt is full here.${tail}`;
@@ -848,7 +868,11 @@ function stationPrompt(s) {
   if (belt) { // handarbete vid bandet: varorna kommer själva
     if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${svc}${tail}`;
   } else {
-    if (s.ready) return room ? `<b>Q</b> take the ${nm(s.k)} <span class="dim">(${[s.ready, ...(s.rdy || [])].map((it) => `${itemPct(it)} %`).join(', ')})</span>${tail}` : `The ${nm(s.k)} is ready. Your hands are full.${tail}`;
+    // IN- och OUT-ytorna (Otto): visa vad som ligger där och att Q tar de färdiga även medan man arbetar
+    const oc = outCount(s), pn = (s.pin || []).length;
+    if (s.busy && oc) tail = `${sep}${room ? `<b>Q</b> take ${oc} done` : 'Hands full'} <span class="dim">(OUT ${oc}/${outCap(s)})</span>${tail}`;
+    if (pn || inCap(s)) tail = ` <span class="dim">· IN ${pn}/${inCap(s)}</span>${tail}`;
+    if (s.ready && !s.busy) return room ? `<b>Q</b> take the ${nm(s.k)} <span class="dim">(${[s.ready, ...(s.rdy || [])].map((it) => `${itemPct(it)} %`).join(', ')})</span>${tail}` : `The ${nm(s.k)} is ready. Your hands are full.${tail}`;
     const where = crankTool(s) ? `in the ${toolDef(s).n.toLowerCase()}` : 'on the bench';
     if (!s.busy) return fit ? `<b>Q</b> put ${crankTool(s) ? `${Math.min(fit, toolBatch(s))} × ${nm(s.k - 1)}` : `the ${nm(s.k - 1)}`} ${where}${svc}${tail}` : `${s.d.name}: bring a ${nm(s.k - 1)} and press Q to put it ${where}${svc}${tail}`;
   }

@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
-import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
+import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
@@ -122,6 +122,20 @@ const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x 
 export const hasBelt = (line) => !!G.lines[line.i].belt;
 export const handCap = () => CARRY[G.equip.carry].cap; // det som syns i händerna (korg eller låda)
 export const carryCap = () => handCap() + BACKPACKS[G.equip.pack || 0].cap; // plus ryggsäcken
+
+// ---------- IN- och OUT-ytor vid stationerna (Otto) ----------
+export const surfLv = (s, side) => (s.data && s.data[side === 'in' ? 'sin' : 'sout']) || 0;
+export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap) : SURFACES.in[surfLv(s, 'in')].cap);
+export const outCap = (s) => (s.k === 0 ? Math.max(INSPECT.tray, SURFACES.out[surfLv(s, 'out')].cap) : Math.max(SURFACES.out[surfLv(s, 'out')].cap, toolBatch(s)));
+export const outCount = (s) => (s.ready ? 1 : 0) + (s.rdy ? s.rdy.length : 0);
+export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' && o.line === s.line.i && o.k === s.k && o.side === side);
+// Var en vara ligger på en uppgraderad yta: ett rutnät på plåten till vänster (side -1) eller höger (+1).
+export function surfSpot(s, side, i) {
+  const S = SURFACES[side < 0 ? 'in' : 'out'][surfLv(s, side < 0 ? 'in' : 'out')], w = S.w || 0.5, d = S.d || 0.4;
+  const cols = Math.max(1, Math.floor((w - 0.04) / 0.15)), cx = side * (0.78 + w / 2);
+  return [s.x + cx - w / 2 + 0.09 + (i % cols) * 0.15, 0.93 + Math.floor(i / (cols * Math.max(1, Math.floor((d - 0.04) / 0.15)))) * 0.1, s.z + 1.05 - d / 2 + 0.09 + (Math.floor(i / cols) % Math.max(1, Math.floor((d - 0.04) / 0.15))) * 0.15];
+}
+function layoutPin(s) { (s.pin || []).forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, i * 1.3, 0); const p = surfSpot(s, -1, i); it.g.position.set(p[0], p[1], p[2]); }); }
 
 // ---------- hyllor och bärande ----------
 // Varorna på en hylla läggs i ett litet rutnät.
@@ -277,7 +291,7 @@ const pctList = (its) => its.map((it) => `${itemPct(it)} %`).join(', ');
 // håll E för att bearbeta den, Q tar upp den färdiga varan. Vid maskiner används IN- och OUT-borden.
 const unchecked = (it) => it.stage === 0 && !it.ok;
 // Okontrollerade potatisar som lagts tillbaka ligger till vänster på kontrollbordet.
-function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, 0, 0); it.g.position.set(s.x - 0.62 + (i % 3) * 0.13, 0.93, s.z + 0.95 + Math.floor(i / 3) * 0.14); }); }
+function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, 0, 0); if (i >= INSPECT.bench && surfLv(s, 'in')) { const p = surfSpot(s, -1, i - INSPECT.bench); it.g.position.set(p[0], p[1], p[2]); return; } it.g.position.set(s.x - 0.62 + (i % 3) * 0.13, 0.93, s.z + 0.95 + Math.floor(i / 3) * 0.14); }); }
 const manualStation = (s) => s && s.k !== undefined && !isAuto(s) && !hasBelt(s.line);
 function dropNear(it, x, z) {
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
@@ -311,10 +325,10 @@ function qAction(s, mode, look, aim) {
     toast(`Took ${got.length} unchecked ${got.length > 1 ? 'potatoes' : 'potato'} from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check them at the scale.`);
     return;
   }
-  const benchRoom = (st) => Math.max(0, INSPECT.bench - st.back.length);
+  const benchRoom = (st) => Math.max(0, inCap(st) - st.back.length);
   if (put && s && s.k === 0 && manualStation(s) && c.some((it) => unchecked(it) && !it.fresh) && (benchRoom(s) || !s.insp.length || invFull())) { // okontrollerade potatisar på bänken vid vågen (Otto)
     const room = benchRoom(s);
-    if (!room) return toast(s.insp.length >= INSPECT.tray ? 'The bench and the tray are full. Take the checked potatoes first: put some down, or check them later.' : 'The bench is full. Hold E to check the potatoes on it first.');
+    if (!room) return toast(s.insp.length >= outCap(s) ? 'The bench and the tray are full. Take the checked potatoes first: put some down, or check them later.' : 'The bench is full. Hold E to check the potatoes on it first.');
     let n = 0;
     for (let i = c.length - 1; i >= 0 && n < room; i--) if (unchecked(c[i]) && !c[i].fresh) { const it = c.splice(i, 1)[0]; it.inside = true; it.r = lineRecipe(s.line.i); it.fl = it.r.flavor; s.back.push(it); n++; }
     layoutBack(s); toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} on the bench. Hold E to check ${n > 1 ? 'them' : 'it'}.`); return;
@@ -347,6 +361,14 @@ function qAction(s, mode, look, aim) {
       }
       layoutBench(s); return;
     }
+    // bänken är upptagen: lägg på IN-ytan till vänster om den finns (Otto)
+    const pin = s.pin || (s.pin = []);
+    if (put && handHas(s.k - 1) >= 0 && pin.length < inCap(s)) {
+      let n = 0;
+      while (handHas(s.k - 1) >= 0 && pin.length < inCap(s)) { const it = takeFromHand(s.k - 1); it.inside = true; pin.push(it); n++; }
+      layoutPin(s); toast(`Put ${n} on the IN table (${pin.length}/${inCap(s)}). They go in when the bench is free.`); return;
+    }
+    if (put && handHas(s.k - 1) >= 0 && s.busy) return toast(inCap(s) ? 'The IN table is full.' : 'The bench is busy. Buy an IN table under Ordering to queue more.');
   }
   if (put && s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
     let n = 0;
@@ -496,6 +518,7 @@ export function orderName(o) {
     case 'pack': return BACKPACKS[o.lv].n;
     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
     case 'storage': return STORAGE_UNITS[o.id].n;
+    case 'surf': return SURFACES[o.side][o.lv].n;
     case 'tool': { const T = TOOLS[STATIONS[o.k].id]; return o.lv ? T.up[o.lv - 1].n : T.n; }
     default: return 'Delivery';
   }
@@ -526,6 +549,10 @@ function applyOrders(due) {
       if (o.item === 'spice') { G.stock.spice[o.f] = spiceOf(o.f) + o.n; toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
       else if (o.item === 'oil') { G.stock.oil++; toast('Delivery: a can of frying oil'); }
       else { G.stock.filters++; toast('Delivery: an oil filter'); }
+    }
+    if (o.kind === 'surf') { // IN- eller OUT-yta installeras vid stationen
+      const s = lines[o.line] && lines[o.line].st[o.k];
+      if (s) { s.data[o.side === 'in' ? 'sin' : 'sout'] = o.lv; buildSurf(s); layoutBench(s); if (s.k === 0) { layoutBack(s); layoutInsp(s); } toast(`Installed: ${SURFACES[o.side][o.lv].n.toLowerCase()} at ${s.d.name}`); }
     }
     if (o.kind === 'tool') {
       const s = lines[o.line] && lines[o.line].st[o.k];
@@ -682,6 +709,7 @@ function finish(s, manualQ) {
   const line = s.line, it = s.busy;
   const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
   if (!bench && s.out.length >= TRAY_CAP && !(hasBelt(line) && spotFree(line, s.outX))) return false;
+  if (bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
   if (k === 3) {
     const q = (auto ? TIERS[s.data.tier].q : manualQ) * oilQ(s.data.oil || 0); // sliten olja ger sämre chips
     it.q *= q;
@@ -794,6 +822,18 @@ export function updateLine(line, dt) {
       else liftBasket(s);
     }
     s.held = false;
+  }
+  // handarbete: IN-ytan matar bänken när den är ledig (Otto)
+  for (let k = 1; k < 6; k++) {
+    const s = S[k];
+    if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
+    let moved = false;
+    while (s.pin.length && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+      const it = s.pin.shift();
+      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+      moved = true;
+    }
+    if (moved) layoutBench(s);
   }
   // stationer tar nästa vara från hyllan före sig
   for (let k = 1; k < 6; k++) {
@@ -912,7 +952,9 @@ export function fryBaskets(s) {
 }
 function layoutBench(s) {
   if (s.busy) [s.busy, ...s.more].forEach((it, i) => placeOnBench(it, s, i));
-  if (s.ready) [s.ready, ...s.rdy].forEach((it, i) => placeOnBench(it, s, i));
+  // de färdiga: på bänken utan OUT-yta, annars på plåten till höger (Otto)
+  if (s.ready) [s.ready, ...s.rdy].forEach((it, i) => { if (!surfLv(s, 'out')) placeOnBench(it, s, i); else { const p = surfSpot(s, 1, i); it.g.visible = true; it.g.rotation.set(0, i * 1.1, 0); it.g.position.set(p[0], p[1], p[2]); } });
+  layoutPin(s);
 }
 // Ett tryck på E vid ett vevat verktyg. now = sekunder (lokal klocka).
 function crank(s, now) {
@@ -949,11 +991,12 @@ function finishBatch(s) {
 export function layoutInsp(s) {
   s.insp.forEach((it, i) => {
     it.g.visible = true; it.g.rotation.set(0, i * 1.7, 0);
+    if (i >= INSPECT.tray && surfLv(s, 'out')) { const p = surfSpot(s, 1, i - INSPECT.tray); it.g.position.set(p[0], p[1], p[2]); return; } // på OUT-plåten
     it.g.position.set(s.x + 0.36 + (i % 3) * 0.1, 0.9, s.z + 0.97 + Math.floor(i / 3) * 0.13);
   });
 }
 function inspect(s, dt) {
-  if (s.insp.length >= INSPECT.tray) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
+  if (s.insp.length >= outCap(s)) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
   s.full = false;
   if (!s.cur) {
     const back = s.back.length ? s.back.shift() : null; // först de som lagts tillbaka
@@ -1002,7 +1045,7 @@ function work(s, dt) {
   if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
   if (s.k === 6) { sellCrate(s.line); s.prog = 0; gainXp('sell', SKILL.xpHand); return; }
   if (finish(s)) s.full = false;
-  else if (!s.full) { s.full = true; toast('No room after the station, carry the finished ones away'); }
+  else if (!s.full) { s.full = true; toast(hasBelt(s.line) ? 'No room after the station, carry the finished ones away' : 'The OUT side is full. Take the finished ones with Q, or buy a bigger OUT table.'); }
 }
 
 // Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
@@ -1011,6 +1054,15 @@ export function act(type, a = {}) {
   switch (type) {
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;
+    case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna
+      const side = a.side, lv = surfLv(s, side) + 1, S = SURFACES[side][lv];
+      if (!S || surfPending(s, side)) return;
+      const c = price(S.price);
+      if (G.money < c) return;
+      spend('equipment', c);
+      G.orders.push({ kind: 'surf', line: s.line.i, k: s.k, side, lv, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${S.n.toLowerCase()} for ${s.d.name}`); save(); break;
+    }
     case 'buyTool': { // Next 21: handverktyg levereras som utrustning
       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
       if (!T || toolPending(s)) return;

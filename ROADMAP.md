@@ -212,6 +212,18 @@ Otto 2026-12-13: en utbuds- och efterfrågegraf ska styra säljpriset. Vissa chi
 - [x] Alla tal (efterfrågan per recept, hur snabbt priset faller, hur snabbt det hämtar sig, golvpris) i `config.js`.
 - **Klart när:** man ser i diagrammet hur priset faller när man säljer stora mängder av samma chips, och det lönar sig att ha flera recept och marknader.
 
+### Next 17 – Köpare och säljavtal
+Otto 2026-12-13: man ska kunna välja vilka företag man säljer chipsen till och knyta sig till olika säljare. Byggs när Otto säger kör.
+- [ ] Namngivna köpare med egen profil: butikskedjor, grossister, bensinstationer, kiosker, restauranger och biografer. De betalar olika, vill ha olika recept och volymer och ställer olika krav på kvalitet och leveranstid.
+- [ ] Man väljer själv vilka köpare man säljer till. Skåpbilens försäljning går till den köpare man har valt, i stället för till en anonym butik.
+- [ ] Säljavtal: man knyter sig till en köpare eller säljare under en period (till exempel 7 dagar) med fast pris och daglig volym. Bättre pris och säker försäljning, men straff eller sämre rykte om man inte levererar.
+- [ ] Exklusivitet: vissa köpare betalar extra om man bara säljer till dem, vilket stänger andra köpare under avtalet.
+- [ ] Ryktet per köpare växer med leveranser i tid och låser upp större avtal och bättre villkor.
+- [ ] Säljare/agenter man kan anlita (mot provision) som hittar nya köpare och sköter avtal automatiskt, som inköparen gör för potatis.
+- [ ] Köparna köper på samma marknad som i Next 16: deras volymer räknas in i utbud och efterfrågan.
+- [ ] Alla tal (köpare, priser, volymer, provision, straff) i `config.js`.
+- **Klart när:** man kan välja och byta köpare på datorn, skriva ett avtal med en köpare och leverera mot det, och det spelar roll vem man knyter sig till.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -262,3 +274,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 14 klar: färdigheter med XP per steg (`src/skills.js`, `SKILLS`, `SKILL` och `SKILL_TREE` i config.js). Ny flik Skills på datorn. Receptbutiken är ersatt av trädet: ett recept är ditt när alla delar är upplåsta. Gamla sparningar får noder för de recept de redan äger.
 - 2026-12-13: Next 15 klar: kryddbehållare per kryddtrumma (en portion per påse, fylls med håll E), frityrolja som slits och sänker kvaliteten, byts eller filtreras med håll E. Krydda, olja och filter köps under Purchasing. Värden i `CONSUME` i config.js. Automatisk påfyllning är kvar till senare.
 - 2026-12-13: Next 16 klar: marknaden i `src/market.js` och `MARKET` i config.js. Efterfrågan 1 500 påsar om dagen för Classic (mindre för dyrare recept), priset faller först när man säljer mer än så och hämtar sig på ungefär en dag. Gäller skåpbilen, grossister och export (egen efterfrågan per land). Ny flik Market med diagram över sålda påsar mot efterfrågan och priset per dag.
+- 2026-12-13: Next 17 köpare och säljavtal inlagt i roadmapen på Ottos begäran, inte byggt.

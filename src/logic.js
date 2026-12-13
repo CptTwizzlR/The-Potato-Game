@@ -2,14 +2,15 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL } from './config.js';
+import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
-import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, knownParts, marketDemand } from './recipes.js';
+import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand } from './recipes.js';
 import { toast } from './ui.js';
 import { P } from './player.js';
 
@@ -25,6 +26,21 @@ function maybeBreak(s) {
     toast(`${s.d.name} (line ${s.line.i + 1}): broken ${PARTS[part].n.toLowerCase()}`);
   }
 }
+// ---------- färdigheter (Next 14) ----------
+// Erfarenhet till den lokala spelaren. Worker får mer i fabriken, Farmer mer på fältet.
+function gainXp(sk, n) {
+  const p = G.players[session.pid];
+  if (!p || !SKILLS[sk] || !n) return;
+  p.xp = p.xp || {};
+  const cls = p.cls, factory = sk !== 'farm';
+  if ((cls === 'worker' && factory) || (cls === 'farmer' && !factory)) n *= SKILL.classXp;
+  const before = level(sk, p);
+  p.xp[sk] = (p.xp[sk] || 0) + n;
+  const after = level(sk, p);
+  if (after > before) toast(`${SKILLS[sk].n} reached level ${after}! +1 skill point (office computer, Skills)`);
+}
+const stationSkill = (s) => SKILL_OF_STATION[s.k];
+
 export function breakPart(s, part) {
   s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
 }
@@ -35,7 +51,7 @@ export const incomingParts = (id) => G.orders.filter((o) => o.kind === 'part' &&
 // Saknas delen i lagret stannar det vid öppen lucka tills en ny del har levererats.
 function repairStep(s, dt) {
   if (!s.broken) return;
-  const step = dt * workSpeed();
+  const step = dt * workSpeed() * skillSpeed('repair');
   if (!s.open) {
     s.repair += step / REPAIR.open;
     if (s.repair >= 1) { s.open = true; s.repair = 0; toast(`Hatch open: the ${PARTS[s.part].n.toLowerCase()} is broken`); }
@@ -45,8 +61,10 @@ function repairStep(s, dt) {
   s.repair += step / REPAIR.replace;
   if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
   if (s.repair >= 1) {
-    G.stock.parts[s.part]--;
-    toast(`${s.d.name} repaired: new ${PARTS[s.part].n.toLowerCase()} fitted`);
+    const mended = hasEff('tinker') && Math.random() < 0.25; // Tinkerer: ibland lagas den gamla delen
+    if (!mended) G.stock.parts[s.part]--;
+    toast(mended ? `${s.d.name} repaired: you mended the old ${PARTS[s.part].n.toLowerCase()}` : `${s.d.name} repaired: new ${PARTS[s.part].n.toLowerCase()} fitted`);
+    gainXp('repair', SKILL.xpRepair);
     s.broken = false; s.open = false; s.repair = 0; s.part = null; s.data.broken = null;
     save();
   }
@@ -123,7 +141,7 @@ function packCarton(line) {
 // ---------- grossister ----------
 export const repBonus = () => (G.rep / 100) * 0.25;
 function newOffer() {
-  const own = G.recipes.map(recipeById), r = own[Math.floor(Math.random() * own.length)];
+  const own = ownedRecipes(), r = own[Math.floor(Math.random() * own.length)];
   const big = Math.min(4, 1 + Math.floor(G.rep / 30) + (PLACE.next ? 0 : 1));
   const n = 1 + Math.floor(Math.random() * big);
   const ppc = Math.round(CARTON.size * bagPrice(0.9, recipeMult(r)) * (WHOLESALE.premium + repBonus()));
@@ -168,7 +186,7 @@ function qAction(s) {
   if (s && s.k === 0 && manualStation(s)) { // potatissäcken
     if (invFull()) return fullMsg();
     if (!spawnPotato(s.line, true)) return toast('No potatoes in storage. Order more at the office computer.');
-    s.done++; return;
+    s.done++; gainXp('wash', SKILL.xpHand); return;
   }
   if (s && s.k > 0 && s.k < 6 && manualStation(s)) {
     if (s.ready) { // ta upp den färdiga varan från bänken
@@ -242,7 +260,9 @@ const bonus = (key) => (CLASSES[myClass()] || {})[key] || 1; // den lokala spela
 const hasClass = (c) => Object.values(G.players).some((p) => p.cls === c);
 // Inköpspris och försäljning med Managerns bonus (gäller hela företaget).
 export const price = (c) => Math.round(c * (hasClass('manager') ? CLASSES.manager.buy : 1));
-export const salePrice = (v) => Math.round(v * (hasClass('manager') ? CLASSES.manager.sell : 1));
+// Försäljning: Manager-bonus, Selling-nivån (+1 % per nivå) och Haggler (+5 %).
+export const sellMult = () => (hasClass('manager') ? CLASSES.manager.sell : 1) * (1 + Math.min(SKILL.sellCap, level('sell') * SKILL.sellBonus)) * (hasEff('haggle') ? 1.05 : 1);
+export const salePrice = (v) => Math.round(v * sellMult());
 export const workSpeed = () => 1 / bonus('work'); // Worker: snabbare handarbete och reparationer
 export const farmSpeed = () => 1 / bonus('farm'); // Farmer: används när odlingen byggs
 export const seedPrice = (c) => Math.round(c * bonus('seeds'));
@@ -386,12 +406,13 @@ function plant(i) {
   G.seeds[v]--; d.v = v; d.at = G.time;
   return true;
 }
+const farmYield = () => FARM.yield + (hasEff('greenthumb') ? 2 : 0); // Green thumb
 function harvest(i) {
   const d = G.field.plots[i];
   if (!d || !d.v || growth(d) < 1) return false;
-  if (potTotal() + incomingPotatoes() + FARM.yield > storageCap()) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
+  if (potTotal() + incomingPotatoes() + farmYield() > storageCap()) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
   harvest.warned = false;
-  addPotatoes(d.v, FARM.yield, FARM.quality); d.v = null; G.grown = (G.grown || 0) + FARM.yield;
+  const n = farmYield(); addPotatoes(d.v, n, FARM.quality); d.v = null; G.grown = (G.grown || 0) + n;
   return true;
 }
 // Handarbete på fältet (håll E vid en ruta).
@@ -401,11 +422,11 @@ function farmWork(i, dt) {
   const hold = !d.v ? FARM.plantHold : growth(d) >= 1 ? FARM.harvestHold : 0;
   if (!hold || (!d.v && !plantVariety())) { p.prog = 0; return; }
   P.stamp = P.stamp || 0.25;
-  p.prog = (p.prog || 0) + (dt * farmSpeed()) / hold;
+  p.prog = (p.prog || 0) + (dt * farmSpeed() * skillSpeed('farm')) / hold;
   if (p.prog < 1) return;
   p.prog = 0;
-  if (!d.v) { if (plant(i)) toast(`Planted ${VARIETIES[d.v].n} potatoes`); }
-  else if (harvest(i)) toast(`Harvested ${FARM.yield} potatoes into storage`);
+  if (!d.v) { if (plant(i)) { toast(`Planted ${VARIETIES[d.v].n} potatoes`); gainXp('farm', SKILL.xpFarm); } }
+  else if (harvest(i)) { toast(`Harvested ${farmYield()} potatoes into storage`); gainXp('farm', SKILL.xpFarm); }
   save();
 }
 // Sättmaskin och skördemaskin tar en ruta i taget.
@@ -418,7 +439,7 @@ function farmAuto(dt) {
     if (session[key + 'T'] < m.every) continue;
     session[key + 'T'] = 0;
     const i = f.plots.findIndex(want);
-    if (i >= 0 && fn(i)) save();
+    if (i >= 0 && fn(i)) { gainXp('farm', SKILL.xpMachine); save(); }
   }
 }
 
@@ -465,6 +486,8 @@ function finish(s, manualQ) {
     if (k === 4) it.mat.color.lerp(new THREE.Color(FLAVORS[it.fl].c), 0.18);
   }
   it.inside = false;
+  if (!auto && k === 1 && hasEff('cleanpeel')) it.q *= 1.05; // Clean peel
+  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
   if (bench) { s.ready = it; placeOnBench(it, s); } // färdig, ligger på bänken tills spelaren tar den med Q
   else release(s, it);
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
@@ -493,7 +516,7 @@ export function updateLine(line, dt) {
   const S = line.st;
   if (line.shelves) line.shelves.forEach((g, k) => { g.visible = isAuto(S[k]); }); // IN- och OUT-bord finns bara vid maskiner
   const s0 = S[0];
-  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; maybeBreak(s0); } }
+  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
   for (let k = 1; k < 6; k++) {
     const s = S[k];
     if (s.busy && works(s)) { s.t += dt; if (s.t >= ptime(s)) finish(s); }
@@ -519,7 +542,7 @@ export function updateLine(line, dt) {
   }
   const s6 = S[6];
   const mode = G.lines[line.i].crateMode;
-  if (works(s6)) { s6.t += dt; if (s6.t >= ptime(s6)) { s6.t = 0; if (line.crate.length && mode === 'shop') { sellCrate(line); s6.done++; maybeBreak(s6); } } }
+  if (works(s6)) { s6.t += dt; if (s6.t >= ptime(s6)) { s6.t = 0; if (line.crate.length && mode === 'shop') { sellCrate(line); s6.done++; gainXp('sell', SKILL.xpMachine); maybeBreak(s6); } } }
   // kartongmaskinen packar automatiskt när tolv påsar av samma recept ligger i lådan
   if (G.lines[line.i].packer) { line.packT = (line.packT || 0) + dt; if (line.packT >= CARTON.packerTime) { line.packT = 0; if (mode === 'pack') packCarton(line); } }
 
@@ -576,7 +599,7 @@ function work(s, dt) {
     s.held = true;
     return;
   }
-  s.prog = Math.min(1, s.prog + (dt * workSpeed()) / (s.d.hold * stepTime(s.k, s.busy && s.busy.r)));
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, s.busy && s.busy.r)));
   s.fxT = (s.fxT || 0) + dt;
   if (s.fxT > 0.15 && s.k > 0 && s.k < 6) {
     s.fxT = 0;
@@ -587,8 +610,8 @@ function work(s, dt) {
     if (s.k === 5) emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 });
   }
   if (s.prog < 1) return;
-  if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; return; }
-  if (s.k === 6) { sellCrate(s.line); s.prog = 0; return; }
+  if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
+  if (s.k === 6) { sellCrate(s.line); s.prog = 0; gainXp('sell', SKILL.xpHand); return; }
   if (finish(s)) s.full = false;
   else if (!s.full) { s.full = true; toast('No room after the station, carry the finished ones away'); }
 }
@@ -611,8 +634,8 @@ export function act(type, a = {}) {
     case 'pack': { // håll E vid packbordet
       const line = a.line;
       if (!packable(line)) { line.packProg = 0; return; }
-      line.packProg = (line.packProg || 0) + (a.dt * workSpeed()) / CARTON.packHold;
-      if (line.packProg >= 1) { line.packProg = 0; packCarton(line); }
+      line.packProg = (line.packProg || 0) + (a.dt * workSpeed() * skillSpeed('bag')) / CARTON.packHold;
+      if (line.packProg >= 1) { line.packProg = 0; if (packCarton(line)) gainXp('bag', SKILL.xpPack); }
       break;
     }
     case 'crateMode': if (G.lines[a.line]) { G.lines[a.line].crateMode = a.mode; save(); } break;
@@ -692,11 +715,15 @@ export function act(type, a = {}) {
       if (k) { if (k.band) k.band.material.color.set(c); if (k.shaker) k.shaker.material.color.set(c); }
       toast(`Line ${a.line + 1} now makes ${recipeById(a.id).n}`); save(); break;
     }
-    case 'buyRecipe': {
-      const r = RECIPES.find((x) => x.id === a.id);
-      if (!r || owns(r.id) || G.money < price(r.price)) return;
-      spend('recipes', price(r.price)); G.recipes.push(r.id);
-      toast(`New recipe: ${r.n}`); save(); break;
+    case 'unlockNode': { // Next 14: lås upp en nod i trädet med poäng (och ibland pengar)
+      const n = nodeById(a.id), block = n && nodeBlock(n), c = n ? price(n.price) : 0;
+      if (!n || block) { if (block && block !== 'Unlocked') toast(block); return; }
+      if (G.money < c) { toast(`You need ${money(c)}`); return; }
+      if (c) spend('research', c);
+      G.tree.push(n.id); me().spent = (me().spent || 0) + n.pts;
+      const fresh = RECIPES.filter((r) => owns(r.id) && r.price && !G.recipes.includes(r.id));
+      for (const r of fresh) G.recipes.push(r.id); // nya recept som nu har alla sina delar
+      toast(`Unlocked ${n.n}${fresh.length ? '. New recipe: ' + fresh.map((r) => r.n).join(', ') : ''}`); save(); break;
     }
     case 'testRecipe': { // testköket: kombinera kända delar till ett eget recept och se vad marknaden tycker
       const kp = knownParts(), r = a.r;

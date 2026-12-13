@@ -2,13 +2,15 @@
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS } from './config.js';
 import { save } from './state.js';
-import { allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
+import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
 import { act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
+import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
+import { SKILLS, SKILL, SKILL_TREE } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,11 +38,11 @@ export function closePanel() {
   $('panel').style.display = 'none';
 }
 
-const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', parts: 'Spare parts', equipment: 'Equipment' };
+const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', parts: 'Spare parts', equipment: 'Equipment' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
-const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
+const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['skill', 'Skills'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
 let pcTab = 'buy';
 const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
@@ -192,10 +194,11 @@ function tabProd() {
     h += `<p><b>Line ${l.i + 1}:</b> ${cur.n} <span class="dim">(up to ${topPrice(cur)} a bag)</span></p><div class="seg">` +
       own.map((r) => `<button data-a="recipe" data-l="${l.i}" data-t="${r.id}" class="${cur.id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
   }
-  h += '<h3>Recipe shop</h3><table class="fin parts">' + RECIPES.filter((r) => r.price).map((r) => {
-    const c = price(r.price);
+  // Next 14: recepten låses upp i trädet (fliken Skills). Ett recept är ditt när alla dess delar är upplåsta.
+  h += '<h3>Recipes</h3><p class="dim">A recipe is yours as soon as all its parts are unlocked under Skills.</p><table class="fin parts">' + RECIPES.filter((r) => r.price).map((r) => {
+    const miss = ['variety', 'cut', 'fry', 'flavor', 'bag'].filter((k) => !partOpen(k, r[k])).map((k) => SKILL_TREE.find((n) => n.part && n.part[0] === k && n.part[1] === r[k])).filter(Boolean);
     return `<tr><td><b>${r.n}</b> <span class="dim">up to ${topPrice(r)} a bag</span><small class="dim">${recipeLine(r)}</small></td><td>` +
-      (owns(r.id) ? '<span class="ok">Owned</span>' : `<button data-a="buyrecipe" data-t="${r.id}" ${G.money < c ? 'disabled' : ''}>Buy · ${money(c)}</button>`) + '</td></tr>';
+      (owns(r.id) ? '<span class="ok">Yours</span>' : `<span class="dim">Unlock: ${miss.map((n) => n.n).join(', ')}</span>`) + '</td></tr>';
   }).join('') + '</table>';
   h += '<h3>Test kitchen</h3>';
   if (G.sold < TEST_KITCHEN.unlockSold) return h + `<p class="dim">Opens when you have sold ${TEST_KITCHEN.unlockSold} bags (${G.sold} so far). Then you can mix what your recipes use into your own and see what the market thinks.</p>`;
@@ -203,7 +206,7 @@ function tabProd() {
   tk = tk || { variety: kp.variety[0], cut: kp.cut[0], fry: kp.fry[0], flavor: kp.flavor[0], bag: kp.bag[0] };
   const NAMES = { variety: 'Potato', cut: 'Cut', fry: 'Frying', flavor: 'Flavour', bag: 'Bag' };
   const pick = (key, list, label) => `<small class="dim">${NAMES[key]}</small><div class="seg">${list.map((v) => `<button data-a="tk" data-k="${key}" data-t="${v}" class="${tk[key] === v ? 'on' : ''}">${label(v)}</button>`).join('')}</div>`;
-  h += `<p class="dim">Combine anything your recipes use. Each test costs ${money(price(TEST_KITCHEN.cost))} and gives you the recipe with the market's verdict.</p>` +
+  h += `<p class="dim">Combine anything you have unlocked. Each test costs ${money(price(TEST_KITCHEN.cost))} and gives you the recipe with the market's verdict.</p>` +
     pick('variety', kp.variety, (v) => VARIETIES[v].n) + pick('cut', kp.cut, (v) => CUTS[v].n) + pick('fry', kp.fry, (v) => FRIES[v].n) +
     pick('flavor', kp.flavor, (v) => FLAVORS[v].n) + pick('bag', kp.bag, (v) => BAGS[v].n) +
     `<p><input id="tkName" maxlength="28" placeholder="Name your recipe" value="${tkName.replace(/"/g, '&quot;')}"></p>` +
@@ -296,6 +299,31 @@ function tabSupply() {
 
 // ---------- Export (Next 12) ----------
 const secs = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}` : `${t} s`; };
+// Next 14: färdigheter och trädet. Erfarenhet kommer av att göra saker, nivåer ger poäng.
+function tabSkills() {
+  const p = me();
+  let h = `<h3>Skills</h3><p class="dim">You get better at what you do. Every potato you peel, every repair and every harvest gives experience in that skill. Each level makes that work ${Math.round(SKILL.speed * 100)} % faster and gives one skill point.</p>` +
+    `<p><b>Skill points:</b> ${pointsLeft(p)} to spend <span class="dim">(${totalLevels(p)} levels in total)</span></p><table class="fin parts">`;
+  for (const sk of Object.keys(SKILLS)) {
+    const li = levelInfo(sk, p), pct = li.next ? Math.round((li.into / li.next) * 100) : 100;
+    h += `<tr><td><b>${SKILLS[sk].n}</b> <span class="dim">level ${li.lvl}</span><small class="dim">${SKILLS[sk].d}${sk === 'sell' && li.lvl ? ` · sales +${Math.min(SKILL.sellCap * 100, li.lvl * SKILL.sellBonus * 100)} %` : ''}</small></td>` +
+      `<td style="width:42%"><div class="xpbar"><i style="width:${pct}%"></i></div><small class="dim">${li.next ? `${Math.floor(li.into)} / ${li.next} XP` : 'Max level'}</small></td></tr>`;
+  }
+  h += '</table><h3>Research tree</h3><p class="dim">Spend skill points to unlock new parts for your recipes and handy tricks. Each branch belongs to a skill and needs a level in it.</p>';
+  for (const sk of Object.keys(SKILLS)) {
+    const nodes = SKILL_TREE.filter((n) => n.skill === sk);
+    if (!nodes.length) continue;
+    h += `<h4>${SKILLS[sk].n}</h4><table class="fin parts">` + nodes.map((n) => {
+      const block = nodeBlock(n), c = price(n.price);
+      const btn = hasNode(n.id) ? '<span class="ok">Unlocked</span>'
+        : block ? `<span class="dim">${block}</span>`
+        : `<button data-a="node" data-t="${n.id}" ${G.money < c ? 'disabled' : ''}>Unlock · ${n.pts} pt${n.pts > 1 ? 's' : ''}${c ? ' + ' + money(c) : ''}</button>`;
+      return `<tr><td><b>${n.n}</b> <span class="dim">level ${n.lvl}</span><small class="dim">${n.d}</small></td><td>${btn}</td></tr>`;
+    }).join('') + '</table>';
+  }
+  return h;
+}
+
 function tabExport() {
   const e = G.export;
   if (!e) return `<h3>Export</h3><p class="dim">Send trucks full of cartons to other countries. Each market wants its own recipes and pays much more than the shops, but the trip takes time and costs money. A truck carries ${EXPORT.truckCap} cartons.</p><button class="wide" data-a="exp" ${G.money < price(EXPORT.price) ? 'disabled' : ''}>Sign an export deal · ${money(price(EXPORT.price))} (first truck included)</button>`;
@@ -315,10 +343,10 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'store' || pcTab === 'shop') && G.orders.length ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.tree, pcTab === 'skill' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'exp' ? Math.floor(G.time) : 0, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part]))]);
   if (ns === sig) return; sig = ns;
-  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
+  const body = { buy: tabBuy, store: tabStore, fin: tabFin, shop: tabShop, prod: tabProd, skill: tabSkills, whole: tabWhole, sc: tabSupply, exp: tabExport }[pcTab]();
   $('pBody').innerHTML = `<div class="pcHead"><b>SpudOS</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div>` +
     `<div class="tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}</button>`).join('')}</div>` +
     `<div class="pcBody">${body}</div><p class="dim">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
@@ -364,7 +392,7 @@ export function initUI() {
     if (a === 'cmode') act('crateMode', { line: +b.dataset.l, mode: b.dataset.t });
     if (a === 'packer') act('buyPacker', { line: +b.dataset.l });
     if (a === 'recipe') act('recipe', { line: +b.dataset.l, id: b.dataset.t });
-    if (a === 'buyrecipe') act('buyRecipe', { id: b.dataset.t });
+    if (a === 'node') act('unlockNode', { id: b.dataset.t });
     if (a === 'tk') { tk[b.dataset.k] = b.dataset.k === 'flavor' ? +b.dataset.t : b.dataset.t; }
     if (a === 'tktest') { act('testRecipe', { r: tk, name: tkName }); tkName = ''; }
     if (a === 'part') act('buyPart', { part: b.dataset.p });
@@ -407,9 +435,11 @@ function goal() {
     : 'Press Q at the sack to take a potato. At peeling, press Q to put it on the bench, hold E to peel it and press Q to take it again. Do the same at every station, and sell the crate at station 7.'];
   if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Storage on the office computer. It is placed along the back wall.`];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket at the office computer (Purchasing).`];
+  const canUnlock = SKILL_TREE.some((n) => !nodeBlock(n) && G.money >= price(n.price));
+  if (canUnlock && G.tree.length < 3) return ['Spend a skill point', 'You have got better at your work. Open Skills on the office computer and unlock a new flavour, cut or trick in the research tree.'];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open the Machine shop. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Wholesale), keep the crate for cartons and pack them at the packing table.'];
-  if (!G.export && G.lines.length >= 2 && G.recipes.length >= 3) return ['Start exporting', `Other countries pay much more for the right recipes. Sign an export deal on the office computer (Export).`];
+  if (!G.export && G.lines.length >= 2 && ownedRecipes().length >= 3) return ['Start exporting', `Other countries pay much more for the right recipes. Sign an export deal on the office computer (Export).`];
   if (!G.field && G.sold >= 150) return ['Grow your own potatoes', `Buy a potato field under Supply chain on the office computer. Home-grown potatoes are much cheaper than bought ones.`];
   if (G.office === 0 && machines >= 4) return ['Upgrade the office', 'Running out of potatoes? Upgrade the office under Supply chain on the office computer to get forecasts, supplier contracts and later a clerk who buys for you.'];
   if (st.some((s) => !s.tier)) return ['Automate line 1', `${st.filter((s) => s.tier).length} of 7 steps have a machine. Cheap machines break down more often. Keep spare parts in storage so you can fix them.`];

@@ -1,10 +1,13 @@
 // Recept och potatissorter (Next 6). Bara läsfunktioner; ändringar sker via act() i logic.js.
 import { G } from './state.js';
 import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL } from './config.js';
+import { recipeOpen, partOpen } from './skills.js';
 
 export const allRecipes = () => RECIPES.concat(G.custom);
 export const recipeById = (id) => allRecipes().find((r) => r.id === id) || RECIPES[0];
-export const owns = (id) => G.recipes.includes(id);
+// Next 14: färdiga recept är ens egna när alla delar är upplåsta i trädet. Egna recept från testköket ligger i G.recipes.
+export const owns = (id) => { const r = allRecipes().find((x) => x.id === id); return !!r && (r.own ? G.recipes.includes(id) : recipeOpen(r)); };
+export const ownedRecipes = () => allRecipes().filter((r) => owns(r.id));
 export const lineRecipe = (li) => recipeById(G.lines[li].recipe);
 
 // Värdefaktor: hur mycket mer än en vanlig saltad påse receptet säljs för.
@@ -24,10 +27,10 @@ export const fryIdeal = (r) => FRY_IDEAL * (r ? FRIES[r.fry].t : 1);
 export const potStock = (v) => (v === 'russet' ? G.stock.potatoes : G.stock.pv[v] || 0);
 export const potTotal = () => Object.keys(VARIETIES).reduce((a, v) => a + potStock(v), 0);
 
-// Delar man kan kombinera i testköket: allt som ingår i recept man äger.
+// Delar man kan kombinera i testköket: allt som är upplåst i trädet.
 export function knownParts() {
-  const own = allRecipes().filter((r) => owns(r.id)), uniq = (k) => [...new Set(own.map((r) => r[k]))];
-  return { variety: uniq('variety'), cut: uniq('cut'), fry: uniq('fry'), flavor: uniq('flavor'), bag: uniq('bag') };
+  const open = (key, list) => list.filter((v) => partOpen(key, v));
+  return { variety: open('variety', Object.keys(VARIETIES)), cut: open('cut', Object.keys(CUTS)), fry: open('fry', Object.keys(FRIES)), flavor: open('flavor', FLAVORS.map((f, i) => i)), bag: open('bag', Object.keys(BAGS)) };
 }
 
 // Marknadens omdöme om ett eget recept: samma kombination ger alltid samma svar (0,75–1,3).

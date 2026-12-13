@@ -257,3 +257,50 @@ export const CLASSES = {
 
 // Next 13: handkontroll. deadzone = spakens döda zon, lookSpeed = radianer per sekund vid fullt utslag.
 export const PAD = { deadzone: 0.15, lookSpeed: 2.6, invertY: false };
+
+// ---------- färdigheter och research tree (Next 14) ----------
+// Learn by doing: varje steg man gör ger erfarenhet (XP) i den färdigheten.
+// Nivå l kräver base * growth^(l-1) XP mer än nivån före. Varje nivå ger en poäng till trädet.
+export const SKILLS = {
+  wash: { n: 'Washing', k: 0, d: 'Taking potatoes in and washing them' },
+  peel: { n: 'Peeling', k: 1, d: 'Peeling potatoes' },
+  slice: { n: 'Slicing', k: 2, d: 'Slicing potatoes' },
+  fry: { n: 'Frying', k: 3, d: 'Frying the slices' },
+  season: { n: 'Seasoning', k: 4, d: 'Seasoning the chips' },
+  bag: { n: 'Bagging', k: 5, d: 'Bagging and packing cartons' },
+  sell: { n: 'Selling', k: 6, d: 'Selling crates' },
+  repair: { n: 'Repairing', d: 'Fixing broken machines' },
+  farm: { n: 'Farming', d: 'Planting and harvesting on the field' },
+};
+export const SKILL = {
+  base: 40, growth: 1.4, maxLevel: 20,
+  xpHand: 10, // per vara man gör för hand
+  xpMachine: 1, // per vara en maskin gör (mindre än handarbete, men inte noll)
+  xpRepair: 25, xpFarm: 8, xpPack: 5,
+  speed: 0.03, // varje nivå gör handarbetet i färdigheten 3 % snabbare
+  sellBonus: 0.01, sellCap: 0.2, // Selling: +1 % på försäljningen per nivå, högst +20 %
+  classXp: 1.1, // Worker får 10 % mer XP i fabriken, Farmer 10 % mer på fältet
+};
+// Noderna i trädet. part = receptdel som låses upp, eff = en fördel. lvl = nivå som krävs i färdigheten,
+// pts = poäng, price = pengar. Recept man har alla delar till blir tillgängliga av sig själva.
+export const SKILL_TREE = [
+  { id: 'yukon', skill: 'wash', lvl: 2, pts: 1, price: 60, part: ['variety', 'yukon'], n: 'Yukon Gold', d: 'Buy, grow and cook Yukon Gold potatoes.' },
+  { id: 'sweet', skill: 'wash', lvl: 5, pts: 2, price: 200, part: ['variety', 'sweet'], n: 'Sweet potatoes', d: 'Buy, grow and cook sweet potatoes.' },
+  { id: 'cleanpeel', skill: 'peel', lvl: 3, pts: 1, price: 0, eff: 'cleanpeel', n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
+  { id: 'thin', skill: 'slice', lvl: 2, pts: 1, price: 40, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
+  { id: 'crinkle', skill: 'slice', lvl: 4, pts: 1, price: 80, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
+  { id: 'kettle', skill: 'fry', lvl: 3, pts: 2, price: 150, part: ['fry', 'kettle'], n: 'Kettle frying', d: 'Longer in the oil, extra crunchy and more expensive.' },
+  { id: 'f1', skill: 'season', lvl: 1, pts: 1, price: 30, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
+  { id: 'f2', skill: 'season', lvl: 2, pts: 1, price: 40, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
+  { id: 'f3', skill: 'season', lvl: 3, pts: 1, price: 60, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
+  { id: 'f4', skill: 'season', lvl: 4, pts: 1, price: 80, part: ['flavor', 4], n: 'BBQ', d: 'A new flavour.' },
+  { id: 'f5', skill: 'season', lvl: 5, pts: 1, price: 100, part: ['flavor', 5], n: 'Salt & vinegar', d: 'A new flavour.' },
+  { id: 'f6', skill: 'season', lvl: 6, pts: 2, price: 140, part: ['flavor', 6], n: 'Chili lime', d: 'A new flavour.' },
+  { id: 'f7', skill: 'season', lvl: 8, pts: 3, price: 300, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
+  { id: 'maxi', skill: 'bag', lvl: 3, pts: 1, price: 120, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
+  { id: 'haggle', skill: 'sell', lvl: 3, pts: 1, price: 0, eff: 'haggle', n: 'Haggler', d: 'Every sale pays 5% more.' },
+  { id: 'tinker', skill: 'repair', lvl: 3, pts: 1, price: 0, eff: 'tinker', n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
+  { id: 'greenthumb', skill: 'farm', lvl: 3, pts: 1, price: 0, eff: 'greenthumb', n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
+];
+// Delar som alla har från början (Classic Salted).
+export const BASE_PARTS = { variety: 'russet', cut: 'regular', fry: 'regular', flavor: 0, bag: 'regular' };

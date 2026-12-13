@@ -716,7 +716,7 @@ const slotText = (s) => {
 let slotDel = 0;
 export function renderSlotPicker() {
   const box = $('slotPick');
-  box.innerHTML = '<h3>Save slot</h3><div class="classes slots">' + Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) =>
+  box.innerHTML = '<h3>1. Save slot</h3><p class="dim">Each slot is its own company. Click a slot to switch to it.</p><div class="classes slots">' + Array.from({ length: SLOTS }, (_, i) => i + 1).map((n) =>
     `<div class="slot${n === SLOT ? ' on' : ''}"><button data-slot="${n}" class="${n === SLOT ? 'on' : ''}"><b>Slot ${n}${n === SLOT ? ' (selected)' : ''}</b>${slotText(slotInfo(n))}</button>` +
     (slotInfo(n) ? `<button class="del" data-del="${n}">${slotDel === n ? 'Click again to delete' : 'Delete'}</button>` : '') + '</div>').join('') + '</div>';
   box.onclick = (e) => {
@@ -738,17 +738,23 @@ export function renderSlotPicker() {
 }
 
 // ---------- klassval ----------
-// Visas på startskärmen tills spelaren har valt klass. Klassen går inte att byta i samma spel.
-export function renderClassPicker(onPick) {
-  const box = $('classPick');
-  if (myClass()) { box.innerHTML = `<p>You play as <b>${CLASSES[myClass()].n}</b>. ${CLASSES[myClass()].d}</p>`; onPick(); return; }
-  box.innerHTML = '<h3>Choose your class</h3><div class="classes">' + Object.entries(CLASSES).map(([id, c]) =>
-    `<button data-c="${id}"><b>${c.n}</b><small>${c.d}</small></button>`).join('') + '</div>';
+// Ett nytt företag väljer klass på startskärmen. Valet kan ändras tills man trycker Start (Otto),
+// sedan gäller klassen hela företaget. Ett sparat företag visar sin klass.
+let pickCls = null;
+export const pendingClass = () => pickCls;
+export function renderClassPicker(onReady) {
+  const box = $('classPick'), fixed = myClass();
+  if (fixed) {
+    box.innerHTML = `<h3>2. Class</h3><p>This company plays as <b>${CLASSES[fixed].n}</b>. ${CLASSES[fixed].d}</p><p class="dim">The class stays the same for the whole company. Pick an empty slot, or delete this one, to start over with another class.</p>`;
+    onReady(true); return;
+  }
+  box.innerHTML = '<h3>2. Choose your class</h3><p class="dim">You can change your mind until you press Start.</p><div class="classes">' + Object.entries(CLASSES).map(([id, c]) =>
+    `<button data-c="${id}" class="${pickCls === id ? 'on' : ''}"><b>${c.n}${pickCls === id ? ' ✓' : ''}</b><small>${c.d}</small></button>`).join('') + '</div>';
   box.onclick = (e) => {
     const b = e.target.closest('button[data-c]');
     if (!b) return;
-    act('chooseClass', { cls: b.dataset.c });
-    box.onclick = null;
-    renderClassPicker(onPick);
+    pickCls = b.dataset.c;
+    renderClassPicker(onReady);
   };
+  onReady(!!pickCls);
 }

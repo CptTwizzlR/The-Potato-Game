@@ -133,9 +133,8 @@ export function buildPremises() {
       // varm ljuskägla under skärmen med mjuka skuggor, plus lite spill uppåt mot taket
       const sl = new THREE.SpotLight(0xffcf96, 2.2, 11, 1.15, 0.75, 2);
       sl.position.set(x, y - 0.2, lz); sl.target.position.set(x, 0, lz); scene.add(sl, sl.target);
-      sl.castShadow = true; sl.shadow.mapSize.set(512, 512); sl.shadow.bias = -0.0015; sl.shadow.radius = 4;
-      Object.assign(sl.shadow.camera, { near: 0.3, far: 11 });
-      const pl = new THREE.PointLight(0xffc27a, 0.35, 6, 2); pl.position.set(x, y + 0.1, lz); scene.add(pl);
+      // Prestanda (Otto: spelet laggade): lamporna kastar inte egna skuggor och har inget extra punktljus.
+      // Tidigare blev det 15 skuggkartor och 26 ljus som varje pixel räknade på. Miljöljuset fyller ut i stället.
     }
     // svalt dagsljus som faller in snett genom fönstren i bakväggen och ritar ljusfläckar på golvet
     for (let x = -hw + 6; x < hw - 3; x += 9) {

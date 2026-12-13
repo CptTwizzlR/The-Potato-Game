@@ -108,3 +108,10 @@ svg.chart .pl{fill:none;stroke:var(--y);stroke-width:2}
 svg.chart .pt{fill:var(--y);stroke:var(--k);stroke-width:2}
 svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .grade{color:var(--y);letter-spacing:1px;font-size:13px}
+/* Startskärmen: tydligt flöde och stor startknapp */
+#start h3{margin:16px 0 4px}
+#start .classes button.on{background:#3a3220;color:#f3f1ea;border-color:var(--y);box-shadow:inset 0 0 0 1px var(--y)}
+#start #goBtn{width:100%;min-height:60px;font-size:22px;background:var(--y);color:var(--k);border-color:var(--y);font-weight:700;margin:6px 0 10px}
+#start #goBtn:disabled{background:#3a3d42;color:#a9a69c;border-color:#3a3d42}
+#start details.ctrl{margin:6px 0 10px;color:#d6d3c8}
+#start details.ctrl summary{cursor:pointer;font-weight:600}

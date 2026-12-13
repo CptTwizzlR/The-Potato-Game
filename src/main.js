@@ -2,7 +2,7 @@
 import './style.css';
 import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
-import { BELT_SPEED, PLACE } from './config.js';
+import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, beltTex, showCartons } from './world.js';
 import { updateLine, works, isAuto, act, updateClock, breakPart, growth } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
@@ -15,7 +15,8 @@ import { pollGamepad } from './gamepad.js';
 import { updateWeather } from './weather.js';
 import * as THREE from 'three';
 const OIL_DARK = new THREE.Color(0x2a1606);
-import { openPanel, initUI, updateHUD, toast, renderClassPicker, renderSlotPicker } from './ui.js';
+import { openPanel, initUI, updateHUD, toast, renderClassPicker, renderSlotPicker, pendingClass } from './ui.js';
+import { myClass } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -24,6 +25,7 @@ resize();
 
 let last = performance.now(), flash = 0, emitT = 0, saveT = 0;
 
+let frameN = 0, perfT = 0, perfN = 0; // prestanda
 function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
@@ -71,6 +73,10 @@ function tick(now) {
   updateCamera(dt);
   if (session.started) updateHUD(dt);
   if (saveT > 5) { saveT = 0; if (session.started) save(); }
+  // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
+  frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
+  perfT += dt; perfN++;
+  if (perfT > 4) { if (perfN / perfT < 40 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } perfT = 0; perfN = 0; }
   renderer.render(scene, cam);
 }
 
@@ -81,21 +87,27 @@ function init() {
   G.lines.forEach((_, i) => buildLine(i));
   initInput();
   initUI();
-  const b1 = $('go1'), b3 = $('go3');
-  b1.textContent = 'First person';
-  // kamera-knapparna låses upp först när klassen är vald
+  // Startskärmen (Otto: tydligare flöde): 1 sparplats, 2 klass (kan ändras tills Start), 3 kamera, sedan Start.
+  const goBtn = $('goBtn'), cams = [$('go1'), $('go3')];
+  let cam = 'tp';
+  cams.forEach((b) => { b.onclick = () => { cam = b.dataset.cam; cams.forEach((x) => x.classList.toggle('on', x === b)); }; });
+  const fresh = !myClass() && G.sold === 0 && G.time < 1;
   renderSlotPicker();
-  renderClassPicker(() => { b1.disabled = b3.disabled = false; });
+  renderClassPicker((ready) => {
+    goBtn.disabled = !ready;
+    goBtn.textContent = !ready ? 'Choose a class to start' : myClass() ? `Continue · day ${Math.floor(G.time / DAY_LENGTH) + 1}` : `Start as ${CLASSES[pendingClass()].n}`;
+  });
   const go = (m) => {
+    if (!myClass()) act('chooseClass', { cls: pendingClass() });
+    if (!myClass()) return;
     setMode(m); session.prevMode = m;
     $('start').style.display = 'none';
     session.started = true;
     last = performance.now();
     lockPointer();
-    if (G.sold === 0) toast(`You have ${G.stock.potatoes} potatoes. Go to station 1 and hold E`);
+    if (fresh || G.sold === 0) toast(`You have ${G.stock.potatoes} potatoes. Go to station 1 and hold E`);
   };
-  b1.onclick = () => go('fp');
-  b3.onclick = () => go('tp');
+  goBtn.onclick = () => go(cam);
   requestAnimationFrame(tick);
   if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel }; // hjälp vid felsökning
 }

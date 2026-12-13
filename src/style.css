@@ -9,7 +9,20 @@ h1,h2,h3,.big{font-family:'Barlow Condensed',system-ui,sans-serif;font-weight:70
 #stats{top:12px;left:12px;display:flex;gap:18px}
 #stats div span{display:block;font-size:13px;color:#b9b6ac}
 .big{font-size:28px}
-#goal{top:12px;right:12px;max-width:300px}
+#rcol{top:12px;right:12px;width:300px;display:flex;flex-direction:column;gap:8px}
+#side{display:flex;flex-direction:column;gap:8px}
+.side small{color:#b9b6ac;font-size:13px}
+.side .cnt{display:flex;align-items:baseline;gap:6px}.side .cnt span{color:#b9b6ac;font-size:18px}
+.side .cells{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0 4px}
+.side .cells i{width:12px;height:12px;border-radius:3px;background:#3a3d42}
+.side .cells i.on{background:var(--y)}
+.side .cells i.bp{margin-left:6px}
+.side .pb{height:6px;background:#3a3d42;border-radius:3px;margin-top:4px;overflow:hidden}
+.side .pb i{display:block;height:100%;background:var(--y)}
+.side .ord{margin-top:6px;font-size:14px}
+.side .ord>div:first-child{display:flex;justify-content:space-between;gap:8px}
+.side .ord em{font-style:normal;color:#b9b6ac;white-space:nowrap}
+.side .ord.here .pb i{background:#43d17a}.side .ord.here em{color:#6fdc8f}
 #goal small,.dim{color:#b9b6ac;font-size:13px}
 #alerts{top:86px;left:12px;display:grid;gap:6px;max-width:340px}
 #alerts div{background:rgba(80,10,8,.88);border-left:4px solid var(--r);padding:6px 10px;border-radius:4px;font-weight:600}
@@ -54,7 +67,7 @@ button.wide{width:100%;margin-top:8px}
 #start .seg{margin:18px 0}
 #start button{font-size:17px;min-height:52px;padding:0 22px}
 #chip{width:120px;height:80px;margin-bottom:8px}
-@media(max-width:640px){#goal{top:auto;bottom:52px;right:12px;left:12px;max-width:none}#keys{display:none}#stats{gap:10px}.big{font-size:22px}}
+@media(max-width:640px){#rcol{top:auto;bottom:52px;right:12px;left:12px;width:auto}#keys{display:none}#stats{gap:10px}.big{font-size:22px}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 #over{position:fixed;inset:0;z-index:6;display:none;place-items:center;background:rgba(10,8,6,.9);padding:16px}
 #over h1{font-size:clamp(44px,8vw,72px);color:var(--r)}
@@ -90,7 +103,7 @@ table.parts button{font-size:13px;min-height:34px;white-space:nowrap}
 
 /* Next 13: handkontroll. DualSense-symboler och fokusram i menyer. */
 .ps{display:inline-block;min-width:1.25em;padding:0 .25em;border-radius:999px;background:#14161a;border:1px solid #555;font-style:normal;font-weight:700;text-align:center;line-height:1.2}
-.ps.x{color:#7fa7ff}.ps.o{color:#ff6b6b}.ps.s{color:#ff8ad8}.ps.t{color:#4fd6a4}.ps.r3,.ps.cr{color:#d6d3c8;font-size:.8em;border-radius:4px}
+.ps.x{color:#7fa7ff}.ps.o{color:#ff6b6b}.ps.s{color:#ff8ad8}.ps.t{color:#4fd6a4}.ps.r3,.ps.cr,.ps.l2,.ps.r2{color:#d6d3c8;font-size:.8em;border-radius:4px}
 #padKeys{left:12px;bottom:12px;font-size:13px;color:#d6d3c8;background:var(--p);padding:6px 10px;border-radius:4px;display:none}
 #padKeys b{color:var(--y)}
 body.pad #padKeys{display:block}body.pad #keys{display:none}

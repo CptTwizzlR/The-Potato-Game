@@ -2,8 +2,8 @@
 import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
-import { P } from './player.js';
-import { act, crankTool } from './logic.js';
+import { P, orbit, jump } from './player.js';
+import { act, crankTool, parcels } from './logic.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -37,10 +37,14 @@ export function initInput() {
       if (!t) return;
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
+      else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && crankTool(t)) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
     const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
-    if (e.code === 'KeyQ' && !session.panel) act('q', { s: st }); // Q: plocka upp och lägg ned
+    if (e.code === 'KeyQ' && !session.panel && t === 'office' && parcels().length) act('pickParcels'); // paketen vid kontoret
+    else if (e.code === 'KeyQ' && !session.panel) act('q', { s: st }); // Q: plocka upp och lägg ned
+    if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
+    if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot) openPanel(t); } // ✕: interagera
     if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot) openPanel(t); }
     if (e.code === 'Escape') closePanel();
   });
@@ -61,6 +65,9 @@ export function initInput() {
     if (session.locked) { dx = e.movementX; dy = e.movementY; }
     else if (drag) { dx = e.clientX - lx; dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; }
     else return;
+    if (keys.KeyC && session.mode === 'tp') { // håll C och dra musen: kameran svänger runt figuren
+      orbit.yaw -= dx * 0.0024; orbit.pitch = clamp(orbit.pitch - dy * 0.0024, -0.9, 0.8); return;
+    }
     P.yaw -= dx * 0.0024;
     P.pitch = clamp(P.pitch - dy * 0.0024, -1.3, 1.2);
   });

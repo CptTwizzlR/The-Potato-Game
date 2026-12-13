@@ -2,7 +2,7 @@
 // Knapparna översätts till samma tangenthändelser som tangentbordet, så att spelet bara har en väg
 // in (input.js och act()). Spakarna ger analog gång och kameravy. I menyer flyttar styrkorset fokus.
 import { session, G } from './state.js';
-import { P } from './player.js';
+import { P, orbit } from './player.js';
 import { lines } from './world.js';
 import { clamp } from './engine.js';
 import { PAD } from './config.js';
@@ -10,8 +10,9 @@ import { PAD } from './config.js';
 // Standardmappning (W3C): 0 kryss, 1 cirkel, 2 fyrkant, 3 triangel, 4 L1, 5 R1, 6 L2, 7 R2,
 // 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
 const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
-// knapp → tangent i spelet (när ingen meny är öppen)
-const GAME_KEYS = { cross: 'KeyE', square: 'KeyQ', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+// knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: R2 plockar upp och lägger ned, L2 utför (håll),
+// ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, L1 + höger spak svänger kameran.
+const GAME_KEYS = { l2: 'KeyE', r2: 'KeyQ', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
 
 export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
 const prev = [];
@@ -120,7 +121,7 @@ function watchEvents() {
 // Anropas varje bildruta från main.js.
 export function pollGamepad(dt) {
   const gp = getPad();
-  pad.mx = pad.mz = 0; pad.run = false;
+  pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
   if (!gp) return;
   const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const now = {}, down = {}, up = {};
@@ -142,9 +143,16 @@ export function pollGamepad(dt) {
     }
     if (session.mode !== 'tour') {
       pad.mx = lx; pad.mz = -ly;
-      pad.run = now.l3 || now.r2; // L3 eller R2 springer
-      P.yaw -= rx * PAD.lookSpeed * dt;
-      P.pitch = clamp(P.pitch - ry * PAD.lookSpeed * 0.7 * dt * (PAD.invertY ? -1 : 1), -1.3, 1.2);
+      pad.run = now.l3; // L3 springer (R2 plockar upp)
+      const inv = PAD.invertY ? -1 : 1;
+      orbit.pad = now.l1 && session.mode === 'tp';
+      if (orbit.pad) { // L1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
+        orbit.yaw -= rx * PAD.lookSpeed * dt;
+        orbit.pitch = clamp(orbit.pitch - ry * PAD.lookSpeed * 0.7 * dt * inv, -0.9, 0.8);
+      } else {
+        P.yaw -= rx * PAD.lookSpeed * dt;
+        P.pitch = clamp(P.pitch - ry * PAD.lookSpeed * 0.7 * dt * inv, -1.3, 1.2);
+      }
     }
   }
   for (const i of Object.values(B)) prev[i] = bt(i);
@@ -153,13 +161,13 @@ export function pollGamepad(dt) {
 
 // Knappsymboler: DualSense när kontrollen används, annars tangenter.
 const GLYPH = {
-  E: '<i class="ps x">✕</i>', Q: '<i class="ps s">□</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
+  E: '<i class="ps l2">L2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps r2">R2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
 };
 export function glyphs(html) {
   if (!pad.active || !html) return html;
   return html
-    .replace(/<b>Hold E<\/b>/g, `<b>Hold ${GLYPH.E}</b>`)
-    .replace(/<b>(E|Q|F|V|T)<\/b>/g, (m, k) => `<b>${GLYPH[k]}</b>`)
+    .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
+    .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
     .replace(/\bF info\b/g, `${GLYPH.F} info`)
     .replace(/\bE or Esc closes\b/g, `${GLYPH.Esc} closes`);
 }

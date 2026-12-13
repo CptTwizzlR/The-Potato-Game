@@ -5,7 +5,7 @@ import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset } from './config.js';
 import { setTier } from './machines.js';
-import { buildTools } from './benchfx.js';
+import { buildTools, buildPackTable } from './benchfx.js';
 import { lineRecipe } from './recipes.js';
 import { loadModel, prepare, swapDecoPotatoes } from './models.js';
 
@@ -275,7 +275,7 @@ export function buildLine(i) {
   const px = CRATE_X + 2.6, cardboard = M(0xb8895a, { roughness: 1 });
   box(1.4, 0.06, 0.9, mat.wood, px, 0.85, 2.0, g);
   for (const a of [-0.62, 0.62]) for (const b of [1.62, 2.38]) box(0.06, 0.84, 0.06, mat.wood, px + a, 0.42, b, g);
-  box(0.55, 0.35, 0.4, cardboard, px - 0.3, 1.05, 2.0, g); // öppen kartong på bordet
+  buildPackTable(line, g, px - 0.3, 2.0, cardboard); // kartongen som viks och packas steg för steg (benchfx.js)
   line.pack = { pack: true, line, sx: px, sz: line.z + 3.4, x: px };
   line.cartonG = new THREE.Group(); line.cartonG.position.set(px + 1.1, 0, 0.9); g.add(line.cartonG);
   line.cartonMat = cardboard;
@@ -350,6 +350,21 @@ function buildBench(s) {
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
   if (id === 'pase') for (let i = 0; i < 5; i++) { const m = box(0.5, 0.03, 0.7, M(FLAVORS[i % 4].c), 0.2, 0.94 + i * 0.03, 1.05, p); m.rotation.y = rnd(-0.1, 0.1); s.handG.push(m); } // påsarna göms när vågen står där
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
+}
+
+// Paket som väntar vid kontoret ligger på skrivbordets vänstra del (högst 6 syns).
+let parcelG = null, parcelN = -1;
+export function showParcels(n) {
+  if (n === parcelN) return;
+  parcelN = n;
+  if (!parcelG) { parcelG = new THREE.Group(); scene.add(parcelG); }
+  while (parcelG.children.length) parcelG.remove(parcelG.children[0]);
+  const card = M(0xc49a63, { roughness: 0.95 }), tape = M(0xe8d9a8, { roughness: 0.4 });
+  for (let k = 0; k < Math.min(n, 6); k++) {
+    const x = OFFICE.x - 0.62 + (k % 2) * 0.3, y = 0.95 + Math.floor(k / 2) * 0.17, z = OFFICE.z + 1.38;
+    const b = box(0.27, 0.16, 0.22, card, x, y, z, parcelG); b.rotation.y = (k % 3) * 0.08;
+    box(0.275, 0.005, 0.05, tape, x, y + 0.081, z, parcelG).rotation.y = b.rotation.y;
+  }
 }
 
 // Staplade kartonger vid packbordet visar hur många som ligger i lagret (högst 16 syns).

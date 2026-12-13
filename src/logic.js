@@ -185,6 +185,33 @@ function takeCartons(rid, n, minG = 1) {
 // Snittkvaliteten i procent för ett recepts kartonger.
 export const cartonPct = (rid) => { const gs = cartonGrades(rid), n = Object.values(gs).reduce((a, b) => a + b, 0); return n ? Object.entries(gs).reduce((a, [g, k]) => a + k * (g * 10 - 5), 0) / n : 50; };
 export const cartonTotal = () => Object.values(G.cartons).reduce((a, c) => a + c.n, 0);
+// Packbordet steg för steg: 1 = vik kartongen, 2–13 = en påse i taget, 14 = stäng flikarna, 15 = tejpa och klart.
+// Bara stegräknaren ligger i linjen (inte i G); påsarna tas ur lådan först när kartongen är klar.
+const packState = (line) => line.pk || (line.pk = { step: 0, rid: null, acc: 0, done: 0 });
+function resetPack(line) {
+  const pk = line.pk;
+  if (!pk || !pk.step) return;
+  pk.step = 0; pk.rid = null; pk.acc = 0;
+  line.pile.forEach((m) => { m.visible = true; });
+}
+export const packSteps = () => CARTON.size + 3;
+function packStep(line) {
+  const rid = packable(line), pk = packState(line), N = CARTON.size;
+  if (!rid || (pk.rid && pk.rid !== rid)) { resetPack(line); if (!rid) return; }
+  if (pk.done > 0.45) return; // förra kartongen glider fortfarande bort
+  pk.rid = rid; pk.acc = 0; pk.step++;
+  const x = line.pv ? line.pv.x : CRATE_X + 2.3, z = line.z + 2.0;
+  if (pk.step >= 2 && pk.step <= N + 1) { // en påse från lådan ned i kartongen
+    for (let i = line.crate.length - 1; i >= 0; i--) if (line.crate[i].rid === rid && line.pile[i] && line.pile[i].visible) { line.pile[i].visible = false; break; }
+  }
+  if (pk.step === 1 || pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // vikt eller stängd
+  if (pk.step >= N + 3) {
+    pk.lastRid = rid; pk.step = 0; pk.rid = null; pk.done = 0.9;
+    if (packCarton(line)) gainXp('bag', SKILL.xpPack);
+    line.pile.forEach((m) => { m.visible = true; });
+  }
+}
+
 // Packa en kartong: tolv påsar av samma recept tas ur lådan.
 function packCarton(line) {
   const rid = packable(line);
@@ -329,7 +356,7 @@ export function updateClock(dt) {
   const before = gameDay();
   G.time += dt;
   if (gameDay() > before) act('newDay');
-  if (G.orders.some((o) => o.eta <= G.time)) act('deliver');
+  if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
   if (G.time >= G.nextOffer || G.deals.some((d) => gameDay() > d.due) || G.offers.some((o) => o.expires <= G.time)) act('wholesale');
@@ -414,9 +441,41 @@ export function forecast() {
   return { perDay, daily, daysLeft, past };
 }
 export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
+// Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) kommer som paket till kontoret
+// och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
+// Potatis, maskiner, band och lagerplatser levereras och ställs på plats som förut.
+export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool'];
+export const parcels = () => G.orders.filter((o) => o.arrived);
+export function orderName(o) {
+  switch (o.kind) {
+    case 'potatoes': return `${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes`;
+    case 'machine': return `${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine`;
+    case 'part': return `${o.n} × ${PARTS[o.part].n.toLowerCase()}`;
+    case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
+    case 'seeds': return `${o.n} ${VARIETIES[o.v].n} seed potatoes`;
+    case 'carry': return CARRY[o.lv].n;
+    case 'pack': return BACKPACKS[o.lv].n;
+    case 'belt': return `Conveyor belt, line ${o.line + 1}`;
+    case 'storage': return STORAGE_UNITS[o.id].n;
+    case 'tool': return TOOLS[STATIONS[o.k].id].n;
+    default: return 'Delivery';
+  }
+}
 function deliver() {
-  const due = G.orders.filter((o) => o.eta <= G.time);
-  G.orders = G.orders.filter((o) => o.eta > G.time);
+  const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
+  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) { o.arrived = true; toast(`Delivered to the office: ${orderName(o)}. Pick it up with Q at the computer.`); }
+  G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
+  applyOrders(due.filter((o) => !o.arrived));
+}
+// Paketen vid kontoret: Q tar dem och de hamnar i lagret eller används direkt.
+function pickParcels() {
+  const ps = parcels();
+  if (!ps.length) return;
+  G.orders = G.orders.filter((o) => !o.arrived);
+  applyOrders(ps);
+  save();
+}
+function applyOrders(due) {
   for (const o of due) {
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
@@ -905,6 +964,7 @@ export function act(type, a = {}) {
       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
     }
     case 'deliver': deliver(); break;
+    case 'pickParcels': pickParcels(); break;
     case 'repair': repairStep(s, a.dt); break;
     case 'service': service(s, a.dt); break;
     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
@@ -916,13 +976,15 @@ export function act(type, a = {}) {
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
     case 'q': qAction(s); break;
-    case 'pack': { // håll E vid packbordet
+    case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
       const line = a.line;
-      if (!packable(line)) { line.packProg = 0; return; }
-      line.packProg = (line.packProg || 0) + (a.dt * workSpeed() * skillSpeed('bag')) / CARTON.packHold;
-      if (line.packProg >= 1) { line.packProg = 0; if (packCarton(line)) gainXp('bag', SKILL.xpPack); }
+      if (!packable(line)) { resetPack(line); return; }
+      const pk = packState(line);
+      pk.acc += a.dt * workSpeed() * skillSpeed('bag');
+      if (pk.acc >= CARTON.packHold / (CARTON.size + 3)) packStep(line);
       break;
     }
+    case 'packStep': packStep(a.line); break; // ett tryck på E
     case 'crateMode': if (G.lines[a.line]) { G.lines[a.line].crateMode = a.mode; save(); } break;
     case 'buyPacker': {
       const l = G.lines[a.line], c = price(CARTON.packerCost);

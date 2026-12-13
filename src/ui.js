@@ -4,7 +4,7 @@ import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgrad
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolFixCost, toolPending } from './logic.js';
+import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolFixCost, toolPending, packSteps, parcels, orderName, handCap } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -49,7 +49,7 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 // Kontorsdatorn: all management sker här, flik för flik.
 const TABS = [['buy', 'Purchasing'], ['store', 'Storage'], ['fin', 'Finances'], ['shop', 'Machine shop'], ['prod', 'Production'], ['skill', 'Skills'], ['sales', 'Buyers'], ['mkt', 'Market'], ['whole', 'Wholesale'], ['sc', 'Supply chain'], ['exp', 'Export']];
 let pcTab = 'buy';
-const eta = (o) => { const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
+const eta = (o) => { if (o.arrived) return 'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
 let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
 // Sorter man har nytta av: de som ingår i ägda recept.
@@ -631,7 +631,7 @@ function promptText() {
     if (n && c.length < carryCap()) return `<b>Q</b> pick up <span class="dim">(${n} on the floor)</span>`;
     return c.length ? `<b>Q</b> put the ${STAGE_NAMES[c[c.length - 1].stage]} on the floor` : '';
   }
-  if (s === 'office') return '<b>E</b> use the office computer';
+  if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
   if (s.plot) {
     const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;
     if (!d.v && !canPlant()) return 'The ground is frozen. You can plant again in spring.';
@@ -641,7 +641,9 @@ function promptText() {
   }
   if (s.pack) {
     const rid = packable(s.line);
-    return rid ? `<b>Hold E</b> pack a carton of ${recipeById(rid).n} <span class="dim">(${CARTON.size} bags)</span><div class="pb"><i style="width:${Math.round((s.line.packProg || 0) * 100)}%"></i></div>`
+    const pk = s.line.pk || { step: 0 }, N = CARTON.size, st = pk.step || 0;
+    const what = st === 0 ? `fold a carton for ${recipeById(rid || 'classic').n}` : st <= N ? `put bag ${st} of ${N} in the carton` : st === N + 1 ? 'close the flaps' : 'tape it shut';
+    return rid ? `<b>Hold or tap E</b> ${what} <span class="dim">(${CARTON.size} bags of one recipe)</span><div class="pb"><i style="width:${Math.round((st / packSteps()) * 100)}%"></i></div>`
       : `Packing table: needs ${CARTON.size} bags of one recipe in the crate <span class="dim">(${s.line.crate.length} bags now)</span>`;
   }
   const c = session.carry, room = c.length < carryCap(), belt = hasBelt(s.line);
@@ -708,6 +710,27 @@ function promptText() {
 }
 
 let hudT = 0, lastPrompt = '';
+// Uppe till höger (Otto): vad man bär, och beställningar på väg med en laddningsstapel.
+const orderT0 = new WeakMap(); // när en beställning först syntes, för stapelns längd
+let sideSig = '';
+function renderSideHud() {
+  const c = session.carry, cap = carryCap(), n = c.length;
+  const byStage = {};
+  for (const it of c) byStage[it.stage] = (byStage[it.stage] || 0) + 1;
+  const parts = Object.entries(byStage).map(([st, k]) => `${k} ${k > 1 ? PLURAL[st] : STAGE_NAMES[st]}`).join(' · ');
+  const cells = cap <= 40 ? `<div class="cells">${Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'on' : ''}${i === handCap() ? ' bp' : ''}"></i>`).join('')}</div>` : `<div class="pb"><i style="width:${Math.round((n / cap) * 100)}%"></i></div>`;
+  const carry = `<div class="box side"><small>Carrying</small><div class="cnt"><b class="big">${n}</b><span>/ ${cap}</span></div>${cells}<div class="dim">${n ? parts : 'Empty hands'}</div></div>`;
+  const os = G.orders.slice().sort((a, b) => a.eta - b.eta);
+  const rows = os.map((o) => {
+    if (!orderT0.has(o)) orderT0.set(o, { t0: G.time, tot: Math.max(1, o.eta - G.time) });
+    const r = orderT0.get(o), f = o.arrived ? 1 : Math.min(1, Math.max(0, 1 - (o.eta - G.time) / r.tot));
+    return `<div class="ord${o.arrived ? ' here' : ''}"><div><span>${orderName(o)}</span><em>${o.arrived ? 'at the office' : eta(o)}</em></div><div class="pb"><i style="width:${Math.round(f * 100)}%"></i></div></div>`;
+  }).join('');
+  const orders = os.length ? `<div class="box side"><small>Deliveries</small>${rows}</div>` : '';
+  const h = carry + orders;
+  if (h !== sideSig) { sideSig = h; $('side').innerHTML = h; }
+}
+const PLURAL = ['potatoes', 'peeled potatoes', 'slices', 'fried chips', 'seasoned chips', 'bags of chips'];
 export function updateHUD(dt) {
   const pt = promptText() + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
   if (pt !== lastPrompt) {
@@ -727,7 +750,7 @@ export function updateHUD(dt) {
   $('hPot').textContent = potTotal();
   $('hBags').textContent = G.sold;
   $('hClass').textContent = myClass() ? CLASSES[myClass()].n : '–';
-  $('hInv').textContent = `${session.carry.length}/${carryCap()}`;
+  renderSideHud();
   $('hQ').textContent = G.qs.length ? `${recentPct()} % · grade ${gradeOf(recentPct())}` : '–'; // Next 19
   const [a, b] = goal();
   $('gTitle').textContent = a; $('gTxt').textContent = b;

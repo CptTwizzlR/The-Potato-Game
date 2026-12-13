@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
 import { session, G } from './state.js';
-import { OFFICE, PLACE } from './config.js';
+import { OFFICE, PLACE, JUMP } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool } from './logic.js';
@@ -12,7 +12,9 @@ import { plots, outdoorBounds } from './farm.js';
 import { closePanel } from './ui.js';
 import { pad } from './gamepad.js';
 
-export const P = { x: PLACE.start.x, z: PLACE.start.z, yaw: PLACE.start.yaw, pitch: -0.15, walk: 0, stamp: 0 };
+export const P = { x: PLACE.start.x, z: PLACE.start.z, yaw: PLACE.start.yaw, pitch: -0.15, walk: 0, stamp: 0, jy: 0, vy: 0 };
+// Hoppa: bara den lokala spelarens rörelse, inte spelstatus.
+export function jump() { if (P.jy === 0 && session.started) P.vy = JUMP.v; }
 
 const body = new THREE.Group();
 scene.add(body);
@@ -110,7 +112,8 @@ export function updatePlayer(dt) {
   P.stamp = Math.max(0, P.stamp - dt);
   const st = P.stamp > 0 ? 1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
   legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw + st; armR.rotation.x = sw + st;
-  body.position.set(P.x, 0, P.z); body.rotation.y = P.yaw;
+  P.vy -= JUMP.g * dt; P.jy = Math.max(0, P.jy + P.vy * dt); if (P.jy === 0) P.vy = Math.max(0, P.vy);
+  body.position.set(P.x, P.jy, P.z); body.rotation.y = P.yaw;
   // det man bär hålls framför spelaren, staplat
   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
   const c = session.carry, lv = G.equip.carry, H = HOLD[lv];
@@ -123,7 +126,7 @@ export function updatePlayer(dt) {
     const col = (i % H.cols) - (H.cols - 1) / 2, row = Math.floor(i / H.cols) % H.rows, layer = Math.floor(i / (H.cols * H.rows));
     const f = H.f + (row - (H.rows - 1) / 2) * H.dz, r = col * H.dx;
     it.g.visible = true; it.g.rotation.set(0, P.yaw, 0);
-    it.g.position.set(P.x + fx2 * f + rx2 * r, H.y + layer * 0.1, P.z + fz2 * f + rz2 * r);
+    it.g.position.set(P.x + fx2 * f + rx2 * r, H.y + layer * 0.1 + P.jy, P.z + fz2 * f + rz2 * r);
   });
 
   // närmaste station eller kontoret
@@ -146,6 +149,9 @@ export function updatePlayer(dt) {
 }
 
 const tmp = new THREE.Vector3();
+// Kamerasväng i tredjeperson (L1 + höger spak, eller C + mus). Läggs ovanpå figurens riktning.
+export const orbit = { yaw: 0, pitch: 0, pad: false }; // pad = L1 hålls in
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const shots = [[-3, 2.2, 4, 2.5, 1.8, 5.2], [3, 4, 4.5, -2, 3, 5.4], [-3.5, 1.4, 3.2, 3.5, 1.6, 3.6]];
 
 export function updateCamera(dt) {
@@ -154,17 +160,25 @@ export function updateCamera(dt) {
   document.getElementById('cross').style.display = mode === 'fp' && session.started && !session.panel ? 'block' : 'none';
   if (mode === 'fp') {
     // ingen skakning när man arbetar, bara lite gungning när man går (Otto: kameran skakade)
-    cam.position.set(P.x, 1.68 + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
+    cam.position.set(P.x, 1.68 + P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
     cam.rotation.set(P.pitch, P.yaw, 0);
   } else if (mode === 'tp') {
-    const p = clamp(P.pitch, -1.1, 0.5), d = 5.5;
-    const dx = -Math.sin(P.yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(P.yaw) * Math.cos(p);
-    tmp.set(P.x - dx * d, 2.4 - dy * d, P.z - dz * d);
+    // släpper man L1 (eller C) glider kameran tillbaka bakom figuren
+    if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
+    const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
+    const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
     const ob = outdoorBounds(), out = ob && P.z > PLACE.d / 2; // ute på fältet gäller fältets gränser och ingen takhöjd
+    // när kameran svängs mot en vägg kortas avståndet i stället för att kameran trycks in i väggen
+    const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > PLACE.d / 2 + 0.5 && z < ob.z1 - 0.4
+      : x > -PLACE.w / 2 + 0.4 && x < PLACE.w / 2 - 0.4 && z > -PLACE.d / 2 + 0.4 && z < PLACE.d / 2 - 0.4);
+    let dd = d;
+    if (Math.abs(orbit.yaw) > 0.05) while (dd > 1.6 && !inside(P.x - dx * dd, P.z - dz * dd)) dd -= 0.2;
+    tmp.set(P.x - dx * dd, 2.4 - dy * dd, P.z - dz * dd);
     if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, PLACE.d / 2 + 0.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
     else { tmp.x = clamp(tmp.x, -PLACE.w / 2 + 0.4, PLACE.w / 2 - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
-    cam.lookAt(P.x + dx * 2, 1.6 + dy * 2, P.z + dz * 2);
+    const w = Math.max(0, 1 - Math.abs(orbit.yaw) * 1.5) * 2; // svänger man kameran tittar den på figuren
+    cam.lookAt(P.x + dx * w, 1.6 + dy * w, P.z + dz * w);
   } else {
     const tour = session.tour;
     tour.t += dt;

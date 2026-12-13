@@ -335,3 +335,9 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Bära (Ottos önskemål): korgen och trälådan syns i händerna med potatisarna i. Nya ryggsäckar (`BACKPACKS` i config.js: +5, +10, +20) köps under Purchasing och går att kombinera med korg eller låda. Det som inte får plats i händerna ligger i ryggsäcken.
 - 2026-12-13: Kamera och handarbete (Ottos önskemål): first person-kameran skakar inte längre när man arbetar. Bänkarna har synliga verktyg (`src/benchfx.js`): skalaren drar längs potatisen som vrids, kniven hackar och skivorna läggs upp, ny detaljerad fritös med trådkorg som sänks i oljan, rattar, termometer och lampa, och kryddströaren skakas över en öppen skål där chipsen vänds.
 - 2026-12-13: Next 21 klart (Otto: "Kör next 21"). Handverktyg per station (`TOOLS`, `CRANK` i config.js) köps under Machine shop: tvättbalja (3 potatisar per Q), vevad skalslunga och kryddslunga (3 åt gången), skärmaskin med spak (2, +5 % kvalitet), våg och handsvets (2 påsar) och upp till två extra frityrkorgar som lyfts var för sig med Q. Man trycker E i takt med en mätare, verktygen slits och får nya delar på datorn. Logik i logic.js (crank, finishBatch, fryQ), modeller och animering i benchfx.js.
+- 2026-12-13: Ottos önskemål efter Next 21:
+  - Packbordet steg för steg: vik kartongen, en påse i taget, stäng flikarna och tejpa (håll eller tryck E).
+  - Kamerasväng i tredjeperson: L1 + höger spak, eller C + mus.
+  - Uppe till höger finns nu en räknare för vad man bär och laddningsstaplar för beställningar.
+  - Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) levereras som paket till kontoret och plockas upp med Q.
+  - Ny layout för handkontrollen: R2 plockar upp, L2 utför, ✕ interagerar, ◯ backar och □ hoppar (mellanslag på tangentbordet).

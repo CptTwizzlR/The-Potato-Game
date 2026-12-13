@@ -3,13 +3,13 @@ import './style.css';
 import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
-import { buildPremises, buildLine, lines, beltTex, showCartons } from './world.js';
+import { buildPremises, buildLine, lines, beltTex, showCartons, showParcels } from './world.js';
 import { updateLine, works, isAuto, act, updateClock, breakPart, growth } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage } from './storage.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
-import { animateTools } from './benchfx.js';
+import { animateTools, animatePack } from './benchfx.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
@@ -40,6 +40,8 @@ function tick(now) {
   beltTex.offset.x -= (BELT_SPEED * dt) / 1.4;
 
   const blink = Math.sin(flash * 10) > 0;
+  for (const l of lines) if (l) animatePack(l, dt); // packbordet
+  showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
   for (const l of lines) if (l) for (const s of l.st) {
     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;
     for (const p of s.sp) p[0].rotation[p[1]] += p[2] * r * dt;

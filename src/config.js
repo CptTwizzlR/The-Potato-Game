@@ -46,7 +46,7 @@ export const RECIPES = [
 // ---------- kartonger och grossister (Next 7) ----------
 export const CARTON = {
   size: 12, // påsar per kartong, samma recept
-  packHold: 3, // sekunder man håller E för att packa en kartong för hand
+  packHold: 4, // sekunder man håller E för att packa en kartong för hand (15 steg: vika, 12 påsar, stänga, tejpa). Trycker man E går det fortare.
   packerCost: 250, // kartongmaskin per linje
   packerTime: 6, // sekunder per kartong för maskinen
 };
@@ -409,3 +409,6 @@ export const TOOLS = {
 // Veva i takt: beat = sekunder mellan trycken som ger full fart, tol = tillåten avvikelse (andel),
 // slow = farten när man är helt ur takt. Slitet verktyg: wornSpeed och wornQ vid 100 % slitage. fix = andel av priset för att byta delar.
 export const CRANK = { beat: 0.38, tol: 0.35, slow: 0.35, wornSpeed: 0.5, wornQ: 0.9, fix: 0.35 };
+
+// Hopp (□ eller mellanslag): fart uppåt i m/s och tyngdkraft i m/s².
+export const JUMP = { v: 4.2, g: 14 };

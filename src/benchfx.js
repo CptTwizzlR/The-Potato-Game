@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { M, mat, box, cyl } from './engine.js';
 import { emit, pm } from './particles.js';
+import { FLAVORS, CARTON } from './config.js';
+import { recipeById } from './recipes.js';
 
 const R = 0.1; // ungefärlig potatisradie
 const BOARD_TOP = 0.975; // skärbrädans ovansida
@@ -388,4 +390,74 @@ function animateHandTool(s, H, dt) {
     items.forEach((it, i) => { const v = toolSlot(id, i); it.g.position.set(s.x + v[0], v[1], s.z + v[2]); });
     if (s.busy && s.cr !== H.last) { H.last = s.cr; const w = world(s, 0.25, 1.0, 1.05); emit(w.x, w.y, w.z, pm.steam, 2, { s: 0.05, v: 0.2, vy: 0.6, life: 0.5, size: 0.05 }); }
   }
+}
+
+// ---------- packbordet: kartongen viks, påsarna läggs i en i taget, flikarna stängs och tejpas ----------
+const CW = 0.55, CH = 0.35, CD = 0.4; // kartongens mått
+export function buildPackTable(line, g, x, z, cardboard) {
+  const flat = new THREE.Group(); flat.position.set(x, 0.88, z); g.add(flat);
+  for (let i = 0; i < 4; i++) box(0.8, 0.012, 0.6, cardboard, rnd2(i) * 0.03, 0.006 + i * 0.013, rnd2(i + 7) * 0.03, flat).rotation.y = rnd2(i + 3) * 0.06;
+  const bx = new THREE.Group(); bx.position.set(x, 0.88, z); g.add(bx);
+  const walls = new THREE.Group(); bx.add(walls);
+  box(CW, 0.01, CD, cardboard, 0, 0.005, 0, walls);
+  for (const s of [-1, 1]) { box(CW, CH, 0.01, cardboard, 0, CH / 2, (s * CD) / 2, walls); box(0.01, CH, CD, cardboard, (s * CW) / 2, CH / 2, 0, walls); }
+  const flap = (px, pz, w, d, ox, oz) => { const pv = new THREE.Group(); pv.position.set(px, CH, pz); walls.add(pv); box(w, 0.006, d, cardboard, ox, 0, oz, pv); return pv; };
+  const fl = {
+    f: flap(0, CD / 2, CW, CD / 2, 0, CD / 4), b: flap(0, -CD / 2, CW, CD / 2, 0, -CD / 4),
+    r: flap(CW / 2, 0, CW / 2, 0.006, 0, 0), l: flap(-CW / 2, 0, CW / 2, 0.006, 0, 0),
+  };
+  // sidoflikarna: lika långa som kartongen är djup, halva bredden ut
+  fl.r.children[0].scale.set(1, 1, CD / 0.006); fl.r.children[0].position.x = CW / 4;
+  fl.l.children[0].scale.set(1, 1, CD / 0.006); fl.l.children[0].position.x = -CW / 4;
+  const bagMat = M(0xd9a03a, { roughness: 0.5, metalness: 0, emissive: 0x111111 }), bags = [];
+  for (let i = 0; i < CARTON.size; i++) {
+    const c = i % 3, r = Math.floor(i / 3) % 2, layer = Math.floor(i / 6);
+    const m = box(0.15, 0.16, 0.16, bagMat, (c - 1) * 0.17, 0.09 + layer * 0.165, (r - 0.5) * 0.18, walls);
+    m.userData.y = m.position.y; m.visible = false; bags.push(m);
+  }
+  const tape = box(CW + 0.12, 0.004, 0.06, M(0xc9b48a, { roughness: 0.3, transparent: true, opacity: 0.85 }), 0, CH + 0.012, 0, walls);
+  tape.scale.x = 0.001;
+  const gun = new THREE.Group(); walls.add(gun);
+  const roll = cyl(0.05, 0.05, 0.05, M(0xc9b48a), 0, CH + 0.07, 0, gun, 16); roll.rotation.x = Math.PI / 2;
+  box(0.03, 0.14, 0.03, M(0xb8322a), 0.05, CH + 0.12, 0, gun).rotation.z = -0.5;
+  gun.visible = false;
+  line.pv = { flat, bx, walls, fl, bags, bagMat, tape, gun, s: 0, a: { f: 0, b: 0, r: 0, l: 0 }, x, z, color: -1 };
+}
+const rnd2 = (i) => Math.sin(i * 12.9898) % 1;
+
+// Flikarnas vinklar: platt utåt (0), öppna uppåt, stängda över öppningen. Sidorna stängs först.
+const FL = { f: [-0.45, -Math.PI], b: [0.45, Math.PI], r: [0.45, Math.PI], l: [-0.45, -Math.PI] }; // öppna flikar lutar lite uppåt utåt så att man ser ned i kartongen
+export function animatePack(line, dt) {
+  const V = line.pv, pk = line.pk || { step: 0 };
+  if (!V) return;
+  const N = CARTON.size;
+  if (pk.done > 0) pk.done = Math.max(0, pk.done - dt);
+  const doneA = pk.done > 0, st = doneA ? N + 3 : pk.step || 0;
+  V.flat.visible = st === 0;
+  V.s += ((st > 0 ? 1 : 0) - V.s) * ease(dt, 14);
+  V.bx.visible = V.s > 0.02;
+  V.walls.scale.set(1, Math.max(0.02, V.s), 1);
+  const rid = pk.rid || pk.lastRid;
+  const col = rid ? FLAVORS[recipeById(rid).flavor].c : 0xd9a03a;
+  if (col !== V.color) { V.color = col; V.bagMat.color.setHex(col); }
+  const closed = st >= N + 2;
+  for (const k of ['r', 'l', 'f', 'b']) {
+    const side = k === 'r' || k === 'l', tgt = st === 0 ? 0 : closed ? FL[k][1] : FL[k][0];
+    V.a[k] += (tgt - V.a[k]) * ease(dt, side ? 12 : 7);
+    if (side) V.fl[k].rotation.z = V.a[k]; else V.fl[k].rotation.x = V.a[k];
+  }
+  const nb = Math.max(0, Math.min(N, st - 1));
+  V.bags.forEach((m, i) => {
+    m.visible = i < nb;
+    if (!m.visible) { m.position.y = m.userData.y + 0.35; return; }
+    m.position.y += (m.userData.y - m.position.y) * ease(dt, 16); // påsen faller ned på plats
+  });
+  // tejpen och att kartongen glider bort till stapeln
+  const tp = doneA ? Math.min(1, (0.9 - pk.done) / 0.4) : 0, slide = doneA ? Math.max(0, (0.5 - pk.done) / 0.5) : 0;
+  V.tape.scale.x = Math.max(0.001, tp);
+  V.tape.position.x = (-(CW + 0.12) / 2) * (1 - tp);
+  V.gun.visible = doneA && tp < 1;
+  V.gun.position.x = -CW / 2 + tp * CW;
+  V.bx.position.x = V.x + slide * 0.9;
+  if (!doneA && st === 0) V.bx.position.x = V.x;
 }

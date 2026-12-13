@@ -92,9 +92,8 @@ function init() {
   initInput();
   initUI();
   // Startmenyn (Otto): Continue, New game och Load game. Nytt företag väljer klass (kan ändras tills Start) och kamera.
-  const goBtn = $('goBtn'), cams = [$('go1'), $('go3')];
-  let cam = 'tp';
-  cams.forEach((b) => { b.onclick = () => { cam = b.dataset.cam; cams.forEach((x) => x.classList.toggle('on', x === b)); }; });
+  const goBtn = $('goBtn');
+  const cam = 'fp'; // förstaperson som standard (Otto), V / R3 byter i spelet
   const fresh = !myClass() && G.sold === 0 && G.time < 1;
   renderStartMenu(startView(), (ready) => {
     goBtn.disabled = !ready;

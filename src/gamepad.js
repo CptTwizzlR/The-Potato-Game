@@ -12,7 +12,7 @@ import { PAD } from './config.js';
 const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
 // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
 // ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, L1 + höger spak svänger kameran.
-const GAME_KEYS = { r2: 'KeyE', l2: 'KeyQ', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+const GAME_KEYS = { r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
 
 export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
 const prev = [];
@@ -149,6 +149,7 @@ function watchEvents() {
 }
 
 // Anropas varje bildruta från main.js.
+let l1Moved = false;
 export function pollGamepad(dt) {
   const gp = getPad();
   pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
@@ -175,7 +176,15 @@ export function pollGamepad(dt) {
       pad.mx = lx; pad.mz = -ly;
       pad.run = now.l3; // L3 springer
       const inv = PAD.invertY ? -1 : 1;
-      orbit.pad = now.l1 && session.mode === 'tp';
+      // L1 lägger ned (Otto). I tredjeperson: håll L1 och använd höger spak för att svänga kameran,
+      // släpps L1 utan att spaken rörts räknas det som lägg ned. I förstaperson lägger L1 ned direkt.
+      if (session.mode !== 'tp') { if (down.l1) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); } }
+      else {
+        if (down.l1) l1Moved = false;
+        if (now.l1 && (rx || ry)) l1Moved = true;
+        if (up.l1 && !l1Moved) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); }
+      }
+      orbit.pad = now.l1 && session.mode === 'tp' && l1Moved;
       if (orbit.pad) { // L1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
         orbit.yaw -= rx * PAD.lookSpeed * dt;
         orbit.pitch = clamp(orbit.pitch - ry * PAD.lookSpeed * 0.7 * dt * inv, -0.9, 0.8);
@@ -191,12 +200,14 @@ export function pollGamepad(dt) {
 
 // Knappsymboler: DualSense när kontrollen används, annars tangenter.
 const GLYPH = {
+  D: '<i class="ps l1">L1</i>',
   E: '<i class="ps r2">R2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps l2">L2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
 };
 export function glyphs(html) {
   if (!pad.active || !html) return html;
   return html
     .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
+    .replace(/<b>Q<\/b> (put|add)/g, (m, v) => `<b>${GLYPH.D}</b> ${v}`) // lägga ned är L1
     .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
     .replace(/\bF info\b/g, `${GLYPH.F} info`)
     .replace(/\bE or Esc closes\b/g, `${GLYPH.Esc} closes`);

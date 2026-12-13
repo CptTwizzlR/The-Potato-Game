@@ -350,3 +350,7 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Fritösen har en mätare från rått till bränt med ett grönt fält (`FRY_ZONE` ±0,6 s). Den som släpper E i det gröna får bäst chips.
 - 2026-12-13: Varje potatis har en egen kvalitet, 0–100 % (`itemPct`, `POTATO_SPREAD` ±8 %). Den visas när man tar upp något, i prompten och per vara i bärrutan uppe till höger. Man sorterar själv: Q på en bänk lägger den bästa först, och Q på golvet släpper den sämsta först.
 - 2026-12-13: Det syns tydligare att kartongerna säljs via kontorsdatorn: en skylt vid kartongstapeln, en rad vid packbordet och ett tips när en kartong är packad.
+- 2026-12-13: Okontrollerade potatisar kan kontrolleras i efterhand (Otto): Q (L1) vid kontrollbordet lägger tillbaka dem på bänken (`s.back`), och håll E för att kontrollera dem först.
+- 2026-12-13: Upplockning och nedläggning är uppdelade på handkontrollen (Otto). L2 tar bara upp och L1 lägger bara ned. Håll L1 och rör höger spak för att svänga kameran i tredjeperson. Släpps L1 utan att spaken rörts räknas det som lägg ned. Q på tangentbordet gör båda.
+- 2026-12-13: Man plockar upp exakt det man tittar på: en gul ring visar föremålet (`session.look`), och prompten visar vad det är och dess kvalitet. Vid stationer med "ta alla" gäller det som förut.
+- 2026-12-13: I förstaperson syns händerna och korgen/lådan nere till höger i bild, med varorna i. Kameravalet i startmenyn är borttaget: spelet startar i förstaperson, och V eller R3 byter.

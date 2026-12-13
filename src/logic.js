@@ -275,6 +275,9 @@ const pctList = (its) => its.map((it) => `${itemPct(it)} %`).join(', ');
 // Q gör allt med föremål (Ottos loop): plocka upp och lägg ned. E är att arbeta med det som ligger på bänken.
 // Handarbete utan band: Q vid säcken tar en potatis, Q vid en station lägger varan på bänken,
 // håll E för att bearbeta den, Q tar upp den färdiga varan. Vid maskiner används IN- och OUT-borden.
+const unchecked = (it) => it.stage === 0 && !it.ok;
+// Okontrollerade potatisar som lagts tillbaka ligger till vänster på kontrollbordet.
+function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, 0, 0); it.g.position.set(s.x - 0.62 + (i % 3) * 0.13, 0.93, s.z + 0.95 + Math.floor(i / 3) * 0.14); }); }
 const manualStation = (s) => s && s.k !== undefined && !isAuto(s) && !hasBelt(s.line);
 function dropNear(it, x, z) {
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
@@ -282,16 +285,29 @@ function dropNear(it, x, z) {
   loose.push(it);
 }
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
-function qAction(s) {
-  const c = session.carry;
-  if (s && s.k === 0 && s.insp.length) { // kontrollerade potatisar på brickan
+// mode: 'pick' (L2) tar bara upp, 'drop' (L1) lägger bara ned, utan mode (Q) gör det som passar.
+// look = föremålet på golvet som spelaren tittar på (player.js). Det tas före allt annat.
+function qAction(s, mode, look) {
+  const c = session.carry, pick = mode !== 'drop', put = mode !== 'pick';
+  if (pick && look && loose.includes(look)) { // exakt det man tittar på
+    if (invFull()) return fullMsg();
+    loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${STAGE_NAMES[look.stage]} · ${itemPct(look)} %`); return;
+  }
+  if (put && s && s.k === 0 && manualStation(s) && c.some(unchecked)) { // okontrollerade potatisar tillbaka till vågen (Otto)
+    const room = Math.max(0, INSPECT.tray - s.back.length);
+    if (!room) return toast('The bench is full. Check the potatoes on it first.');
+    let n = 0;
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (unchecked(c[i])) { const it = c.splice(i, 1)[0]; it.inside = true; s.back.push(it); n++; }
+    layoutBack(s); toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} on the bench. Hold E to check ${n > 1 ? 'them' : 'it'}.`); return;
+  }
+  if (pick && s && s.k === 0 && s.insp.length) { // kontrollerade potatisar på brickan
     if (invFull()) return fullMsg();
     const got = [];
     while (s.insp.length && !invFull()) { const it = s.insp.shift(); it.inside = false; toHand(it); got.push(it); }
     toast(`Took ${got.length} checked ${got.length > 1 ? 'potatoes' : 'potato'}: ${pctList(got)}`);
     layoutInsp(s); return;
   }
-  if (s && s.k === 0 && manualStation(s)) { // potatissäcken, med tvättbalja tar man tre åt gången (Next 21)
+  if (pick && s && s.k === 0 && manualStation(s)) { // potatissäcken, med tvättbalja tar man tre åt gången (Next 21)
     if (invFull()) return fullMsg();
     const tub = toolOf(s), n = tub ? TOOLS.in.batch : 1;
     let got = 0;
@@ -304,7 +320,7 @@ function qAction(s) {
   }
   if (s && s.k === 3 && manualStation(s) && fryTool(s) && fryQ(s)) return; // flera frityrkorgar
   if (s && s.k > 0 && s.k < 6 && manualStation(s)) {
-    if (s.ready) { // ta upp de färdiga varorna från bänken
+    if (pick && s.ready) { // ta upp de färdiga varorna från bänken
       if (invFull()) return fullMsg();
       const got = [];
       while (s.ready && !invFull()) { toHand(s.ready); got.push(s.ready); s.ready = s.rdy.shift() || null; }
@@ -312,7 +328,7 @@ function qAction(s) {
       layoutBench(s); return;
     }
     // lägg varan på bänken. Med handverktyg får flera plats innan man börjar veva.
-    if (handHas(s.k - 1) >= 0 && (!s.busy || (s.prog === 0 && 1 + s.more.length < toolBatch(s)))) {
+    if (put && handHas(s.k - 1) >= 0 && (!s.busy || (s.prog === 0 && 1 + s.more.length < toolBatch(s)))) {
       while (handHas(s.k - 1) >= 0) {
         const it = takeFromHand(s.k - 1);
         it.inside = true;
@@ -322,26 +338,23 @@ function qAction(s) {
       layoutBench(s); return;
     }
   }
-  if (s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
+  if (put && s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
     let n = 0;
     for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
     if (n) { toast(`Put ${n} in the crate`); return; }
   }
   if (s && s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) { // maskin utan band: IN- och OUT-borden
-    if (s.out.length && !invFull()) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return; }
+    if (pick && s.out.length && !invFull()) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return; }
     let n = 0;
-    for (let i = c.length - 1; i >= 0; i--) { if (c[i].stage !== s.k - 1 || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; }
+    if (put) for (let i = c.length - 1; i >= 0; i--) { if (c[i].stage !== s.k - 1 || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; }
     if (n) { layoutIn(s); toast(`Put ${n} on the IN table`); return; }
   }
-  if (s && s.k === 0 && isAuto(s) && !hasBelt(s.line) && s.out.length) { // intagsmaskinens OUT-bord
+  if (pick && s && s.k === 0 && isAuto(s) && !hasBelt(s.line) && s.out.length) { // intagsmaskinens OUT-bord
     if (invFull()) return fullMsg();
     while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return;
   }
-  // golvet: plocka upp det närmaste, annars lägg ned det man håller
-  const near = loose.map((it) => [it, Math.hypot(it.g.position.x - P.x, it.g.position.z - P.z)]).filter(([, d]) => d < 1.6).sort((a, b) => a[1] - b[1]);
-  if (near.length && !invFull()) { const it = near[0][0]; loose.splice(loose.indexOf(it), 1); toHand(it); toast(`Picked up a ${STAGE_NAMES[it.stage]} · ${itemPct(it)} %`); return; }
-  if (c.length) { let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; }); const it = c.splice(w, 1)[0]; toast(`Put down a ${STAGE_NAMES[it.stage]} · ${itemPct(it)} %`); dropNear(it, P.x - Math.sin(P.yaw) * 0.7, P.z - Math.cos(P.yaw) * 0.7); return; }
-  if (near.length) return fullMsg();
+  // golvet: lägg ned den sämsta (man plockar upp genom att titta på ett föremål, se ovan)
+  if (put && c.length) { let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; }); const it = c.splice(w, 1)[0]; toast(`Put down a ${STAGE_NAMES[it.stage]} · ${itemPct(it)} %`); dropNear(it, P.x - Math.sin(P.yaw) * 0.9, P.z - Math.cos(P.yaw) * 0.9); }
 }
 
 // ---------- pengar ----------
@@ -856,7 +869,7 @@ export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.w
 export const toolQ = (s) => (toolOf(s) ? (TOOLS[s.d.id].q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
 export const toolFixCost = (s) => price(Math.max(2, Math.round(TOOLS[s.d.id].price * CRANK.fix)));
 export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
-const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
+const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
 function wearTool(s, n) {
   const t = toolOf(s);
   if (!t || !n) return;
@@ -959,10 +972,12 @@ function inspect(s, dt) {
   if (s.insp.length >= INSPECT.tray) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
   s.full = false;
   if (!s.cur) {
-    const it = newPotato(s.line);
+    const back = s.back.length ? s.back.shift() : null; // först de som lagts tillbaka
+    if (back) layoutBack(s);
+    const it = back || newPotato(s.line);
     if (!it) { if (!s.emptyWarned) { s.emptyWarned = true; toast('No potatoes in storage. Order more at the office computer.'); } return; }
     s.emptyWarned = false;
-    it.inside = true; it.w = Math.round(140 + Math.random() * 160); // gram, visas på vågen
+    it.inside = true; it.w = it.w || Math.round(140 + Math.random() * 160); // gram, visas på vågen
     it.g.position.set(s.x, 0.975, s.z + 1.05);
     s.cur = it; s.prog = 0;
   }
@@ -1049,7 +1064,7 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts });
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
-    case 'q': qAction(s); break;
+    case 'q': qAction(s, a.mode, a.look); break;
     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
       const line = a.line;
       if (!packable(line)) { resetPack(line); return; }

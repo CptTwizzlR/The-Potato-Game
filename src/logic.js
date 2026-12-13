@@ -11,6 +11,7 @@ import { buildStorage } from './storage.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey } from './market.js';
+import { qualityPct, gradeOf, gradePrice } from './quality.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand } from './recipes.js';
 import { toast } from './ui.js';
 import { P } from './player.js';
@@ -142,7 +143,8 @@ function release(s, it) {
 function addToCrate(line, it) {
   if (line.crate.length >= CRATE_SIZE) return false;
   const k = line.crate.length;
-  line.crate.push({ p: bagPrice(it.q, it.r ? recipeMult(it.r) : 1), q: it.q, rid: it.r ? it.r.id : 'classic' });
+  const g = qualityPct(line.i, it.r, it.q); // Next 19: kvalitet i procent
+  line.crate.push({ p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g)), q: it.q, g, rid: it.r ? it.r.id : 'classic' });
   it.g.visible = true;
   line.pile.push(it.g);
   placeInCrate(line, it.g, k);
@@ -161,24 +163,42 @@ export function packable(line) {
   const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
   return best && best[1] >= CARTON.size ? best[0] : null;
 }
-export const cartonsOf = (rid) => (G.cartons[rid] ? G.cartons[rid].n : 0);
+// Next 19: kartongerna håller isär kvalitetsnivåerna, c.gs = { nivå: antal }. minG = lägsta nivå som räknas.
+export const cartonsOf = (rid, minG = 1) => { const c = G.cartons[rid]; if (!c) return 0; if (minG <= 1) return c.n; return Object.entries(c.gs || {}).reduce((a, [g, n]) => a + (+g >= minG ? n : 0), 0); };
+export const cartonGrades = (rid) => (G.cartons[rid] ? G.cartons[rid].gs || {} : {});
+// Ta n kartonger, de sämsta nivåerna som räcker först (de finaste sparas). Ger snittkvaliteten i procent.
+function takeCartons(rid, n, minG = 1) {
+  const c = G.cartons[rid];
+  let left = n, sum = 0;
+  for (const g of Object.keys(c.gs).map(Number).sort((a, b) => a - b)) {
+    if (g < minG || !left) continue;
+    const k = Math.min(left, c.gs[g]);
+    c.gs[g] -= k; if (!c.gs[g]) delete c.gs[g];
+    left -= k; sum += k * (g * 10 - 5);
+  }
+  c.n -= n - left; if (c.n <= 0) delete G.cartons[rid];
+  return n - left ? sum / (n - left) : 0;
+}
+// Snittkvaliteten i procent för ett recepts kartonger.
+export const cartonPct = (rid) => { const gs = cartonGrades(rid), n = Object.values(gs).reduce((a, b) => a + b, 0); return n ? Object.entries(gs).reduce((a, [g, k]) => a + k * (g * 10 - 5), 0) / n : 50; };
 export const cartonTotal = () => Object.values(G.cartons).reduce((a, c) => a + c.n, 0);
 // Packa en kartong: tolv påsar av samma recept tas ur lådan.
 function packCarton(line) {
   const rid = packable(line);
   if (!rid) return false;
-  let n = 0, q = 0;
+  let n = 0, q = 0, pct = 0;
   for (let i = line.crate.length - 1; i >= 0 && n < CARTON.size; i--) {
     if (line.crate[i].rid !== rid) continue;
-    q += line.crate[i].q; n++;
+    q += line.crate[i].q; pct += line.crate[i].g || 10; n++;
     line.crate.splice(i, 1);
     scene.remove(line.pile[i]); line.pile.splice(i, 1);
   }
   line.pile.forEach((g, k) => placeInCrate(line, g, k));
-  const c = G.cartons[rid] || (G.cartons[rid] = { n: 0, q: 0 });
+  const c = G.cartons[rid] || (G.cartons[rid] = { n: 0, q: 0, gs: {} });
   c.q = (c.q * c.n + q / n) / (c.n + 1); c.n++; // medelkvalitet för kartongerna
+  const g = gradeOf(Math.floor(pct / n)); c.gs = c.gs || {}; c.gs[g] = (c.gs[g] || 0) + 1; // kartongens nivå = påsarnas snitt
   G.sold += 0; // påsarna räknas som sålda först när grossisten betalar
-  toast(`Packed a carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage)`);
+  toast(`Packed a grade ${gradeOf(Math.floor(pct / n))} carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage)`);
   save();
   return true;
 }
@@ -407,11 +427,11 @@ function deliver() {
 // Dagens favoritrecept per marknad, samma för alla spelare samma dag.
 export const hotRecipe = (m) => { const L = EXPORT.markets[m].likes; let h = gameDay() * 31; for (const ch of m) h = (h * 7 + ch.charCodeAt(0)) % 9973; return L[h % L.length]; };
 // Vad en kartong ger på en marknad (före transportkostnaden).
-export function exportPrice(m, rid, q) {
+export function exportPrice(m, rid, q, pct = cartonPct(rid)) {
   const mk = EXPORT.markets[m];
   if (!mk.likes.includes(rid)) return 0;
   const bonus = hotRecipe(m) === rid ? 1 + EXPORT.hotBonus : 1;
-  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid))) * mk.mult * bonus * marketMult(rid, m)));
+  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid)) * gradePrice(pct)) * mk.mult * bonus * marketMult(rid, m)));
 }
 export const freeTrucks = () => (G.export ? G.export.trucks - G.export.trips.length : 0);
 // Lasta automatiskt: de kartonger marknaden vill ha, mest värda först, upp till en lastbil.
@@ -426,7 +446,7 @@ function sendTruck(m) {
   if (!e || !mk || freeTrucks() < 1) return;
   const fee = price(mk.fee), pl = planLoad(m);
   if (!pl.n || G.money < fee) return;
-  for (const l of pl.load) { G.cartons[l.rid].n -= l.n; if (!G.cartons[l.rid].n) delete G.cartons[l.rid]; addSale(l.rid, l.n * CARTON.size, m); }
+  for (const l of pl.load) { takeCartons(l.rid, l.n); addSale(l.rid, l.n * CARTON.size, m); }
   spend('export', fee);
   e.trips.push({ id: Math.floor(G.time * 10), m, load: pl.load, pay: pl.pay, arrive: G.time + mk.trip, back: G.time + 2 * mk.trip, paid: false });
   toast(`Truck to ${mk.n} with ${pl.n} cartons. Paid on arrival.`); save();
@@ -571,8 +591,8 @@ function sellCrate(line) {
   const n = line.crate.length;
   if (!n) return 0;
   const sum = crateValue(line.crate);
-  for (const c of line.crate) { addSale(c.rid, 1, null, marketMult(c.rid)); G.qs.push(c.q); }
-  while (G.qs.length > 12) G.qs.shift();
+  for (const c of line.crate) { addSale(c.rid, 1, null, marketMult(c.rid)); G.qs.push(c.g); }
+  while (G.qs.length > 30) G.qs.shift(); // Next 19: kvalitet i procent
   earn(sum); G.sold += n;
   line.crate.length = 0;
   for (const m of line.pile) scene.remove(m);
@@ -737,8 +757,7 @@ export function act(type, a = {}) {
     case 'deliverDeal': { // grossisten betalar när kartongerna levereras
       const i = G.deals.findIndex((d) => d.id === a.id), d = G.deals[i];
       if (!d || cartonsOf(d.rid) < d.n) return;
-      const c = G.cartons[d.rid], pay = salePrice(Math.round(d.ppc * d.n * (0.8 + 0.2 * c.q)));
-      c.n -= d.n; if (!c.n) delete G.cartons[d.rid];
+      const q = G.cartons[d.rid].q, pct = takeCartons(d.rid, d.n), pay = salePrice(Math.round(d.ppc * d.n * (0.8 + 0.2 * q) * gradePrice(pct)));
       G.deals.splice(i, 1);
       earn(pay); G.sold += d.n * CARTON.size; addSale(d.rid, d.n * CARTON.size, null, marketMult(d.rid));
       G.rep = Math.min(100, G.rep + WHOLESALE.repWin);

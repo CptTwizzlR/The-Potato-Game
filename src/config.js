@@ -225,6 +225,18 @@ export const MARKET = {
   history: 10, // dagar som visas i grafen
 };
 
+// Next 19: kvalitetsnivåer. Varje påse får en kvalitet i procent (1–100) och en nivå per 10 % (1–10).
+// Kvaliteten byggs av fyra delar (0–1 var), viktade med w:
+// proc = hur väl varan behandlats (potatisens kvalitet, maskinernas noggrannhet, fritering, olja),
+// equip = maskinernas nivå längs linjen, craft = färdigheterna i fabrikens steg, recipe = hur fint receptet är.
+export const QUALITY = {
+  w: { proc: 0.2, equip: 0.35, craft: 0.25, recipe: 0.2 }, // start för hand ger runt 10 % (Otto)
+  procLo: 0.75, procHi: 1.1, // varans kvalitetsfaktor som ger 0 respektive full poäng
+  craftLevel: 8, // genomsnittlig nivå i fabrikens färdigheter som ger full poäng
+  recipeTop: 2, // receptets värde (utan påsstorlek) över 1 som ger full poäng
+  priceLo: 0.8, priceHi: 1.35, // prisfaktor vid 0 % och 100 % kvalitet
+};
+
 // Next 8: egen potatisodling på ett fält utanför ytterdörren.
 export const FARM = {
   price: 500, // låser upp fältet (dörren öppnas)

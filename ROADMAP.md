@@ -235,14 +235,14 @@ Otto 2026-12-13: säsonger och väder, absolut. Byggs när Otto säger kör.
 - [ ] Alla tal (säsongslängd, prissvängningar, väderchanser) i `config.js`.
 - **Klart när:** man märker skillnad mellan säsongerna i både potatispris och försäljning, och det lönar sig att planera inköp och odling efter dem.
 
-### Next 19 – Kvalitetsnivåer
-Otto 2026-12-13: ju bättre chipsen är, desto högre kvalitet i procent, med en nivå per 10 %. Högre kvalitet ger mer betalt och bättre köpare. Byggs när Otto säger kör.
-- [ ] Chipsens kvalitet anges i procent och delas in i nivåer, en per 10 % (nivå 1–10), som syns som streck eller stjärnor på påsen, i HUD:en och på datorn.
-- [ ] Man börjar lågt, runt 10 %. Kvaliteten byggs av allt i kedjan: potatissort och potatisens kvalitet, maskinernas nivå, frityroljans skick, rätt fritering, kryddning, färdigheter (Next 14) och receptet. I dag ligger kvaliteten ofta nära 100 %, så skalan räknas om.
-- [ ] Högre kvalitet ger högre pris per påse.
-- [ ] Köparna i Next 17 har ett lägsta krav: små butiker tar allt, kedjor kräver en viss nivå, lyxchips kan säljas till restaurangkoncerner och delikatessbutiker som betalar mest.
-- [ ] Kartonger och lager håller isär kvalitetsnivåer, så att man kan välja vilken nivå som går till vilken köpare.
-- [ ] Alla gränser och prisfaktorer i `config.js`.
+### Next 19 – Kvalitetsnivåer ✅
+Otto 2026-12-13: ju bättre chipsen är, desto högre kvalitet i procent, med en nivå per 10 %. Högre kvalitet ger mer betalt och bättre köpare. Byggdes före Next 17 eftersom köparnas krav bygger på nivåerna.
+- [x] Chipsens kvalitet anges i procent och delas in i nivåer, en per 10 % (nivå 1–10), som syns som streck eller stjärnor på påsen, i HUD:en och på datorn.
+- [x] Man börjar lågt, runt 10 %. Kvaliteten byggs av allt i kedjan: potatissort och potatisens kvalitet, maskinernas nivå, frityroljans skick, rätt fritering, kryddning, färdigheter (Next 14) och receptet. I dag ligger kvaliteten ofta nära 100 %, så skalan räknas om.
+- [x] Högre kvalitet ger högre pris per påse.
+- [x] Köparna i Next 17 har ett lägsta krav: små butiker tar allt, kedjor kräver en viss nivå, lyxchips kan säljas till restaurangkoncerner och delikatessbutiker som betalar mest.
+- [x] Kartonger och lager håller isär kvalitetsnivåer, så att man kan välja vilken nivå som går till vilken köpare.
+- [x] Alla gränser och prisfaktorer i `config.js`.
 - **Klart när:** man börjar på en låg nivå, ser kvaliteten stiga när man förbättrar fabriken, och en högre nivå låser upp bättre köpare och märkbart bättre betalt.
 
 ## Idéer (inte Next-steg)
@@ -297,3 +297,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Next 16 klar: marknaden i `src/market.js` och `MARKET` i config.js. Efterfrågan 1 500 påsar om dagen för Classic (mindre för dyrare recept), priset faller först när man säljer mer än så och hämtar sig på ungefär en dag. Gäller skåpbilen, grossister och export (egen efterfrågan per land). Ny flik Market med diagram över sålda påsar mot efterfrågan och priset per dag.
 - 2026-12-13: Next 17 köpare och säljavtal inlagt i roadmapen på Ottos begäran, inte byggt.
 - 2026-12-13: Next 18 säsonger och väder och Next 19 kvalitetsnivåer inlagda i roadmapen på Ottos begäran, inte byggda.
+- 2026-12-13: Next 19 klar (byggd före 17 och 18, eftersom köparna behöver nivåerna): kvalitet i procent per påse i `src/quality.js` och `QUALITY` i config.js. Fyra delar: hantering, maskiner, färdigheter och recept. Start för hand ger runt 10 %. Nivå 1–10 syns på HUD:en, i fliken Production och på kartongerna, och priset går från 80 % till 135 %. Kartonger sparas per nivå. Köparnas krav kommer i Next 17.

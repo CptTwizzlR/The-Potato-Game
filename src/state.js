@@ -66,6 +66,8 @@ function load() {
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       if (!s.tree) s.tree = oldTree(s); // före Next 14 köptes recept för pengar
       if (!s.stock.spice) Object.assign(s.stock, { spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }); // före Next 15
+      if (s.qs.some((q) => q <= 2)) s.qs = []; // före Next 19 var kvaliteten en faktor runt 1
+      for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå
       if (!s.market) s.market = { sat: {}, today: {}, hist: {} }; // före Next 16
       return s;
     }

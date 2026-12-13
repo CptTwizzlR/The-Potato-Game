@@ -107,3 +107,4 @@ svg.chart .dem{stroke:#d6d3c8;stroke-width:2;stroke-dasharray:6 4}
 svg.chart .pl{fill:none;stroke:var(--y);stroke-width:2}
 svg.chart .pt{fill:var(--y);stroke:var(--k);stroke-width:2}
 svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
+.grade{color:var(--y);letter-spacing:1px;font-size:13px}

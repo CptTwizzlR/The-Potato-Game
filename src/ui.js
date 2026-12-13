@@ -12,6 +12,8 @@ import { pad, glyphs } from './gamepad.js';
 import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
+import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
+import { QUALITY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -195,8 +197,26 @@ function premisesBox() {
 
 // Recept: vad linjerna tillverkar, receptbutik och testkök.
 const recipeLine = (r) => `${VARIETIES[r.variety].n} · ${CUTS[r.cut].n.toLowerCase()} cut · ${FRIES[r.fry].n.toLowerCase()} · ${FLAVORS[r.flavor].n} · ${BAGS[r.bag].n.toLowerCase()}`;
-const topPrice = (r) => money(bagPrice(1, recipeMult(r)));
+const topPrice = (r) => money(bagPrice(1, recipeMult(r) * QUALITY.priceHi)); // högsta kvalitet (Next 19)
 let tk = null, tkName = ''; // testkökets val (lokalt tills man testar)
+
+// Next 19: vad kvaliteten består av på varje linje, och vad som höjer den.
+function estimateQ(li) {
+  const st = G.lines[li].st, r = lineRecipe(li);
+  let q = potatoQ(r.variety);
+  for (let k = 0; k < 6; k++) q *= st[k].tier ? TIERS[st[k].tier].q : 0.97;
+  return q * oilQ(st[3].oil || 0);
+}
+function qualitySection() {
+  const w = QUALITY.w, NAMES = { proc: ['Handling', 'potato quality, frying, oil'], equip: ['Machines', 'better machines on the line'], craft: ['Skills', 'your levels in the factory skills'], recipe: ['Recipe', 'finer potatoes, cuts and frying'] };
+  let h = `<h3>Quality</h3><p class="dim">Every bag gets a quality from 1 to 100 %, one grade for every 10 %. Higher grades sell for more (${Math.round(QUALITY.priceLo * 100)}–${Math.round(QUALITY.priceHi * 100)} % of the base price) and finer buyers want them.</p>`;
+  for (const l of lines) if (l) {
+    const r = lineRecipe(l.i), q = estimateQ(l.i), p = qualityParts(l.i, r, q), pct = qualityPct(l.i, r, q);
+    h += `<p><b>Line ${l.i + 1}:</b> about ${pct} % · grade ${gradeOf(pct)} <span class="grade">${gradeBar(gradeOf(pct))}</span></p><table class="fin">` +
+      Object.keys(NAMES).map((k) => `<tr><td>${NAMES[k][0]} <small class="dim">${NAMES[k][1]}</small></td><td>${Math.round(p[k] * w[k] * 100)} of ${Math.round(w[k] * 100)}</td></tr>`).join('') + '</table>';
+  }
+  return h;
+}
 
 function tabProd() {
   const own = allRecipes().filter((r) => owns(r.id));
@@ -206,6 +226,7 @@ function tabProd() {
     h += `<p><b>Line ${l.i + 1}:</b> ${cur.n} <span class="dim">(up to ${topPrice(cur)} a bag)</span></p><div class="seg">` +
       own.map((r) => `<button data-a="recipe" data-l="${l.i}" data-t="${r.id}" class="${cur.id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
   }
+  h += qualitySection();
   // Next 14: recepten låses upp i trädet (fliken Skills). Ett recept är ditt när alla dess delar är upplåsta.
   h += '<h3>Recipes</h3><p class="dim">A recipe is yours as soon as all its parts are unlocked under Skills.</p><table class="fin parts">' + RECIPES.filter((r) => r.price).map((r) => {
     const miss = ['variety', 'cut', 'fry', 'flavor', 'bag'].filter((k) => !partOpen(k, r[k])).map((k) => SKILL_TREE.find((n) => n.part && n.part[0] === k && n.part[1] === r[k])).filter(Boolean);
@@ -233,11 +254,11 @@ function tabWhole() {
   const day = gameDay();
   let h = `<h3>Reputation ${G.rep} / 100</h3><div class="pb"><i style="width:${G.rep}%"></i></div><p class="dim">Wholesalers pay ${Math.round((WHOLESALE.premium - 1) * 100)}–${Math.round((WHOLESALE.premium + 0.25 - 1) * 100)} % more per bag than the shops, when you deliver on time. A missed delivery costs ${WHOLESALE.repLoss} reputation.</p>`;
   h += '<h3>Cartons in storage</h3>' + (cartonTotal()
-    ? '<table class="fin">' + Object.entries(G.cartons).map(([rid, c]) => `<tr><td>${recipeById(rid).n}</td><td>${c.n} <span class="dim">(quality ${Math.round(c.q * 100)} %)</span></td></tr>`).join('') + '</table>'
+    ? '<table class="fin">' + Object.entries(G.cartons).map(([rid, c]) => `<tr><td>${recipeById(rid).n}</td><td>${c.n} <span class="dim">(${Object.entries(c.gs || {}).sort((a, b) => b[0] - a[0]).map(([g, n]) => `${n} × grade ${g}`).join(', ')})</span></td></tr>`).join('') + '</table>'
     : `<p class="dim">No cartons yet. Put the crate in packing mode below, then hold E at the packing table next to the crate. A carton holds ${CARTON.size} bags of the same recipe.</p>`);
   h += '<h3>Your orders</h3>' + (G.deals.length ? '<table class="fin parts">' + G.deals.map((d) => {
     const have = cartonsOf(d.rid), late = day >= d.due;
-    return `<tr><td><b>${d.buyer}</b>: ${d.n} × ${recipeById(d.rid).n}<small class="${late ? 'bad' : 'dim'}">Deliver by the end of day ${d.due} · ${money(d.ppc)} per carton · you have ${have}</small></td>` +
+    return `<tr><td><b>${d.buyer}</b>: ${d.n} × ${recipeById(d.rid).n}<small class="${late ? 'bad' : 'dim'}">Deliver by the end of day ${d.due} · ${money(d.ppc)} per carton at grade 4, more for better · you have ${have}</small></td>` +
       `<td><button data-a="deliverdeal" data-t="${d.id}" ${have < d.n ? 'disabled' : ''}>Deliver</button></td></tr>`;
   }).join('') + '</table>' : '<p class="dim">No accepted orders.</p>');
   h += '<h3>Offers</h3>' + (G.offers.length ? '<table class="fin parts">' + G.offers.map((o) =>
@@ -372,7 +393,7 @@ function priceChart(hist) {
 function tabMarket() {
   let h = `<h3>Supply and demand</h3><p class="dim">Each recipe has a daily demand on the home market. Sell more than that and the price starts to fall, so it matters once you produce at industrial scale. Fancier recipes sell for more per bag but fewer people buy them. The market forgets about a day after you stop flooding it.</p>`;
   for (const r of ownedRecipes()) {
-    const D = demandOf(r.id), f = marketMult(r.id), hist = historyOf(r.id), base = bagPrice(1, recipeMult(r));
+    const D = demandOf(r.id), f = marketMult(r.id), hist = historyOf(r.id), base = bagPrice(1, recipeMult(r) * QUALITY.priceHi);
     h += `<h4>${r.n}</h4><table class="fin"><tr><td>Price now <small class="dim">top-quality bag, before sales bonuses</small></td><td><span class="${priceClass(f)}">${pct(f)}</span> · ${money(Math.round(base * f))} a bag</td></tr>` +
       `<tr><td>Demand</td><td>${fmt(D)} bags a day</td></tr><tr><td>You sell <small class="dim">rolling rate</small></td><td>${fmt(rateOf(r.id))} a day · ${fmt(soldToday(r.id))} today</td></tr></table>` +
       soldChart(r.id, D, hist) + priceChart(hist);
@@ -400,7 +421,7 @@ function tabExport() {
   for (const [id, mk] of Object.entries(EXPORT.markets)) {
     const hot = hotRecipe(id), pl = planLoad(id), fee = price(mk.fee);
     h += `<tr><td><b>${mk.n}</b> <span class="dim">· ${secs(mk.trip)} each way · transport ${money(fee)}</span>` +
-      mk.likes.map((rid) => `<small>${rid === hot ? '<span class="ok">★ ' : ''}${recipeById(rid).n}${rid === hot ? '</span>' : ''} <span class="dim">· ${money(exportPrice(id, rid, 1))} a carton · you have ${cartonsOf(rid)}</span></small>`).join('') + '</td>' +
+      mk.likes.map((rid) => `<small>${rid === hot ? '<span class="ok">★ ' : ''}${recipeById(rid).n}${rid === hot ? '</span>' : ''} <span class="dim">· ${money(exportPrice(id, rid, 1))} a carton at your grade · you have ${cartonsOf(rid)}</span></small>`).join('') + '</td>' +
       `<td><button data-a="send" data-t="${id}" ${!pl.n || !freeTrucks() || G.money < fee ? 'disabled' : ''}>${pl.n ? `Send ${pl.n} · ${money(pl.pay - fee)} net` : 'No cartons'}</button></td></tr>`;
   }
   return h + '</table>';
@@ -614,7 +635,7 @@ export function updateHUD(dt) {
   $('hBags').textContent = G.sold;
   $('hClass').textContent = myClass() ? CLASSES[myClass()].n : '–';
   $('hInv').textContent = `${session.carry.length}/${carryCap()}`;
-  $('hQ').textContent = G.qs.length ? Math.round((G.qs.reduce((a, b) => a + b, 0) / G.qs.length) * 100) + ' %' : '–';
+  $('hQ').textContent = G.qs.length ? `${recentPct()} % · grade ${gradeOf(recentPct())}` : '–'; // Next 19
   const [a, b] = goal();
   $('gTitle').textContent = a; $('gTxt').textContent = b;
   const broken = [];

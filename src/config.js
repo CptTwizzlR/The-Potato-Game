@@ -77,7 +77,7 @@ export const TIERS = [
   { n: 'Manual' },
   { n: 'Used', mul: 1, brk: 1 / 30, spd: 1, q: 0.95, d: 'Cheap but breaks down often' },
   { n: 'New', mul: 4, brk: 1 / 100, spd: 0.8, q: 0.98, d: 'Breaks down sometimes, a bit faster' },
-  { n: 'Industrial', mul: 12, brk: 1 / 500, spd: 0.6, q: 1, d: 'Almost never breaks down, fastest' },
+  { n: 'Industrial', mul: 12, brk: 1 / 300, spd: 0.6, q: 1, d: 'Almost never breaks down, fastest' },
 ];
 
 // Reservdelar. Varje station har 2–3 delar (parts i STATIONS) som kan gå sönder.

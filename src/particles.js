@@ -34,6 +34,9 @@ export function emit(x, y, z, m, n, o) {
     p.life = p.max = o.life;
     p.size = o.size;
     p.grow = o.grow || 0;
+    // En återanvänd partikel behöll sin gamla storlek (t.ex. en stor ångpuff) i en bildruta,
+    // så att en jättelik fläck blinkade till framför kameran (Otto). Börja alltid från rätt storlek.
+    p.m.scale.setScalar(p.grow ? 0.001 : p.size);
   }
 }
 

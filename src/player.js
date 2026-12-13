@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
-import { session } from './state.js';
+import { session, G } from './state.js';
 import { OFFICE, PLACE } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass } from './logic.js';
+import { isAuto, act, myClass, handCap } from './logic.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { closePanel } from './ui.js';
@@ -26,6 +26,38 @@ armL.geometry.translate(0, -0.33, 0); armR.geometry.translate(0, -0.33, 0);
 mesh(new THREE.SphereGeometry(0.2, 14, 10), skin, 0, 1.72, 0, body);
 mesh(new THREE.SphereGeometry(0.23, 14, 8, 0, 6.283, 0, 1.57), mat.yel, 0, 1.8, 0, body);
 cyl(0.3, 0.3, 0.03, mat.yel, 0, 1.8, -0.03, body);
+
+// Bärredskap i händerna (korg, trälåda) och ryggsäckar på ryggen. Kroppens framsida är -z.
+// HOLD: var varorna ligger: f = avstånd framåt, y = höjd, cols × rows per lager.
+const HOLD = [
+  { f: 0.5, y: 1.0, cols: 1, rows: 1, dx: 0, dz: 0 },
+  { f: 0.5, y: 0.93, cols: 3, rows: 2, dx: 0.12, dz: 0.12 },
+  { f: 0.55, y: 0.9, cols: 4, rows: 3, dx: 0.12, dz: 0.11 },
+];
+const wicker = M(0xb08a52, { roughness: 0.95 }), plank = M(0xa87b4a, { roughness: 0.9 }), canvas = [M(0x4f6b3a, { roughness: 0.9 }), M(0x7a3b2a, { roughness: 0.9 }), M(0x3b4f6b, { roughness: 0.9 })];
+const holders = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+{ // korg: rund flätad korg med handtag
+  const b = holders[1], basket = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.16, 16, 1, true), wicker);
+  basket.material.side = THREE.DoubleSide; basket.position.set(0, 0.92, -0.5); b.add(basket);
+  const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.19, 16), wicker); bottom.rotation.x = -Math.PI / 2; bottom.position.set(0, 0.84, -0.5); b.add(bottom);
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.015, 6, 20, Math.PI), wicker); handle.position.set(0, 1.0, -0.5); b.add(handle);
+  // trälåda: fyra sidor och botten
+  const c = holders[2], W = 0.56, D = 0.44, Hh = 0.2, y = 0.9, z = -0.55;
+  box(W, 0.02, D, plank, 0, y - Hh / 2 + 0.01, z, c);
+  box(W, Hh, 0.02, plank, 0, y, z - D / 2, c); box(W, Hh, 0.02, plank, 0, y, z + D / 2, c);
+  box(0.02, Hh, D, plank, -W / 2, y, z, c); box(0.02, Hh, D, plank, W / 2, y, z, c);
+}
+holders.forEach((h) => { h.visible = false; body.add(h); });
+// ryggsäckar: större för varje nivå
+const packs = [null, [0.34, 0.4, 0.16], [0.4, 0.52, 0.2], [0.46, 0.7, 0.26]].map((d, i) => {
+  const g = new THREE.Group();
+  if (d) {
+    box(d[0], d[1], d[2], canvas[i - 1], 0, 1.2, 0.16 + d[2] / 2, g);
+    box(d[0] * 0.8, d[1] * 0.3, 0.06, canvas[i - 1], 0, 1.2 - d[1] * 0.2, 0.19 + d[2], g); // ficka
+    box(0.05, 0.5, 0.03, mat.dark, -0.17, 1.25, -0.17, g); box(0.05, 0.5, 0.03, mat.dark, 0.17, 1.25, -0.17, g); // remmar
+  }
+  g.visible = false; body.add(g); return g;
+});
 
 // Next 7f: klassfigurerna från Blender (players.glb: Worker, Manager, Farmer med LegL/R, ArmL/R, Head).
 // Den procedurella gubben syns tills modellen har laddats och klassen är vald.
@@ -80,13 +112,18 @@ export function updatePlayer(dt) {
   legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw + st; armR.rotation.x = sw + st;
   body.position.set(P.x, 0, P.z); body.rotation.y = P.yaw;
   // det man bär hålls framför spelaren, staplat
-  const c = session.carry;
+  // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
+  const c = session.carry, lv = G.equip.carry, H = HOLD[lv];
   if (c.length) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
+  holders.forEach((h, i) => { h.visible = i === lv && c.length > 0; });
+  packs.forEach((m, i) => { m.visible = i === (G.equip.pack || 0); });
   const fx2 = -Math.sin(P.yaw), fz2 = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
   c.forEach((it, i) => {
-    const col = (i % 3) - 1, row = Math.floor(i / 3);
+    if (i >= handCap()) { it.g.visible = false; return; } // i ryggsäcken
+    const col = (i % H.cols) - (H.cols - 1) / 2, row = Math.floor(i / H.cols) % H.rows, layer = Math.floor(i / (H.cols * H.rows));
+    const f = H.f + (row - (H.rows - 1) / 2) * H.dz, r = col * H.dx;
     it.g.visible = true; it.g.rotation.set(0, P.yaw, 0);
-    it.g.position.set(P.x + fx2 * 0.5 + rx2 * col * 0.2, 1.0 + row * 0.12, P.z + fz2 * 0.5 + rz2 * col * 0.2);
+    it.g.position.set(P.x + fx2 * f + rx2 * r, H.y + layer * 0.1, P.z + fz2 * f + rz2 * r);
   });
 
   // närmaste station eller kontoret

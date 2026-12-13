@@ -13,7 +13,7 @@ import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBloc
 import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
-import { QUALITY, BUYERS, SALES, SEASON } from './config.js';
+import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { repOf, boughtToday, takes, exclusive, contractOf, canReach, contractOffer } from './sales.js';
 
@@ -74,6 +74,11 @@ function equipTable() {
   const next = CARRY.map((c, i) => [c, i]).filter(([, i]) => i > cur);
   if (pend) h += `<p class="ok">${CARRY[pend.lv].n} on its way · ${eta(pend)}</p>`;
   else if (next.length) h += '<div class="seg">' + next.map(([c, i]) => `<button data-a="carry" data-v="${i}" ${G.money < price(c.price) ? 'disabled' : ''}>${c.n} (carry ${c.cap}) · ${money(price(c.price))}</button>`).join('') + '</div>';
+  // Ryggsäckar: egen plats, går att ha samtidigt som korg eller låda
+  const bp = G.equip.pack || 0, bpend = G.orders.find((o) => o.kind === 'pack'), bnext = BACKPACKS.map((c, i) => [c, i]).filter(([, i]) => i > bp);
+  h += `<p class="dim">Backpack: ${bp ? `${BACKPACKS[bp].n.toLowerCase()}, ${BACKPACKS[bp].cap} more` : 'none'}. A backpack works together with the basket or crate.</p>`;
+  if (bpend) h += `<p class="ok">${BACKPACKS[bpend.lv].n} on its way · ${eta(bpend)}</p>`;
+  else if (bnext.length) h += '<div class="seg">' + bnext.map(([c, i]) => `<button data-a="bpack" data-v="${i}" ${G.money < price(c.price) ? 'disabled' : ''}>${c.n} (+${c.cap}) · ${money(price(c.price))}</button>`).join('') + '</div>';
   return h;
 }
 
@@ -112,6 +117,7 @@ function orderList() {
   return '<table class="fin">' + G.orders.map((o) => o.kind === 'potatoes'
     ? `<tr><td>${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes <span class="dim">· ${SUPPLIERS[o.sup || 'local'].n}</span></td><td>${eta(o)}</td></tr>`
     : o.kind === 'carry' ? `<tr><td>${CARRY[o.lv].n}</td><td>${eta(o)}</td></tr>`
+    : o.kind === 'pack' ? `<tr><td>${BACKPACKS[o.lv].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
@@ -525,6 +531,7 @@ export function initUI() {
     if (a === 'tktest') { act('testRecipe', { r: tk, name: tkName }); tkName = ''; }
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
+    if (a === 'bpack') act('buyPack', { lv: v });
     if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(`Moving to the ${session.moving.toLowerCase()}…`); } }
     if (a === 'belt') act('buyBelt', { line: +b.dataset.l });
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }

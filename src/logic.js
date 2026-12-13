@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras } from './world.js';
 import { setTier } from './machines.js';
@@ -120,7 +120,8 @@ function repairStep(s, dt) {
 
 const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < ITEM_GAP + 0.05);
 export const hasBelt = (line) => !!G.lines[line.i].belt;
-export const carryCap = () => CARRY[G.equip.carry].cap;
+export const handCap = () => CARRY[G.equip.carry].cap; // det som syns i händerna (korg eller låda)
+export const carryCap = () => handCap() + BACKPACKS[G.equip.pack || 0].cap; // plus ryggsäcken
 
 // ---------- hyllor och bärande ----------
 // Varorna på en hylla läggs i ett litet rutnät.
@@ -247,7 +248,7 @@ function dropNear(it, x, z) {
   it.g.position.set(x, 0.12, z);
   loose.push(it);
 }
-const fullMsg = () => toast(`Your hands are full (${carryCap()}). Buy a basket or crate at the office computer.`);
+const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 function qAction(s) {
   const c = session.carry;
   if (s && s.k === 0 && manualStation(s)) { // potatissäcken
@@ -407,6 +408,7 @@ function deliver() {
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
+    if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
     if (o.kind === 'supply') {
@@ -830,6 +832,13 @@ export function act(type, a = {}) {
       if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry') || G.money < price(c.price)) return;
       spend('equipment', price(c.price));
       G.orders.push({ kind: 'carry', lv, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
+    }
+    case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
+      const lv = a.lv, c = BACKPACKS[lv];
+      if (!c || lv <= (G.equip.pack || 0) || G.orders.some((o) => o.kind === 'pack') || G.money < price(c.price)) return;
+      spend('equipment', price(c.price));
+      G.orders.push({ kind: 'pack', lv, eta: G.time + DELIVERY.equipment });
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
     }
     case 'buyBelt': { // transportband för en linje, levereras och monteras som en maskin

@@ -332,3 +332,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-13: Startmenyn har nu Continue, New game och Load game (Ottos önskemål). New game väljer sparplats (en använd plats ersätts efter en extra bekräftelse) och sedan klass och kamera. Load game listar sparade företag och kan ta bort dem.
 - 2026-12-13: Next 21 handverktyg (skärmaskin, vevad skalare, flera frityrkorgar, vevad kryddslunga) inlagt i roadmapen på Ottos begäran.
 - 2026-12-13: Next 21 utvecklad med Otto: verktyg per station med priser och satsstorlek, vevning i takt, slitage och byte, och verktygen är valfria.
+- 2026-12-13: Bära (Ottos önskemål): korgen och trälådan syns i händerna med potatisarna i. Nya ryggsäckar (`BACKPACKS` i config.js: +5, +10, +20) köps under Purchasing och går att kombinera med korg eller låda. Det som inte får plats i händerna ligger i ryggsäcken.

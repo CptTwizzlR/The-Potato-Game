@@ -299,6 +299,13 @@ export const CARRY = [
   { n: 'Basket', cap: 5, price: 15 },
   { n: 'Wooden crate', cap: 12, price: 45 },
 ];
+// Ryggsäckar (Otto): en egen plats som går att kombinera med korg eller trälåda. cap = extra potatisar.
+export const BACKPACKS = [
+  { n: 'No backpack', cap: 0, price: 0 },
+  { n: 'Small backpack', cap: 5, price: 25 },
+  { n: 'Hiking backpack', cap: 10, price: 60 },
+  { n: 'Expedition pack', cap: 20, price: 140 },
+];
 export const BELT_COST = 150; // transportband för en linje, köps i maskinbutiken
 export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
 export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn

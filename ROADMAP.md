@@ -182,13 +182,16 @@ Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 D
 - [x] Vibration vid till exempel haveri och färdig påse, om webbläsaren stöder det.
 - **Klart när:** man kan spela en hel dag med bara en DualSense ansluten (USB eller Bluetooth).
 
-### Next 14 – Research tree för recept och tekniker
-Otto 2026-12-12: recepten och liknande ska bli ett skill/research tree. Byggs när Otto säger kör.
-- [ ] Ett träd på datorn (egen flik) där noder låses upp i ordning: snitt (tunna, räfflade), fritering (kettle), kryddor, potatissorter, maxipåsar och färdiga recept.
-- [ ] Noder kostar forskningspoäng, som man får av sålda påsar och försök i testköket, och ibland pengar.
-- [ ] Grenar, till exempel Smak (kryddor), Teknik (snitt och fritering), Råvara (sorter och odling) och Förpackning (påsar och kartonger). Vissa noder kräver noder från två grenar.
+### Next 14 – Färdigheter och research tree
+Otto 2026-12-12: recepten och liknande ska bli ett skill/research tree. Otto 2026-12-13: erfarenheten kommer från att man gör saker många gånger, "learn by doing" (som färdigheterna i Skyrim). Byggs när Otto säger kör.
+- [ ] Varje steg i fabriken är en färdighet: tvätt, skalning, skivning, fritering, kryddning, paketering, försäljning, reparation och odling. Man får erfarenhet (XP) i en färdighet varje gång man gör det steget för hand, till exempel när man skalar en potatis.
+- [ ] Färdigheterna går upp i nivå. Varje nivå kräver lite mer XP än den förra, så de första nivåerna kommer snabbt och de sista tar tid.
+- [ ] Nivåerna ger små fördelar i den färdigheten, till exempel att man skalar snabbare, får jämnare skivor (bättre kvalitet) eller lagar maskiner snabbare.
+- [ ] Varje nivå ger också en poäng att lägga i trädet på kontorsdatorn (egen flik). Noderna sitter i grenar per färdighet: skivningens gren låser upp tunna och räfflade snitt, friteringens gren kettle-chips, kryddningens gren nya kryddor, paketeringens gren maxipåsar och så vidare. Vissa noder kräver en viss nivå i färdigheten.
+- [ ] Maskiner ger mindre XP än handarbete men inte noll, så att man kan fortsätta utvecklas när fabriken är automatiserad. Exakta tal i `config.js`.
+- [ ] Erfarenheten är per spelare (G.players), så att varje spelare i multiplayer har sina egna färdigheter. Worker-klassens bonus kan ge lite mer XP i fabriken och Farmer mer i odlingen.
 - [ ] Dagens receptköp och testköket flyttas in i trädet. Gamla sparningar får de noder som motsvarar det man redan äger.
-- **Klart när:** man väljer själv i vilken ordning man utvecklar sortimentet, och valen märks i vad man kan tillverka.
+- **Klart när:** man blir märkbart bättre på det man gör ofta, och val i trädet styr vad fabriken kan tillverka.
 
 ### Next 15 – Förbrukning: krydda och frityrolja
 Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas eller rengöras. Byggs när Otto säger kör.
@@ -255,3 +258,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-12: Ljuset i skjulet omgjort för Blender-modellerna: varmt miljöljus (PMREM i engine.js), glödlampor som spotlights med mjuka skuggor och snett dagsljus genom bakväggens fönster.
 - 2026-12-12: Next 13 klar: handkontroll i `src/gamepad.js`. Knapparna skickar samma tangenthändelser som tangentbordet (✕ = E, □ = Q, △ = F, ○ = Esc, R3/pekplatta = V, Create = T), spakarna ger analog gång och kamera, styrkorset styr menyerna och L1/R1 byter flik. Prompter visar DualSense-symboler när kontrollen används. Vibration vid haveri och såld påse. Inställningar i `PAD` i config.js.
 - 2026-12-13: Next 16 marknad med utbud och efterfrågan inlagt i roadmapen på Ottos begäran, inte byggt.
+- 2026-12-13: Next 14 omskriven på Ottos begäran: erfarenhet per färdighet från att göra saker (learn by doing), nivåer ger poäng till trädet på datorn. Inte byggt.

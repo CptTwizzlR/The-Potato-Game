@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BENCH_POS, toolSlot } from './benchfx.js';
 import { M, mat, rnd, clamp } from './engine.js';
-import { BELT_Y, FRY_IDEAL, VARIETIES } from './config.js';
+import { BELT_Y, FRY_IDEAL, FRY_ZONE, VARIETIES } from './config.js';
 import { bagMats } from './world.js';
 import { POT, potatoMat, potatoMesh } from './models.js';
 
@@ -22,7 +22,11 @@ export function fryColor(t, ideal = FRY_IDEAL) {
     ? C_PALE.clone().lerp(C_GOLD, clamp(t / ideal, 0, 1))
     : C_GOLD.clone().lerp(C_BURNT, clamp((t - ideal) / 3.5, 0, 1));
 }
-export const fryQuality = (t, ideal = FRY_IDEAL) => clamp(1 - Math.abs(t - ideal) / 3, 0.1, 1);
+// I det gröna fältet (FRY_ZONE) blir chipsen bäst, närmast mitten allra bäst. Utanför sjunker kvaliteten.
+export function fryQuality(t, ideal = FRY_IDEAL) {
+  const d = Math.abs(t - ideal);
+  return d <= FRY_ZONE ? 1 + 0.04 * (1 - d / FRY_ZONE) : clamp(1 - (d - FRY_ZONE) / 2.5, 0.1, 1);
+}
 const varMats = {};
 const varMat = (v) => varMats[v] || (varMats[v] = M(VARIETIES[v].c, { roughness: 0.85 }));
 

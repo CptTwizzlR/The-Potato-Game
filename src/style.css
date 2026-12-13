@@ -32,6 +32,11 @@ h1,h2,h3,.big{font-family:'Barlow Condensed',system-ui,sans-serif;font-weight:70
 #prompt .pb i{display:block;height:100%;background:var(--y)}
 #prompt .rhy{position:relative;height:8px;background:#3a3d42;border-radius:4px;margin-top:6px}
 #prompt .rhy b{position:absolute;top:0;bottom:0;background:rgba(67,209,122,.55);border-radius:4px}
+#prompt .rhy.fryb{background:linear-gradient(90deg,#f0dc98,#e2a646 50%,#4a2810)}
+#prompt .rhy.fryb b{background:rgba(67,209,122,.75)}
+#side .qi{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.35}
+#side .qi b{font-weight:600}
+#side .qi b.ok{color:#43d17a}#side .qi b.bad{color:#ff6b5b}
 #prompt .rhy i{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:#fff;border-radius:2px}
 #keys{left:12px;bottom:12px;font-size:13px;color:#d6d3c8;background:var(--p);padding:6px 10px;border-radius:4px}
 #keys b{color:var(--y)}

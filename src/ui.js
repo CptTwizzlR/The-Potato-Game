@@ -1,10 +1,10 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE } from './config.js';
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolFixCost, toolPending, packSteps, parcels, orderName, handCap } from './logic.js';
+import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -191,7 +191,7 @@ function tabShop() {
       }
       return `<div class="mrow"><div><b>${s.k + 1}. ${s.d.name}</b><small>${now}</small></div>${ctl}</div>`;
     }).join('');
-    h += `<p class="dim" style="margin-top:10px"><b>Hand tools</b> sit between your hands and a machine. You use them by pressing E in rhythm. They wear out but never break, and you never need one to buy a machine.</p>` + l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
+    h += `<p class="dim" style="margin-top:10px"><b>Hand tools</b> sit between your hands and a machine. You use them by pressing E when the moving line is in the green: better timing gives better quality. They wear out but never break, and you never need one to buy a machine.</p>` + l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
       const T = TOOLS[s.d.id], tl = s.data.tool, pend = toolPending(s), c = price(T.price), fry = s.d.id === 'fry', n = tl ? tl.n || 0 : 0;
       const st = !tl ? 'Not bought' : `${fry ? `${n} extra basket${n > 1 ? 's' : ''}` : 'Owned'}${s.data.tier ? ' · in storage while the machine runs' : ''} · ${Math.round(tl.w * 100)} % worn`;
       let ctl = '<div class="seg">';
@@ -609,10 +609,15 @@ function toolWear(s) {
   if (!t || t.w < 0.05) return '';
   return ` <span class="${t.w >= 0.8 ? 'bad' : 'dim'}">· tool ${Math.round(t.w * 100)} % worn</span>`;
 }
+// Strecket pendlar fram och tillbaka. Tryck E när det är i det gröna fältet.
 function rhythmBar(s) {
-  const since = performance.now() / 1000 - (s.lastCrank || -9), w = 2 * CRANK.beat;
-  const x = Math.min(1, since / w) * 100, lo = ((1 - CRANK.tol) / 2) * 100, hi = ((1 + CRANK.tol) / 2) * 100;
-  return `<div class="rhy"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(0)}%"></i></div>`;
+  const x = rhythmPos(s, performance.now() / 1000).x * 100, lo = ((1 - CRANK.zone) / 2) * 100, hi = ((1 + CRANK.zone) / 2) * 100;
+  return `<div class="rhy"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(1)}%"></i></div>`;
+}
+// Fritösens mätare: från rått (vänster) till bränt (höger), det gröna fältet är perfekt gyllene.
+function fryBar(t, ideal) {
+  const w = ideal * 2, x = Math.min(1, t / w) * 100, lo = ((ideal - FRY_ZONE) / w) * 100, hi = ((ideal + FRY_ZONE) / w) * 100;
+  return `<div class="rhy fryb"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(1)}%"></i></div>`;
 }
 function fryPrompt(s, fit, room, sep, svc, tail) {
   const bk = fryBaskets(s), id = (b) => fryIdeal(b.it.r);
@@ -623,7 +628,8 @@ function fryPrompt(s, fit, room, sep, svc, tail) {
   else if (bk.some((b) => b.it && !b.down)) q = room ? '<b>Q</b> take the fried chips' : 'The chips are done. Your hands are full.';
   else if (bk.some((b) => b.it && b.down)) q = '<b>Q</b> lift a basket early';
   else q = 'Bring slices and press Q';
-  return `${q}${sep}<span class="dim">Baskets</span> ${parts} <span class="dim">(best around ${fryIdeal(lineRecipe(s.line.i)).toFixed(1)} s)</span>${toolWear(s)}${svc}${tail}`;
+  const bars = bk.filter((b) => b.it && b.down).map((b) => fryBar(b.t, id(b))).join('');
+  return `${q}${sep}<span class="dim">Baskets</span> ${parts} <span class="dim">(lift when the line is in the green)</span>${toolWear(s)}${svc}${tail}${bars}`;
 }
 
 function promptText() {
@@ -646,8 +652,9 @@ function promptText() {
     const rid = packable(s.line);
     const pk = s.line.pk || { step: 0 }, N = CARTON.size, st = pk.step || 0;
     const what = st === 0 ? `fold a carton for ${recipeById(rid || 'classic').n}` : st <= N ? `put bag ${st} of ${N} in the carton` : st === N + 1 ? 'close the flaps' : 'tape it shut';
-    return rid ? `<b>Hold or tap E</b> ${what} <span class="dim">(${CARTON.size} bags of one recipe)</span><div class="pb"><i style="width:${Math.round((st / packSteps()) * 100)}%"></i></div>`
-      : `Packing table: needs ${CARTON.size} bags of one recipe in the crate <span class="dim">(${s.line.crate.length} bags now)</span>`;
+    const sellNote = `<br><span class="dim">Packed cartons: ${cartonTotal()} in storage · sell them at the office computer (Wholesale or Export)</span>`;
+    return rid ? `<b>Hold or tap E</b> ${what} <span class="dim">(${CARTON.size} bags of one recipe)</span>${sellNote}<div class="pb"><i style="width:${Math.round((st / packSteps()) * 100)}%"></i></div>`
+      : `Packing table: needs ${CARTON.size} bags of one recipe in the crate <span class="dim">(${s.line.crate.length} bags now)</span>` + sellNote;
   }
   const c = session.carry, room = c.length < carryCap(), belt = hasBelt(s.line);
   const fit = c.filter((it) => it.stage === s.k - 1).length;
@@ -700,7 +707,7 @@ function promptText() {
   if (belt) { // handarbete vid bandet: varorna kommer själva
     if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${svc}${tail}`;
   } else {
-    if (s.ready) return room ? `<b>Q</b> take the ${nm(s.k)}${tail}` : `The ${nm(s.k)} is ready. Your hands are full.${tail}`;
+    if (s.ready) return room ? `<b>Q</b> take the ${nm(s.k)} <span class="dim">(${[s.ready, ...(s.rdy || [])].map((it) => `${itemPct(it)} %`).join(', ')})</span>${tail}` : `The ${nm(s.k)} is ready. Your hands are full.${tail}`;
     const where = crankTool(s) ? `in the ${TOOLS[s.d.id].n.toLowerCase()}` : 'on the bench';
     if (!s.busy) return fit ? `<b>Q</b> put ${crankTool(s) ? `${Math.min(fit, toolBatch(s))} × ${nm(s.k - 1)}` : `the ${nm(s.k - 1)}`} ${where}${svc}${tail}` : `${s.d.name}: bring a ${nm(s.k - 1)} and press Q to put it ${where}${svc}${tail}`;
   }
@@ -708,11 +715,11 @@ function promptText() {
     const n = 1 + s.more.length, b = toolBatch(s), T = TOOLS[s.d.id];
     const add = !belt && fit && s.prog === 0 && n < b ? `${sep}<b>Q</b> add ${Math.min(fit, b - n)} more` : '';
     const idle = performance.now() / 1000 - (s.lastCrank || -9) > 1.5, r = s.rhy;
-    const rt = idle || !r || r.first ? '' : r.eff >= 1 ? ' <span class="ok">good rhythm</span>' : r.fast ? ' <span class="bad">too fast</span>' : ' <span class="bad">too slow</span>';
-    return `<b>Tap E</b> in rhythm to use the ${T.n.toLowerCase()} <span class="dim">(${n}/${b})</span>${rt}${add}${toolWear(s)}${svc}${tail}${rhythmBar(s)}${bar}`;
+    const rt = idle || !r ? '' : r.hit ? ' <span class="ok">hit!</span>' : r.early ? ' <span class="bad">too early</span>' : ' <span class="bad">too late</span>';
+    return `<b>Tap E</b> when the line is in the green to use the ${T.n.toLowerCase()} <span class="dim">(${n}/${b})</span>${rt}${add}${toolWear(s)}${svc}${tail}${rhythmBar(s)}${bar}`;
   }
   if (s.k === 3) return s.frying
-    ? `<b>Keep holding E</b>, release to lift <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span> <span class="dim">(best around ${fryIdeal(s.busy.r).toFixed(1)} s)</span>`
+    ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdeal(s.busy.r))}`
     : '<b>Hold E</b> to lower the basket into the oil' + tail;
   if (s.d.id === 'pase' && s.busy && !belt) { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }
   return `<b>Hold E</b> to ${s.d.verb.toLowerCase()}${tail}${bar}`;
@@ -726,7 +733,9 @@ function renderSideHud() {
   const c = session.carry, cap = carryCap(), n = c.length;
   const byStage = {};
   for (const it of c) byStage[it.stage] = (byStage[it.stage] || 0) + 1;
-  const parts = Object.entries(byStage).map(([st, k]) => `${k} ${k > 1 ? PLURAL[st] : STAGE_NAMES[st]}`).join(' · ');
+  const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
+  const parts = n <= 8 ? c.slice().sort((a, b) => a.stage - b.stage || b.q - a.q).map((it) => `<div class="qi"><span>${cap1(STAGE_NAMES[it.stage])}</span><b class="${itemPct(it) >= 70 ? 'ok' : itemPct(it) < 40 ? 'bad' : ''}">${itemPct(it)} %</b></div>`).join('')
+    : Object.entries(byStage).map(([st, k]) => { const its = c.filter((it) => it.stage === +st); return `${k} ${k > 1 ? PLURAL[st] : STAGE_NAMES[st]} <span class="dim">(${Math.min(...its.map(itemPct))}–${Math.max(...its.map(itemPct))} %)</span>`; }).join(' · ');
   const cells = cap <= 40 ? `<div class="cells">${Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'on' : ''}${i === handCap() ? ' bp' : ''}"></i>`).join('')}</div>` : `<div class="pb"><i style="width:${Math.round((n / cap) * 100)}%"></i></div>`;
   const carry = `<div class="box side"><small>Carrying</small><div class="cnt"><b class="big">${n}</b><span>/ ${cap}</span></div>${cells}<div class="dim">${n ? parts : 'Empty hands'}</div></div>`;
   const os = G.orders.slice().sort((a, b) => a.eta - b.eta);

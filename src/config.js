@@ -164,6 +164,8 @@ export const CRATE_SIZE = 30;
 export const BELT_SPEED = 3;
 export const BELT_Y = 0.75; // bandets och hyllornas höjd (spelaren är ca 1,9 m)
 export const MAX_LEVEL = 4;
+export const FRY_ZONE = 0.6; // sekunder åt varje håll från det perfekta som är det gröna fältet (Otto: matcha strecket)
+export const POTATO_SPREAD = 0.08; // varje potatis får en egen kvalitet, ± så här mycket runt lagrets snitt
 export const FRY_IDEAL = 3.5; // sekunder i oljan för perfekt gyllene chips vid handfritering
 
 // Ekonomi
@@ -400,15 +402,17 @@ export const CONSUME = {
 // q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
 export const TOOLS = {
   in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Take 3 potatoes from the sack at once, washed clean.' },
-  skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank in rhythm: about twice as fast as by hand.' },
+  skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank when the line is in the green: about twice as fast as by hand.' },
   skiv: { n: 'Lever slicer', price: 18, batch: 2, time: 0.6, q: 1.05, wear: 1 / 150, d: 'Two potatoes at a time, one pull per press. Even slices, +5 % quality.' },
   fry: { n: 'Extra fry basket', price: 15, max: 2, q: 1, wear: 1 / 300, d: 'Each basket has its own timer. Drop slices in and lift each basket with Q.' },
   krydd: { n: 'Crank seasoner', price: 14, batch: 3, time: 0.5, q: 1.03, wear: 1 / 150, d: '3 batches at a time, evenly seasoned.' },
-  pase: { n: 'Scale and heat sealer', price: 20, batch: 2, time: 0.6, q: 1, wear: 1 / 150, d: '2 bags per round. Press E in rhythm to weigh and seal.' },
+  pase: { n: 'Scale and heat sealer', price: 20, batch: 2, time: 0.6, q: 1, wear: 1 / 150, d: '2 bags per round. Press E on the green to weigh and seal.' },
 };
 // Veva i takt: beat = sekunder mellan trycken som ger full fart, tol = tillåten avvikelse (andel),
 // slow = farten när man är helt ur takt. Slitet verktyg: wornSpeed och wornQ vid 100 % slitage. fix = andel av priset för att byta delar.
-export const CRANK = { beat: 0.38, tol: 0.35, slow: 0.35, wornSpeed: 0.5, wornQ: 0.9, fix: 0.35 };
+export const CRANK = { sweep: 0.75, zone: 0.3, slow: 0.35, hitQ: 1.04, missQ: 0.88, wornSpeed: 0.5, wornQ: 0.9, fix: 0.35 };
+// Taktmätaren (Otto): strecket pendlar fram och tillbaka, sweep = sekunder för en väg över mätaren, zone = gröna fältets bredd (andel).
+// Varje tryck mäter hur nära mitten strecket var. Snittet över satsen ger kvaliteten: hitQ vid perfekt, missQ om alla missar.
 
 // Hopp (□ eller mellanslag): fart uppåt i m/s och tyngdkraft i m/s².
 export const JUMP = { v: 4.2, g: 14 };

@@ -279,6 +279,17 @@ export function buildLine(i) {
   line.pack = { pack: true, line, sx: px, sz: line.z + 3.4, x: px };
   line.cartonG = new THREE.Group(); line.cartonG.position.set(px + 1.1, 0, 0.9); g.add(line.cartonG);
   line.cartonMat = cardboard;
+  // Skylt vid kartongstapeln (Otto): kartongerna säljs bara via kontorsdatorn.
+  const sign = ctex(256, 112, (c, w, h) => {
+    c.fillStyle = '#f3f1ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#2b6cb0'; c.fillRect(0, 0, w, 30);
+    c.fillStyle = '#fff'; c.font = `700 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PACKED CARTONS', w / 2, 16);
+    c.fillStyle = '#222'; c.font = `600 21px ${FONT}`; c.fillText('Sold at the office computer', w / 2, 56);
+    c.fillStyle = '#555'; c.font = `500 19px ${FONT}`; c.fillText('Wholesale or Export tab', w / 2, 86);
+  });
+  const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.28), new THREE.MeshBasicMaterial({ map: sign }));
+  sm.position.set(px + 1.4, 1.75, 1.62); g.add(sm);
+  box(0.66, 0.3, 0.02, mat.dark, px + 1.4, 1.75, 1.605, g);
+  box(0.04, 1.75, 0.04, mat.dark, px + 1.4, 0.875, 1.58, g);
   addCollider(px - 0.75, px + 0.75, z + 1.5, z + 2.5);
   g.add(ring(px, 3.4, 0.55));
 

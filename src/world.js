@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ } from './config.js';
 import { setTier } from './machines.js';
 import { buildTools, buildPackTable } from './benchfx.js';
 import { lineRecipe } from './recipes.js';
@@ -252,13 +252,16 @@ export function buildLine(i) {
 
   // Ingen potatissäck vid intaget längre (Otto): potatisarna hämtas från lagret längs väggen.
 
-  // försäljningslåda vid bandets slut
-  box(2.4, 0.3, 2.2, mat.wood, CRATE_X, 0.15, 0, g);
-  const cb = M(0xc49a63, { roughness: 0.95 });
-  box(2.2, 1, 0.08, cb, CRATE_X, 0.8, 1.05, g); box(2.2, 1, 0.08, cb, CRATE_X, 0.8, -1.05, g);
-  box(0.08, 1, 2.1, cb, CRATE_X + 1.1, 0.8, 0, g); box(0.08, 0.7, 2.1, cb, CRATE_X - 1.1, 0.65, 0, g);
+  // Säljbord vid bandets slut (Otto): ett öppet packbord med låg kant, så att man ser påsarna som ska säljas.
+  const tw = 2.4, td = 2.0, ty = 0.82;
+  box(tw, 0.06, td, mat.wood, CRATE_X, ty, 0, g);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.08, ty, 0.08, mat.wood, CRATE_X + a * (tw / 2 - 0.08), ty / 2, b * (td / 2 - 0.08), g);
+  box(tw - 0.2, 0.04, td - 0.2, mat.wood, CRATE_X, 0.2, 0, g); // hyllplan under bordet
+  const rim = M(0xc49a63, { roughness: 0.95 });
+  for (const b of [-1, 1]) box(tw, 0.1, 0.05, rim, CRATE_X, ty + 0.08, b * (td / 2 - 0.025), g);
+  for (const a of [-1, 1]) box(0.05, 0.1, td, rim, CRATE_X + a * (tw / 2 - 0.025), ty + 0.08, 0, g);
   // Otto: ingen osynlig vägg längs hela linjen. Bara lådan, borden/maskinerna och bandet (om det finns) stoppar.
-  addCollider(CRATE_X - 1.25, CRATE_X + 1.25, z - 1.15, z + 1.15);
+  addCollider(CRATE_X - 1.25, CRATE_X + 1.25, z - 1.05, z + 1.05);
   for (const x of STATION_X.slice(0, 6)) addCollider(x - 0.8, x + 0.8, z - 0.9, z + 1.4); // IN- och OUT-ytorna får egna i buildSurf
   line.beltCol = [BELT_START - 0.1, BELT_END + 0.5, z - 0.45, z + 0.45];
 
@@ -285,7 +288,7 @@ export function buildLine(i) {
   g.add(ring(px, 3.4, 0.55));
 
   // lasthylla för färdiga påsar (Otto): två hyllplan i trä med en skylt, påsarna läggs ut i logic.js
-  const hx = CRATE_X + BAG_SHELF.dx, hz = BAG_SHELF.z;
+  const hx = CRATE_X + BAG_SHELF.dx, hz = bagShelfZ(i);
   for (const y of [0.36, 0.92]) box(1.7, 0.04, 0.5, mat.wood, hx, y, hz, g);
   for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, hx + a, 0.725, hz + b, g);
   box(1.7, 0.6, 0.02, mat.wood, hx, 1.15, hz + 0.25, g);

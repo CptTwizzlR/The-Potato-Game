@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, VARIETY_UNLOCK } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
@@ -183,7 +183,7 @@ function addToCrate(line, it) {
   return true;
 }
 function placeInCrate(line, g, k) {
-  g.position.set(CRATE_X - 0.75 + (k % 6) * 0.3, 0.45 + Math.floor(k / 18) * 0.12, line.z - 0.6 + (Math.floor(k / 6) % 3) * 0.6);
+  g.position.set(CRATE_X - 0.8 + (k % 6) * 0.32, 0.92 + Math.floor(k / 18) * 0.1, line.z - 0.55 + (Math.floor(k / 6) % 3) * 0.55); // på säljbordet
   g.rotation.set(-Math.PI / 2 + ((k * 37) % 7) * 0.05 - 0.15, 0, ((k * 53) % 9) * 0.08 - 0.32);
 }
 
@@ -329,7 +329,7 @@ function layoutShelf(line) {
   line.shelfItems.forEach((it, i) => {
     const t = Math.floor(i / 12), j = i % 12;
     it.g.visible = true; it.g.rotation.set(0, Math.PI, 0);
-    it.g.position.set(x0 - 0.65 + (j % 6) * 0.26, [0.94, 0.38][t] ?? 0.38, line.z + BAG_SHELF.z - 0.1 + Math.floor(j / 6) * 0.18);
+    it.g.position.set(x0 - 0.65 + (j % 6) * 0.26, [0.94, 0.38][t] ?? 0.38, line.z + bagShelfZ(line.i) - 0.1 + Math.floor(j / 6) * 0.18);
   });
 }
 function ensureShelf(line) {
@@ -341,21 +341,21 @@ function shelfQ(line) {
   ensureShelf(line);
   const c = session.carry, rec = shelfOf(line.i), room = BAG_SHELF.cap - rec.length;
   if (handHas(5) >= 0) {
-    if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them in the crate.`);
+    if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them on the sales table.`);
     let n = 0;
     for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5) {
       const it = c.splice(i, 1)[0];
       rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl }); line.shelfItems.push(it); n++;
     }
     layoutShelf(line); save();
-    return toast(`Put ${n} bag${n > 1 ? 's' : ''} on the shelf (${rec.length}/${BAG_SHELF.cap}). They keep until you put them in the crate to sell.`);
+    return toast(`Put ${n} bag${n > 1 ? 's' : ''} on the shelf (${rec.length}/${BAG_SHELF.cap}). They keep until you put them on the sales table to sell.`);
   }
   if (!rec.length) return toast('The bag shelf is empty. Put finished bags here with Q to sell them later.');
   if (invFull()) return fullMsg();
   let n = 0;
   while (rec.length && !invFull()) { rec.pop(); toHand(line.shelfItems.pop()); n++; }
   layoutShelf(line); save();
-  toast(`Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them in the crate to sell them.`);
+  toast(`Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them on the sales table to sell them.`);
 }
 
 function qAction(s, mode, look, aim) {
@@ -431,7 +431,7 @@ function qAction(s, mode, look, aim) {
   if (put && s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
     let n = 0;
     for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
-    if (n) { toast(`Put ${n} in the crate`); return; }
+    if (n) { toast(`Put ${n} on the sales table`); return; }
   }
   if (s && s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) { // maskin utan band: IN- och OUT-borden
     if (pick && s.out.length && !invFull()) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return; }

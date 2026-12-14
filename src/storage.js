@@ -8,7 +8,7 @@ import { STORAGE_UNITS, PLACE, VARIETIES } from './config.js';
 import { potStock } from './recipes.js';
 import { POT, potatoMat } from './models.js';
 
-const R = 0.075; // potatisarna i lagret är lite mindre än de man bär, så att de får plats
+const R = 0.11; // samma storlek som de potatisar man bär (Otto)
 const VCOL = { russet: 0x8a5a2c, yukon: 0xb8902c, sweet: 0xa8481e };
 let group = null, insts = {}, spots = [], cols = [], sig = '', withPot = false;
 // Platserna framför förvaringen där man hämtar potatis med Q (Otto: man bär dem själv till vågen).
@@ -25,12 +25,16 @@ export function unitPositions(list = G.storage) {
 // Punkter där potatisarna ligger i en förvaring (lokalt, botten först), lika många som kapaciteten.
 function unitSpots(id) {
   const out = [];
-  if (id === 'sack') {
-    for (let l = 0; out.length < 25; l++) for (const [a, b] of [[0, 0], [-0.15, -0.12], [0.15, -0.12], [-0.15, 0.12], [0.15, 0.12], [0, -0.24], [0, 0.24], [-0.27, 0], [0.27, 0]]) if (out.length < 25) out.push([a * (1 - l * 0.12), 0.12 + l * 0.12, b * (1 - l * 0.12)]);
-  } else if (id === 'pallet') {
-    for (let l = 0; out.length < 60; l++) for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) if (out.length < 60) out.push([-0.5 + i * 0.25 + (l % 2) * 0.06, 0.24 + l * 0.13, -0.36 + j * 0.24 + (l % 2) * 0.06]);
-  } else {
-    for (const y of [0.16, 0.78, 1.4]) for (let l = 0; l < 2; l++) for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) if (out.length < 150) out.push([-0.95 + i * 0.17 + l * 0.06, y + l * 0.13, -0.2 + j * 0.2 + l * 0.04]);
+  if (id === 'sack') { // en hög i säcken: mitten + sex runtom per lager, toppen sticker upp ur säcken
+    for (let l = 0; out.length < 25; l++) {
+      const r = 0.21 - l * 0.02, o = l * 0.5;
+      out.push([0, 0.11 + l * 0.15, 0]);
+      for (let k = 0; k < 6 && out.length < 25; k++) out.push([Math.cos(o + k * 1.047) * r, 0.11 + l * 0.15, Math.sin(o + k * 1.047) * r]);
+    }
+  } else if (id === 'pallet') { // 5 × 4 per lager i backen, tre lager
+    for (let l = 0; out.length < 60; l++) for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) if (out.length < 60) out.push([-0.5 + i * 0.25 + (l % 2) * 0.05, 0.22 + l * 0.15, -0.36 + j * 0.24 + (l % 2) * 0.04]);
+  } else { // hyllan: 10 × 3 per lager, två lager per hyllplan, 50 per plan
+    for (const y of [0.21, 0.83, 1.45]) { const n0 = out.length; for (let l = 0; l < 2; l++) for (let j = 0; j < 3; j++) for (let i = 0; i < 10; i++) if (out.length - n0 < 50) out.push([-0.9 + i * 0.2 + l * 0.1, y + l * 0.14, -0.2 + j * 0.2 + l * 0.05]); }
   }
   return out;
 }
@@ -39,14 +43,14 @@ function buildUnit(id, p) {
   const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g);
   if (id === 'sack') {
     const jute = M(0xa88a5c, { roughness: 1, side: THREE.DoubleSide });
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.36, 0.42, 16, 1, true), jute); s.position.y = 0.21; g.add(s);
+    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.36, 0.5, 16, 1, true), jute); s.position.y = 0.25; g.add(s);
     box(0.7, 0.03, 0.7, jute, 0, 0.015, 0, g);
   } else if (id === 'pallet') {
     for (const z of [-0.45, 0, 0.45]) box(1.3, 0.1, 0.12, mat.wood, 0, 0.05, z, g);
     box(1.3, 0.04, 1.05, mat.wood, 0, 0.12, 0, g);
     const crate = M(0xc49a63, { roughness: 1 });
-    for (const z of [-0.5, 0.5]) box(1.3, 0.3, 0.04, crate, 0, 0.3, z, g);
-    for (const x of [-0.64, 0.64]) box(0.04, 0.3, 1.0, crate, x, 0.3, 0, g);
+    for (const z of [-0.5, 0.5]) box(1.3, 0.4, 0.04, crate, 0, 0.34, z, g);
+    for (const x of [-0.64, 0.64]) box(0.04, 0.4, 1.0, crate, x, 0.34, 0, g);
   } else {
     const steel = M(0x3d6f9e, { metalness: 0.4, roughness: 0.6 });
     for (const x of [-1.05, 1.05]) for (const z of [-0.3, 0.3]) box(0.06, 2.1, 0.06, steel, x, 1.05, z, g);
@@ -88,7 +92,7 @@ export function buildStorage() {
 }
 
 // Visa lika många potatisar som det finns i lagret, sort för sort (en plats per potatis).
-const sc = new THREE.Vector3(0.65, 0.65, 0.65); // Blender-potatisen skalad till lagrets storlek
+const sc = new THREE.Vector3(1, 1, 1); // Blender-potatisen i full storlek, som i händerna och på borden (Otto)
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v3 = new THREE.Vector3();
 export function updateStorage() {
   if (!group) return;

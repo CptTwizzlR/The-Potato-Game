@@ -72,7 +72,7 @@ export const STATIONS = [
   { id: 'fry', parts: ['heater', 'pump'], hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 60, info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
   { id: 'krydd', parts: ['nozzle', 'gear', 'belt'], hold: 1.2, name: 'Seasoning', verb: 'Season', n: 2, base: 2.0, cost: 30, info: 'A rotating drum tumbles the chips while the seasoning is dusted over, so every slice gets its share.' },
   { id: 'pase', parts: ['jaw', 'gear', 'belt'], hold: 1.6, name: 'Bagging', verb: 'Bag', n: 3, base: 2.4, cost: 45, info: 'A scale portions the chips and the machine forms, fills and seals the bag. The air is swapped for nitrogen so the chips stay crisp.' },
-  { id: 'salj', parts: ['tyre', 'belt'], hold: 0.8, name: 'Sales', verb: 'Sell the crate', n: 1, base: 12, cost: 75, info: 'Full crates are loaded onto the truck and driven out to the shops.' },
+  { id: 'salj', parts: ['tyre', 'belt'], hold: 0.8, name: 'Sales', verb: 'Sell the bags', n: 1, base: 12, cost: 75, info: 'Full crates are loaded onto the truck and driven out to the shops.' },
 ];
 
 // Maskinnivåer. Index 0 = handarbete. mul = prisfaktor, brk = chans att gå sönder per behandlad vara, spd = tidsfaktor, q = kvalitetsfaktor.
@@ -349,7 +349,9 @@ export const BACKPACKS = [
 ];
 export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
 // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
-export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot lådan, z = avstånd framför linjen
+export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
+// Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
+export const bagShelfZ = (i) => (i === LINE_Z.length - 1 ? PLACE.d / 2 - 0.3 - LINE_Z[i] : BAG_SHELF.z);
 export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
 export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
 export const BILLS = {

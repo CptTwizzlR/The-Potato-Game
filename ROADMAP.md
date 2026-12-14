@@ -294,11 +294,11 @@ Otto 2026-12-14: ett riktigt skill tree med noder, för upptäckter. Bygger vida
 
 ### Next 24 – Kryddlager och förråd
 Otto 2026-12-14: kryddor ska kunna lagras på hyllor, och fabriken ska kunna få ett extra rum som förråd/lager. Hänger ihop med Next 22: man vill kunna köpa på sig råvaror när indexet är lågt. Byggs när Otto säger kör.
-- [ ] Kryddhyllor: kryddor lagras som synliga burkar eller säckar på hyllor, i kryddans färg, på samma sätt som potatisen i lagret (Next 7d). Kapaciteten köps som hyllor som placeras på fasta platser.
-- [ ] Kryddan hämtas med Q från hyllan och fylls i kryddtrumman som i dag.
-- [ ] Förrådsrum: ett extra rum som köps eller hyrs till (dörr från fabriken). Där får fler potatissäckar, pallar och kryddhyllor plats än i själva fabriken. Kostar hyra per dag.
-- [ ] Lagret har en gräns: man kan inte köpa mer än det finns plats för, och Inventory på datorn visar vad som ligger var.
-- [ ] Alla tal (hyllornas kapacitet, rummets pris och hyra) i `config.js`.
+- [x] Kryddhyllor: kryddor lagras som synliga burkar eller säckar på hyllor, i kryddans färg, på samma sätt som potatisen i lagret (Next 7d). Kapaciteten köps som hyllor som placeras på fasta platser.
+- [x] Kryddan hämtas med Q från hyllan och fylls i kryddtrumman som i dag.
+- [x] Förrådsrum: ett extra rum som köps eller hyrs till (dörr från fabriken). Där får fler potatissäckar, pallar och kryddhyllor plats än i själva fabriken. Kostar hyra per dag.
+- [x] Lagret har en gräns: man kan inte köpa mer än det finns plats för, och Inventory på datorn visar vad som ligger var.
+- [x] Alla tal (hyllornas kapacitet, rummets pris och hyra) i `config.js`.
 - **Klart när:** kryddor står synligt på hyllor och hämtas därifrån, och man kan skaffa ett förrådsrum som rymmer mer potatis och krydda.
 
 ### Next 25 – Världshändelser och nyheter
@@ -422,3 +422,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: Roadmap (Otto): nytt Next 26 Fler produkter av potatisen (pommes frites, destilleri, fler idéer).
 - 2026-12-14: Next 22 klar: råvaruindex. Potatisen och varje krydda har ett eget index runt 100 (src/rawindex.js, värden i `RAW_INDEX`), räknat ur speldagen med mjuk slumpkurva och säsong, så det sparas inte och är lika för alla spelare. Potatisindexet ersätter säsongsfaktorn i potatispriset. Inköpspriset följer indexet, och chipsens säljpris följer potatisindexet (alla chips) och kryddans index (chipsen med den kryddan). Index syns i Potatozon-huvudet, under Sales → Index som grafer och vid köpknapparna. Ny krydda Cheese (FLAVORS index 9, R&D-nod f9), ost-indexet svänger mest. FLAVORS har nu id-fält.
 - 2026-12-14: Next 25 klar: världshändelser (src/events.js, EVENTS i config) räknas fram ur speldagen, byggs upp, toppar och klingar av, och flyttar råvaruindexen (Next 22), efterfrågan och leveranstider. Nyhetssidan Spud News är en egen flik på datorn, nya nyheter visas som notis och i en ruta i HUD. Nyhetsabonnemang under Ordering → Equipment: Spud News Insider (1 dags förvarning) och Market analyst (3 dagar, med hur mycket priserna rör sig).
+- 2026-12-14: Next 24 klar: kryddan står som burkar i smakens färg (en burk = 10 portioner) på kryddhyllor längs framväggen (src/storeroom.js, SPICE_RACKS/SPICE_JAR i config). Man börjar med en liten hylla (10 burkar) och köper fler under Ordering → Equipment; kryddbeställningar spärras när hyllorna är fulla. Q vid hyllan tar en burk (Q igen byter smak, efter sista ställs den tillbaka), håll E vid kryddtrumman häller i den; burken sparas på spelaren. Förrådsrummet (ANNEX: $450, hyra $20/dag) byggs bakom en dörr i högra gaveln och ger 3 platser till för potatisförvaring och 4 för kryddhyllor; det följer med vid flytt. Inventory visar vad som ligger var. Dörrhålet skärs ur skjulets väggar med clipping-plan (clipShell i world.js).

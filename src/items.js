@@ -21,8 +21,9 @@ const chipGeo = [0, 1, 2].map((v) => {
   return geo;
 });
 // Kryddkornens färg per smak (inte påsfärgen). Salt syns som ljusa korn.
-const SPICE_C = ['#fffdf5', '#5f9a3e', '#c0391b', '#4c7a2a', '#7a2f10', '#f4f6ea'];
+const SPICE_C = ['#fffdf5', '#5f9a3e', '#c0391b', '#4c7a2a', '#7a2f10', '#f4f6ea', '#5fae1e', '#2b2b2b', null]; // null = osaltat, inga korn
 function seasonMat(it) {
+  if (SPICE_C[it.fl] === null) return; // osaltade chips: inga kryddkorn
   const base = '#' + it.mat.color.clone().convertLinearToSRGB().getHexString(), sc = SPICE_C[it.fl] || '#c0391b';
   it.mat.map = ctex(64, 64, (c, w, h) => {
     c.fillStyle = base; c.fillRect(0, 0, w, h);

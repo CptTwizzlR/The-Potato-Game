@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE } from './config.js';
-import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED } from './config.js';
+import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
@@ -14,7 +14,7 @@ import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice } from './quality.js';
 import { routeCrate, contractOf, contractOffer } from './sales.js';
 import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
-import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand } from './recipes.js';
+import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
 import { toast } from './ui.js';
 import { P } from './player.js';
 
@@ -48,17 +48,26 @@ const stationSkill = (s) => SKILL_OF_STATION[s.k];
 // ---------- förbrukning (Next 15) ----------
 // Kryddtrumman tar en portion ur behållaren per påse. Behållaren har en smak åt gången.
 export const spiceOf = (f) => (G.stock.spice && G.stock.spice[f]) || 0;
-const itemFlavor = (s, it) => (it && it.r ? it.r.flavor : lineRecipe(s.line.i).flavor);
-export const spiceOk = (s, it) => { const h = s.data.hop; return !!h && h.n > 0 && h.f === itemFlavor(s, it); };
+// Otto 2026-12-14: smaken kommer från det som ligger i trumman. Tom trumma ger osaltade chips, linjen stannar inte.
+export const spiceOk = (s) => { const h = s.data.hop; return !!h && h.n > 0; };
+// Vilken krydda påfyllningen tar: linjens valda krydda, eller (när trumman är tom och den är slut) den man har mest av.
+export function refillFlavor(s) {
+  const want = planOf(s.line.i).flavor, h = s.data.hop;
+  if (FLAVORS[want].none) return null;
+  if (spiceOf(want) > 0) return want;
+  if (h.n > 0) return null;
+  const alt = FLAVORS.map((f, i) => i).filter((i) => !FLAVORS[i].none && spiceOf(i) > 0).sort((a, b) => spiceOf(b) - spiceOf(a))[0];
+  return alt === undefined ? null : alt;
+}
 // Fritösens olja: kvaliteten sjunker när slitaget går över oilBad, ner till oilWorst när oljan är helt slut.
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
 export function serviceKind(s) {
   if (!s || s.k === undefined || s.frying) return null;
-  if (s.busy && !isAuto(s) && !(s.k === 4 && !spiceOk(s, s.busy))) return null; // handarbete pågår
+  if (s.busy && !isAuto(s)) return null; // handarbete pågår
   if (s.k === 4) {
-    const f = lineRecipe(s.line.i).flavor, h = s.data.hop;
-    if (!spiceOf(f)) return null;
+    const f = refillFlavor(s), h = s.data.hop;
+    if (f === null) return null;
     return h.f !== f || h.n <= CONSUME.hopper / 2 ? 'refill' : null; // fyll på när behållaren är halvtom
   }
   if (s.k === 3 && s.data.oil > 0.15) {
@@ -75,11 +84,11 @@ function service(s, dt) {
   if (s.svc < 1) return;
   s.svc = 0;
   if (kind === 'refill') {
-    const f = lineRecipe(s.line.i).flavor, h = s.data.hop;
-    if (h.f !== f) { G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka i lagret
+    const f = refillFlavor(s), h = s.data.hop, want = planOf(s.line.i).flavor;
+    if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka i lagret
     const n = Math.min(CONSUME.hopper - h.n, spiceOf(f));
     G.stock.spice[f] -= n; h.n += n;
-    toast(`Refilled the seasoning: ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper})`);
+    toast(f === want ? `Refilled the seasoning: ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper})` : `Out of ${FLAVORS[want].n}, so you filled the drum with ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper}). The chips get that flavour now.`);
   } else if (kind === 'oil') {
     G.stock.oil--; s.data.oil = 0; s.data.filters = 0; toast('Fresh oil in the fryer');
   } else {
@@ -87,6 +96,12 @@ function service(s, dt) {
     toast(`Oil filtered (${s.data.filters}/${CONSUME.maxFilters} before it must be changed)`);
   }
   save();
+}
+
+// Kryddstationens färg följer kryddan linjen är inställd på.
+function tintSeasoner(li) {
+  const k = lines[li] && lines[li].st[4], c = FLAVORS[planOf(li).flavor].c;
+  if (k) { if (k.band) k.band.material.color.set(c); if (k.shaker) k.shaker.material.color.set(c); }
 }
 
 export function breakPart(s, part) {
@@ -330,7 +345,7 @@ function qAction(s, mode, look, aim) {
     const room = benchRoom(s);
     if (!room) return toast(s.insp.length >= outCap(s) ? 'The bench and the tray are full. Take the checked potatoes first: put some down, or check them later.' : 'The bench is full. Hold E to check the potatoes on it first.');
     let n = 0;
-    for (let i = c.length - 1; i >= 0 && n < room; i--) if (unchecked(c[i]) && !c[i].fresh) { const it = c.splice(i, 1)[0]; it.inside = true; it.r = lineRecipe(s.line.i); it.fl = it.r.flavor; s.back.push(it); n++; }
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (unchecked(c[i]) && !c[i].fresh) { const it = c.splice(i, 1)[0]; it.inside = true; it.r = recipeFor({ ...planOf(s.line.i), variety: it.r ? it.r.variety : planOf(s.line.i).variety }); it.fl = it.r.flavor; s.back.push(it); n++; }
     layoutBack(s); toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} on the bench. Hold E to check ${n > 1 ? 'them' : 'it'}.`); return;
   }
   if (pick && s && s.k === 0 && s.insp.length) { // kontrollerade potatisar på brickan
@@ -687,8 +702,9 @@ const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || l
 const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
 // En potatis ur lagret. Okontrollerad kan den vara dålig (ruttnen, grön), vilket syns först i kvaliteten.
 function newPotato(line, v) {
-  const r = lineRecipe(line.i); // varan följer linjens recept hela vägen
-  v = v || r.variety;
+  const plan = planOf(line.i); // varan följer linjens plan, med den potatissort man faktiskt tog
+  v = v || plan.variety;
+  const r = recipeFor({ ...plan, variety: v });
   if (potStock(v) <= 0) return null;
   addPotatoes(v, -1); G.today.used = (G.today.used || 0) + 1;
   const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(v) * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD), fl: r.flavor, r, bad: Math.random() < INSPECT.bad };
@@ -702,6 +718,19 @@ function spawnPotato(line, hand) {
   if (it.bad) it.q *= INSPECT.badQ; // ingen kontroll: den dåliga följer med
   if (hand) { toHand(it); return true; }
   return release(line.st[0], it);
+}
+
+// Kryddningen (Otto 2026-12-14): det som ligger i trumman bestämmer smaken. Är trumman tom blir chipsen osaltade.
+// En ny kombination är ett upptäckt recept.
+function seasonItem(s, it) {
+  const h = s.data.hop, f = h && h.n > 0 ? h.f : UNSALTED;
+  if (h && h.n > 0) h.n--;
+  const base = it.r ? partsOf(it.r) : planOf(s.line.i);
+  it.r = recipeFor({ ...base, flavor: f }); it.fl = f;
+  if (!owns(it.r.id)) {
+    G.found.push(it.r.id);
+    toast(`New recipe discovered: ${it.r.n}! Sell a bag to see how much people want it (office computer, Sales).`);
+  }
 }
 
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
@@ -720,7 +749,7 @@ function finish(s, manualQ) {
     it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdeal(it.r))).convertSRGBToLinear(); // hex är sRGB
   } else {
     if (auto) it.q *= TIERS[s.data.tier].q;
-    if (k === 4) { it.fl = it.r ? it.r.flavor : 0; s.data.hop.n = Math.max(0, s.data.hop.n - 1); } // en portion krydda
+    if (k === 4) seasonItem(s, it); // smaken från trumman, eller osaltat
     setStage(it, k);
   }
   it.inside = false;
@@ -747,6 +776,7 @@ function addSale(rid, n, m, f) {
   G.market.sat[key] = { s: satOf(key) + n, t: G.time };
   G.market.stk[key] = { s: stockOf(key, demandOf(rid, m)) + n, t: G.time }; // köparnas lager säljs av över några dagar
   if (!m) { const t = G.market.today[rid] || (G.market.today[rid] = { n: 0, v: 0 }); t.n += n; t.v += n * f; }
+  G.soldR = G.soldR || {}; G.soldR[rid] = (G.soldR[rid] || 0) + n;
 }
 // Next 17: avtalen stäms av varje morgon. För lite levererat ger straff och sämre rykte.
 function closeSalesDay() {
@@ -813,9 +843,11 @@ export function updateLine(line, dt) {
   if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
   for (let k = 1; k < 6; k++) {
     const s = S[k];
-    if (s.busy && works(s) && k === 4 && !spiceOk(s, s.busy)) { // tom behållare: kryddtrumman står still
-      if (!s.spiceWarned) { s.spiceWarned = true; toast(`The seasoning on line ${line.i + 1} has run out. Refill it with E.`); }
-    } else if (s.busy && works(s)) { s.spiceWarned = false; s.t += dt; if (s.t >= ptime(s)) finish(s); }
+    if (s.busy && works(s)) {
+      if (k === 4 && !spiceOk(s) && !s.spiceWarned) { s.spiceWarned = true; toast(`The seasoning drum on line ${line.i + 1} is empty, so the chips come out unsalted. Refill it with E.`); }
+      if (k === 4 && spiceOk(s)) s.spiceWarned = false;
+      s.t += dt; if (s.t >= ptime(s)) finish(s);
+    }
     else if (s.busy && !isAuto(s) && s.frying) {
       // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
       if (s.held) { s.t += dt; for (const it of [s.busy, ...s.more]) it.mat.color.copy(fryColor(s.t, fryIdeal(it.r))).convertSRGBToLinear(); } // Otto: alla korgar har samma tid
@@ -906,7 +938,6 @@ export function canWork(s) {
   if (isAuto(s)) return false;
   if (s.k === 0) return hasBelt(s.line) && canSpawn(s.line, false); // utan band tar man potatis ur säcken med Q
   if (s.k === 6) return s.line.crate.length > 0;
-  if (s.k === 4 && s.busy && !spiceOk(s, s.busy)) return false; // ingen krydda i behållaren
   return !!s.busy;
 }
 
@@ -1187,10 +1218,19 @@ export function act(type, a = {}) {
     case 'recipe': { // välj vad en linje tillverkar. Varor som redan är på väg behåller sitt recept.
       const l = G.lines[a.line];
       if (!l || !owns(a.id)) return;
-      l.recipe = a.id;
-      const k = lines[a.line] && lines[a.line].st[4], c = FLAVORS[recipeById(a.id).flavor].c;
-      if (k) { if (k.band) k.band.material.color.set(c); if (k.shaker) k.shaker.material.color.set(c); }
-      toast(`Line ${a.line + 1} now makes ${recipeById(a.id).n}`); save(); break;
+      l.recipe = a.id; l.plan = partsOf(recipeById(a.id));
+      tintSeasoner(a.line);
+      toast(`Line ${a.line + 1} is set up for ${recipeById(a.id).n}`); save(); break;
+    }
+    case 'plan': { // Otto 2026-12-14: ställ in en del av linjens plan (potatis, snitt, fritering, krydda, påse)
+      const l = G.lines[a.line];
+      if (!l || !RPARTS.includes(a.k)) return;
+      const v = a.k === 'flavor' ? +a.v : a.v;
+      if (!partOpen(a.k, v) && !(a.k === 'flavor' && FLAVORS[v] && FLAVORS[v].none)) return;
+      l.plan = { ...planOf(a.line), [a.k]: v };
+      tintSeasoner(a.line);
+      const r = recipeFor(l.plan);
+      toast(owns(r.id) ? `Line ${a.line + 1} is set up for ${r.n}` : `Line ${a.line + 1} is set up for something new. Make a bag to discover it!`); save(); break;
     }
     case 'unlockNode': { // Next 14: lås upp en nod i trädet med poäng (och ibland pengar)
       const n = nodeById(a.id), block = n && nodeBlock(n), c = n ? price(n.price) : 0;
@@ -1198,16 +1238,9 @@ export function act(type, a = {}) {
       if (G.money < c) { toast(`You need ${money(c)}`); return; }
       if (c) spend('research', c);
       G.tree.push(n.id); me().spent = (me().spent || 0) + n.pts;
-      const fresh = RECIPES.filter((r) => owns(r.id) && r.price && !G.recipes.includes(r.id));
-      for (const r of fresh) G.recipes.push(r.id); // nya recept som nu har alla sina delar
-      // Otto: tydligt vad man gör sedan. Ny receptdel utan recept: säg vad som saknas, eller testköket.
-      let next = '';
-      if (fresh.length) next = `. New recipe: ${fresh.map((r) => r.n).join(', ')}. Choose it for a line under Production.`;
-      else if (n.part) {
-        const r = RECIPES.find((x) => x.price && x[n.part[0]] === n.part[1] && !owns(x.id));
-        const miss = r ? SKILL_TREE.filter((m) => m.part && r[m.part[0]] === m.part[1] && !G.tree.includes(m.id)).map((m) => m.n) : [];
-        next = r && miss.length ? `. For ${r.n} you also need ${miss.join(' and ')} (R&D). Or use it in your own recipe in the test kitchen.` : '. Use it in your own recipe in the test kitchen (R&D).';
-      }
+      // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
+      const next = !n.part ? '' : n.part[0] === 'flavor' ? '. Buy the seasoning under Ordering → Supplies and fill the drum: the chips get that flavour.'
+        : n.part[0] === 'variety' ? '. Order the potatoes and choose them for a line under Production.' : '. Choose it for a line under Production.';
       toast(`Unlocked ${n.n}${next}`); save(); break;
     }
     case 'testRecipe': { // testköket: kombinera kända delar till ett eget recept och se vad marknaden tycker

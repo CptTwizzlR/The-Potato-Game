@@ -20,7 +20,7 @@ export const fresh = () => ({
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
   equip: { carry: 0 },
-  recipes: ['classic'], custom: [],
+  recipes: ['classic'], custom: [], found: ['classic'], soldR: {}, // upptäckta recept och sålda påsar per recept (Otto 2026-12-14)
   cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
   offers: [], deals: [], rep: 50, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
@@ -67,6 +67,12 @@ function load() {
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
       if (!s.tree) s.tree = oldTree(s); // före Next 14 köptes recept för pengar
       if (!s.stock.spice) Object.assign(s.stock, { spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }); // före Next 15
+      if (!s.found) { // före upptäckta recept: det man har gjort eller sålt räknas som upptäckt
+        const hist = (s.market && s.market.hist) || {};
+        s.found = [...new Set(['classic', ...s.lines.map((l) => l.recipe), ...(s.custom || []).map((r) => r.id), ...Object.keys(hist).filter((k) => !k.startsWith('m:'))])];
+        s.soldR = {};
+        for (const [rid, h] of Object.entries(hist)) s.soldR[rid] = h.reduce((a, e) => a + (e.n || 0), 0);
+      }
       if (s.qs.some((q) => q <= 2)) s.qs = []; // före Next 19 var kvaliteten en faktor runt 1
       for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå
       if (!s.sales) s.sales = { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }; // före Next 17

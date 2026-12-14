@@ -1,14 +1,49 @@
 // Recept och potatissorter (Next 6). Bara läsfunktioner; ändringar sker via act() i logic.js.
 import { G } from './state.js';
 import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL } from './config.js';
-import { recipeOpen, partOpen } from './skills.js';
+import { partOpen } from './skills.js';
 
+// Otto 2026-12-14: recept upptäcks. Varje linje har en plan (potatis, snitt, fritering, krydda, påse),
+// men smaken bestäms av det som faktiskt ligger i kryddtrumman. Varje kombination är ett recept:
+// de namngivna i RECIPES har sitt namn, övriga får ett namn av delarna och id 'x:<delar>'.
+export const PARTS = ['variety', 'cut', 'fry', 'flavor', 'bag'];
+export const partsOf = (r) => ({ variety: r.variety, cut: r.cut, fry: r.fry, flavor: r.flavor, bag: r.bag });
+const keyOf = (p) => PARTS.map((k) => p[k]).join('|');
+const same = (a, b) => PARTS.every((k) => a[k] === b[k]);
+const CUT_N = { thin: 'Thin Cut', crinkle: 'Crinkle Cut' };
+export function comboName(p) {
+  const w = [];
+  if (p.bag === 'maxi') w.push('Maxi');
+  if (p.variety !== 'russet') w.push(VARIETIES[p.variety].n);
+  if (CUT_N[p.cut]) w.push(CUT_N[p.cut]);
+  if (p.fry === 'kettle') w.push('Kettle');
+  w.push(FLAVORS[p.flavor].n);
+  return w.join(' ');
+}
+const virt = {};
+// Receptet för en kombination av delar (namngivet, eget från testköket eller ett nytt med genererat namn).
+export function recipeFor(p) {
+  const named = RECIPES.find((r) => same(r, p)) || G.custom.find((r) => same(r, p));
+  if (named) return named;
+  const id = 'x:' + keyOf(p);
+  if (!virt[id]) { virt[id] = { id, n: comboName(p), ...partsOf(p), found: true }; virt[id].demand = marketDemand(virt[id]); }
+  return virt[id];
+}
+function parseId(id) {
+  const [variety, cut, fry, fl, bag] = id.slice(2).split('|');
+  const p = { variety, cut, fry, flavor: +fl, bag };
+  return VARIETIES[variety] && CUTS[cut] && FRIES[fry] && FLAVORS[p.flavor] && BAGS[bag] ? recipeFor(p) : null;
+}
 export const allRecipes = () => RECIPES.concat(G.custom);
-export const recipeById = (id) => allRecipes().find((r) => r.id === id) || RECIPES[0];
-// Next 14: färdiga recept är ens egna när alla delar är upplåsta i trädet. Egna recept från testköket ligger i G.recipes.
-export const owns = (id) => { const r = allRecipes().find((x) => x.id === id); return !!r && (r.own ? G.recipes.includes(id) : recipeOpen(r)); };
-export const ownedRecipes = () => allRecipes().filter((r) => owns(r.id));
-export const lineRecipe = (li) => recipeById(G.lines[li].recipe);
+export const recipeById = (id) => (id && id.startsWith('x:') ? parseId(id) : allRecipes().find((r) => r.id === id)) || RECIPES[0];
+// Upptäckta recept (G.found). Classic Salted har man från början.
+export const owns = (id) => id === 'classic' || (G.found || []).includes(id);
+export const ownedRecipes = () => ['classic'].concat((G.found || []).filter((id) => id !== 'classic')).map(recipeById);
+// Linjens plan: vad den är inställd på att göra.
+export const planOf = (li) => G.lines[li].plan || partsOf(recipeById(G.lines[li].recipe));
+export const lineRecipe = (li) => recipeFor(planOf(li));
+// Sålda påsar per recept (demand-grafen visas först när man sålt en påse, Otto).
+export const soldOf = (rid) => (G.soldR && G.soldR[rid]) || 0;
 
 // Värdefaktor: hur mycket mer än en vanlig saltad påse receptet säljs för.
 export const recipeMult = (r) => VARIETIES[r.variety].v * CUTS[r.cut].v * FRIES[r.fry].v * FLAVORS[r.flavor].v * BAGS[r.bag].v * (r.demand || 1);
@@ -41,6 +76,7 @@ export function marketDemand(r) {
   let d = 0.75 + (h % 56) / 100;
   if (r.fry === 'kettle' && r.cut === 'thin') d += 0.05; // marknaden gillar tunna kettlechips
   if (r.variety === 'sweet' && r.flavor === 0) d -= 0.1; // söt potatis med bara salt säljer sämre
+  if (FLAVORS[r.flavor].none) d = 0.75; // osaltade chips vill få ha (Otto: går alltid att sälja, men billigt)
   return Math.round(Math.min(1.3, Math.max(0.75, d)) * 100) / 100;
 }
 export const stars = (d) => '★★★★★'.slice(0, Math.round((d - 0.7) / 0.12) + 1).padEnd(5, '☆');

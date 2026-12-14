@@ -10,7 +10,10 @@ export const FLAVORS = [
   { n: 'Salt & vinegar', c: '#1aa3a3', v: 1.2 },
   { n: 'Chili lime', c: '#5fae1e', v: 1.3 },
   { n: 'Truffle', c: '#2b2b2b', v: 1.6 },
+  // Otto 2026-12-14: tom kryddtrumma ger osaltade chips. De går alltid att sälja, men billigare.
+  { n: 'Unsalted', c: '#9c9384', v: 0.75, none: true },
 ];
+export const UNSALTED = FLAVORS.length - 1;
 
 // ---------- chipssorter och recept (Next 6) ----------
 // Varje del i ett recept påverkar priset (v), tiden på sin station (t) och potatisens inköpspris (cost).
@@ -32,7 +35,8 @@ export const BAGS = {
   regular: { n: 'Regular bag', v: 1, t: 1 },
   maxi: { n: 'Maxi bag', v: 1.9, t: 1.6 }, // dubbel portion
 };
-// Recept som kan köpas på datorn. Det första äger man från början.
+// Namngivna recept (Otto 2026-12-14): de upptäcks när man gör kombinationen på en linje, köps inte.
+// Andra kombinationer får ett namn av sina delar (t.ex. "Crinkle Cut Paprika"). price används inte längre.
 export const RECIPES = [
   { id: 'classic', n: 'Classic Salted', variety: 'russet', cut: 'regular', fry: 'regular', flavor: 0, bag: 'regular', price: 0 },
   { id: 'thinsco', n: 'Thin Sour Cream', variety: 'russet', cut: 'thin', fry: 'regular', flavor: 1, bag: 'regular', price: 80 },

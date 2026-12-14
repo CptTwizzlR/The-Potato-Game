@@ -1,10 +1,10 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED } from './config.js';
 import { save } from './state.js';
-import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal } from './recipes.js';
+import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
+import { spiceOf, spiceOk, refillFlavor, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -61,7 +61,7 @@ const eta = (o) => { if (o.arrived) return 'waiting at the office'; const t = Ma
 
 let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
 // Sorter man har nytta av: de som ingår i ägda recept.
-const usefulVarieties = () => Object.keys(VARIETIES).filter((v) => v === 'russet' || allRecipes().some((r) => owns(r.id) && r.variety === v));
+const usefulVarieties = () => Object.keys(VARIETIES).filter((v) => partOpen('variety', v));
 // Webbshop (Otto 2026-12-13): produktkort med bild, namn, pris och köpknapp.
 const owned = () => '<span class="ok">✓ Owned</span>';
 const card = (img, name, desc, foot, tag = '', note = '', cls = '') => `<div class="pcard ${cls}">${tag ? `<em class="tag">${tag}</em>` : ''}<div class="pimg">${thumb(img)}</div><b>${name}</b><small>${desc}</small>${note ? `<small class="note">${note}</small>` : ''}<div class="pfoot">${foot}</div></div>`;
@@ -310,7 +310,6 @@ function premisesBox() {
 // Recept: vad linjerna tillverkar, receptbutik och testkök.
 const recipeLine = (r) => `${VARIETIES[r.variety].n} · ${CUTS[r.cut].n.toLowerCase()} cut · ${FRIES[r.fry].n.toLowerCase()} · ${FLAVORS[r.flavor].n} · ${BAGS[r.bag].n.toLowerCase()}`;
 const topPrice = (r) => money(bagPrice(1, recipeMult(r) * QUALITY.priceHi)); // högsta kvalitet (Next 19)
-let tk = null, tkName = ''; // testkökets val (lokalt tills man testar)
 
 // Next 19: vad kvaliteten består av på varje linje, och vad som höjer den.
 function estimateQ(li) {
@@ -331,43 +330,36 @@ function qualitySection() {
 }
 
 function tabProd() {
-  const own = allRecipes().filter((r) => owns(r.id));
-  let h = intro('Choose what each line makes and see how good it is. Unlock more recipes under R&D.') + '<h3>What each line makes</h3><p class="dim">New potatoes on the line follow the new recipe. Thin, crinkle, kettle and maxi take longer at their station but sell for more.</p>';
+  // Otto 2026-12-14: man ställer in delarna själv och upptäcker recepten. Smaken kommer från kryddtrumman.
+  let h = intro('Set up what each line makes. Try new combinations to discover new recipes. Unlock more parts under R&D.') +
+    '<h3>What each line makes</h3><p class="dim">The flavour comes from what is in the seasoning drum. An empty drum gives unsalted chips: they still sell, just for less. Thin, crinkle, kettle and maxi take longer at their station but sell for more.</p>';
+  const kp = knownParts();
+  const NAMES = { variety: 'Potato', cut: 'Cut', fry: 'Frying', flavor: 'Seasoning', bag: 'Bag' };
+  const LBL = { variety: (v) => VARIETIES[v].n, cut: (v) => CUTS[v].n, fry: (v) => FRIES[v].n, flavor: (v) => FLAVORS[v].n, bag: (v) => BAGS[v].n };
   for (const l of lines) if (l) {
-    const cur = lineRecipe(l.i);
-    h += `<p><b>Line ${l.i + 1}:</b> ${cur.n} <span class="dim">(up to ${topPrice(cur)} a bag)</span></p><div class="seg">` +
-      own.map((r) => `<button data-a="recipe" data-l="${l.i}" data-t="${r.id}" class="${cur.id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
+    const cur = lineRecipe(l.i), plan = planOf(l.i), hop = l.st[4].data.hop || { n: 0 };
+    h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4>`;
+    h += `<p class="dim">In the seasoning drum now: ${hop.n > 0 ? `<b>${FLAVORS[hop.f].n}</b> ${hop.n}/${CONSUME.hopper}` : '<b>empty</b> (chips come out unsalted)'}</p>`;
+    for (const k of ['variety', 'cut', 'fry', 'flavor', 'bag']) {
+      const list = k === 'flavor' ? kp.flavor.concat([UNSALTED]) : kp[k];
+      h += `<div class="seg"><span class="dim">${NAMES[k]}:</span>` + list.map((v) => `<button data-a="plan" data-l="${l.i}" data-k="${k}" data-t="${v}" class="${plan[k] === v ? 'on' : ''}">${LBL[k](v)}${k === 'flavor' && !FLAVORS[v].none ? ` <small>(${spiceOf(v)})</small>` : ''}</button>`).join('') + '</div>';
+    }
     const m = G.lines[l.i].crateMode;
     h += `<div class="seg"><span class="dim">The crate:</span><button data-a="cmode" data-l="${l.i}" data-t="shop" class="${m === 'shop' ? 'on' : ''}">Daily sales (bags)</button><button data-a="cmode" data-l="${l.i}" data-t="pack" class="${m === 'pack' ? 'on' : ''}">Keep for cartons</button></div>`;
   }
-  // Otto: upplåsta kryddor som inget recept använder än, så att man vet vad som saknas
-  const idle = FLAVORS.map((f, i) => i).filter((i) => partOpen('flavor', i) && !ownedRecipes().some((r) => r.flavor === i));
-  if (idle.length) h += `<p class="intro">Unlocked but not in a recipe yet: <b>${idle.map((i) => FLAVORS[i].n).join(', ')}</b>. R&amp;D → Standard recipes shows what else each recipe needs, or mix your own in the test kitchen (R&amp;D).</p>`;
+  const found = ownedRecipes();
+  if (found.length > 1) h += '<h4>Your recipes</h4><p class="dim">Set line 1 up for one you already know:</p><div class="seg">' + found.map((r) => `<button data-a="recipe" data-l="0" data-t="${r.id}" class="${lineRecipe(0).id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
   h += '<p class="dim">Keep for cartons: the van leaves the crate alone so you can pack cartons for Orders and Export. You can still sell it by hand at the sales station.</p>';
   h += qualitySection();
   return h;
 }
-function recipesSection(own) {
-  let h = '';
-  // Next 14: recepten låses upp i trädet (fliken Skills). Ett recept är ditt när alla dess delar är upplåsta.
-  h += '<h3>Standard recipes</h3><p class="dim">The classic kinds everyone makes. One is yours as soon as all its parts are unlocked in the research tree.</p><table class="fin parts">' + RECIPES.filter((r) => r.price).map((r) => {
-    const miss = ['variety', 'cut', 'fry', 'flavor', 'bag'].filter((k) => !partOpen(k, r[k])).map((k) => SKILL_TREE.find((n) => n.part && n.part[0] === k && n.part[1] === r[k])).filter(Boolean);
-    return `<tr><td><b>${r.n}</b> <span class="dim">up to ${topPrice(r)} a bag</span><small class="dim">${recipeLine(r)}</small></td><td>` +
-      (owns(r.id) ? '<span class="ok">Yours</span>' : `<span class="dim">Unlock: ${miss.map((n) => n.n).join(', ')}</span>`) + '</td></tr>';
-  }).join('') + '</table>';
-  h += '<h3>Test kitchen</h3><p class="dim">Make your own house recipes from the parts you have unlocked. The market gives each one a rating that changes its price.</p>';
-  if (G.sold < TEST_KITCHEN.unlockSold) return h + `<p class="dim">Opens when you have sold ${TEST_KITCHEN.unlockSold} bags (${G.sold} so far). Then you can mix what your recipes use into your own and see what the market thinks.</p>`;
-  const kp = knownParts();
-  tk = tk || { variety: kp.variety[0], cut: kp.cut[0], fry: kp.fry[0], flavor: kp.flavor[0], bag: kp.bag[0] };
-  const NAMES = { variety: 'Potato', cut: 'Cut', fry: 'Frying', flavor: 'Flavour', bag: 'Bag' };
-  const pick = (key, list, label) => `<small class="dim">${NAMES[key]}</small><div class="seg">${list.map((v) => `<button data-a="tk" data-k="${key}" data-t="${v}" class="${tk[key] === v ? 'on' : ''}">${label(v)}</button>`).join('')}</div>`;
-  h += `<p class="dim">Combine anything you have unlocked. Each test costs ${money(price(TEST_KITCHEN.cost))} and gives you the recipe with the market's verdict.</p>` +
-    pick('variety', kp.variety, (v) => VARIETIES[v].n) + pick('cut', kp.cut, (v) => CUTS[v].n) + pick('fry', kp.fry, (v) => FRIES[v].n) +
-    pick('flavor', kp.flavor, (v) => FLAVORS[v].n) + pick('bag', kp.bag, (v) => BAGS[v].n) +
-    `<p><input id="tkName" maxlength="28" placeholder="Name your recipe" value="${tkName.replace(/"/g, '&quot;')}"></p>` +
-    `<button class="wide" data-a="tktest" ${G.money < price(TEST_KITCHEN.cost) ? 'disabled' : ''}>Test it · ${money(price(TEST_KITCHEN.cost))}</button>`;
-  const mine = G.custom;
-  if (mine.length) h += '<h4>Your house recipes</h4><table class="fin parts">' + mine.map((r) => `<tr><td><b>${r.n}</b><small class="dim">${recipeLine(r)}</small></td><td title="Market rating">${stars(r.demand)} · up to ${topPrice(r)}</td></tr>`).join('') + '</table>';
+function recipesSection() {
+  // Otto 2026-12-14: receptboken. Upptäckta recept syns, de namngivna man inte hittat än visas som ???.
+  const found = ownedRecipes();
+  let h = `<h3>Recipe book (${found.length} discovered)</h3><p class="dim">Every combination of potato, cut, frying, seasoning and bag is a recipe. Set a line up under Production and make a bag to discover it. Sell one bag to see its demand under Sales.</p><table class="fin parts">` +
+    found.map((r) => `<tr><td><b>${r.n}</b><small class="dim">${recipeLine(r)}</small></td><td>${r.demand ? stars(r.demand) + ' · ' : ''}up to ${topPrice(r)}${soldOf(r.id) ? '' : ' <span class="dim">· not sold yet</span>'}</td></tr>`).join('') + '</table>';
+  const hidden = RECIPES.filter((r) => !owns(r.id));
+  if (hidden.length) h += '<h4>Famous recipes still to find</h4><table class="fin parts">' + hidden.map((r) => `<tr><td><b>???</b><small class="dim">Something with ${FLAVORS[r.flavor].n.toLowerCase()}${r.bag === 'maxi' ? ' in a big bag' : ''}</small></td><td class="dim">${['variety', 'cut', 'fry', 'flavor', 'bag'].every((k) => partOpen(k, r[k])) ? 'You have all the parts' : 'Needs more parts from R&amp;D'}</td></tr>`).join('') + '</table>';
   return h;
 }
 
@@ -499,12 +491,11 @@ function tabRnd() {
       const btn = own ? '<span class="ok">✓ Unlocked</span>'
         : block ? `<small class="lock">${block}</small>`
         : `<button data-a="node" data-t="${n.id}" ${G.money < c ? 'disabled' : ''}>Unlock · ${n.pts} pt${n.pts > 1 ? 's' : ''}${c ? ' + ' + money(c) : ''}</button>`;
-      const uses = n.part ? RECIPES.filter((r) => r.price && r[n.part[0]] === n.part[1]).map((r) => r.n) : [];
-      return `<div class="node ${own ? 'own' : block ? 'locked' : 'open'}"><b>${n.n}</b> <span class="dim">lvl ${n.lvl}</span><small>${n.d}${uses.length ? ` Part of: ${uses.join(', ')}.` : ''}</small>${btn}</div>`;
+      return `<div class="node ${own ? 'own' : block ? 'locked' : 'open'}"><b>${n.n}</b> <span class="dim">lvl ${n.lvl}</span><small>${n.d}</small>${btn}</div>`;
     }).join('') + '</div>';
   }
   h += '</div>';
-  return h + recipesSection(allRecipes().filter((r) => owns(r.id)));
+  return h + recipesSection();
 }
 
 // ---------- Next 16: marknaden ----------
@@ -544,7 +535,9 @@ function priceChart(past, now) {
 }
 function tabMarket() {
   let h = `<h3>Market prices</h3><p class="dim">How much people want of each recipe. Sell more than that and the shops fill up their own stock, so the price drops. They sell it off over the next few days and the price comes back. Fancier recipes sell for more per bag but fewer people buy them.</p>`;
-  for (const r of ownedRecipes()) {
+  const unsold = ownedRecipes().filter((r) => !soldOf(r.id));
+  if (unsold.length) h += `<p class="intro">Sell a bag to see the demand for: <b>${unsold.map((r) => r.n).join(', ')}</b></p>`;
+  for (const r of ownedRecipes().filter((x) => soldOf(x.id))) {
     const D = demandOf(r.id), f = marketMult(r.id), hist = historyOf(r.id), stk = stockKey(r.id), base = bagPrice(1, recipeMult(r) * QUALITY.priceHi);
     h += `<h4>${r.n}</h4><table class="fin"><tr><td>Price now <small class="dim">top-quality bag, before sales bonuses</small></td><td><span class="${priceClass(f)}">${pct(f)}</span> · ${money(Math.round(base * f))} a bag</td></tr>` +
       `<tr><td>Demand</td><td>${fmt(D)} bags a day</td></tr><tr><td>You sell <small class="dim">rolling rate</small></td><td>${fmt(rateOf(r.id))} a day · ${fmt(soldToday(r.id))} today</td></tr>` +
@@ -615,7 +608,7 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => l.recipe), tk, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(),
+  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.st[4] && l.st[4].hop]), G.found, G.soldR, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(),
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   if (ns === sig) return; sig = ns;
   const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, sales: tabSales, sc: tabSupply, farm: tabFarm, fin: tabFin }[pcTab]();
@@ -661,7 +654,7 @@ function renderPanel() {
 
 export function initUI() {
   $('x').onclick = closePanel;
-  $('pBody').addEventListener('input', (e) => { if (e.target.id === 'tkName') tkName = e.target.value; if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
+  $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     const s = session.panel;
@@ -683,10 +676,9 @@ export function initUI() {
     if (a === 'cmode') act('crateMode', { line: +b.dataset.l, mode: b.dataset.t });
     if (a === 'packer') act('buyPacker', { line: +b.dataset.l });
     if (a === 'recipe') act('recipe', { line: +b.dataset.l, id: b.dataset.t });
+    if (a === 'plan') act('plan', { line: +b.dataset.l, k: b.dataset.k, v: b.dataset.t });
     if (a === 'node') act('unlockNode', { id: b.dataset.t });
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
-    if (a === 'tk') { tk[b.dataset.k] = b.dataset.k === 'flavor' ? +b.dataset.t : b.dataset.t; }
-    if (a === 'tktest') { act('testRecipe', { r: tk, name: tkName }); tkName = ''; }
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
     if (a === 'bpack') act('buyPack', { lv: v });
@@ -828,10 +820,10 @@ function stationPrompt(s) {
   }
   // Next 15: krydda och olja
   const sk = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
-  if (s.k === 4 && !spiceOk(s, s.busy)) {
-    const f = lineRecipe(s.line.i).flavor;
-    return sk ? `<b>Hold E</b> refill the seasoning with ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings in storage)</span>${sbar}`
-      : `The seasoning drum is out of ${FLAVORS[f].n}. Buy more under Ordering → Supplies on the office computer.${tail}`;
+  if (s.k === 4 && !spiceOk(s) && (!s.busy || isAuto(s))) { // tom trumma: chipsen blir osaltade, men linjen går
+    const f = refillFlavor(s);
+    return f !== null ? `<b>Hold E</b> fill the drum with ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings in storage)</span>${sbar}`
+      : `The seasoning drum is empty, so the chips come out unsalted. Buy seasoning under Ordering → Supplies.${tail}`;
   }
   const wear = s.k === 3 ? s.data.oil || 0 : 0;
   const oilTxt = s.k === 3 ? ` <span class="${wear > CONSUME.oilBad ? 'bad' : 'dim'}">· oil ${Math.round(wear * 100)} % worn</span>` : '';

@@ -424,6 +424,40 @@ export const SKILL_TREE = [
   { id: 'tinker', skill: 'repair', lvl: 3, pts: 1, price: 0, eff: 'tinker', n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
   { id: 'greenthumb', skill: 'farm', lvl: 3, pts: 1, price: 0, eff: 'greenthumb', n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
 ];
+// Next 23: trädet ritas som en graf (Otto 2026-12-14). pos = [kolumn, rad, föräldernod] i rutnätet,
+// noder som saknas här placeras automatiskt under sin färdighet. Id: 's:<färdighet>' = rot,
+// 'b:<del>:<värde>' = grunddel man har från början, 'v:<sort>' = potatissort, övriga = noderna i SKILL_TREE.
+// Upptäckterna (recept) ligger under delarna: kända recept på raden discRow, övriga fylls på i rader under.
+export const TREE_MAP = {
+  w: 150, h: 56, dx: 172, dy: 96, // nodens storlek och rutnätets steg i pixlar
+  discRow: 7, perRow: 10, // rad för de kända recepten, upptäckter per rad under dem
+  zoom: [0.3, 1.6], start: 0.8, // minsta och största zoom, zoom när trädet öppnas första gången
+  padPan: 520, padZoom: 1.6, // handkontroll: pixlar per sekund med höger spak, zoom per sekund med L2/R2
+  pos: {
+    's:peel': [0, 0], cleanpeel: [0, 1, 's:peel'],
+    's:pot': [1.25, 0], 'b:variety:russet': [1.25, 1, 's:pot'], 'v:yukon': [0.75, 2, 'b:variety:russet'], 'v:sweet': [1.75, 2, 'b:variety:russet'],
+    's:slice': [2.5, 0], 'b:cut:regular': [2.5, 1, 's:slice'], thin: [2.5, 2, 'b:cut:regular'], crinkle: [2.5, 3, 'thin'],
+    's:season': [4, 0], 'b:flavor:0': [3.5, 1, 's:season'], unsalted: [4.5, 1, 's:season'],
+    f1: [3.5, 2, 'b:flavor:0'], f3: [3.5, 3, 'f1'], f5: [3.5, 4, 'f3'], f7: [3.5, 5, 'f5'],
+    f2: [4.5, 2, 'b:flavor:0'], f4: [4.5, 3, 'f2'], f6: [4.5, 4, 'f4'],
+    's:fry': [5.5, 0], 'b:fry:regular': [5.5, 1, 's:fry'], kettle: [5.5, 2, 'b:fry:regular'],
+    's:bag': [6.5, 0], 'b:bag:regular': [6.5, 1, 's:bag'], maxi: [6.5, 2, 'b:bag:regular'],
+    's:sell': [7.5, 0], haggle: [7.5, 1, 's:sell'],
+    's:repair': [8.5, 0], tinker: [8.5, 1, 's:repair'],
+    's:farm': [9.5, 0], greenthumb: [9.5, 1, 's:farm'],
+    // kända recept, okända visas som ???
+    'd:classic': [1, 7], 'd:thinsco': [2, 7], 'd:crinkpap': [3, 7], 'd:kettledill': [4, 7], 'd:maxibbq': [5, 7], 'd:vinegar': [6, 7], 'd:sweetchili': [7, 7], 'd:truffle': [8, 7],
+  },
+};
+// Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng till trädet, money = pengar,
+// price = receptet säljs för så mycket mer (1,1 = +10 %). every = en poäng per så många upptäckta recept.
+export const DISCOVERY = {
+  bonus: {
+    thinsco: { pts: 1 }, crinkpap: { money: 150 }, kettledill: { pts: 1, price: 1.05 }, maxibbq: { money: 300 },
+    vinegar: { pts: 1 }, sweetchili: { price: 1.1 }, truffle: { pts: 2, price: 1.1 },
+  },
+  every: 5, // var femte upptäckt (oavsett vilken) ger en poäng
+};
 // Delar som alla har från början (Classic Salted).
 export const BASE_PARTS = { variety: 'russet', cut: 'regular', fry: 'regular', flavor: 0, bag: 'regular' };
 

@@ -11,6 +11,7 @@ import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
+import { treeHTML, treeMounted, treeClick, treeZoom, initTree } from './tree.js';
 import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
 import { SKILLS, SKILL, SKILL_TREE, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
@@ -489,21 +490,9 @@ function tabRnd() {
     h += `<tr><td><b>${SKILLS[sk].n}</b> <span class="dim">level ${li.lvl}</span><small class="dim">${SKILLS[sk].d}${sk === 'sell' && li.lvl ? ` · sales +${Math.min(SKILL.sellCap * 100, li.lvl * SKILL.sellBonus * 100)} %` : ''}</small></td>` +
       `<td style="width:42%"><div class="xpbar"><i style="width:${pct}%"></i></div><small class="dim">${li.next ? `${Math.floor(li.into)} / ${li.next} XP` : 'Max level'}</small></td></tr>`;
   }
-  h += '</table><h3>Research tree</h3><p class="dim">Spend skill points to unlock new parts for your recipes and handy tricks. Each branch belongs to a skill and needs a level in it.</p>';
-  // Ett riktigt träd (Otto): en gren per färdighet, noderna i nivåordning med streck emellan.
-  h += '<div class="tree">';
-  for (const sk of Object.keys(SKILLS)) {
-    const nodes = SKILL_TREE.filter((n) => n.skill === sk).sort((a, b) => a.lvl - b.lvl);
-    if (!nodes.length) continue;
-    h += `<div class="branch"><div class="root"><b>${SKILLS[sk].n}</b><small>your level ${levelInfo(sk).lvl}</small></div>` + nodes.map((n) => {
-      const block = nodeBlock(n), c = price(n.price), own = hasNode(n.id);
-      const btn = own ? '<span class="ok">✓ Unlocked</span>'
-        : block ? `<small class="lock">${block}</small>`
-        : `<button data-a="node" data-t="${n.id}" ${G.money < c ? 'disabled' : ''}>Unlock · ${n.pts} pt${n.pts > 1 ? 's' : ''}${c ? ' + ' + money(c) : ''}</button>`;
-      return `<div class="node ${own ? 'own' : block ? 'locked' : 'open'}"><b>${n.n}</b> <span class="dim">lvl ${n.lvl}</span><small>${n.d}</small>${btn}</div>`;
-    }).join('') + '</div>';
-  }
-  h += '</div>';
+  h += `</table><h3>Research tree</h3><p class="dim">Spend skill points to unlock new parts for your recipes and handy tricks. Each branch belongs to a skill and needs a level in it.${G.bonusPts ? ` Discoveries have given you ${G.bonusPts} extra point${G.bonusPts > 1 ? 's' : ''}.` : ''}</p>`;
+  // Next 23 (Otto): ett riktigt träd med noder och linjer, upptäckterna kopplade till sina delar.
+  h += treeHTML();
   // Otto: nya potatissorter låses upp med sålda påsar, rykte och kontrollerade potatisar (ett huvudkrav, två mindre)
   const KN = { sold: 'Bags sold', rep: 'Reputation', checked: 'Potatoes checked at the scale' };
   h += '<h3>New potatoes</h3><p class="dim">New kinds of potato open up as your business grows. Each has one main goal and two smaller ones. Reach all three.</p>';
@@ -636,6 +625,7 @@ function renderOffice() {
     `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}</button>`).join('')}</div>` +
     `<div class="pcBody" data-k="${key}">${body}</div><p class="dim pcFoot">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
   $('pBody').querySelector('.pcBody').scrollTop = top;
+  if (pcTab === 'rnd') treeMounted();
 }
 
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
@@ -671,6 +661,7 @@ function renderPanel() {
 
 export function initUI() {
   $('x').onclick = closePanel;
+  initTree($('pBody'));
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -695,6 +686,8 @@ export function initUI() {
     if (a === 'recipe') act('recipe', { line: +b.dataset.l, id: b.dataset.t });
     if (a === 'plan') act('plan', { line: +b.dataset.l, k: b.dataset.k, v: b.dataset.t });
     if (a === 'node') act('unlockNode', { id: b.dataset.t });
+    if (a === 'tnode') treeClick(b.dataset.t);
+    if (a === 'tzoom') { treeZoom(v); return; }
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });

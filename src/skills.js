@@ -1,7 +1,7 @@
 // Färdigheter och research tree (Next 14). Bara läsfunktioner; ändringar sker via act() i logic.js.
 // Erfarenheten är per spelare (G.players[pid].xp), trädets noder gäller hela företaget (G.tree).
 import { G, session } from './state.js';
-import { SKILLS, SKILL, SKILL_TREE, BASE_PARTS } from './config.js';
+import { SKILLS, SKILL, SKILL_TREE, BASE_PARTS, TREE_MAP } from './config.js';
 
 export const SKILL_OF_STATION = Object.keys(SKILLS).filter((k) => SKILLS[k].k !== undefined).sort((a, b) => SKILLS[a].k - SKILLS[b].k);
 export const me = () => G.players[session.pid] || {};
@@ -16,7 +16,8 @@ export function levelInfo(sk, p = me()) {
 }
 export const level = (sk, p) => levelInfo(sk, p).lvl;
 export const totalLevels = (p = me()) => Object.keys(SKILLS).reduce((a, sk) => a + level(sk, p), 0);
-export const pointsLeft = (p = me()) => totalLevels(p) - (p.spent || 0);
+// Next 23: upptäckter kan ge extra poäng (G.bonusPts). De gäller företaget, så varje spelare får dem.
+export const pointsLeft = (p = me()) => totalLevels(p) + (G.bonusPts || 0) - (p.spent || 0);
 
 export const hasNode = (id) => (G.tree || []).includes(id);
 export const hasEff = (e) => SKILL_TREE.some((n) => n.eff === e && hasNode(n.id));
@@ -34,9 +35,13 @@ export const recipeOpen = (r) => ['variety', 'cut', 'fry', 'flavor', 'bag'].ever
 // Kan den här spelaren låsa upp noden nu? Returnerar en orsak om inte.
 export function nodeBlock(n) {
   if (hasNode(n.id)) return 'Unlocked';
+  const par = parentOf(n.id); // Next 23: noden ritas under en annan nod i trädet, den måste vara upplåst först
+  if (par && nodeById(par) && !hasNode(par)) return `Unlock ${nodeById(par).n} first`;
   if (level(n.skill) < n.lvl) return `Needs ${SKILLS[n.skill].n} level ${n.lvl}`;
   if (pointsLeft() < n.pts) return `Needs ${n.pts} skill point${n.pts > 1 ? 's' : ''}`;
   return null;
 }
+// Föräldern i trädets graf (TREE_MAP.pos), eller null.
+export const parentOf = (id) => (TREE_MAP.pos[id] && TREE_MAP.pos[id][2]) || null;
 // Snabbare handarbete per nivå i färdigheten (multiplikator på farten).
 export const skillSpeed = (sk) => 1 + level(sk) * SKILL.speed;

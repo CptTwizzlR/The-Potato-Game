@@ -6,6 +6,7 @@ import { P, orbit } from './player.js';
 import { lines } from './world.js';
 import { clamp } from './engine.js';
 import { PAD } from './config.js';
+import { treePad, treeFocus } from './tree.js';
 
 // Standardmappning (W3C): 0 kryss, 1 cirkel, 2 fyrkant, 3 triangel, 4 L1, 5 R1, 6 L2, 7 R2,
 // 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
@@ -64,7 +65,10 @@ function refocus() {
 function setFocus(el) {
   if (focusEl) focusEl.classList.remove('padfocus');
   focusEl = el; focusSig = el ? sigOf(el) : null;
-  if (el) { el.classList.add('padfocus'); el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
+  if (!el) return;
+  el.classList.add('padfocus'); el.focus({ preventScroll: true });
+  if (el.dataset.a === 'tnode') { el.closest('.tview').scrollIntoView({ block: 'nearest' }); treeFocus(el); } // Next 23: trädet panoreras i stället för att scrollas
+  else el.scrollIntoView({ block: 'nearest' });
 }
 // närmaste knapp i en riktning, mätt från mitten av den som har fokus
 function moveFocus(dx, dy) {
@@ -130,6 +134,10 @@ function menuButtons(down, gp, dt) {
   }
   // höger spak scrollar panelen
   const sy = dz(gp.axes[3] || 0);
+  // Next 23: står fokus i trädet panorerar höger spak trädet och L2/R2 zoomar
+  const inTree = !!(focusEl && focusEl.isConnected && focusEl.closest('.tview'));
+  const tr = (i) => (gp.buttons[i] ? gp.buttons[i].value || 0 : 0);
+  if (treePad(dz(gp.axes[2] || 0), sy, tr(B.r2), tr(B.l2), dt, inTree)) return;
   if (sy && session.panel) document.getElementById('panel').scrollBy(0, sy * 14);
 }
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, DISCOVERY } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
@@ -780,10 +780,19 @@ function seasonItem(s, it) {
   if (h && h.n > 0) h.n--;
   const base = it.r ? partsOf(it.r) : planOf(s.line.i);
   it.r = recipeFor({ ...base, flavor: f }); it.fl = f;
-  if (!owns(it.r.id)) {
-    G.found.push(it.r.id);
-    toast(`New recipe discovered: ${it.r.n}! Sell a bag to see how much people want it (office computer, Sales).`);
-  }
+  if (!owns(it.r.id)) discover(it.r);
+}
+// Next 23: en ny upptäckt hamnar i trädet på datorn. Vissa ger en bonus (DISCOVERY i config).
+function discover(r) {
+  G.found.push(r.id);
+  const b = DISCOVERY.bonus[r.id] || {}, got = [];
+  let pts = b.pts || 0;
+  const n = G.found.filter((id) => id !== 'classic').length;
+  if (DISCOVERY.every && n % DISCOVERY.every === 0) pts++;
+  if (pts) { G.bonusPts = (G.bonusPts || 0) + pts; got.push(`+${pts} skill point${pts > 1 ? 's' : ''}`); }
+  if (b.money) { earn(b.money); got.push(`+${money(b.money)}`); }
+  if (b.price) got.push(`sells for ${Math.round((b.price - 1) * 100)} % more`);
+  toast(`New recipe discovered: ${r.n}!${got.length ? ` Bonus: ${got.join(', ')}.` : ''} It is now in the tree under R&D. Sell a bag to see how much people want it.`);
 }
 
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.

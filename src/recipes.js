@@ -1,6 +1,6 @@
 // Recept och potatissorter (Next 6). Bara läsfunktioner; ändringar sker via act() i logic.js.
 import { G } from './state.js';
-import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL, DEMAND } from './config.js';
+import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL, DEMAND, DISCOVERY } from './config.js';
 import { partOpen } from './skills.js';
 
 // Otto 2026-12-14: recept upptäcks. Varje linje har en plan (potatis, snitt, fritering, krydda, påse),
@@ -55,7 +55,8 @@ export function demandFactor(r) {
 // Korsningarna i DEMAND.pairs som gäller för receptet.
 export const matchPairs = (r) => DEMAND.pairs.filter((p) => PARTS.every((k) => p[k] === undefined || p[k] === r[k]));
 // Värdefaktor: hur mycket mer än en vanlig saltad påse receptet säljs för.
-export const recipeMult = (r) => VARIETIES[r.variety].v * CUTS[r.cut].v * FRIES[r.fry].v * FLAVORS[r.flavor].v * BAGS[r.bag].v * (r.demand || 1);
+// Next 23: vissa upptäckter säljs för mer (DISCOVERY.bonus[id].price).
+export const recipeMult = (r) => VARIETIES[r.variety].v * CUTS[r.cut].v * FRIES[r.fry].v * FLAVORS[r.flavor].v * BAGS[r.bag].v * (r.demand || 1) * ((DISCOVERY.bonus[r.id] || {}).price || 1);
 
 // Tidsfaktor per station för en vara (skivning, fritering, påsning tar olika lång tid beroende på recept).
 export function stepTime(k, r) {

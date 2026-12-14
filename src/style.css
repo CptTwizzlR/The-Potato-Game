@@ -199,18 +199,36 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 @keyframes crtPulse{50%{box-shadow:0 0 10px rgba(141,252,176,.7)}}
 @media (prefers-reduced-motion:reduce){.pcHead b::after,#panel.pc button.go,#panel.pc svg.chart .pt.now{animation:none}}
 /* R&D: forskningsträdet som grenar */
-.tree{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px 12px;margin:8px 0 12px}
-.branch{display:flex;flex-direction:column;align-items:stretch}
-.branch .root{border:1px solid var(--crt,#9fe0a8);background:rgba(141,252,176,.1);padding:5px 8px;border-radius:3px}
-.branch .root small{display:block}
-.branch .node{position:relative;margin-top:16px;margin-left:14px;border:1px solid #1d4a30;padding:6px 8px;border-radius:3px;font-size:13px}
-.branch .node::before{content:'';position:absolute;left:-9px;top:-17px;height:calc(17px + 50%);width:8px;border-left:1px solid var(--crtd,#3f8a5f);border-bottom:1px solid var(--crtd,#3f8a5f)}
-.branch .node small{display:block;margin:2px 0 4px}
-.branch .node button{font-size:12px;padding:4px 8px}
-.branch .node.own{border-color:var(--crt,#9fe0a8);background:rgba(141,252,176,.1)}
-.branch .node.open{border-color:#ffc26b;box-shadow:0 0 8px rgba(255,194,107,.25)}
-.branch .node.locked{opacity:.6}
-.branch .node .lock{color:var(--crt2,#b9b6ac)}
+/* Next 23: forskningsträdet som graf (tree.js) */
+.tview{position:relative;height:430px;overflow:hidden;overflow:clip;border:1px solid var(--crtd,#3f8a5f);background:radial-gradient(circle at 50% 30%,rgba(141,252,176,.05),transparent 70%),var(--crtbg,#04100a);cursor:grab;user-select:none;margin:8px 0}
+.tview:active{cursor:grabbing}
+.tworld{position:absolute;left:0;top:0;transform-origin:0 0}
+.tlines{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.tlines .tl{fill:none;stroke:#1d4a30;stroke-width:2}
+.tlines .tl.own{stroke:var(--crtd,#3f8a5f)}
+.tlines .tl.disc{stroke-dasharray:4 4;stroke-width:1.2;opacity:.55}
+.tlines .tl.hi{stroke:#ffc26b;opacity:1;stroke-width:2.5}
+.tlines .thead{fill:var(--crt2,#5fc98a);font:bold 14px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px}
+.tn{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 8px;margin:0;text-align:left;border:1px solid #1d4a30;border-radius:4px;background:#061a10;color:var(--crt2,#5fc98a);font:12px ui-monospace,Menlo,Consolas,monospace;cursor:pointer;overflow:hidden;transition:opacity .15s}
+.tn b{font-size:13px;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn small{font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn.root{border-color:var(--crt,#8dfcb0);background:rgba(141,252,176,.14);color:var(--crt,#8dfcb0)}
+.tn.own{border-color:var(--crt,#8dfcb0);background:rgba(141,252,176,.12);color:var(--crt,#8dfcb0)}
+.tn.base{border-style:dashed}
+.tn.open{border-color:#ffc26b;color:#ffd99a;box-shadow:0 0 10px rgba(255,194,107,.45);animation:tglow 1.6s ease-in-out infinite}
+.tn.locked{color:#6f7f74;border-color:#2a3a30;background:#0a120d}
+.tn.disc{border-radius:14px}
+.tn.disc.found{border-color:#9fd3ff;color:#bfe3ff;background:rgba(120,190,255,.1)}
+.tn.disc.unknown{border-style:dashed;border-color:#4a5a66;color:#8a9aa6;background:#0a0f14}
+.tn.sel{outline:2px solid #fff;outline-offset:2px}
+.tn.dimmed{opacity:.45}
+.tn:hover{filter:brightness(1.25)}
+@keyframes tglow{50%{box-shadow:0 0 18px rgba(255,194,107,.8)}}
+.tzoom{position:absolute;right:6px;top:6px;display:flex;gap:4px}
+.tzoom button{padding:2px 9px;font-size:14px}
+.tinfo{border:1px dashed var(--crtd,#3f8a5f);padding:6px 10px;min-height:64px;margin-bottom:10px}
+.tinfo h4{margin:2px 0 4px}
+.tinfo .lock{color:var(--crt2,#b9b6ac)}
 /* Flikar som i Chrome (Otto): en rad, aktiv flik hänger ihop med innehållet nedanför */
 #panel.pc .tabs.top{flex-wrap:nowrap;gap:2px;margin:6px 0 0;padding:0 4px;border-bottom:1px solid var(--crt);overflow:hidden}
 #panel.pc .tabs.top button{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;padding:7px 4px 6px;border-radius:8px 8px 0 0;border:1px solid #1d4a30;border-bottom:none;background:rgba(141,252,176,.04);color:var(--crt2);margin-bottom:0}

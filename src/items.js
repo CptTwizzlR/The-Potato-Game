@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { BENCH_POS, toolSlot } from './benchfx.js';
 import { M, mat, rnd, clamp, ctex } from './engine.js';
 import { BELT_Y, FRY_IDEAL, FRY_ZONE, VARIETIES } from './config.js';
-import { bagMats } from './world.js';
+import { bagMesh } from './bags.js';
+import { RECIPES } from './config.js';
 import { POT, potatoMat, potatoMesh } from './models.js';
 
 // Storlekar i meter. Lite större än i verkligheten så att de syns, men små bredvid spelaren.
 const potGeo = new THREE.SphereGeometry(0.11, 12, 8);
 const sliceGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.02, 14);
-const bagGeo = new THREE.BoxGeometry(0.28, 0.38, 0.1);
 // Ett friterat chips: en skiva som böjts upp i kanterna och fått en vågig kant.
 const chipGeo = [0, 1, 2].map((v) => {
   const geo = new THREE.CylinderGeometry(0.085, 0.085, 0.01, 18, 1), p = geo.attributes.position;
@@ -86,10 +86,9 @@ export function setStage(it, st) {
       g.add(m);
     }
   } else {
-    const m = new THREE.Mesh(bagGeo, bagMats[it.fl]);
-    if (it.r && it.r.bag === 'maxi') m.scale.set(1.35, 1.35, 1.4);
-    m.position.y = 0.19;
-    m.castShadow = true;
+    // Otto: unik påse per recept, smaken på påsen följer det som faktiskt kryddats (it.fl)
+    const m = bagMesh({ ...(it.r || RECIPES[0]), flavor: it.fl ?? (it.r ? it.r.flavor : 0) });
+    m.position.y = 0.2 * m.scale.y;
     g.add(m);
   }
 }

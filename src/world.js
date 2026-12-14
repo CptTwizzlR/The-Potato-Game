@@ -12,7 +12,6 @@ import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
 export let beltTex = null;
-export let bagMats = [];
 
 const FONT = '"Barlow Condensed",sans-serif';
 
@@ -207,17 +206,7 @@ export function buildPremises() {
   beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping;
   beltTex.repeat.set((BELT_END + 0.5 - BELT_START) / 1.4, 1);
 
-  bagMats = FLAVORS.map((f) => {
-    const t = ctex(128, 176, (g, w, h) => {
-      g.fillStyle = f.c; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#f6c418'; g.beginPath(); g.ellipse(w / 2, h * 0.6, 46, 34, 0, 0, 7); g.fill();
-      g.fillStyle = '#e8a93c'; g.beginPath(); g.ellipse(w / 2, h * 0.62, 30, 20, -0.3, 0, 7); g.fill();
-      g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `700 44px ${FONT}`; g.fillText('CHIPS', w / 2, 52);
-      g.font = '600 13px Barlow,sans-serif'; g.fillText(f.n.toUpperCase(), w / 2, h - 14);
-    });
-    const side = M(f.c, { roughness: 0.35, metalness: 0.3 }), face = M(0xffffff, { map: t, roughness: 0.35, metalness: 0.2 });
-    return [side, side, side, side, face, face];
-  });
+  // chipspåsarna ritas i bags.js (ett tryck per recept)
 }
 
 function ring(x, z, opacity) {

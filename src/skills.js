@@ -25,6 +25,7 @@ export const nodeById = (id) => SKILL_TREE.find((n) => n.id === id);
 // Är en receptdel upplåst? Grunddelarna har alla, resten kommer från trädet.
 export function partOpen(key, v) {
   if (BASE_PARTS[key] === v) return true;
+  if (key === 'variety') return (G.varieties || []).includes(v); // Otto: sorterna låses upp med krav, inte i trädet
   const n = SKILL_TREE.find((x) => x.part && x.part[0] === key && x.part[1] === v);
   return !!n && hasNode(n.id);
 }

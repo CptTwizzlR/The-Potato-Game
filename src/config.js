@@ -195,7 +195,10 @@ export const DELIVERY = { potatoes: 45, machine: 60, parts: 30, equipment: 30 };
 export const SUPPLIERS = {
   local: { n: 'Local farm', d: 'Normal potatoes, normal delivery time.', price: 1, q: 1, eta: 45 },
   budget: { n: 'Budget wholesale', d: 'Cheap, but some potatoes are bruised and the trucks are slow.', price: 0.8, q: 0.9, eta: 90 },
-  premium: { n: 'Premium grower', d: 'Hand-picked potatoes and a fast courier.', price: 1.25, q: 1.08, eta: 30 },
+  premium: { n: 'Premium grower', d: 'Hand-picked potatoes and a fast courier.', price: 1.25, q: 1.08, eta: 30, need: { sold: 250, rep: 60 } },
+  // Otto 2026-12-14: specialister på vissa sorter, låses upp med total försäljning och rykte. best = prisfaktor för de sorterna.
+  golden: { n: 'Golden Valley Farms', d: 'Yukon Gold specialists: cheaper and better Yukon, normal price for the rest.', price: 1, q: 1.05, eta: 50, best: { yukon: 0.8 }, need: { sold: 500, rep: 65 } },
+  sunbelt: { n: 'Sunbelt Imports', d: 'Ships sweet potatoes from the south: cheaper sweet potatoes, slow trucks.', price: 1.1, q: 1.02, eta: 80, best: { sweet: 0.75 }, need: { sold: 900, rep: 75 } },
 };
 export const OFFICE_LEVELS = [ // wage = lön per speldag
   { n: 'Desk', d: 'One screen. You order everything yourself.', price: 0, wage: 0 },
@@ -236,6 +239,12 @@ export const MARKET = {
 // vanliga paprika säljer mest. Varje finare del (snitt, kettle, sort, maxi) ger bättre pris per påse (v i
 // tabellerna ovan) men färre köpare. Efterfrågan = MARKET.demand × smak × snitt × fritering × sort × påse,
 // och de kända recepten (RECIPES med pris) har en bonus eftersom folk känner igen dem.
+// Nya potatissorter (Otto 2026-12-14): låses upp av sålda påsar, rykte (0–100, under Sales → Orders) och
+// kontrollerade potatisar. Varje sort har ett huvudkrav (main) och två mindre krav. Alla tre måste nås.
+export const VARIETY_UNLOCK = {
+  yukon: { main: 'checked', checked: 400, sold: 150, rep: 55 }, // Yukon: man lär sig potatisen vid vågen
+  sweet: { main: 'rep', rep: 80, sold: 400, checked: 250 }, // söt potatis: köparna måste lita på en
+};
 export const DEMAND = {
   flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08], // samma ordning som FLAVORS, sist Unsalted
   cut: { regular: 1, thin: 0.6, crinkle: 0.5 },
@@ -396,8 +405,7 @@ export const SKILL = {
 // Noderna i trädet. part = receptdel som låses upp, eff = en fördel. lvl = nivå som krävs i färdigheten,
 // pts = poäng, price = pengar. Recept man har alla delar till blir tillgängliga av sig själva.
 export const SKILL_TREE = [
-  { id: 'yukon', skill: 'wash', lvl: 2, pts: 1, price: 60, part: ['variety', 'yukon'], n: 'Yukon Gold', d: 'Buy, grow and cook Yukon Gold potatoes.' },
-  { id: 'sweet', skill: 'wash', lvl: 5, pts: 2, price: 200, part: ['variety', 'sweet'], n: 'Sweet potatoes', d: 'Buy, grow and cook sweet potatoes.' },
+  // Potatissorterna ligger inte i trädet längre (Otto 2026-12-14), de låses upp med VARIETY_UNLOCK.
   { id: 'cleanpeel', skill: 'peel', lvl: 3, pts: 1, price: 0, eff: 'cleanpeel', n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
   { id: 'thin', skill: 'slice', lvl: 2, pts: 1, price: 40, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
   { id: 'crinkle', skill: 'slice', lvl: 4, pts: 1, price: 80, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },

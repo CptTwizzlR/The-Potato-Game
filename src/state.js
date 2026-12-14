@@ -20,7 +20,7 @@ export const fresh = () => ({
   earned: 0, bankrupt: false,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
   equip: { carry: 0 },
-  recipes: ['classic'], custom: [], found: ['classic'], soldR: {}, // upptäckta recept och sålda påsar per recept (Otto 2026-12-14)
+  recipes: ['classic'], custom: [], found: ['classic'], soldR: {}, checked: 0, varieties: [], // upptäckta recept och sålda påsar per recept (Otto 2026-12-14)
   cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
   offers: [], deals: [], rep: 50, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
@@ -72,6 +72,10 @@ function load() {
         s.found = [...new Set(['classic', ...s.lines.map((l) => l.recipe), ...(s.custom || []).map((r) => r.id), ...Object.keys(hist).filter((k) => !k.startsWith('m:'))])];
         s.soldR = {};
         for (const [rid, h] of Object.entries(hist)) s.soldR[rid] = h.reduce((a, e) => a + (e.n || 0), 0);
+      }
+      if (s.checked === undefined) { // före VARIETY_UNLOCK: sorter från trädet behålls, kontrollerade räknas grovt från sålda
+        s.checked = s.sold || 0;
+        s.varieties = ['yukon', 'sweet'].filter((v) => (s.tree || []).includes(v));
       }
       if (s.qs.some((q) => q <= 2)) s.qs = []; // före Next 19 var kvaliteten en faktor runt 1
       for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå

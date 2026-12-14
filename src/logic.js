@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, VARIETY_UNLOCK } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
@@ -471,7 +471,15 @@ export function dailyBills() {
 export const gameDay = () => Math.floor(G.time / DAY_LENGTH) + 1;
 
 // Klockan går hela tiden. Vid varje dagsskifte dras hyra och räkningar.
+// Nya potatissorter (Otto): hur långt man har kommit mot varje krav, 0–1.
+export const varietyStat = (k) => (k === 'sold' ? G.sold : k === 'rep' ? G.rep : G.checked || 0);
+export function varietyProgress(v) {
+  const u = VARIETY_UNLOCK[v], keys = [u.main, ...['sold', 'rep', 'checked'].filter((k) => k !== u.main)];
+  return keys.map((k, i) => ({ k, main: i === 0, need: u[k], have: varietyStat(k) }));
+}
+export const varietyReady = (v) => varietyProgress(v).every((r) => r.have >= r.need);
 export function updateClock(dt) {
+  if (Object.keys(VARIETY_UNLOCK).some((v) => !(G.varieties || []).includes(v) && varietyReady(v))) act('varieties');
   const before = gameDay();
   G.time += dt;
   if (gameDay() > before) act('newDay');
@@ -522,7 +530,9 @@ export const incomingOf = (v) => G.orders.filter((o) => o.kind === 'potatoes' &&
 
 // ---------- supply chain (Next 9) ----------
 // Pris för en potatispack från en leverantör. disc = kontraktsrabatt.
-export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * (1 - disc) * potatoSeason())); // Next 18: säsongens potatispris
+export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * ((SUPPLIERS[sup].best && SUPPLIERS[sup].best[v]) || 1) * (1 - disc) * potatoSeason()));
+// Otto: leverantörerna låses upp med total försäljning och rykte (SUPPLIERS[].need).
+export const supplierOpen = (sup) => { const n = SUPPLIERS[sup] && SUPPLIERS[sup].need; return !!SUPPLIERS[sup] && (!n || (G.sold >= (n.sold || 0) && G.rep >= (n.rep || 0))); }; // Next 18: säsongens potatispris
 // Kontrakt: styckpriset från närmaste större pack, minus kontraktsrabatten.
 export function contractCost(c) {
   const p = POTATO_PACKS.find((x) => x.n >= c.n) || POTATO_PACKS[POTATO_PACKS.length - 1];
@@ -1089,6 +1099,7 @@ function inspect(s, dt) {
   const it = s.cur;
   s.cur = null; s.prog = 0; s.done++;
   gainXp('wash', SKILL.xpHand);
+  G.checked = (G.checked || 0) + 1; // räknas för nya potatissorter (VARIETY_UNLOCK)
   if (it.bad) {
     G.stock.rejects = (G.stock.rejects || 0) + 1; // sparas, kan bli djurfoder senare
     s.toss.push({ it, t: 0 });
@@ -1276,6 +1287,14 @@ export function act(type, a = {}) {
       const r = recipeFor(l.plan);
       toast(owns(r.id) ? `Line ${a.line + 1} is set up for ${r.n}` : `Line ${a.line + 1} is set up for something new. Make a bag to discover it!`); save(); break;
     }
+    case 'varieties': { // Otto: nya sorter när kraven är nådda
+      G.varieties = G.varieties || [];
+      for (const v of Object.keys(VARIETY_UNLOCK)) if (!G.varieties.includes(v) && varietyReady(v)) {
+        G.varieties.push(v);
+        toast(`New potato unlocked: ${VARIETIES[v].n}! Order it under Ordering and pick it for a line under Production.`);
+      }
+      save(); break;
+    }
     case 'unlockNode': { // Next 14: lås upp en nod i trädet med poäng (och ibland pengar)
       const n = nodeById(a.id), block = n && nodeBlock(n), c = n ? price(n.price) : 0;
       if (!n || block) { if (block && block !== 'Unlocked') toast(block); return; }
@@ -1306,7 +1325,7 @@ export function act(type, a = {}) {
     case 'buyPotatoes': {
       const pack = POTATO_PACKS[a.i], v = VARIETIES[a.variety] ? a.variety : 'russet';
       if (!pack) return;
-      const sup = SUPPLIERS[a.sup] ? a.sup : G.supplier;
+      const sup = supplierOpen(a.sup) ? a.sup : G.supplier;
       const err = orderPotatoes(v, pack.n, packCost(pack.price, v, sup), sup, 'Ordered');
       if (err) { toast(err); return; }
       save(); break;
@@ -1395,14 +1414,14 @@ export function act(type, a = {}) {
       buildOfficeExtras();
       toast(`Office upgraded: ${nx.n}`); save(); break;
     }
-    case 'supplier': if (SUPPLIERS[a.sup]) { G.supplier = a.sup; save(); } break;
+    case 'supplier': if (supplierOpen(a.sup)) { G.supplier = a.sup; save(); } break;
     case 'addRule': {
       if (G.office < 2 || G.rules.length >= AUTO_BUY.maxRules || !VARIETIES[a.v] || !POTATO_PACKS[a.i]) return;
       G.rules.push({ v: a.v, below: Math.max(1, Math.round(a.below)), i: a.i }); G.nextAuto = G.time; save(); break;
     }
     case 'delRule': G.rules.splice(a.i, 1); save(); break;
     case 'addContract': {
-      if (G.office < 1 || G.contracts.length >= CONTRACT.max || !SUPPLIERS[a.sup] || !VARIETIES[a.v] || !CONTRACT.sizes.includes(a.n)) return;
+      if (G.office < 1 || G.contracts.length >= CONTRACT.max || !supplierOpen(a.sup) || !VARIETIES[a.v] || !CONTRACT.sizes.includes(a.n)) return;
       G.contracts.push({ sup: a.sup, v: a.v, n: a.n });
       toast(`Contract signed: ${a.n} ${VARIETIES[a.v].n} potatoes every morning from ${SUPPLIERS[a.sup].n}`); save(); break;
     }

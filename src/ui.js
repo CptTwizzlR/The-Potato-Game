@@ -4,7 +4,7 @@ import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgrad
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, refillFlavor, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
+import { spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -12,7 +12,7 @@ import { pad, glyphs } from './gamepad.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
-import { SKILLS, SKILL, SKILL_TREE, MARKET, DEMAND } from './config.js';
+import { SKILLS, SKILL, SKILL_TREE, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
 import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT } from './config.js';
@@ -448,7 +448,7 @@ function tabSupply() {
   let h = intro('Keep potatoes coming in. Pick a supplier, sign daily deliveries or let a clerk buy for you.') + `<h3>Office: ${cur.n}</h3><p class="dim">${cur.d}${nx ? ` Upgrade to a ${nx.n.toLowerCase()} under Ordering → Equipment.` : ''}</p>` + seasonSection();
   h += '<h3>Suppliers</h3><p class="dim">Your orders and the clerk\'s orders go to the selected supplier. Better potatoes give better bags.</p><table class="fin parts">' +
     Object.entries(SUPPLIERS).map(([id, p]) => `<tr><td><b>${p.n}</b><small class="dim">${p.d} Price ${pctTxt(p.price)} · quality ${Math.round(p.q * 100)} % · delivery ${p.eta} s</small></td>` +
-      `<td>${G.supplier === id ? '<span class="ok">Selected</span>' : `<button data-a="sup" data-t="${id}">Use</button>`}</td></tr>`).join('') + '</table>';
+      `<td>${G.supplier === id ? '<span class="ok">Selected</span>' : supplierOpen(id) ? `<button data-a="sup" data-t="${id}">Use</button>` : `<small class="lock">Needs ${fmt(p.need.sold)} bags sold (${fmt(Math.min(G.sold, p.need.sold))}) and reputation ${p.need.rep} (${G.rep})</small>`}</td></tr>`).join('') + '</table>';
   const segVar = (a) => vs.length > 1 ? `<div class="seg">${vs.map((v) => `<button data-a="${a}" data-t="${v}" class="${scVar === v ? 'on' : ''}">${VARIETIES[v].n}</button>`).join('')}</div>` : '';
   if (lv < 1) return h + `<h3>Forecast and contracts</h3><p class="dim">Upgrade to a ${OFFICE_LEVELS[1].n.toLowerCase()} to see forecasts and sign supplier contracts (Ordering → Equipment).</p>`;
   const f = forecast();
@@ -462,7 +462,7 @@ function tabSupply() {
   if (G.contracts.length < CONTRACT.max) {
     const c = { sup: scSup, v: scVar, n: scSize };
     h += '<p>New contract:</p>' + segVar('scvar') +
-      `<div class="seg">${Object.entries(SUPPLIERS).map(([id, p]) => `<button data-a="scsup" data-t="${id}" class="${scSup === id ? 'on' : ''}">${p.n}</button>`).join('')}</div>` +
+      `<div class="seg">${Object.entries(SUPPLIERS).filter(([id]) => supplierOpen(id)).map(([id, p]) => `<button data-a="scsup" data-t="${id}" class="${scSup === id ? 'on' : ''}">${p.n}</button>`).join('')}</div>` +
       `<div class="seg">${CONTRACT.sizes.map((n) => `<button data-a="scsize" data-v="${n}" class="${scSize === n ? 'on' : ''}">${n} a day</button>`).join('')}</div>` +
       `<button class="wide" data-a="sign">Sign: ${scSize} ${VARIETIES[scVar].n} a day for ${money(contractCost(c))} a delivery</button>`;
   }
@@ -504,6 +504,14 @@ function tabRnd() {
     }).join('') + '</div>';
   }
   h += '</div>';
+  // Otto: nya potatissorter låses upp med sålda påsar, rykte och kontrollerade potatisar (ett huvudkrav, två mindre)
+  const KN = { sold: 'Bags sold', rep: 'Reputation', checked: 'Potatoes checked at the scale' };
+  h += '<h3>New potatoes</h3><p class="dim">New kinds of potato open up as your business grows. Each has one main goal and two smaller ones. Reach all three.</p>';
+  for (const v of Object.keys(VARIETY_UNLOCK)) {
+    const done = partOpen('variety', v);
+    h += `<h4>${VARIETIES[v].n} ${done ? '<span class="ok">✓ Unlocked</span>' : ''}</h4><p class="dim">${VARIETIES[v].d}</p>`;
+    if (!done) h += '<table class="fin">' + varietyProgress(v).map((r) => `<tr><td>${r.main ? '<b>' + KN[r.k] + '</b> <small class="dim">main goal</small>' : KN[r.k]}</td><td>${fmt(Math.min(r.have, r.need))} / ${fmt(r.need)}<div class="pb"><i style="width:${Math.round(Math.min(1, r.have / r.need) * 100)}%"></i></div></td></tr>`).join('') + '</table>';
+  }
   return h + recipesSection();
 }
 
@@ -617,7 +625,7 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.st[4] && l.st[4].hop]), G.found, G.soldR, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(),
+  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.st[4] && l.st[4].hop]), G.found, G.soldR, G.varieties, pcTab === 'rnd' ? [G.checked, G.rep] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(),
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   if (ns === sig) return; sig = ns;
   const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, sales: tabSales, sc: tabSupply, farm: tabFarm, fin: tabFin }[pcTab]();

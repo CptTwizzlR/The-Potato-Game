@@ -27,7 +27,7 @@ export function toast(t) {
   e.textContent = t;
   e.style.opacity = 1;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { e.style.opacity = 0; }, 2600);
+  toastTimer = setTimeout(() => { e.style.opacity = 0; }, Math.max(2600, t.length * 55)); // långa besked står kvar längre
 }
 
 // ---------- paneler ----------
@@ -340,6 +340,9 @@ function tabProd() {
     const m = G.lines[l.i].crateMode;
     h += `<div class="seg"><span class="dim">The crate:</span><button data-a="cmode" data-l="${l.i}" data-t="shop" class="${m === 'shop' ? 'on' : ''}">Daily sales (bags)</button><button data-a="cmode" data-l="${l.i}" data-t="pack" class="${m === 'pack' ? 'on' : ''}">Keep for cartons</button></div>`;
   }
+  // Otto: upplåsta kryddor som inget recept använder än, så att man vet vad som saknas
+  const idle = FLAVORS.map((f, i) => i).filter((i) => partOpen('flavor', i) && !ownedRecipes().some((r) => r.flavor === i));
+  if (idle.length) h += `<p class="intro">Unlocked but not in a recipe yet: <b>${idle.map((i) => FLAVORS[i].n).join(', ')}</b>. R&amp;D → Standard recipes shows what else each recipe needs, or mix your own in the test kitchen (R&amp;D).</p>`;
   h += '<p class="dim">Keep for cartons: the van leaves the crate alone so you can pack cartons for Orders and Export. You can still sell it by hand at the sales station.</p>';
   h += qualitySection();
   return h;
@@ -496,7 +499,8 @@ function tabRnd() {
       const btn = own ? '<span class="ok">✓ Unlocked</span>'
         : block ? `<small class="lock">${block}</small>`
         : `<button data-a="node" data-t="${n.id}" ${G.money < c ? 'disabled' : ''}>Unlock · ${n.pts} pt${n.pts > 1 ? 's' : ''}${c ? ' + ' + money(c) : ''}</button>`;
-      return `<div class="node ${own ? 'own' : block ? 'locked' : 'open'}"><b>${n.n}</b> <span class="dim">lvl ${n.lvl}</span><small>${n.d}</small>${btn}</div>`;
+      const uses = n.part ? RECIPES.filter((r) => r.price && r[n.part[0]] === n.part[1]).map((r) => r.n) : [];
+      return `<div class="node ${own ? 'own' : block ? 'locked' : 'open'}"><b>${n.n}</b> <span class="dim">lvl ${n.lvl}</span><small>${n.d}${uses.length ? ` Part of: ${uses.join(', ')}.` : ''}</small>${btn}</div>`;
     }).join('') + '</div>';
   }
   h += '</div>';

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
@@ -1200,7 +1200,15 @@ export function act(type, a = {}) {
       G.tree.push(n.id); me().spent = (me().spent || 0) + n.pts;
       const fresh = RECIPES.filter((r) => owns(r.id) && r.price && !G.recipes.includes(r.id));
       for (const r of fresh) G.recipes.push(r.id); // nya recept som nu har alla sina delar
-      toast(`Unlocked ${n.n}${fresh.length ? '. New recipe: ' + fresh.map((r) => r.n).join(', ') : ''}`); save(); break;
+      // Otto: tydligt vad man gör sedan. Ny receptdel utan recept: säg vad som saknas, eller testköket.
+      let next = '';
+      if (fresh.length) next = `. New recipe: ${fresh.map((r) => r.n).join(', ')}. Choose it for a line under Production.`;
+      else if (n.part) {
+        const r = RECIPES.find((x) => x.price && x[n.part[0]] === n.part[1] && !owns(x.id));
+        const miss = r ? SKILL_TREE.filter((m) => m.part && r[m.part[0]] === m.part[1] && !G.tree.includes(m.id)).map((m) => m.n) : [];
+        next = r && miss.length ? `. For ${r.n} you also need ${miss.join(' and ')} (R&D). Or use it in your own recipe in the test kitchen.` : '. Use it in your own recipe in the test kitchen (R&D).';
+      }
+      toast(`Unlocked ${n.n}${next}`); save(); break;
     }
     case 'testRecipe': { // testköket: kombinera kända delar till ett eget recept och se vad marknaden tycker
       const kp = knownParts(), r = a.r;

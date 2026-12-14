@@ -7,7 +7,7 @@ import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_E
 import { setTier } from './machines.js';
 import { buildTools, buildPackTable } from './benchfx.js';
 import { lineRecipe } from './recipes.js';
-import { loadModel, prepare, swapDecoPotatoes } from './models.js';
+import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
@@ -178,12 +178,15 @@ export function buildPremises() {
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: sg }));
   sm.position.set(0, P.wallH - 0.8, -hd + 0.05); scene.add(sm);
 
-  // kontorshörna: ett enkelt skrivbord
-  box(1.8, 0.08, 0.8, mat.wood, OFFICE.x, 0.85, OFFICE.z + 1.4);
-  for (const a of [-0.8, 0.8]) for (const b of [-0.32, 0.32]) box(0.07, 0.83, 0.07, mat.wood, OFFICE.x + a, 0.42, OFFICE.z + 1.4 + b);
-  const pc = box(0.7, 0.45, 0.06, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.8 }), OFFICE.x, 1.2, OFFICE.z + 1.55);
-  pc.rotation.x = -0.1;
-  box(0.5, 0.03, 0.2, mat.dark, OFFICE.x, 0.9, OFFICE.z + 1.2);
+  // kontorshörna: ett enkelt skrivbord som byts mot Blender-modellen desk.glb när den har laddats
+  const deskParts = grab(scene, () => {
+    box(1.8, 0.08, 0.8, mat.wood, OFFICE.x, 0.85, OFFICE.z + 1.4);
+    for (const a of [-0.8, 0.8]) for (const b of [-0.32, 0.32]) box(0.07, 0.83, 0.07, mat.wood, OFFICE.x + a, 0.42, OFFICE.z + 1.4 + b);
+    const pc = box(0.7, 0.45, 0.06, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.8 }), OFFICE.x, 1.2, OFFICE.z + 1.55);
+    pc.rotation.x = -0.1;
+    box(0.5, 0.03, 0.2, mat.dark, OFFICE.x, 0.9, OFFICE.z + 1.2);
+  });
+  useDeskModel(deskParts);
   const ot = ctex(256, 64, (g, w, h) => {
     g.fillStyle = '#f6c418'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#14161a'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -445,6 +448,38 @@ export function buildOfficeExtras() {
     add(box(0.42, 0.45, 0.4, mat.dark, cx, 0.45, cz - 0.5));
     if (!buildOfficeExtras.col) { addCollider(cx - 0.5, cx + 0.5, cz - 0.75, cz + 0.35); buildOfficeExtras.col = true; }
   }
+}
+
+// Skrivbordet som Blender-modell (Ottos önskemål 2026-12-14): träskrivbord med lådor, beige CRT-dator
+// med grön Potatozon-skärm, lampa, mugg och papper. Stolen ställs åt sidan så att spelaren kan stå vid bordet.
+function useDeskModel(parts) {
+  loadModel('desk').then((g) => {
+    const root = prepare(g.scene);
+    root.position.set(OFFICE.x, 0, OFFICE.z + 1.4);
+    root.rotation.y = Math.PI; // modellens framsida (+Z) ska peka mot spelaren
+    const chair = root.getObjectByName('Chair');
+    if (chair) {
+      chair.position.set(1.25, 0, 0.55); chair.rotation.y = -0.9; // till höger om bordet, bort från inköparens bord (kontorsnivå 2)
+      const p = new THREE.Vector3(); root.updateMatrixWorld(true); chair.getWorldPosition(p);
+      addCollider(p.x - 0.3, p.x + 0.3, p.z - 0.3, p.z + 0.3);
+    }
+    const scr = root.getObjectByName('Screen');
+    if (scr) {
+      const t = ctex(320, 240, (c, w, h) => {
+        c.fillStyle = '#04140a'; c.fillRect(0, 0, w, h);
+        c.fillStyle = '#5dff9a'; c.font = `700 38px ${FONT}`; c.fillText('POTATOZON.COM', 18, 46);
+        c.fillRect(18, 56, w - 36, 3);
+        c.font = '700 22px monospace';
+        ['> ORDERING', '> INVENTORY', '> FACTORY', '> SALES', '> FINANCES'].forEach((l, i) => c.fillText(l, 22, 96 + i * 27));
+        c.fillRect(22, 96 + 5 * 27 - 16, 13, 20); // markör
+        c.fillStyle = 'rgba(0,0,0,0.25)'; for (let y = 0; y < h; y += 4) c.fillRect(0, y, w, 2); // scanlines
+      });
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.23), new THREE.MeshBasicMaterial({ map: t }));
+      pl.position.z = 0.0045; scr.add(pl);
+    }
+    scene.add(root);
+    for (const o of parts) o.visible = false;
+  }).catch((e) => console.warn('desk.glb kunde inte laddas, behåller det enkla skrivbordet', e));
 }
 
 // Next 7f: byt skjulets procedurella skal och rekvisita mot Blender-modellerna (shed.glb, shed_props.glb).

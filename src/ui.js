@@ -4,7 +4,7 @@ import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgrad
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
+import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -16,7 +16,7 @@ import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBloc
 import { SKILLS, SKILL, SKILL_TREE, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
-import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT } from './config.js';
+import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT, SPICE_JAR, SPICE_RACKS, ANNEX } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { rawIndex, indexMove, indexHistory, indexName, flavorKey, rawSellMult, arrow, INDEX_KEYS } from './rawindex.js';
 import { EVENTS } from './config.js';
@@ -157,8 +157,9 @@ const usedIn = (id) => [...new Set(lines.filter(Boolean).flatMap((l) => l.st.fil
 function suppliesTable() {
   const fl = FLAVORS.map((f, i) => i).filter((i) => partOpen('flavor', i));
   const inc = (it, f) => G.orders.filter((o) => o.kind === 'supply' && o.item === it && (it !== 'spice' || o.f === f)).reduce((a, o) => a + o.n, 0);
-  const one = (img, name, sub, have, it, f, c) => card(img, name, sub, `<button data-a="supply" data-t="${it}" data-v="${f}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`, '', `${have} in storage${inc(it, f) ? ` · ${inc(it, f)} on the way` : ''}`);
-  return `<h3>Seasoning and frying oil</h3><p class="dim">The seasoning drum uses one serving per bag. Hold E at the drum to refill it. Frying oil wears out batch by batch; hold E at the fryer to change it, or filter it (cheaper, but only ${CONSUME.maxFilters} times).</p>` +
+  const full = (it) => it === 'spice' && spiceRoom() < CONSUME.spicePack; // Next 24: hyllorna är fulla
+  const one = (img, name, sub, have, it, f, c) => card(img, name, sub, `<button data-a="supply" data-t="${it}" data-v="${f}" ${G.money < c || full(it) ? 'disabled' : ''}>🛒 ${money(c)}</button>`, '', `${have} in storage${inc(it, f) ? ` · ${inc(it, f)} on the way` : ''}${full(it) ? ' · no room on the shelves' : ''}`);
+  return `<h3>Seasoning and frying oil</h3><p class="dim">The seasoning drum uses one serving per bag. Seasoning is kept in jars on the spice shelves: take a jar with Q and hold E at the drum to pour it in. Room on the shelves: ${Math.max(0, spiceRoom())} of ${spiceCap()} servings free. Frying oil wears out batch by batch; hold E at the fryer to change it, or filter it (cheaper, but only ${CONSUME.maxFilters} times).</p>` +
     shop(fl.map((f) => one('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings · ${idxTag(FLAVORS[f].id)}`, spiceOf(f), 'spice', f, spicePackCost(f)))
       .concat([one('oil', 'Frying oil', 'One can, a full oil change', G.stock.oil, 'oil', 0, price(CONSUME.oilPrice)),
         one('filter', 'Oil filter', `Removes ${Math.round(CONSUME.filterCut * 100)} % of the wear`, G.stock.filters, 'filter', 0, price(CONSUME.filterPrice))]));
@@ -181,6 +182,9 @@ function orderList() {
     : o.kind === 'carry' ? `<tr><td>${CARRY[o.lv].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'pack' ? `<tr><td>${BACKPACKS[o.lv].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
+    : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
+    : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
+    : o.kind === 'supply' ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
@@ -190,10 +194,35 @@ function orderList() {
 // Förvaring (Next 7d): säckar, pallar och hyllor ställs automatiskt längs bakväggen.
 function storageUnits() {
   // köps under Ordering, syns under Inventory
-  const cnt = (id) => G.storage.filter((x) => x === id).length, pend = pendingStorage()[0], full = G.storage.length >= PLACE.slots;
-  let h = `<h3>Storage: ${G.storage.length} of ${PLACE.slots} places</h3><p class="dim">New units are placed along the back wall. ${full ? 'All places are taken, so a new unit replaces your smallest one.' : ''}</p>`;
+  const cnt = (id) => G.storage.filter((x) => x === id).length, pend = pendingStorage()[0], full = G.storage.length >= storeSlots();
+  let h = `<h3>Storage: ${G.storage.length} of ${storeSlots()} places</h3><p class="dim">New units are placed along the wall${G.annex ? ', and in the store room when the factory is full' : ''}. ${full ? 'All places are taken, so a new unit replaces your smallest one.' : ''}</p>`;
   if (pend) h += `<p class="ok">${STORAGE_UNITS[pend.id].n} on its way · ${eta(pend)}</p>`;
-  return h + shop(Object.entries(STORAGE_UNITS).map(([id, u]) => card('stor:' + id, u.n, `${u.d} Holds ${u.cap}.`, `<button data-a="stor" data-t="${id}" ${canBuyStorage(id) ? '' : 'disabled'}>🛒 ${money(price(u.price))}</button>`, '', `You have ${cnt(id)}`)));
+  h += shop(Object.entries(STORAGE_UNITS).map(([id, u]) => card('stor:' + id, u.n, `${u.d} Holds ${u.cap}.`, `<button data-a="stor" data-t="${id}" ${canBuyStorage(id) ? '' : 'disabled'}>🛒 ${money(price(u.price))}</button>`, '', `You have ${cnt(id)}`)));
+  // Next 24: kryddhyllor och förrådsrummet
+  const rc = (id) => G.spiceRacks.filter((x) => x === id).length, rp = pendingRack()[0], rfull = G.spiceRacks.length >= rackSlots();
+  h += `<h3>Spice shelves: ${G.spiceRacks.length} of ${rackSlots()} places</h3><p class="dim">Seasoning is kept in jars of ${SPICE_JAR} servings. Now ${spiceTotal()} of ${spiceCap()} servings. ${rfull ? 'All places are taken, so a new rack replaces your smallest shelf.' : ''}</p>`;
+  if (rp) h += `<p class="ok">${SPICE_RACKS[rp.id].n} on its way · ${eta(rp)}</p>`;
+  h += shop(Object.entries(SPICE_RACKS).map(([id, r]) => card('srack:' + id, r.n, `${r.d} ${r.jars} jars, ${r.jars * SPICE_JAR} servings.`, `<button data-a="srack" data-t="${id}" ${canBuySpiceRack(id) ? '' : 'disabled'}>🛒 ${money(price(r.price))}</button>`, '', `You have ${rc(id)}`)));
+  const ap = annexPending(), ac = price(ANNEX.price);
+  h += `<h3>${ANNEX.n}</h3>` + shop([card('annex', ANNEX.n, `An extra room behind a door in the end wall. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks. Rent ${money(ANNEX.rent)} a day.`,
+    G.annex ? owned() : ap ? `<span class="dim">Being built · ${eta(ap)}</span>` : `<button data-a="annex" ${G.money < ac ? 'disabled' : ''}>🛒 Build · ${money(ac)}</button>`, 'Room', '', G.annex ? 'own' : '')]);
+  return h;
+}
+
+// Next 24: vad som ligger var. Potatisarna fyller förvaringen i platsordning, precis som de syns i 3D.
+function whereTable() {
+  let left = potTotal();
+  const fill = G.storage.map((id) => { const n = Math.min(left, STORAGE_UNITS[id].cap); left -= n; return n; });
+  const place = (k) => (k < PLACE.slots ? PLACE.name : ANNEX.n);
+  const rows = G.storage.map((id, k) => `<tr><td>${STORAGE_UNITS[id].n} <span class="dim">· ${place(k)}</span></td><td>${fill[k]} / ${STORAGE_UNITS[id].cap}</td></tr>`);
+  let jl = 0; const fl = FLAVORS.map((f, i) => i).filter((i) => !FLAVORS[i].none);
+  const jarsAll = fl.flatMap((f) => Array(Math.ceil(spiceOf(f) / SPICE_JAR)).fill(f));
+  G.spiceRacks.forEach((id, k) => {
+    const r = SPICE_RACKS[id], mine = jarsAll.slice(jl, jl + r.jars); jl += r.jars;
+    const by = {}; for (const f of mine) by[f] = (by[f] || 0) + 1;
+    rows.push(`<tr><td>${r.n} <span class="dim">· ${k < PLACE.spice.slots ? PLACE.name : ANNEX.n}</span></td><td>${mine.length} / ${r.jars} jars${mine.length ? ` <span class="dim">(${Object.entries(by).map(([f, n]) => `${n} ${FLAVORS[f].n}`).join(', ')})</span>` : ''}</td></tr>`);
+  });
+  return `<h3>Where things are</h3><table class="fin">${rows.join('')}</table><p class="dim">${G.annex ? `${ANNEX.n}: behind the door in the end wall.` : `Need more room? Build a ${ANNEX.n.toLowerCase()} under Ordering → Equipment.`}</p>`;
 }
 
 function tabInv() {
@@ -203,12 +232,13 @@ function tabInv() {
   h += `<h3>Potatoes</h3><table class="fin">${row('In storage', `${potTotal()} of ${storageCap()}`)}` +
     Object.keys(VARIETIES).filter((v) => potStock(v) > 0).map((v) => row(`<span class="dim">· ${VARIETIES[v].n}</span>`, potStock(v))).join('') +
     row('On the way', inc) + (G.stock.rejects ? row('Sorted out (rejects bin)', G.stock.rejects) : '') + `</table><div class="pb"><i style="width:${pct}%"></i></div>` +
-    `<p class="dim">Storage units: ${G.storage.map((id) => STORAGE_UNITS[id].n.toLowerCase()).join(', ') || 'none'} (${G.storage.length} of ${PLACE.slots} places).</p>`;
+    whereTable();
   h += '<h3>Cartons</h3>' + (cartonTotal()
     ? '<table class="fin">' + Object.entries(G.cartons).filter(([, c]) => c.n).map(([rid, c]) => row(recipeById(rid).n, `${c.n} <span class="dim">(${Object.entries(c.gs || {}).sort((a, b) => b[0] - a[0]).map(([g, n]) => `${n} × grade ${g}`).join(', ')})</span>`)).join('') + '</table><p class="dim">Sell them under Sales: Orders or Export.</p>'
     : '<p class="dim">No packed cartons.</p>');
   const fl = FLAVORS.map((f, i) => i).filter((i) => spiceOf(i) > 0);
-  h += `<h3>Seasoning and frying oil</h3><table class="fin">${fl.map((f) => row(`${FLAVORS[f].n} seasoning`, `${spiceOf(f)} servings`)).join('')}${row('Frying oil', `${G.stock.oil} cans`)}${row('Oil filters', G.stock.filters)}</table>`;
+  const j = jarOf();
+  h += `<h3>Seasoning and frying oil</h3><table class="fin">${row('On the spice shelves', `${spiceTotal()} of ${spiceCap()} servings`)}${fl.map((f) => row(`<span class="dim">· ${FLAVORS[f].n}</span>`, `${spiceOf(f)} servings (${Math.ceil(spiceOf(f) / SPICE_JAR)} jars)`)).join('')}${j ? row('In your hands', `A jar of ${FLAVORS[j.f].n} (${j.n})`) : ''}${incomingSpice() ? row('On the way', `${incomingSpice()} servings`) : ''}${row('Frying oil', `${G.stock.oil} cans`)}${row('Oil filters', G.stock.filters)}</table>`;
   const parts = Object.entries(G.stock.parts).filter(([, n]) => n > 0);
   h += '<h3>Spare parts</h3>' + (parts.length ? '<table class="fin">' + parts.map(([id, n]) => row(PARTS[id].n, n)).join('') + '</table>' : '<p class="dim">No spare parts.</p>');
   const seeds = Object.entries(G.seeds).filter(([, n]) => n > 0);
@@ -667,7 +697,7 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.st[4] && l.st[4].hop]), G.found, G.soldR, G.varieties, pcTab === 'rnd' ? [G.checked, G.rep] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.st[4] && l.st[4].hop]), G.found, G.soldR, G.varieties, pcTab === 'rnd' ? [G.checked, G.rep] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   if (ns === sig) return; sig = ns;
   const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin }[pcTab]();
@@ -755,6 +785,8 @@ export function initUI() {
     if (a === 'office') act('upgradeOffice');
     if (a === 'newssub') act('newsSub');
     if (a === 'stor') act('buyStorage', { id: b.dataset.t });
+    if (a === 'srack') act('buySpiceRack', { id: b.dataset.t });
+    if (a === 'annex') act('buyAnnex');
     if (a === 'exp') act('buyExport');
     if (a === 'truck') act('buyTruck');
     if (a === 'send') act('sendTruck', { m: b.dataset.t });
@@ -856,6 +888,12 @@ function stationPrompt(s) {
     if (!n) return `${u.n}: empty. Order potatoes at the office computer.`;
     return session.carry.length < carryCap() ? `<b>Q</b> take ${Math.min(n, carryCap() - session.carry.length)} potato${n > 1 ? 'es' : ''} <span class="dim">(${n} in storage)</span>` : `Your hands are full <span class="dim">(${n} in storage)</span>`;
   }
+  if (s.spiceRack) { // Next 24: kryddburkar på hyllan
+    const j = jarOf(), f = wantedSpice(0), n = spiceTotal();
+    if (j) return `Carrying a jar of ${FLAVORS[j.f].n} (${j.n}) · <b>Q</b> ${FLAVORS.some((x, k) => k > j.f && !x.none && spiceOf(k) > 0) ? 'swap for the next flavour' : 'put it back'}`;
+    if (f === null) return `${SPICE_RACKS[s.id].n}: no seasoning. Order it at the office computer (Ordering → Supplies).`;
+    return `<b>Q</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span>`;
+  }
   if (s.plot) {
     const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;
     if (!d.v && !canPlant()) return 'The ground is frozen. You can plant again in spring.';
@@ -891,13 +929,14 @@ function stationPrompt(s) {
   const sk = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
   if (s.k === 4 && !spiceOk(s) && (!s.busy || isAuto(s))) { // tom trumma: chipsen blir osaltade, men linjen går
     const f = refillFlavor(s);
-    return f !== null ? `<b>Hold E</b> fill the drum with ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings in storage)</span>${sbar}`
+    return f !== null ? `<b>Hold E</b> fill the drum with ${FLAVORS[f].n} <span class="dim">(${jarOf().n} servings in the jar)</span>${sbar}`
+      : spiceTotal() ? `The seasoning drum is empty, so the chips come out unsalted. Fetch a jar from the spice shelf with Q.${tail}`
       : `The seasoning drum is empty, so the chips come out unsalted. Buy seasoning under Ordering → Supplies.${tail}`;
   }
   const wear = s.k === 3 ? s.data.oil || 0 : 0;
   const oilTxt = s.k === 3 ? ` <span class="${wear > CONSUME.oilBad ? 'bad' : 'dim'}">· oil ${Math.round(wear * 100)} % worn</span>` : '';
   const svc = sk === 'oil' ? `${sep}<b>Hold E</b> change the oil${oilTxt}${s.svc ? sbar : ''}` : sk === 'filter' ? `${sep}<b>Hold E</b> filter the oil${oilTxt}${s.svc ? sbar : ''}`
-    : sk === 'refill' ? `${sep}<b>Hold E</b> top up the seasoning <span class="dim">(${s.data.hop.n}/${CONSUME.hopper})</span>${s.svc ? sbar : ''}` : s.k === 3 && wear > CONSUME.oilBad ? `${sep}Worn oil, buy more at the office${oilTxt}` : '';
+    : sk === 'refill' ? `${sep}<b>Hold E</b> ${s.data.hop.f === jarOf().f ? 'top up the seasoning' : `pour in ${FLAVORS[jarOf().f].n}`} <span class="dim">(${s.data.hop.n}/${CONSUME.hopper}, jar ${jarOf().n})</span>${s.svc ? sbar : ''}` : s.k === 3 && wear > CONSUME.oilBad ? `${sep}Worn oil, buy more at the office${oilTxt}` : '';
   if (isAuto(s)) { // maskin: IN- och OUT-bord utan band
     let q = '';
     if (!belt && s.out.length && room) q = `${sep}<b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>`;

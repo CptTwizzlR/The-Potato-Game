@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { STATIONS, SAVE_KEY, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME } from './config.js';
+import { STATIONS, SAVE_KEY, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR } from './config.js';
 
 // crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -26,6 +26,7 @@ export const fresh = () => ({
   players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
   ...supplyChain(), ...farm(), export: null,
   storage: [...START_STORAGE], // köpt förvaring i platsordning (Next 7d)
+  spiceRacks: [...START_SPICE_RACKS], annex: false, // kryddhyllor i platsordning och förrådsrummet (Next 24)
   tree: [], // upplåsta noder i trädet (Next 14), gäller hela företaget
   market: { sat: {}, stk: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
   sales: { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }, // köpare och avtal (Next 17), se sales.js
@@ -84,6 +85,11 @@ function load() {
       if (!s.market) s.market = { sat: {}, today: {}, hist: {} }; // före Next 16
       if (!s.news) s.news = { sub: 0, seen: [] }; // före Next 25
       if (!s.market.stk) s.market.stk = {}; // köparnas lager (Potatozon, 2026-12-13)
+      if (!s.spiceRacks) { // före Next 24: kryddan låg osynligt i lagret. Ge så många hyllor att den får plats.
+        const have = Object.values(s.stock.spice || {}).reduce((a, n) => a + n, 0);
+        s.spiceRacks = [...START_SPICE_RACKS]; s.annex = false;
+        while (s.spiceRacks.length < 2 && s.spiceRacks.reduce((a, id) => a + SPICE_RACKS[id].jars * SPICE_JAR, 0) < have) s.spiceRacks.push('rack');
+      }
       return s;
     }
   } catch (e) { /* ingen sparning */ }

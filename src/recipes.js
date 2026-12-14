@@ -1,6 +1,6 @@
 // Recept och potatissorter (Next 6). Bara läsfunktioner; ändringar sker via act() i logic.js.
 import { G } from './state.js';
-import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL } from './config.js';
+import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL, DEMAND } from './config.js';
 import { partOpen } from './skills.js';
 
 // Otto 2026-12-14: recept upptäcks. Varje linje har en plan (potatis, snitt, fritering, krydda, påse),
@@ -26,7 +26,7 @@ export function recipeFor(p) {
   const named = RECIPES.find((r) => same(r, p)) || G.custom.find((r) => same(r, p));
   if (named) return named;
   const id = 'x:' + keyOf(p);
-  if (!virt[id]) { virt[id] = { id, n: comboName(p), ...partsOf(p), found: true }; virt[id].demand = marketDemand(virt[id]); }
+  if (!virt[id]) virt[id] = { id, n: comboName(p), ...partsOf(p), found: true };
   return virt[id];
 }
 function parseId(id) {
@@ -45,6 +45,15 @@ export const lineRecipe = (li) => recipeFor(planOf(li));
 // Sålda påsar per recept (demand-grafen visas först när man sålt en påse, Otto).
 export const soldOf = (rid) => (G.soldR && G.soldR[rid]) || 0;
 
+// Andel av grundefterfrågan som vill ha receptet (DEMAND i config). 1 = lika många som Classic Salted.
+export function demandFactor(r) {
+  const d = DEMAND, own = r.own ? 0.8 : 1; // gamla husrecept från testköket
+  const famous = RECIPES.some((x) => x.id === r.id && x.price) ? d.famous : 1;
+  const cross = matchPairs(r).reduce((a, p) => a * p.x, 1);
+  return (d.flavor[r.flavor] ?? 0.3) * d.cut[r.cut] * d.fry[r.fry] * d.variety[r.variety] * d.bag[r.bag] * famous * own * cross;
+}
+// Korsningarna i DEMAND.pairs som gäller för receptet.
+export const matchPairs = (r) => DEMAND.pairs.filter((p) => PARTS.every((k) => p[k] === undefined || p[k] === r[k]));
 // Värdefaktor: hur mycket mer än en vanlig saltad påse receptet säljs för.
 export const recipeMult = (r) => VARIETIES[r.variety].v * CUTS[r.cut].v * FRIES[r.fry].v * FLAVORS[r.flavor].v * BAGS[r.bag].v * (r.demand || 1);
 

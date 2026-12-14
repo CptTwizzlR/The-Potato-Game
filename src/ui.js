@@ -2,7 +2,7 @@
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF } from './config.js';
 import { save } from './state.js';
-import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf } from './recipes.js';
+import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
 import { spiceOf, spiceOk, refillFlavor, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
 import { plots } from './farm.js';
@@ -12,7 +12,7 @@ import { pad, glyphs } from './gamepad.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
-import { SKILLS, SKILL, SKILL_TREE, MARKET } from './config.js';
+import { SKILLS, SKILL, SKILL_TREE, MARKET, DEMAND } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
 import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT } from './config.js';
@@ -338,7 +338,7 @@ function tabProd() {
   const LBL = { variety: (v) => VARIETIES[v].n, cut: (v) => CUTS[v].n, fry: (v) => FRIES[v].n, flavor: (v) => FLAVORS[v].n, bag: (v) => BAGS[v].n };
   for (const l of lines) if (l) {
     const cur = lineRecipe(l.i), plan = planOf(l.i), hop = l.st[4].data.hop || { n: 0 };
-    h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4>`;
+    h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4><p class="dim">People want about <b>${fmt(demandOf(cur.id))} bags a day</b> of this. Finer recipes pay more per bag but sell fewer.${matchPairs(cur).map((x) => ` <span class="${x.x > 1 ? 'ok' : 'bad'}">${x.n}.</span>`).join('')}</p>`;
     h += `<p class="dim">In the seasoning drum now: ${hop.n > 0 ? `<b>${FLAVORS[hop.f].n}</b> ${hop.n}/${CONSUME.hopper}` : '<b>empty</b> (chips come out unsalted)'}</p>`;
     for (const k of ['variety', 'cut', 'fry', 'flavor', 'bag']) {
       const list = k === 'flavor' ? kp.flavor.concat([UNSALTED]) : kp[k];
@@ -357,7 +357,16 @@ function recipesSection() {
   // Otto 2026-12-14: receptboken. Upptäckta recept syns, de namngivna man inte hittat än visas som ???.
   const found = ownedRecipes();
   let h = `<h3>Recipe book (${found.length} discovered)</h3><p class="dim">Every combination of potato, cut, frying, seasoning and bag is a recipe. Set a line up under Production and make a bag to discover it. Sell one bag to see its demand under Sales.</p><table class="fin parts">` +
-    found.map((r) => `<tr><td><b>${r.n}</b><small class="dim">${recipeLine(r)}</small></td><td>${r.demand ? stars(r.demand) + ' · ' : ''}up to ${topPrice(r)}${soldOf(r.id) ? '' : ' <span class="dim">· not sold yet</span>'}</td></tr>`).join('') + '</table>';
+    found.map((r) => `<tr><td><b>${r.n}</b><small class="dim">${recipeLine(r)}</small></td><td>about ${fmt(demandOf(r.id))} bags a day · up to ${topPrice(r)}${matchPairs(r).map((x) => ` <small class="${x.x > 1 ? 'ok' : 'bad'}">${x.n}</small>`).join('')}${soldOf(r.id) ? '' : ' <span class="dim">· not sold yet</span>'}</td></tr>`).join('') + '</table>';
+  // Otto: en tydlig tabell över vad folk vill ha. Finare delar ger mer betalt men färre köpare.
+  const pctD = (x) => `${Math.round(x * 100)} %`, pctV = (v) => (v > 1 ? `+${Math.round((v - 1) * 100)} %` : v < 1 ? `${Math.round((v - 1) * 100)} %` : '±0');
+  const row = (n, d, v) => `<tr><td>${n}</td><td>${pctD(d)} of buyers</td><td>${pctV(v)} price</td></tr>`;
+  h += `<h4>What people want</h4><p class="dim">A plain salted bag sells to everyone, about ${fmt(MARKET.demand)} bags a day. Each finer part pays more per bag but fewer people buy it. Famous recipes get ${Math.round((DEMAND.famous - 1) * 100)} % more buyers because people know them, and some parts go especially well (or badly) together.</p><table class="fin">` +
+    FLAVORS.map((f, i) => row(f.n, DEMAND.flavor[i], f.v)).join('') +
+    Object.entries(CUTS).filter(([k]) => k !== 'regular').map(([k, c]) => row(`${c.n} cut`, DEMAND.cut[k], c.v)).join('') +
+    Object.entries(FRIES).filter(([k]) => k !== 'regular').map(([k, c]) => row(c.n, DEMAND.fry[k], c.v)).join('') +
+    Object.entries(VARIETIES).filter(([k]) => k !== 'russet').map(([k, c]) => row(c.n, DEMAND.variety[k], c.v)).join('') +
+    Object.entries(BAGS).filter(([k]) => k !== 'regular').map(([k, c]) => row(c.n, DEMAND.bag[k], c.v)).join('') + '</table>';
   const hidden = RECIPES.filter((r) => !owns(r.id));
   if (hidden.length) h += '<h4>Famous recipes still to find</h4><table class="fin parts">' + hidden.map((r) => `<tr><td><b>???</b><small class="dim">Something with ${FLAVORS[r.flavor].n.toLowerCase()}${r.bag === 'maxi' ? ' in a big bag' : ''}</small></td><td class="dim">${['variety', 'cut', 'fry', 'flavor', 'bag'].every((k) => partOpen(k, r[k])) ? 'You have all the parts' : 'Needs more parts from R&amp;D'}</td></tr>`).join('') + '</table>';
   return h;
@@ -473,7 +482,7 @@ const secs = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.fl
 // Next 14: färdigheter och trädet. Erfarenhet kommer av att göra saker, nivåer ger poäng.
 function tabRnd() {
   const p = me();
-  let h = intro('Get better by doing the work. Each level gives a point to spend in the research tree. Then mix your own recipes in the test kitchen.') + `<h3>Your skills</h3><p class="dim">You get better at what you do. Every potato you peel, every repair and every harvest gives experience in that skill. Each level makes that work ${Math.round(SKILL.speed * 100)} % faster and gives one skill point.</p>` +
+  let h = intro('Get better by doing the work. Each level gives a point to spend in the research tree. Unlocked parts can be combined on a line to discover new recipes.') + `<h3>Your skills</h3><p class="dim">You get better at what you do. Every potato you peel, every repair and every harvest gives experience in that skill. Each level makes that work ${Math.round(SKILL.speed * 100)} % faster and gives one skill point.</p>` +
     `<p><b>Skill points:</b> ${pointsLeft(p)} to spend <span class="dim">(${totalLevels(p)} levels in total)</span></p><table class="fin parts">`;
   for (const sk of Object.keys(SKILLS)) {
     const li = levelInfo(sk, p), pct = li.next ? Math.round((li.into / li.next) * 100) : 100;

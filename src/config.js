@@ -232,6 +232,31 @@ export const MARKET = {
   exportShare: 0.5, // varje exportmarknad tål hälften så mycket som hemmamarknaden
   history: 10, // dagar som visas i grafen
 };
+// Efterfrågetabell (Otto 2026-12-14): alla kombinationer ska inte vara lika säljbara. Vanliga saltchips och
+// vanliga paprika säljer mest. Varje finare del (snitt, kettle, sort, maxi) ger bättre pris per påse (v i
+// tabellerna ovan) men färre köpare. Efterfrågan = MARKET.demand × smak × snitt × fritering × sort × påse,
+// och de kända recepten (RECIPES med pris) har en bonus eftersom folk känner igen dem.
+export const DEMAND = {
+  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08], // samma ordning som FLAVORS, sist Unsalted
+  cut: { regular: 1, thin: 0.6, crinkle: 0.5 },
+  fry: { regular: 1, kettle: 0.45 },
+  variety: { russet: 1, yukon: 0.55, sweet: 0.3 },
+  bag: { regular: 1, maxi: 0.4 },
+  famous: 1.5, // kända recept, t.ex. Crinkle Paprika och Sharp Salt & Vinegar
+  // Korsningar (Otto: "korspollinera" alla sätt att skära, fritera och krydda): vissa delar passar ihop och
+  // lockar fler köpare, andra passar dåligt. Alla villkor i en rad måste stämma, x multipliceras in.
+  pairs: [
+    { cut: 'crinkle', flavor: 2, x: 1.3, n: 'Crinkle cut holds paprika well' },
+    { cut: 'crinkle', flavor: 4, x: 1.25, n: 'Crinkle cut holds BBQ well' },
+    { cut: 'thin', fry: 'kettle', x: 1.3, n: 'Thin kettle chips are a favourite' },
+    { cut: 'thin', flavor: 5, x: 1.2, n: 'Thin chips and vinegar go together' },
+    { fry: 'kettle', flavor: 7, x: 1.4, n: 'Truffle belongs on kettle chips' },
+    { variety: 'sweet', flavor: 6, x: 1.3, n: 'Sweet potato and chili lime' },
+    { variety: 'sweet', flavor: 0, x: 0.7, n: 'Sweet potato with only salt is odd' },
+    { bag: 'maxi', flavor: 7, x: 0.5, n: 'Nobody buys a maxi bag of truffle' },
+    { fry: 'kettle', flavor: 8, x: 0.6, n: 'Unsalted kettle chips taste of nothing' },
+  ],
+};
 
 // Next 19: kvalitetsnivåer. Varje påse får en kvalitet i procent (1–100) och en nivå per 10 % (1–10).
 // Kvaliteten byggs av fyra delar (0–1 var), viktade med w:

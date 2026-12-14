@@ -516,7 +516,8 @@ export const RAW_INDEX = {
 // idx: 'potato', 'spice' (alla kryddor) eller kryddans id. dem: 'all', 'trend' (en slumpad smak) eller smakens id.
 // delay = extra leveranstid i sekunder (potato, spice). seasons = bara under de säsongerna. w = vikt när händelsen lottas.
 export const EVENTS = {
-  chance: 0.4, max: 2, firstDay: 3,
+  chance: 0.3, max: 2, firstDay: 3,
+  cooldown: 8, // samma sorts händelse kommer inte tillbaka förrän efter så här många dagar
   rise: 0.3, peak: 0.6,
   keepDays: 2, // avslutade nyheter ligger kvar på sidan så här länge
   noTrend: ['truffle'],
@@ -528,7 +529,7 @@ export const EVENTS = {
   ],
   list: [
     { id: 'drought', seasons: ['summer'], len: 4, idx: { potato: 1.4 }, n: 'Drought dries out the potato fields', t: 'No rain for weeks. Farmers expect a small harvest and potato prices are climbing.' },
-    { id: 'wet', seasons: ['spring', 'summer'], len: 3, idx: { potato: 1.2 }, n: 'Wettest summer in years', t: 'Flooded fields and potatoes rotting in the ground. Buy before the price goes up.' },
+    { id: 'wet', seasons: ['spring', 'summer'], len: 3, idx: { potato: 1.2 }, n: 'Weeks of heavy rain', t: 'Flooded fields and potatoes rotting in the ground. Buy before the price goes up.' },
     { id: 'harvest', seasons: ['autumn'], len: 4, w: 1.5, idx: { potato: 0.75 }, n: 'Record potato harvest', t: 'The barns are full and farmers are selling cheap. A good time to fill your storage.' },
     { id: 'ship', len: 4, idx: { spice: 1.35 }, delay: { spice: 40 }, n: 'Cargo ship stuck in the canal', t: 'A giant container ship is wedged sideways. Seasoning from abroad is late and expensive.' },
     { id: 'strike', len: 2, idx: { spice: 1.2 }, delay: { spice: 30, potato: 30 }, n: 'Dock workers on strike', t: 'Nothing leaves the harbour. Deliveries are slow and seasoning costs more.' },

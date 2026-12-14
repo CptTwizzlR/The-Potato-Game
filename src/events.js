@@ -25,7 +25,7 @@ function build(to) {
     const live = cache.filter((e) => e.start <= d && e.start + e.len > d);
     if (live.length >= EVENTS.max) continue;
     const s = seasonOf(d).id;
-    const ok = EVENTS.list.filter((t) => (!t.seasons || t.seasons.includes(s)) && !live.some((e) => e.type === t.id) && (!t.needs || FLAVORS.some((f) => f.id === t.needs)));
+    const ok = EVENTS.list.filter((t) => (!t.seasons || t.seasons.includes(s)) && !cache.some((e) => e.type === t.id && d - e.start < EVENTS.cooldown) && (!t.needs || FLAVORS.some((f) => f.id === t.needs)));
     if (!ok.length) continue;
     let r = hash(d, 202) * ok.reduce((a, t) => a + (t.w || 1), 0), t = ok[0];
     for (const x of ok) { r -= x.w || 1; if (r < 0) { t = x; break; } }

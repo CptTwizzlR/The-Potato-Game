@@ -440,8 +440,8 @@ export const TREE_MAP = {
   padPan: 520, padZoom: 1.6, // handkontroll: pixlar per sekund med höger spak, zoom per sekund med L2/R2
   pos: {
     's:peel': [0, 0], cleanpeel: [0, 1, 's:peel'],
-    's:pot': [1.25, 0], 'b:variety:russet': [1.25, 1, 's:pot'], 'v:yukon': [0.75, 2, 'b:variety:russet'], 'v:sweet': [1.75, 2, 'b:variety:russet'],
-    's:slice': [2.5, 0], 'b:cut:regular': [2.5, 1, 's:slice'], thin: [2.5, 2, 'b:cut:regular'], crinkle: [2.5, 3, 'thin'],
+    's:pot': [1.25, 0], 'b:variety:russet': [1.25, 1, 's:pot'], 'v:yukon': [0.7, 2, 'b:variety:russet'], 'v:sweet': [1.65, 2, 'b:variety:russet'],
+    's:slice': [2.6, 0], 'b:cut:regular': [2.6, 1, 's:slice'], thin: [2.6, 2, 'b:cut:regular'], crinkle: [2.6, 3, 'thin'],
     's:season': [4.5, 0], 'b:flavor:0': [4, 1, 's:season'], unsalted: [5.5, 1, 's:season'],
     f1: [3.5, 2, 'b:flavor:0'], f3: [3.5, 3, 'f1'], f5: [3.5, 4, 'f3'], f7: [3.5, 5, 'f5'],
     f2: [4.5, 2, 'b:flavor:0'], f4: [4.5, 3, 'f2'], f6: [4.5, 4, 'f4'], f9: [5.5, 2, 'b:flavor:0'],

@@ -284,12 +284,12 @@ Otto 2026-12-14: först ett "ost-index", sedan utökat: potatisen och varje kryd
 
 ### Next 23 – Riktigt skill tree med noder
 Otto 2026-12-14: ett riktigt skill tree med noder, för upptäckter. Bygger vidare på Next 14 (forskningsträdet) och de upptäckta recepten (recept-upptack). Byggs när Otto säger kör.
-- [ ] Trädet ritas som en graf på datorn (R&D): noder som rutor, linjer mellan dem som visar vad som leder till vad, och man kan panorera och zooma (mus, styrkors, spakar).
-- [ ] Noderna har tre lägen: låst (grå), kan låsas upp (lyser), upplåst (fylld). Man låser upp med poäng från färdigheterna som i dag.
-- [ ] Upptäckter är egna noder: när man gör en ny kombination (t.ex. "Crinkle Cut Paprika") dyker den upp i trädet, kopplad till delarna den består av (snitt, krydda, sort).
-- [ ] Okända upptäckter syns som ??? på sin plats i trädet, så man ser att det finns något att hitta och vilka delar som leder dit.
-- [ ] Vissa upptäckter ger en bonus när de hittas (t.ex. extra poäng eller ett nytt recept med bättre pris).
-- [ ] Alla tal och nodernas placering i `config.js`.
+- [x] Trädet ritas som en graf på datorn (R&D): noder som rutor, linjer mellan dem som visar vad som leder till vad, och man kan panorera och zooma (mus, styrkors, spakar).
+- [x] Noderna har tre lägen: låst (grå), kan låsas upp (lyser), upplåst (fylld). Man låser upp med poäng från färdigheterna som i dag.
+- [x] Upptäckter är egna noder: när man gör en ny kombination (t.ex. "Crinkle Cut Paprika") dyker den upp i trädet, kopplad till delarna den består av (snitt, krydda, sort).
+- [x] Okända upptäckter syns som ??? på sin plats i trädet, så man ser att det finns något att hitta och vilka delar som leder dit.
+- [x] Vissa upptäckter ger en bonus när de hittas (t.ex. extra poäng eller ett nytt recept med bättre pris).
+- [x] Alla tal och nodernas placering i `config.js`.
 - **Klart när:** R&D visar ett träd med noder och linjer, man kan låsa upp noder i det och nya upptäckter dyker upp som noder kopplade till sina delar.
 
 ### Next 24 – Kryddlager och förråd
@@ -422,3 +422,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: Roadmap (Otto): nytt Next 26 Fler produkter av potatisen (pommes frites, destilleri, fler idéer).
 - 2026-12-14: Next 22 klar: råvaruindex. Potatisen och varje krydda har ett eget index runt 100 (src/rawindex.js, värden i `RAW_INDEX`), räknat ur speldagen med mjuk slumpkurva och säsong, så det sparas inte och är lika för alla spelare. Potatisindexet ersätter säsongsfaktorn i potatispriset. Inköpspriset följer indexet, och chipsens säljpris följer potatisindexet (alla chips) och kryddans index (chipsen med den kryddan). Index syns i Potatozon-huvudet, under Sales → Index som grafer och vid köpknapparna. Ny krydda Cheese (FLAVORS index 9, R&D-nod f9), ost-indexet svänger mest. FLAVORS har nu id-fält.
 - 2026-12-14: Next 25 klar: världshändelser (src/events.js, EVENTS i config) räknas fram ur speldagen, byggs upp, toppar och klingar av, och flyttar råvaruindexen (Next 22), efterfrågan och leveranstider. Nyhetssidan Spud News är en egen flik på datorn, nya nyheter visas som notis och i en ruta i HUD. Nyhetsabonnemang under Ordering → Equipment: Spud News Insider (1 dags förvarning) och Market analyst (3 dagar, med hur mycket priserna rör sig).
+- 2026-12-14: Next 23 klar: forskningsträdet i R&D är en graf (src/tree.js) med noder som rutor och böjda linjer mellan dem. Panorera genom att dra, zooma med hjulet eller +/−/Fit; handkontrollen flyttar mellan noderna med styrkorset, panorerar med höger spak och zoomar med L2/R2. Noderna är låsta (grå), kan låsas upp (lyser) eller upplåsta (fyllda); första klicket väljer, andra låser upp. Grenarna kräver föräldern (t.ex. Crinkle cut efter Thin cut). Upptäckta recept är egna noder under delarna, kopplade med streckade linjer till snitt, krydda, sort, fritering och påse; okända kända recept syns som ??? med sin bonus. Bonusar i DISCOVERY (extra poäng i G.bonusPts, pengar, högre pris) och en poäng var femte upptäckt. Placeringen i TREE_MAP. Rättat: Ordering kraschade dag 1 (indexMove läste dag 0).

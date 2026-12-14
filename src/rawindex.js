@@ -37,7 +37,7 @@ export function rawIndex(key, day = dayNow()) {
   return Math.round(Math.max(RAW_INDEX.min, Math.min(RAW_INDEX.max, v)));
 }
 // Ändring mot i går, i indexpunkter.
-export const indexMove = (key, day = dayNow()) => rawIndex(key, day) - rawIndex(key, day - 1);
+export const indexMove = (key, day = dayNow()) => rawIndex(key, day) - rawIndex(key, Math.max(1, day - 1)); // dag 1 har ingen dag före (säsongen saknas för dag 0)
 // Historik för graferna: de senaste n dagarna fram till i dag.
 export const indexHistory = (key, n = RAW_INDEX.history) => { const d = dayNow(); return Array.from({ length: n }, (_, i) => ({ d: d - n + 1 + i, v: rawIndex(key, Math.max(1, d - n + 1 + i)) })).filter((p) => p.d >= 1); };
 

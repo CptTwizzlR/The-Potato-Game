@@ -301,6 +301,15 @@ Otto 2026-12-14: kryddor ska kunna lagras på hyllor, och fabriken ska kunna få
 - [ ] Alla tal (hyllornas kapacitet, rummets pris och hyra) i `config.js`.
 - **Klart när:** kryddor står synligt på hyllor och hämtas därifrån, och man kan skaffa ett förrådsrum som rymmer mer potatis och krydda.
 
+### Next 25 – Världshändelser och nyheter
+Otto 2026-12-14: det ska "hända" saker i världen som påverkar priserna, till exempel torka som ger dåliga skördar eller ett lastskepp som fastnat. Man läser om dem på en nyhetssida på datorn. Bygger på Next 22 (råvaruindex). Byggs när Otto säger kör.
+- [ ] Händelser dyker upp då och då och påverkar ett eller flera index (Next 22) och efterfrågan under några dagar: torka eller regnig sommar (potatis dyrare), fast lastskepp eller strejk i hamnen (kryddor dyrare, leveranser försenade), en ostfestival eller en viral trend (efterfrågan på en smak ökar), en bra skörd (potatis billigare).
+- [ ] Nyhetssida på kontorsdatorn (t.ex. "Spud News") med rubrik, kort text och vilka råvaror eller smaker som påverkas. Ny händelse visas som en notis i HUD.
+- [ ] Kontorsuppgradering: från början ser man nyheten först när den händer. Med ett bättre kontor (prenumeration eller marknadsanalytiker) får man varningar några dagar innan, så man hinner köpa på sig råvaror eller bygga lager (Next 24).
+- [ ] Händelserna har en början, en topp och ett slut, så indexet går tillbaka mot det normala efteråt.
+- [ ] Alla händelser (text, sannolikhet, längd, vilka index och hur mycket) i `config.js`.
+- **Klart när:** händelser dyker upp i spelet, syns på nyhetssidan, flyttar index och efterfrågan märkbart under några dagar, och ett uppgraderat kontor ger förvarning.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -398,3 +407,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: pase-design (Otto): chipspåsen är en riktig kuddpåse med svetsade kanter (src/bags.js) i stället för en låda. Varje recept får ett eget tryck: smaken ger färgen, snittet ger mönstret (prickar, ränder, sicksack), och påsen säger smak och snitt (t.ex. PAPRIKA / CRINKLE CUT). Kettle, sort och maxi syns som märken, baksidan har namnet och en innehållsruta.
 - 2026-12-14: lager-hylla-saljbord (Otto): potatisarna i lagret har samma storlek som de man bär (säcken är högre och pallbacken djupare så att högarna får plats). Påshyllan står mot framväggen på den främsta linjen (bagShelfZ i config). Säljlådan är nu ett öppet säljbord med låg kant så att man ser påsarna, och texterna säger sales table.
 - 2026-12-14: Roadmap (Otto): Next 22 utökat från Ost-index till Råvaruindex, med eget index för potatis och för varje krydda som styr både inköpspris och chipsens säljpris. Nytt Next 24 Kryddlager och förråd (kryddhyllor och ett extra förrådsrum).
+- 2026-12-14: Roadmap (Otto): nytt Next 25 Världshändelser och nyheter (torka, fast lastskepp m.m. som flyttar index och efterfrågan, nyhetssida på datorn, förvarning med uppgraderat kontor).

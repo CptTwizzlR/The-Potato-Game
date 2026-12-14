@@ -272,6 +272,15 @@ Otto 2026-12-13: bättre verktyg innan man kan köpa maskinerna. Arbetet är for
 - [x] Alla tal (pris, antal per sats, takt, slitage) i `config.js`.
 - **Klart när:** man kan köpa ett verktyg för varje station, veva eller dra i takt för att använda det, märkbart hinna mer än med händerna och byta det när det är slitet, utan att verktygen krävs för att köpa maskiner.
 
+### Next 22 – Ost-index
+Otto 2026-12-14: ett "ost-index" som styr både vad ostchips säljs för och vad ostkrydda kostar. Byggs när Otto säger kör.
+- [ ] Ny krydda Cheese (ostchips), upplåst i R&D som de andra smakerna. Ostchips upptäcks som andra recept (t.ex. "Crinkle Cut Cheese").
+- [ ] Ost-indexet är ett tal runt 100 som ändras från dag till dag (en mjuk kurva med slump, påverkad av säsong). Det visas i Potatozon-huvudet och som en graf under Sales.
+- [ ] Högt index: ostchips säljs dyrare, men ostkryddan kostar mer att köpa. Lågt index: billig krydda, sämre pris för chipsen. Det lönar sig att köpa krydda när indexet är lågt och sälja när det är högt.
+- [ ] Ostkryddan köps under Ordering → Supplies till dagens indexpris, och priset syns vid köpknappen.
+- [ ] Alla tal (startvärde, svängning, hur mycket indexet påverkar pris och kryddkostnad) i `config.js`.
+- **Klart när:** man kan göra ostchips, se ost-indexet ändras, och tjäna på att köpa ostkrydda billigt och sälja ostchips när indexet är högt.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.

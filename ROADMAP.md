@@ -310,6 +310,16 @@ Otto 2026-12-14: det ska "hända" saker i världen som påverkar priserna, till 
 - [ ] Alla händelser (text, sannolikhet, längd, vilka index och hur mycket) i `config.js`.
 - **Klart när:** händelser dyker upp i spelet, syns på nyhetssidan, flyttar index och efterfrågan märkbart under några dagar, och ett uppgraderat kontor ger förvarning.
 
+### Next 26 – Fler produkter av potatisen
+Otto 2026-12-14: potatisen ska kunna bli mer än chips, till exempel pommes frites och destillerad alkohol. Varje produkt är en egen linje med egna stationer och egen marknad. Byggs när Otto säger kör.
+- [ ] Pommes frites: tvätt och skalning som i dag, sedan stavskärare i stället för skivning, förfritering, frysning och påsar eller kartonger till restauranger och grossister.
+- [ ] Destilleri (potatisvodka): potatisen kokas och mosas, jäser i kar under några speldagar, destilleras och buteljeras. Långsam men värdefull, och kräver en egen lokal eller licens som köps på datorn.
+- [ ] Fler idéer att välja bland senare: potatismjöl/stärkelse, rösti eller klyftpotatis, och att sälja skal och spill som djurfoder eller kompost till odlingen (Next 8).
+- [ ] Varje produkt låses upp i R&D och har egna recept, egen efterfrågan (Next 16) och följer potatisindexet (Next 22).
+- [ ] Linjer kan ställas om mellan produkter, eller byggas som egna linjer i större lokaler (Next 5).
+- [ ] Alla tal (stationstider, värde, jästid, licenspris) i `config.js`.
+- **Klart när:** man kan låsa upp och köra minst pommes frites och potatisvodka som egna linjer och sälja dem på egna marknader.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -408,3 +418,5 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: lager-hylla-saljbord (Otto): potatisarna i lagret har samma storlek som de man bär (säcken är högre och pallbacken djupare så att högarna får plats). Påshyllan står mot framväggen på den främsta linjen (bagShelfZ i config). Säljlådan är nu ett öppet säljbord med låg kant så att man ser påsarna, och texterna säger sales table.
 - 2026-12-14: Roadmap (Otto): Next 22 utökat från Ost-index till Råvaruindex, med eget index för potatis och för varje krydda som styr både inköpspris och chipsens säljpris. Nytt Next 24 Kryddlager och förråd (kryddhyllor och ett extra förrådsrum).
 - 2026-12-14: Roadmap (Otto): nytt Next 25 Världshändelser och nyheter (torka, fast lastskepp m.m. som flyttar index och efterfrågan, nyhetssida på datorn, förvarning med uppgraderat kontor).
+
+- 2026-12-14: Roadmap (Otto): nytt Next 26 Fler produkter av potatisen (pommes frites, destilleri, fler idéer).

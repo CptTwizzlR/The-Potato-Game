@@ -272,14 +272,15 @@ Otto 2026-12-13: bättre verktyg innan man kan köpa maskinerna. Arbetet är for
 - [x] Alla tal (pris, antal per sats, takt, slitage) i `config.js`.
 - **Klart när:** man kan köpa ett verktyg för varje station, veva eller dra i takt för att använda det, märkbart hinna mer än med händerna och byta det när det är slitet, utan att verktygen krävs för att köpa maskiner.
 
-### Next 22 – Ost-index
-Otto 2026-12-14: ett "ost-index" som styr både vad ostchips säljs för och vad ostkrydda kostar. Byggs när Otto säger kör.
+### Next 22 – Råvaruindex (potatis, ost och kryddor)
+Otto 2026-12-14: först ett "ost-index", sedan utökat: potatisen och varje krydda har ett eget index. När en råvara blir dyr blir chipsen gjorda av den också värda mer, och tvärtom. Byggs när Otto säger kör.
 - [ ] Ny krydda Cheese (ostchips), upplåst i R&D som de andra smakerna. Ostchips upptäcks som andra recept (t.ex. "Crinkle Cut Cheese").
-- [ ] Ost-indexet är ett tal runt 100 som ändras från dag till dag (en mjuk kurva med slump, påverkad av säsong). Det visas i Potatozon-huvudet och som en graf under Sales.
-- [ ] Högt index: ostchips säljs dyrare, men ostkryddan kostar mer att köpa. Lågt index: billig krydda, sämre pris för chipsen. Det lönar sig att köpa krydda när indexet är lågt och sälja när det är högt.
-- [ ] Ostkryddan köps under Ordering → Supplies till dagens indexpris, och priset syns vid köpknappen.
-- [ ] Alla tal (startvärde, svängning, hur mycket indexet påverkar pris och kryddkostnad) i `config.js`.
-- **Klart när:** man kan göra ostchips, se ost-indexet ändras, och tjäna på att köpa ostkrydda billigt och sälja ostchips när indexet är högt.
+- [ ] Ett potatisindex och ett eget index per krydda (Salt, Paprika, Cheese och så vidare). Varje index är ett tal runt 100 som ändras från dag till dag (en mjuk kurva med slump, påverkad av säsong). Indexen rör sig var för sig.
+- [ ] Inköpspriset följer indexet: potatis och varje krydda kostar index/100 × grundpris (bulkrabatt och leverantör räknas som i dag ovanpå).
+- [ ] Chipsens säljpris följer råvarorna: potatisindexet påverkar alla chips, kryddans index påverkar chipsen med den kryddan (Unsalted följer bara potatisen). Råvaran som köptes billigt kan alltså säljas som chips när indexet är högt.
+- [ ] Indexen visas i Potatozon-huvudet (pil upp/ned per råvara) och som grafer under Sales, och dagens pris syns vid köpknapparna under Ordering → Supplies.
+- [ ] Alla tal (startvärden, svängning, hur mycket varje index påverkar inköps- och säljpris) i `config.js`.
+- **Klart när:** potatis och varje krydda har ett eget index som ändras, inköpspriset och chipsens säljpris följer dem, och man kan tjäna på att köpa råvaror när indexet är lågt och sälja chipsen när det är högt.
 
 ### Next 23 – Riktigt skill tree med noder
 Otto 2026-12-14: ett riktigt skill tree med noder, för upptäckter. Bygger vidare på Next 14 (forskningsträdet) och de upptäckta recepten (recept-upptack). Byggs när Otto säger kör.
@@ -290,6 +291,15 @@ Otto 2026-12-14: ett riktigt skill tree med noder, för upptäckter. Bygger vida
 - [ ] Vissa upptäckter ger en bonus när de hittas (t.ex. extra poäng eller ett nytt recept med bättre pris).
 - [ ] Alla tal och nodernas placering i `config.js`.
 - **Klart när:** R&D visar ett träd med noder och linjer, man kan låsa upp noder i det och nya upptäckter dyker upp som noder kopplade till sina delar.
+
+### Next 24 – Kryddlager och förråd
+Otto 2026-12-14: kryddor ska kunna lagras på hyllor, och fabriken ska kunna få ett extra rum som förråd/lager. Hänger ihop med Next 22: man vill kunna köpa på sig råvaror när indexet är lågt. Byggs när Otto säger kör.
+- [ ] Kryddhyllor: kryddor lagras som synliga burkar eller säckar på hyllor, i kryddans färg, på samma sätt som potatisen i lagret (Next 7d). Kapaciteten köps som hyllor som placeras på fasta platser.
+- [ ] Kryddan hämtas med Q från hyllan och fylls i kryddtrumman som i dag.
+- [ ] Förrådsrum: ett extra rum som köps eller hyrs till (dörr från fabriken). Där får fler potatissäckar, pallar och kryddhyllor plats än i själva fabriken. Kostar hyra per dag.
+- [ ] Lagret har en gräns: man kan inte köpa mer än det finns plats för, och Inventory på datorn visar vad som ligger var.
+- [ ] Alla tal (hyllornas kapacitet, rummets pris och hyra) i `config.js`.
+- **Klart när:** kryddor står synligt på hyllor och hämtas därifrån, och man kan skaffa ett förrådsrum som rymmer mer potatis och krydda.
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
@@ -387,3 +397,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: sorter-leverantorer (Otto): potatissorterna ligger inte i trädet längre. De låses upp med sålda påsar, rykte och kontrollerade potatisar, där varje sort har ett huvudkrav och två mindre (VARIETY_UNLOCK: Yukon främst kontrollerade, Sweet främst rykte). Framstegen visas under R&D → New potatoes. Leverantörerna låses upp med total försäljning och rykte (SUPPLIERS[].need). Två nya specialister: Golden Valley Farms (billigare Yukon) och Sunbelt Imports (billigare sweet potato).
 - 2026-12-14: pase-design (Otto): chipspåsen är en riktig kuddpåse med svetsade kanter (src/bags.js) i stället för en låda. Varje recept får ett eget tryck: smaken ger färgen, snittet ger mönstret (prickar, ränder, sicksack), och påsen säger smak och snitt (t.ex. PAPRIKA / CRINKLE CUT). Kettle, sort och maxi syns som märken, baksidan har namnet och en innehållsruta.
 - 2026-12-14: lager-hylla-saljbord (Otto): potatisarna i lagret har samma storlek som de man bär (säcken är högre och pallbacken djupare så att högarna får plats). Påshyllan står mot framväggen på den främsta linjen (bagShelfZ i config). Säljlådan är nu ett öppet säljbord med låg kant så att man ser påsarna, och texterna säger sales table.
+- 2026-12-14: Roadmap (Otto): Next 22 utökat från Ost-index till Råvaruindex, med eget index för potatis och för varje krydda som styr både inköpspris och chipsens säljpris. Nytt Next 24 Kryddlager och förråd (kryddhyllor och ett extra förrådsrum).

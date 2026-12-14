@@ -7,6 +7,7 @@ import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_E
 import { setTier } from './machines.js';
 import { buildTools, buildPackTable } from './benchfx.js';
 import { lineRecipe } from './recipes.js';
+import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
@@ -350,7 +351,7 @@ export function drawSign(s) {
 }
 
 function makeStation(line, k) {
-  const d = STATIONS[k], x = STATION_X[k];
+  const d = stationDef(line.i, k), x = STATION_X[k]; // Next 26: namn och steg efter linjens produkt
   const g = new THREE.Group(); g.position.x = x; line.g.add(g);
   const s = {
     d, k, x, z: line.z, line, g,

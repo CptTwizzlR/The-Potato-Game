@@ -4,6 +4,8 @@ import { G } from './state.js';
 import { BUYERS, SALES } from './config.js';
 import { gradeOf, recentPct } from './quality.js';
 import { owns } from './recipes.js';
+import { PRODUCT_RECIPES } from './products.js';
+import { PRODUCTS } from './config.js';
 
 export const repOf = (b) => Math.floor((G.sales.rep[b] || 0));
 export const boughtToday = (b) => G.sales.today[b] || 0;
@@ -26,6 +28,8 @@ export function routeCrate(crate) {
   const left = (b) => BUYERS[b].vol - boughtToday(b) - (used[b] || 0);
   const offer = (b) => { const c = contractOf(b); return c ? { f: BUYERS[b].pay * (1 + SALES.contractBonus + (c.excl ? SALES.exclusiveBonus : 0)), mk: false } : { f: BUYERS[b].pay, mk: true }; };
   for (const bag of crate) {
+    const pr = PRODUCT_RECIPES[bag.rid]; // Next 26: pommes frites och vodka har egna köpare och egen marknad
+    if (pr) { out.push({ b: null, prod: pr.product, f: PRODUCTS[pr.product].pay || 1, mk: true }); continue; }
     const g = gradeOf(bag.g || 10);
     let cands;
     if (ex) cands = [ex.b];

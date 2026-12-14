@@ -6,6 +6,7 @@ import { BELT_Y, FRY_IDEAL, FRY_ZONE, VARIETIES } from './config.js';
 import { bagMesh } from './bags.js';
 import { RECIPES } from './config.js';
 import { POT, potatoMat, potatoMesh } from './models.js';
+import { productMesh } from './productfx.js';
 
 // Storlekar i meter. Lite större än i verkligheten så att de syns, men små bredvid spelaren.
 const potGeo = new THREE.SphereGeometry(0.11, 12, 8);
@@ -55,6 +56,7 @@ export function setStage(it, st) {
   it.stage = st;
   const g = it.g;
   while (g.children.length) g.remove(g.children[0]);
+  if (st >= 2 && it.r && it.r.product) { productMesh(it, st); return; } // Next 26: pommes frites och vodka
   if (st < 2) {
     if (it.shape === undefined) it.shape = Math.floor(Math.random() * 10); // potatisar ser olika ut
     if (POT.ready) { // Blender-potatis: en av tio former, färgad efter sort eller skalad

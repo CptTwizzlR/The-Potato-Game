@@ -2,9 +2,10 @@
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX } from './config.js';
 import { save } from './state.js';
+import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct } from './logic.js';
+import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -12,11 +13,11 @@ import { pad, glyphs } from './gamepad.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { treeHTML, treeMounted, treeClick, treeZoom, initTree } from './tree.js';
-import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen } from './skills.js';
+import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen, hasEff } from './skills.js';
 import { SKILLS, SKILL, SKILL_TREE, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
-import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT, SPICE_JAR, SPICE_RACKS, ANNEX } from './config.js';
+import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT, SPICE_JAR, SPICE_RACKS, ANNEX, PRODUCTS } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { rawIndex, indexMove, indexHistory, indexName, flavorKey, rawSellMult, arrow, INDEX_KEYS } from './rawindex.js';
 import { EVENTS } from './config.js';
@@ -51,7 +52,7 @@ export function closePanel() {
   $('panel').style.display = 'none';
 }
 
-const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment', fines: 'Contract penalties' };
+const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment', fines: 'Contract penalties', licences: 'Licences' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
@@ -420,6 +421,13 @@ function tabProd() {
   const NAMES = { variety: 'Potato', cut: 'Cut', fry: 'Frying', flavor: 'Seasoning', bag: 'Bag' };
   const LBL = { variety: (v) => VARIETIES[v].n, cut: (v) => CUTS[v].n, fry: (v) => FRIES[v].n, flavor: (v) => FLAVORS[v].n, bag: (v) => BAGS[v].n };
   for (const l of lines) if (l) {
+    const pr = productOf(l.i);
+    h += productSeg(l);
+    if (pr !== 'chips') { // Next 26: pommes frites och vodka har inga receptdelar
+      const r = PRODUCT_RECIPES[pr], P = PRODUCTS[pr];
+      h += `<h4>Line ${l.i + 1}: ${P.n} <span class="dim">(up to ${topPrice(r)} a ${P.unit})</span></h4><p class="dim">${P.d} ${P.buyer} want about <b>${fmt(demandOf(r.id))} ${P.units} a day</b>. Stations: ${l.st.map((s) => s.d.name).join(' → ')}.</p>`;
+      continue;
+    }
     const cur = lineRecipe(l.i), plan = planOf(l.i), hop = l.st[4].data.hop || { n: 0 };
     h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4><p class="dim">People want about <b>${fmt(demandOf(cur.id))} bags a day</b> of this. Finer recipes pay more per bag but sell fewer.${matchPairs(cur).map((x) => ` <span class="${x.x > 1 ? 'ok' : 'bad'}">${x.n}.</span>`).join('')}</p>`;
     h += `<p class="dim">In the seasoning drum now: ${hop.n > 0 ? `<b>${FLAVORS[hop.f].n}</b> ${hop.n}/${CONSUME.hopper}` : '<b>empty</b> (chips come out unsalted)'}</p>`;
@@ -433,8 +441,27 @@ function tabProd() {
   const found = ownedRecipes();
   if (found.length > 1) h += '<h4>Your recipes</h4><p class="dim">Set line 1 up for one you already know:</p><div class="seg">' + found.map((r) => `<button data-a="recipe" data-l="0" data-t="${r.id}" class="${lineRecipe(0).id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
   h += '<p class="dim">Keep for cartons: the van leaves the sales table alone so you can pack cartons for Orders and Export. You can still sell it by hand at the sales station.</p>';
+  h += productsSection();
   h += qualitySection();
   return h;
+}
+// Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
+function productSeg(l) {
+  return `<div class="seg"><span class="dim">Line ${l.i + 1} makes:</span>` + Object.entries(PRODUCTS).map(([id, P]) => {
+    const on = productOf(l.i) === id, block = productBlock(id);
+    return `<button data-a="product" data-l="${l.i}" data-t="${id}" class="${on ? 'on' : ''}" ${block && !on ? 'disabled' : ''} title="${block || P.d}">${P.n}${block && !on ? ' 🔒' : ''}</button>`;
+  }).join('') + (lineBusy(l) ? ' <small class="dim">(empty the line to switch)</small>' : '') + '</div>';
+}
+function productsSection() {
+  let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
+  for (const [id, P] of Object.entries(PRODUCTS)) {
+    if (id === 'chips') continue;
+    const node = SKILL_TREE.find((n) => n.eff === P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
+    const st = !rnd ? `<small class="lock">Unlock “${node.n}” under R&amp;D (${SKILLS[node.skill].n} level ${node.lvl})</small>`
+      : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
+    h += `<tr><td><b>${P.n}</b><small class="dim">${P.d} Sold to ${P.buyer.toLowerCase()}, about ${fmt(demandOf(id))} ${P.units} a day, up to ${topPrice(PRODUCT_RECIPES[id])} a ${P.unit}.${P.ferment ? ` Ferments ${P.ferment} days, ${P.tank} buckets per tank.` : ''}</small></td><td>${st}</td></tr>`;
+  }
+  return h + '</table>';
 }
 function recipesSection() {
   // Otto 2026-12-14: receptboken. Upptäckta recept syns, de namngivna man inte hittat än visas som ???.
@@ -625,7 +652,7 @@ function tabMarket() {
   let h = `<h3>Market prices</h3><p class="dim">How much people want of each recipe. Sell more than that and the shops fill up their own stock, so the price drops. They sell it off over the next few days and the price comes back. Fancier recipes sell for more per bag but fewer people buy them.</p>`;
   const unsold = ownedRecipes().filter((r) => !soldOf(r.id));
   if (unsold.length) h += `<p class="intro">Sell a bag to see the demand for: <b>${unsold.map((r) => r.n).join(', ')}</b></p>`;
-  for (const r of ownedRecipes().filter((x) => soldOf(x.id))) {
+  for (const r of ownedRecipes().concat(Object.values(PRODUCT_RECIPES)).filter((x) => soldOf(x.id))) { // Next 26: pommes frites och vodka har egen marknad
     const D = demandOf(r.id), f = marketMult(r.id), hist = historyOf(r.id), stk = stockKey(r.id), base = bagPrice(1, recipeMult(r) * QUALITY.priceHi * rawSellMult(r));
     h += `<h4>${r.n}</h4><table class="fin"><tr><td>Price now <small class="dim">top-quality bag, before sales bonuses</small></td><td><span class="${priceClass(f)}">${pct(f)}</span> · ${money(Math.round(base * f))} a bag</td></tr>` +
       `<tr><td>Demand</td><td>${fmt(D)} bags a day</td></tr><tr><td>You sell <small class="dim">rolling rate</small></td><td>${fmt(rateOf(r.id))} a day · ${fmt(soldToday(r.id))} today</td></tr>` +
@@ -697,7 +724,7 @@ function tabExport() {
 
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.st[4] && l.st[4].hop]), G.found, G.soldR, G.varieties, pcTab === 'rnd' ? [G.checked, G.rep] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && l.st[4].hop]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'rnd' ? [G.checked, G.rep] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   if (ns === sig) return; sig = ns;
   const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin }[pcTab]();
@@ -771,6 +798,8 @@ export function initUI() {
     if (a === 'node') act('unlockNode', { id: b.dataset.t });
     if (a === 'tnode') treeClick(b.dataset.t);
     if (a === 'tzoom') { treeZoom(v); return; }
+    if (a === 'product') act('product', { line: +b.dataset.l, t: b.dataset.t });
+    if (a === 'license') act('license', { t: b.dataset.t });
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
@@ -870,7 +899,7 @@ function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
   const lk = session.look;
-  const lkTxt = !lk ? '' : session.carry.length < carryCap() ? `<b>Q</b> pick up the ${STAGE_NAMES[lk.stage]} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${STAGE_NAMES[lk.stage]}, ${itemPct(lk)} %)</span>`;
+  const lkTxt = !lk ? '' : session.carry.length < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
   if (lk && (!s || !pad.active)) return lkTxt; // med handkontroll sköter L2 stationen samtidigt, då visas båda
   if (lk) { const b = stationPrompt(s); return b ? `${lkTxt} <span class="dim">·</span> ${b}` : lkTxt; }
   return stationPrompt(s);
@@ -879,7 +908,7 @@ function stationPrompt(s) {
   if (!s) {
     const n = nearLoose(), c = session.carry;
     const worst = c.length ? c.reduce((a, b) => (b.q < a.q ? b : a)) : null;
-    const drop = worst ? `<b>Q</b> put the ${STAGE_NAMES[worst.stage]} on the floor <span class="dim">(${itemPct(worst)} %, the worst first)</span>` : '';
+    const drop = worst ? `<b>Q</b> put the ${stageName(worst)} on the floor <span class="dim">(${itemPct(worst)} %, the worst first)</span>` : '';
     return n && !drop ? '<span class="dim">Look at something on the floor to pick it up</span>' : drop;
   }
   if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
@@ -915,9 +944,9 @@ function stationPrompt(s) {
       : `Packing table: needs ${CARTON.size} bags of one recipe on the sales table <span class="dim">(${s.line.crate.length} bags now)</span>` + sellNote;
   }
   const c = session.carry, room = c.length < carryCap(), belt = hasBelt(s.line);
-  const fit = c.filter((it) => it.stage === s.k - 1).length;
+  const fit = c.filter((it) => it.stage === s.k - 1 && (it.stage <= 1 || itemProduct(it) === productOf(s.line.i))).length;
   const sep = ' <span class="dim">·</span> ';
-  const nm = (k) => STAGE_NAMES[k];
+  const nm = (k) => stageNameOf(productOf(s.line.i), k);
   let tail = ' <span class="dim">· F info</span>';
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
@@ -945,6 +974,15 @@ function stationPrompt(s) {
     return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags on the sales table` : ''}${q}${svc}${tail}`;
   }
   const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+  if (isTank(s)) { // Next 26: jäskaret på vodkalinjen
+    const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s), T = s.data.tank, out = [];
+    if (s.ready) out.push(room ? `<b>Q</b> take the buckets of fermented mash <span class="dim">(${outCount(s)})</span>` : 'The fermented mash is ready. Your hands are full.');
+    if (T) { const left = tankLeft(s), tot = PRODUCTS.vodka.ferment * DAY_LENGTH; out.push(`Fermenting ${T.q.length} bucket${T.q.length > 1 ? 's' : ''} of mash · ready in ${Math.ceil(left / 60)} min <div class="pb"><i style="width:${Math.round((1 - left / tot) * 100)}%"></i></div>`); }
+    if (fit && n < cap && !belt) out.push(`<b>Q</b> put mash in the tank <span class="dim">(${n}/${cap})</span>`);
+    if (n && !T) out.push(`<b>Hold E</b> seal the tank and start fermenting <span class="dim">(${n}/${cap} buckets, ${PRODUCTS.vodka.ferment} days)</span>`);
+    else if (n) out.push(`<span class="dim">${n} bucket${n > 1 ? 's' : ''} waiting for the tank</span>`);
+    return (out.length ? out.join(sep) : `Fermenting tank: bring potato mash and press Q to fill it <span class="dim">(0/${cap})</span>`) + tail;
+  }
   if (s.k === 0) {
     const v = lineRecipe(s.line.i).variety, vn = v === 'russet' ? '' : VARIETIES[v].n + ' ', stock = `<span class="dim">(${potStock(v)} ${vn}in storage)</span>`;
     const n = s.insp.length, cbar = s.cur ? bar : '';
@@ -993,7 +1031,7 @@ function stationPrompt(s) {
       ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdeal(s.busy.r))}`
       : `<b>Hold E</b> to lower the basket${nb > 1 ? 's' : ''} into the oil${more}${tail}`;
   }
-  if (s.d.id === 'pase' && s.busy && !belt) { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }
+  if (s.d.id === 'pase' && s.busy && !belt && productOf(s.line.i) === 'chips') { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }
   return `<b>Hold E</b> to ${s.d.verb.toLowerCase()}${tail}${bar}`;
 }
 
@@ -1004,10 +1042,10 @@ let sideSig = '';
 function renderSideHud() {
   const c = session.carry, cap = carryCap(), n = c.length;
   const byStage = {};
-  for (const it of c) byStage[it.stage] = (byStage[it.stage] || 0) + 1;
+  for (const it of c) { const key = itemProduct(it) + '|' + it.stage; byStage[key] = (byStage[key] || 0) + 1; } // Next 26: per produkt och steg
   const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
-  const parts = n <= 8 ? c.slice().sort((a, b) => a.stage - b.stage || b.q - a.q).map((it) => `<div class="qi"><span>${cap1(STAGE_NAMES[it.stage])}</span><b class="${itemPct(it) >= 70 ? 'ok' : itemPct(it) < 40 ? 'bad' : ''}">${itemPct(it)} %</b></div>`).join('')
-    : Object.entries(byStage).map(([st, k]) => { const its = c.filter((it) => it.stage === +st); return `${k} ${k > 1 ? PLURAL[st] : STAGE_NAMES[st]} <span class="dim">(${Math.min(...its.map(itemPct))}–${Math.max(...its.map(itemPct))} %)</span>`; }).join(' · ');
+  const parts = n <= 8 ? c.slice().sort((a, b) => a.stage - b.stage || b.q - a.q).map((it) => `<div class="qi"><span>${cap1(stageName(it))}</span><b class="${itemPct(it) >= 70 ? 'ok' : itemPct(it) < 40 ? 'bad' : ''}">${itemPct(it)} %</b></div>`).join('')
+    : Object.entries(byStage).map(([key, k]) => { const [pr, st] = key.split('|'), its = c.filter((it) => it.stage === +st && itemProduct(it) === pr); return `${k} ${stageNameOf(pr, +st, k > 1)} <span class="dim">(${Math.min(...its.map(itemPct))}–${Math.max(...its.map(itemPct))} %)</span>`; }).join(' · ');
   const cells = cap <= 40 ? `<div class="cells">${Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'on' : ''}${i === handCap() ? ' bp' : ''}"></i>`).join('')}</div>` : `<div class="pb"><i style="width:${Math.round((n / cap) * 100)}%"></i></div>`;
   const carry = `<div class="box side"><small>Carrying</small><div class="cnt"><b class="big">${n}</b><span>/ ${cap}</span></div>${cells}<div class="dim">${n ? parts : 'Empty hands'}</div></div>`;
   const os = G.orders.slice().sort((a, b) => a.eta - b.eta);
@@ -1030,7 +1068,6 @@ function renderSideHud() {
   const h = carry + news + deals + orders;
   if (h !== sideSig) { sideSig = h; $('side').innerHTML = h; }
 }
-const PLURAL = ['potatoes', 'peeled potatoes', 'slices', 'fried chips', 'seasoned chips', 'bags of chips'];
 export function updateHUD(dt) {
   const pt = promptText() + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
   if (pt !== lastPrompt) {

@@ -1,6 +1,7 @@
 // Recept och potatissorter (Next 6). Bara läsfunktioner; ändringar sker via act() i logic.js.
 import { G } from './state.js';
-import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL, DEMAND, DISCOVERY } from './config.js';
+import { RECIPES, VARIETIES, CUTS, FRIES, BAGS, FLAVORS, FRY_IDEAL, DEMAND, DISCOVERY, PRODUCTS, MARKET } from './config.js';
+import { PRODUCT_RECIPES, productOf } from './products.js';
 import { partOpen } from './skills.js';
 
 // Otto 2026-12-14: recept upptäcks. Varje linje har en plan (potatis, snitt, fritering, krydda, påse),
@@ -35,38 +36,40 @@ function parseId(id) {
   return VARIETIES[variety] && CUTS[cut] && FRIES[fry] && FLAVORS[p.flavor] && BAGS[bag] ? recipeFor(p) : null;
 }
 export const allRecipes = () => RECIPES.concat(G.custom);
-export const recipeById = (id) => (id && id.startsWith('x:') ? parseId(id) : allRecipes().find((r) => r.id === id)) || RECIPES[0];
+export const recipeById = (id) => PRODUCT_RECIPES[id] || (id && id.startsWith('x:') ? parseId(id) : allRecipes().find((r) => r.id === id)) || RECIPES[0];
 // Upptäckta recept (G.found). Classic Salted har man från början.
-export const owns = (id) => id === 'classic' || (G.found || []).includes(id);
+export const owns = (id) => id === 'classic' || !!PRODUCT_RECIPES[id] || (G.found || []).includes(id);
 export const ownedRecipes = () => ['classic'].concat((G.found || []).filter((id) => id !== 'classic')).map(recipeById);
 // Linjens plan: vad den är inställd på att göra.
 export const planOf = (li) => G.lines[li].plan || partsOf(recipeById(G.lines[li].recipe));
-export const lineRecipe = (li) => recipeFor(planOf(li));
+export const lineRecipe = (li) => PRODUCT_RECIPES[productOf(li)] || recipeFor(planOf(li)); // Next 26: pommes frites och vodka
 // Sålda påsar per recept (demand-grafen visas först när man sålt en påse, Otto).
 export const soldOf = (rid) => (G.soldR && G.soldR[rid]) || 0;
 
 // Andel av grundefterfrågan som vill ha receptet (DEMAND i config). 1 = lika många som Classic Salted.
 export function demandFactor(r) {
+  if (r.product) return PRODUCTS[r.product].demand / MARKET.demand; // Next 26: egen marknad per produkt
   const d = DEMAND, own = r.own ? 0.8 : 1; // gamla husrecept från testköket
   const famous = RECIPES.some((x) => x.id === r.id && x.price) ? d.famous : 1;
   const cross = matchPairs(r).reduce((a, p) => a * p.x, 1);
   return (d.flavor[r.flavor] ?? 0.3) * d.cut[r.cut] * d.fry[r.fry] * d.variety[r.variety] * d.bag[r.bag] * famous * own * cross;
 }
 // Korsningarna i DEMAND.pairs som gäller för receptet.
-export const matchPairs = (r) => DEMAND.pairs.filter((p) => PARTS.every((k) => p[k] === undefined || p[k] === r[k]));
+export const matchPairs = (r) => r.product ? [] : DEMAND.pairs.filter((p) => PARTS.every((k) => p[k] === undefined || p[k] === r[k]));
 // Värdefaktor: hur mycket mer än en vanlig saltad påse receptet säljs för.
 // Next 23: vissa upptäckter säljs för mer (DISCOVERY.bonus[id].price).
-export const recipeMult = (r) => VARIETIES[r.variety].v * CUTS[r.cut].v * FRIES[r.fry].v * FLAVORS[r.flavor].v * BAGS[r.bag].v * (r.demand || 1) * ((DISCOVERY.bonus[r.id] || {}).price || 1);
+export const recipeMult = (r) => r.product ? PRODUCTS[r.product].v : VARIETIES[r.variety].v * CUTS[r.cut].v * FRIES[r.fry].v * FLAVORS[r.flavor].v * BAGS[r.bag].v * (r.demand || 1) * ((DISCOVERY.bonus[r.id] || {}).price || 1);
 
 // Tidsfaktor per station för en vara (skivning, fritering, påsning tar olika lång tid beroende på recept).
 export function stepTime(k, r) {
   if (!r) return 1;
+  if (r.product) return PRODUCTS[r.product].t[k] || 1;
   if (k === 2) return CUTS[r.cut].t;
   if (k === 3) return FRIES[r.fry].t;
   if (k === 5) return BAGS[r.bag].t;
   return 1;
 }
-export const fryIdeal = (r) => FRY_IDEAL * (r ? FRIES[r.fry].t : 1);
+export const fryIdeal = (r) => (r && r.product ? PRODUCTS[r.product].fryIdeal || FRY_IDEAL : FRY_IDEAL * (r ? FRIES[r.fry].t : 1));
 
 // Potatis i lagret per sort. Russet ligger kvar i G.stock.potatoes för att äldre kod och sparningar ska fungera.
 export const potStock = (v) => (v === 'russet' ? G.stock.potatoes : G.stock.pv[v] || 0);

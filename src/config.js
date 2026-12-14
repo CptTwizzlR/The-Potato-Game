@@ -446,6 +446,9 @@ export const SKILL_TREE = [
   { id: 'haggle', skill: 'sell', lvl: 3, pts: 1, price: 0, eff: 'haggle', n: 'Haggler', d: 'Every sale pays 5% more.' },
   { id: 'tinker', skill: 'repair', lvl: 3, pts: 1, price: 0, eff: 'tinker', n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
   { id: 'greenthumb', skill: 'farm', lvl: 3, pts: 1, price: 0, eff: 'greenthumb', n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
+  // Next 26: nya produkter. eff låser upp produkten, som sedan väljs per linje under Production.
+  { id: 'fries', skill: 'slice', lvl: 3, pts: 2, price: 300, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
+  { id: 'vodka', skill: 'fry', lvl: 4, pts: 3, price: 800, eff: 'vodka', n: 'Potato vodka', d: 'A new product: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
 ];
 // Next 23: trädet ritas som en graf (Otto 2026-12-14). pos = [kolumn, rad, föräldernod] i rutnätet,
 // noder som saknas här placeras automatiskt under sin färdighet. Id: 's:<färdighet>' = rot,
@@ -592,4 +595,42 @@ export const EVENTS = {
     { id: 'chef', len: 3, idx: { truffle: 1.25 }, dem: { truffle: 1.5 }, needs: 'truffle', n: 'Celebrity chef loves truffle chips', t: 'A TV chef called truffle chips "the snack of the year". Fancy shops want more, and truffle costs more.' },
     { id: 'health', len: 3, dem: { all: 0.85, unsalted: 1.4 }, n: 'New study: too much salt is bad for you', t: 'People are cutting down on salty snacks for a while. Unsalted chips do better.' },
   ],
+};
+
+// ---------- Next 26: fler produkter av potatisen ----------
+// Varje linje gör en produkt (G.lines[].product, standard chips). Stationerna står på samma platser,
+// men får nya namn och nya steg. Produkterna har egen marknad (demand = enheter per dag) och egna köpare.
+// v = värdefaktor mot en vanlig påse chips, pay = köparnas prisfaktor, t = tidsfaktor per station (0–6),
+// stations = namn, verb och info per station som skiljer sig från chipsen, stages = varans namn i varje steg.
+export const PRODUCTS = {
+  chips: { n: 'Potato chips', unit: 'bag', units: 'bags', d: 'Sliced, fried, seasoned and bagged. Sold to shops.' },
+  fries: {
+    n: 'Frozen fries', unit: 'bag', units: 'bags', node: 'fries', v: 1.7, pay: 1, demand: 600, buyer: 'Restaurants and wholesalers',
+    d: 'Cut into strips, pre-fried, frozen and packed in big bags for restaurants and wholesalers.',
+    fryIdeal: 2.4, // förfritering: kortare tid i oljan än chips, de ska bara bli ljust gula
+    t: [1, 1, 0.8, 0.7, 1.4, 1.2, 1],
+    stations: [null, null,
+      { name: 'Strip cutting', verb: 'Cut into strips', info: 'A push cutter presses each potato through a grid of blades, so it falls apart in long, even strips.' },
+      { name: 'Pre-frying', verb: 'Pre-fry', info: 'The strips get a short first fry. They come out pale yellow and soft inside, and the restaurant finishes them later.' },
+      { name: 'Freezing', verb: 'Freeze', info: 'Cold air blows through the strips so each one freezes on its own and they do not stick together.' },
+      { name: 'Bagging', verb: 'Bag the fries', info: 'Frozen fries are weighed into big 2.5 kg bags for restaurant kitchens.' },
+      null],
+    stages: ['potato', 'peeled potato', 'handful of fry strips', 'basket of pre-fried fries', 'tray of frozen fries', 'bag of fries'],
+    plural: ['potatoes', 'peeled potatoes', 'handfuls of fry strips', 'baskets of pre-fried fries', 'trays of frozen fries', 'bags of fries'],
+  },
+  vodka: {
+    n: 'Potato vodka', unit: 'bottle', units: 'bottles', node: 'vodka', license: 2500, v: 5, pay: 1, demand: 120, buyer: 'Bars and liquor shops',
+    d: 'Cooked and mashed, fermented in a tank for a couple of days, distilled and bottled. Slow but valuable.',
+    ferment: 2, // speldagar i jäskaret (Otto: "under några speldagar")
+    tank: 12, // så mycket mos som ryms i jäskaret åt gången
+    t: [1, 1, 1.3, 12, 2, 1.5, 1], // maskinen för jäsning är ett kontinuerligt jäskar: 36 s per mos
+    stations: [null, null,
+      { name: 'Cooking & mashing', verb: 'Cook and mash', info: 'The potatoes are boiled soft and mashed with water and enzymes, which turn the starch into sugar.' },
+      { name: 'Fermenting', verb: 'Seal the tank', info: 'Yeast eats the sugar in the mash and makes alcohol. It takes a couple of game days in the tank. Fill the tank, then hold E to seal it.' },
+      { name: 'Distilling', verb: 'Distil', info: 'The fermented mash is heated in a still. Alcohol boils before water, so the vapour is caught and cooled into a strong, clear spirit.' },
+      { name: 'Bottling', verb: 'Bottle', info: 'The spirit is watered down to 40 %, filtered through charcoal and poured into bottles.' },
+      null],
+    stages: ['potato', 'peeled potato', 'bucket of mash', 'bucket of fermented mash', 'jar of raw spirit', 'bottle of vodka'],
+    plural: ['potatoes', 'peeled potatoes', 'buckets of mash', 'buckets of fermented mash', 'jars of raw spirit', 'bottles of vodka'],
+  },
 };

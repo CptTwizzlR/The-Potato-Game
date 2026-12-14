@@ -56,6 +56,7 @@ export function eventIndexMul(key, day) {
 }
 // Vad händelsen gör med efterfrågan på ett recept: dem.all gäller allt, dem.trend den virala smaken, annars smakens id.
 function demOf(e, r) {
+  if (r.product) return 1; // Next 26: chipsnyheterna gäller inte pommes frites och vodka
   const t = typeOf(e), dm = t.dem || {}, f = FLAVORS[r.flavor] || {};
   let m = dm.all || 1;
   if (dm.trend && e.f === r.flavor) m *= dm.trend;

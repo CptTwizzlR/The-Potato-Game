@@ -7,6 +7,7 @@ import { buildPremises, buildLine, lines, beltTex, showCartons, showParcels } fr
 import { updateLine, works, isAuto, act, updateClock, breakPart, growth } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
+import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
 import { setStage } from './items.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
@@ -35,7 +36,7 @@ function tick(now) {
   if (session.started) { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
-  updateStorage();
+  updateStorage(); updateSpiceRacks();
   // ute på fältet tonar ljuset över till dagsljus
   if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
   beltTex.offset.x -= (BELT_SPEED * dt) / 1.4;
@@ -87,7 +88,9 @@ function tick(now) {
 
 function init() {
   buildPremises();
+  initAnnexLight(); // Next 24: förrådsrummet (om det finns) och dess lampa
   buildStorage();
+  buildSpiceRacks();
   buildFarm();
   G.lines.forEach((_, i) => buildLine(i));
   initInput();
@@ -112,7 +115,7 @@ function init() {
   };
   goBtn.onclick = () => go(cam);
   requestAnimationFrame(tick);
-  if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage }; // hjälp vid felsökning
+  if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage, rackTargets }; // hjälp vid felsökning
 }
 
 // Vänta på typsnitten så att skyltarna ritas med rätt font.

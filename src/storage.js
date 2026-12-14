@@ -7,6 +7,7 @@ import { G } from './state.js';
 import { STORAGE_UNITS, PLACE, VARIETIES } from './config.js';
 import { potStock } from './recipes.js';
 import { POT, potatoMat } from './models.js';
+import { annexUnitSpot } from './storeroom.js';
 
 const R = 0.11; // samma storlek som de potatisar man bär (Otto)
 const VCOL = { russet: 0x8a5a2c, yukon: 0xb8902c, sweet: 0xa8481e };
@@ -16,10 +17,15 @@ const targets = [];
 export const storeTargets = () => targets;
 
 // Platsernas x-läge längs bakväggen, i köpordning.
+// Next 24: platserna efter lokalens egna står i förrådsrummet, längs dess bakvägg.
 export function unitPositions(list = G.storage) {
   const hw = PLACE.w / 2, st = PLACE.store || {}, z = st.front ? PLACE.d / 2 - 0.9 : -PLACE.d / 2 + 0.9;
-  let x = st.x0 !== undefined ? st.x0 : -hw + 0.9;
-  return list.map((id) => { const w = STORAGE_UNITS[id].w; const p = { x: x + w / 2, z }; x += w + 0.35; return p; });
+  let x = st.x0 !== undefined ? st.x0 : -hw + 0.9, ax = 0;
+  return list.map((id, k) => {
+    const w = STORAGE_UNITS[id].w;
+    if (k >= PLACE.slots) { const p = annexUnitSpot(ax, w); ax += w + 0.35; return p; }
+    const p = { x: x + w / 2, z, front: !!st.front }; x += w + 0.35; return p;
+  });
 }
 
 // Punkter där potatisarna ligger i en förvaring (lokalt, botten först), lika många som kapaciteten.
@@ -65,12 +71,12 @@ export function buildStorage() {
   for (const c of cols) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
   cols = []; spots = []; sig = '';
   group = new THREE.Group(); scene.add(group);
-  const pos = unitPositions(), front = PLACE.store && PLACE.store.front;
+  const pos = unitPositions();
   targets.length = 0;
   G.storage.forEach((id, k) => {
     const p = pos[k], w = STORAGE_UNITS[id].w;
     buildUnit(id, p);
-    targets.push({ store: true, k, id, x: p.x, w, sx: p.x, sz: p.z + (front ? -1.15 : 1.15) });
+    targets.push({ store: true, k, id, x: p.x, w, sx: p.x, sz: p.z + (p.front ? -1.15 : 1.15) });
     for (const s of unitSpots(id)) spots.push([p.x + s[0], s[1], p.z + s[2]]);
     const c = [p.x - w / 2, p.x + w / 2, p.z - 0.45, p.z + 0.45]; COL.push(c); cols.push(c);
   });

@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, EVENTS } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
+import { buildSpiceRacks, buildAnnex } from './storeroom.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
@@ -52,14 +53,68 @@ const stationSkill = (s) => SKILL_OF_STATION[s.k];
 export const spiceOf = (f) => (G.stock.spice && G.stock.spice[f]) || 0;
 // Otto 2026-12-14: smaken kommer från det som ligger i trumman. Tom trumma ger osaltade chips, linjen stannar inte.
 export const spiceOk = (s) => { const h = s.data.hop; return !!h && h.n > 0; };
-// Vilken krydda påfyllningen tar: linjens valda krydda, eller (när trumman är tom och den är slut) den man har mest av.
+// Next 24: kryddan hämtas som en burk från kryddhyllan (Q) och hälls i trumman (håll E).
+// Burken man bär sparas på spelaren, så att den finns kvar efter omladdning.
+export const jarOf = () => me().jar || null;
+// Vilken krydda påfyllningen tar: den i burken man bär, om trumman inte redan är full av den.
 export function refillFlavor(s) {
-  const want = planOf(s.line.i).flavor, h = s.data.hop;
-  if (FLAVORS[want].none) return null;
-  if (spiceOf(want) > 0) return want;
-  if (h.n > 0) return null;
-  const alt = FLAVORS.map((f, i) => i).filter((i) => !FLAVORS[i].none && spiceOf(i) > 0).sort((a, b) => spiceOf(b) - spiceOf(a))[0];
+  const j = jarOf(), h = s.data.hop;
+  if (!j || j.n <= 0) return null;
+  return h.f !== j.f || h.n < CONSUME.hopper ? j.f : null;
+}
+// Den krydda man borde hämta till en linje: linjens valda smak om den finns på hyllan, annars den man har mest av.
+export function wantedSpice(i = 0) {
+  const want = planOf(i).flavor;
+  if (!FLAVORS[want].none && spiceOf(want) > 0) return want;
+  const alt = FLAVORS.map((f, k) => k).filter((k) => !FLAVORS[k].none && spiceOf(k) > 0).sort((a, b) => spiceOf(b) - spiceOf(a))[0];
   return alt === undefined ? null : alt;
+}
+// ---------- kryddlager och förråd (Next 24) ----------
+export const spiceTotal = () => Object.values(G.stock.spice || {}).reduce((a, n) => a + n, 0);
+export const spiceCap = () => G.spiceRacks.reduce((a, id) => a + SPICE_RACKS[id].jars * SPICE_JAR, 0);
+export const incomingSpice = () => G.orders.filter((o) => o.kind === 'supply' && o.item === 'spice').reduce((a, o) => a + o.n, 0);
+export const spiceRoom = () => spiceCap() - spiceTotal() - incomingSpice();
+// Antal platser för potatisförvaring och kryddhyllor: lokalens egna plus förrådsrummets.
+export const storeSlots = () => PLACE.slots + (G.annex ? ANNEX.slots : 0);
+export const rackSlots = () => PLACE.spice.slots + (G.annex ? ANNEX.spiceSlots : 0);
+export const pendingRack = () => G.orders.filter((o) => o.kind === 'srack');
+export const annexPending = () => G.orders.find((o) => o.kind === 'annex');
+// Är alla platser upptagna ersätter en ny hylla den minsta som är mindre (som potatisförvaringen).
+export function canBuySpiceRack(id) {
+  const r = SPICE_RACKS[id];
+  if (!r || G.money < price(r.price) || pendingRack().length) return false;
+  if (G.spiceRacks.length < rackSlots()) return true;
+  return G.spiceRacks.some((x) => SPICE_RACKS[x].jars < r.jars);
+}
+function installSpiceRack(id) {
+  if (G.spiceRacks.length < rackSlots()) G.spiceRacks.push(id);
+  else {
+    let k = -1;
+    G.spiceRacks.forEach((x, i) => { if (SPICE_RACKS[x].jars < SPICE_RACKS[id].jars && (k < 0 || SPICE_RACKS[x].jars < SPICE_RACKS[G.spiceRacks[k]].jars)) k = i; });
+    if (k < 0) return;
+    G.spiceRacks[k] = id;
+  }
+  buildSpiceRacks();
+}
+// Q vid kryddhyllan: ta en burk. Med en burk i handen byter Q till nästa krydda på hyllan, och efter den sista ställs burken tillbaka.
+function rackQ() {
+  const p = me(), j = p.jar;
+  const kinds = FLAVORS.map((f, k) => k).filter((k) => !FLAVORS[k].none && (spiceOf(k) > 0 || (j && j.f === k)));
+  let f;
+  if (j) {
+    G.stock.spice[j.f] = spiceOf(j.f) + j.n; p.jar = null;
+    const next = kinds.filter((k) => k > j.f && spiceOf(k) > 0)[0];
+    if (next === undefined) { toast(`Put the ${FLAVORS[j.f].n} jar back on the shelf`); save(); return; }
+    f = next;
+  } else {
+    f = wantedSpice(0);
+    if (f === null) return toast('The spice shelves are empty. Order seasoning at the office computer (Ordering → Supplies).');
+  }
+  const n = Math.min(SPICE_JAR, spiceOf(f));
+  G.stock.spice[f] -= n; p.jar = { f, n };
+  const more = kinds.filter((k) => k !== f && spiceOf(k) > 0).length;
+  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). Hold E at the seasoning drum to fill it.${more ? ' Q again for another flavour.' : ''}`);
+  save();
 }
 // Fritösens olja: kvaliteten sjunker när slitaget går över oilBad, ner till oilWorst när oljan är helt slut.
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
@@ -67,11 +122,7 @@ export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) 
 export function serviceKind(s) {
   if (!s || s.k === undefined || s.frying) return null;
   if (s.busy && !isAuto(s)) return null; // handarbete pågår
-  if (s.k === 4) {
-    const f = refillFlavor(s), h = s.data.hop;
-    if (f === null) return null;
-    return h.f !== f || h.n <= CONSUME.hopper / 2 ? 'refill' : null; // fyll på när behållaren är halvtom
-  }
+  if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
   if (s.k === 3 && s.data.oil > 0.15) {
     if (G.stock.oil > 0) return 'oil';
     if (G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters) return 'filter';
@@ -86,11 +137,14 @@ function service(s, dt) {
   if (s.svc < 1) return;
   s.svc = 0;
   if (kind === 'refill') {
-    const f = refillFlavor(s), h = s.data.hop, want = planOf(s.line.i).flavor;
-    if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka i lagret
-    const n = Math.min(CONSUME.hopper - h.n, spiceOf(f));
-    G.stock.spice[f] -= n; h.n += n;
-    toast(f === want ? `Refilled the seasoning: ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper})` : `Out of ${FLAVORS[want].n}, so you filled the drum with ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper}). The chips get that flavour now.`);
+    const j = jarOf(), f = j.f, h = s.data.hop, want = planOf(s.line.i).flavor;
+    const back = h.f !== f && h.n ? h.n : 0, old = h.f;
+    if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka på hyllan
+    const n = Math.min(CONSUME.hopper - h.n, j.n);
+    j.n -= n; h.n += n;
+    if (j.n <= 0) me().jar = null;
+    const left = j.n > 0 ? ` ${j.n} servings left in the jar.` : ' The jar is empty.';
+    toast(`Filled the drum with ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper}).${left}${back ? ` The ${FLAVORS[old].n} that was in it went back on the shelf.` : ''}${f !== want && !FLAVORS[want].none ? ` The chips get ${FLAVORS[f].n} now, not ${FLAVORS[want].n}.` : ''}`);
   } else if (kind === 'oil') {
     G.stock.oil--; s.data.oil = 0; s.data.filters = 0; toast('Fresh oil in the fryer');
   } else {
@@ -376,6 +430,7 @@ function qAction(s, mode, look, aim) {
     if (invFull()) return fullMsg();
     loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${STAGE_NAMES[look.stage]} · ${itemPct(look)} %`); return;
   }
+  if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
   if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
     if (invFull()) return fullMsg();
     const want = lineRecipe(0).variety, v = potStock(want) > 0 ? want : Object.keys(VARIETIES).find((x) => potStock(x) > 0);
@@ -463,7 +518,7 @@ export function dailyBills() {
   let upkeep = 0;
   for (const l of G.lines) l.st.forEach((s, k) => { if (s.tier) upkeep += buyCost(k, s.tier) * BILLS.upkeepRate; });
   return {
-    rent: PLACE.rent,
+    rent: PLACE.rent + (G.annex ? ANNEX.rent : 0), // Next 24: förrådsrummet hyrs per dag
     electricity: n * BILLS.electricityPerMachine,
     water: BILLS.waterBase + n * BILLS.waterPerMachine,
     upkeep: Math.round(upkeep),
@@ -514,11 +569,11 @@ export const pendingStorage = () => G.orders.filter((o) => o.kind === 'storage')
 export function canBuyStorage(id) {
   const u = STORAGE_UNITS[id];
   if (!u || G.money < price(u.price) || pendingStorage().length) return false;
-  if (G.storage.length < PLACE.slots) return true;
+  if (G.storage.length < storeSlots()) return true;
   return G.storage.some((x) => STORAGE_UNITS[x].cap < u.cap);
 }
 function installStorage(id) {
-  if (G.storage.length < PLACE.slots) G.storage.push(id);
+  if (G.storage.length < storeSlots()) G.storage.push(id);
   else {
     let k = -1;
     G.storage.forEach((x, i) => { if (STORAGE_UNITS[x].cap < STORAGE_UNITS[id].cap && (k < 0 || STORAGE_UNITS[x].cap < STORAGE_UNITS[G.storage[k]].cap)) k = i; });
@@ -591,6 +646,8 @@ export function orderName(o) {
     case 'pack': return BACKPACKS[o.lv].n;
     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
     case 'storage': return STORAGE_UNITS[o.id].n;
+    case 'srack': return SPICE_RACKS[o.id].n;
+    case 'annex': return `${ANNEX.n} (builders)`;
     case 'surf': return SURFACES[o.side][o.lv].n;
     case 'tool': { const T = TOOLS[STATIONS[o.k].id]; return o.lv ? T.up[o.lv - 1].n : T.n; }
     default: return 'Delivery';
@@ -614,6 +671,8 @@ function applyOrders(due) {
   for (const o of due) {
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
+    if (o.kind === 'srack') { installSpiceRack(o.id); toast(`Delivery: ${SPICE_RACKS[o.id].n.toLowerCase()} installed. The shelves hold ${spiceCap()} servings of seasoning.`); }
+    if (o.kind === 'annex') { G.annex = true; buildAnnex(); buildStorage(); buildSpiceRacks(); toast(`The ${ANNEX.n.toLowerCase()} is ready! The door is in the end wall by the sales table. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks.`); }
     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
@@ -1186,6 +1245,7 @@ export function act(type, a = {}) {
       const it = a.item, f = +a.f || 0;
       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
       if (!c || G.money < c || (it === 'spice' && !FLAVORS[f])) return;
+      if (it === 'spice' && spiceRoom() < CONSUME.spicePack) return toast(`No room on the spice shelves (${spiceTotal()} of ${spiceCap()} servings, ${incomingSpice()} on the way). Buy a spice rack under Ordering → Equipment.`); // Next 24
       spend('supplies', c);
       G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
@@ -1365,6 +1425,18 @@ export function act(type, a = {}) {
       if (G.sales.agent || G.money < price(SALES.agentPrice)) return;
       spend('wages', price(SALES.agentPrice)); G.sales.agent = true;
       toast('You hired a sales agent'); save(); break;
+    case 'buySpiceRack': {
+      if (!canBuySpiceRack(a.id)) return;
+      spend('equipment', price(SPICE_RACKS[a.id].price));
+      G.orders.push({ kind: 'srack', id: a.id, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered a ${SPICE_RACKS[a.id].n.toLowerCase()}`); save(); break;
+    }
+    case 'buyAnnex': {
+      if (G.annex || annexPending() || G.money < price(ANNEX.price)) return;
+      spend('building', price(ANNEX.price));
+      G.orders.push({ kind: 'annex', eta: G.time + ANNEX.build });
+      toast(`Builders are putting up a ${ANNEX.n.toLowerCase()}. Ready in about ${ANNEX.build} seconds.`); save(); break;
+    }
     case 'buyStorage': {
       if (!canBuyStorage(a.id)) return;
       spend('equipment', price(STORAGE_UNITS[a.id].price));

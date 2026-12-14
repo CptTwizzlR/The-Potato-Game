@@ -6,7 +6,8 @@ import { session, G } from './state.js';
 import { OFFICE, PLACE, JUMP } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass, handCap, canWork, crankTool, loose } from './logic.js';
+import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf } from './logic.js';
+import { rackTargets, jarMesh, inAnnex, annexBox } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { storeTargets } from './storage.js';
@@ -114,6 +115,23 @@ function layoutFp() {
   });
 }
 
+// Next 24: kryddburken man bär. I tredjeperson i högra handen, i förstaperson nere till vänster i bild.
+const tpJar = new THREE.Group(), fpJar = new THREE.Group();
+tpJar.position.set(0.37, 0.95, -0.3); body.add(tpJar); scene.add(fpJar);
+let jarF = -1;
+function layoutJar() {
+  const j = jarOf(), f = j ? j.f : -1;
+  if (f !== jarF) {
+    jarF = f;
+    for (const g of [tpJar, fpJar]) { while (g.children.length) g.remove(g.children[0]); if (j) g.add(jarMesh(f)); }
+    fpJar.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.renderOrder = 2; } });
+  }
+  const fp = session.mode === 'fp';
+  tpJar.visible = !!j && !fp;
+  fpJar.visible = !!j && fp && session.started && !session.panel;
+  if (fpJar.visible) { fpJar.position.set(-0.32, -0.32, -0.7).applyMatrix4(cam.matrixWorld); fpJar.quaternion.copy(cam.quaternion); }
+}
+
 // ---------- titta på det du vill ta (Otto: plocka upp exakt det man tittar på) ----------
 const lookRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: 0.9 }));
 lookRing.rotation.x = -Math.PI / 2; lookRing.renderOrder = 5; lookRing.visible = false; scene.add(lookRing);
@@ -208,6 +226,7 @@ export function updatePlayer(dt) {
   let target = null, bd = 2;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
+  for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
   for (const u of storeTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // lagret längs väggen
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
   if (target !== session.target) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
@@ -220,7 +239,7 @@ export function updatePlayer(dt) {
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
-  else if (target && (target.store || target.bagShelf)) { /* lagret och lasthyllan: bara Q */ }
+  else if (target && (target.store || target.spiceRack || target.bagShelf)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (target && target !== 'office' && keys.KeyE && can) {
     if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }
@@ -239,7 +258,7 @@ const shots = [[-3, 2.2, 4, 2.5, 1.8, 5.2], [3, 4, 4.5, -2, 3, 5.4], [-3.5, 1.4,
 
 export function updateCamera(dt) {
   const mode = session.mode;
-  if (mode !== 'fp') fpG.visible = false;
+  if (mode !== 'fp') { fpG.visible = false; layoutJar(); }
   body.visible = mode !== 'fp';
   document.getElementById('cross').style.display = mode === 'fp' && session.started && !session.panel ? 'block' : 'none';
   if (mode === 'fp') {
@@ -247,7 +266,7 @@ export function updateCamera(dt) {
     cam.position.set(P.x, 1.68 + P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
     cam.rotation.set(P.pitch, P.yaw, 0);
     cam.updateMatrixWorld(true);
-    layoutFp();
+    layoutFp(); layoutJar();
   } else if (mode === 'tp') {
     // släpper man R1 (eller C) glider kameran tillbaka bakom figuren
     if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
@@ -255,12 +274,15 @@ export function updateCamera(dt) {
     const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
     const ob = outdoorBounds(), out = ob && P.z > PLACE.d / 2; // ute på fältet gäller fältets gränser och ingen takhöjd
     // när kameran svängs mot en vägg kortas avståndet i stället för att kameran trycks in i väggen
+    const ab = inAnnex(P.x, P.z) ? annexBox() : null; // Next 24: i förrådsrummet gäller rummets väggar
     const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > PLACE.d / 2 + 0.5 && z < ob.z1 - 0.4
+      : ab ? x > ab.x0 + 0.4 && x < ab.x1 - 0.4 && z > ab.z0 + 0.4 && z < ab.z1 - 0.4
       : x > -PLACE.w / 2 + 0.4 && x < PLACE.w / 2 - 0.4 && z > -PLACE.d / 2 + 0.4 && z < PLACE.d / 2 - 0.4);
     let dd = d;
     if (Math.abs(orbit.yaw) > 0.05) while (dd > 1.6 && !inside(P.x - dx * dd, P.z - dz * dd)) dd -= 0.2;
     tmp.set(P.x - dx * dd, 2.4 - dy * dd, P.z - dz * dd);
     if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, PLACE.d / 2 + 0.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
+    else if (ab) { tmp.x = clamp(tmp.x, ab.x0 + 0.4, ab.x1 - 0.4); tmp.z = clamp(tmp.z, ab.z0 + 0.4, ab.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 3.8); }
     else { tmp.x = clamp(tmp.x, -PLACE.w / 2 + 0.4, PLACE.w / 2 - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
     const w = Math.max(0, 1 - Math.abs(orbit.yaw) * 1.5) * 2; // svänger man kameran tittar den på figuren

@@ -71,6 +71,19 @@ function shelf() {
   for (let y = 0; y < 3; y++) { box(1.25, 0.04, 0.55, mat.steel, 0, 0.3 + y * 0.55, 0, g); for (const x of [-0.35, 0.35]) { const c = crate(0.5, 0.25, 0.4); c.position.set(x, 0.32 + y * 0.55, 0); g.add(c); } }
   return g;
 }
+// Next 24: kryddhylla med burkar, och förrådsrummet (en tillbyggnad med dörr)
+function spiceRack(rows) {
+  const g = new THREE.Group(), w = rows > 2 ? 1.4 : 1.0;
+  for (const x of [-w / 2, w / 2]) box(0.05, 0.4 + rows * 0.45, 0.3, wood, x, (0.4 + rows * 0.45) / 2, 0, g);
+  for (let r = 0; r < rows; r++) { const y = 0.3 + r * 0.45; box(w, 0.03, 0.3, wood, 0, y, 0, g); for (let i = 0; i < (rows > 2 ? 6 : 5); i++) cyl(0.055, 0.055, 0.15, M([0x2a6fdb, 0xd8342c, 0x2b9a55, 0x7a3b1c][(i + r) % 4]), -w / 2 + 0.12 + i * 0.22, y + 0.09, 0, g, 12); }
+  return g;
+}
+function annexRoom() {
+  const g = building(0);
+  const a = box(0.9, 0.6, 0.9, M(0x7c5534), 0.95, 0.3, 0, g); a.castShadow = true;
+  box(0.05, 0.45, 0.3, M(0x2a1c10), 0.52, 0.23, 0.2, g);
+  return g;
+}
 function shaker(color) {
   const g = new THREE.Group();
   cyl(0.16, 0.18, 0.45, M(color), 0, 0.22, 0, g, 20);
@@ -206,6 +219,7 @@ export async function makeThumbs(onDone) {
     shot('carry:1', basket()); shot('carry:2', (() => { const g = crate(); for (let i = 0; i < 5; i++) potato(g, i, -0.2 + i * 0.1, 0.3, 0); return g; })());
     [1, 2, 3].forEach((i) => shot('pack:' + i, backpack(i - 1)));
     shot('stor:sack', sack()); shot('stor:pallet', pallet()); shot('stor:shelf', shelf());
+    shot('srack:small', spiceRack(2)); shot('srack:rack', spiceRack(4)); shot('annex', annexRoom());
     shot('spice', shaker(0xd94f2b)); shot('oil', oilCan()); shot('filter', filter()); shot('seeds', seeds());
     for (const id of Object.keys(PARTS)) { const g = partMesh(id, M(0xb8bec4, { metalness: 0.7, roughness: 0.35 })); g.rotation.x = -0.4; shot('part:' + id, g, 0.3); }
     shot('surf', (() => { const g = new THREE.Group(); box(0.9, 0.04, 0.55, mat.steel, 0, 0.88, 0, g); for (const a of [-0.4, 0.4]) for (const b of [-0.22, 0.22]) box(0.04, 0.86, 0.04, mat.wood, a, 0.43, b, g); for (let i = 0; i < 6; i++) potato(g, i, -0.3 + (i % 3) * 0.3, 0.96, i < 3 ? -0.1 : 0.12, 0.9); return g; })());

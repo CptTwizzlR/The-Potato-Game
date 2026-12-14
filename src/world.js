@@ -16,7 +16,7 @@ export let beltTex = null;
 const FONT = '"Barlow Condensed",sans-serif';
 
 // Plankor: ljusa och mörka brädor med fogar.
-function planks(w, h, base, n, vertical) {
+export function planks(w, h, base, n, vertical) {
   return ctex(w, h, (g) => {
     const tones = ['#8a5a32', '#9a6a3c', '#7c5030', '#a37445', '#865833'];
     for (let i = 0; i < n; i++) {
@@ -47,6 +47,21 @@ function sheet(w, h, base, ribs) {
     }
   });
 }
+
+// Next 24: högra gavelns krockruta (byts mot två bitar med en dörröppning när förrådsrummet byggs)
+// och ett hål i skalets väggar där dörren går. clipShell(planes) skär bort det område som ligger på
+// minussidan av alla planen (clipIntersection), också i skjulets Blender-modell som laddas senare.
+export const RIGHT_WALL = { col: null };
+const shellObjs = [];
+let shellClip = null;
+function applyClip(objs) {
+  if (!shellClip) return;
+  for (const o of objs) o.traverse((m) => {
+    if (!m.isMesh) return;
+    for (const x of Array.isArray(m.material) ? m.material : [m.material]) { x.clippingPlanes = shellClip; x.clipIntersection = true; x.clipShadows = true; x.needsUpdate = true; }
+  });
+}
+export function clipShell(planes) { shellClip = planes; applyClip(shellObjs); }
 
 export function buildPremises() {
   const P = PLACE, hw = P.w / 2, hd = P.d / 2, st = P.style;
@@ -92,7 +107,7 @@ export function buildPremises() {
     const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(st === 'wood' ? 0x7c5030 : st === 'metal' ? 0x52657a : 0xb9bcb8, { roughness: 0.95, side: THREE.DoubleSide }));
     gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
   }
-  addCollider(-hw - 5, -hw, -hd - 5, hd + 5); addCollider(hw, hw + 5, -hd - 5, hd + 5);
+  addCollider(-hw - 5, -hw, -hd - 5, hd + 5); RIGHT_WALL.col = [hw, hw + 5, -hd - 5, hd + 5]; COL.push(RIGHT_WALL.col); // högra gaveln får en dörr till förrådet (Next 24)
   addCollider(-hw - 5, hw + 5, -hd - 5, -hd);
   addCollider(-hw - 5, dx - 1, hd, hd + 0.3); addCollider(dx + 1, hw + 5, hd, hd + 0.3);
   DOOR.x = dx; DOOR.z = hd; DOOR.col = [dx - 1, dx + 1, hd, hd + 0.3]; COL.push(DOOR.col); // dörren är stängd tills fältet köps
@@ -161,6 +176,7 @@ export function buildPremises() {
   box(2, 3, 0.06, M(0x3a2616, { roughness: 1 }), 1, 1.5, 0, DOOR.mesh);
   box(0.12, 0.12, 0.12, mat.yel, 1.7, 1.5, -0.1, DOOR.mesh);
   const shell = scene.children.filter((o) => !shellStart.has(o) && !o.isLight && !o.userData.keep);
+  shellObjs.push(...shell); applyClip(shell);
   if (P.style === 'wood') {
     const propStart = new Set(scene.children);
     buildShedProps(hw, hd);
@@ -496,7 +512,7 @@ function useShedModels(shell, props, hw, hd) {
   loadModel('shed').then((g) => {
     const root = prepare(g.scene);
     root.traverse((o) => { if (o.isMesh && o.material.name === 'WindowGlass') o.castShadow = false; }); // dagsljuset går genom glaset
-    scene.add(root);
+    scene.add(root); shellObjs.push(root); applyClip([root]);
     for (const o of shell) o.visible = false;
     const door = root.getObjectByName('Door');
     if (door) { door.rotation.y = DOOR.mesh ? DOOR.mesh.rotation.y : 0; DOOR.mesh = door; }

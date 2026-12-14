@@ -38,7 +38,7 @@ export function initInput() {
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
-      else if (!t.pack && !t.plot && !t.store && !t.bagShelf && crankTool(t)) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
+      else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t)) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
     const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto): L2 (PadPick) sköter stationerna som förut,
@@ -49,8 +49,8 @@ export function initInput() {
       else act('q', { s: st, mode: qk || undefined, look: session.look, aim: session.aim });
     }
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
-    if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot && !t.store && !t.bagShelf) openPanel(t); } // ✕: interagera
-    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot && !t.store && !t.bagShelf) openPanel(t); }
+    if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); } // ✕: interagera
+    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); }
     if (e.code === 'Escape') { if (session.panel) closePanel(); else if (session.started && !session.moving) openPanel('menu'); } // Esc: stäng eller öppna menyn
   });
   addEventListener('keyup', (e) => { keys[e.code] = false; });

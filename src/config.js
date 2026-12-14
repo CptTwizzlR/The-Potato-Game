@@ -119,6 +119,8 @@ export const PREMISES = {
     loadingBay: true, // lastport i bakväggen där skåpbilen står utanför
     rent: 25, // hyra per speldag
     slots: 6, // lagerplatser längs bakväggen (Next 7d)
+    spice: { x0: 6.8, slots: 2 }, // Next 24: kryddhyllor längs framväggen, till höger om potatislagret
+    annexDoor: -1.9, // Next 24: dörren till förrådsrummet i högra gaveln (z-läge för dörrens mitt)
     price: 0,
   },
   workshop: {
@@ -129,6 +131,7 @@ export const PREMISES = {
     stationX: [-20, -13.5, -7, 0, 7, 13.5, 21],
     office: { x: -25.5, z: 8.9 },
     rent: 70, slots: 10,
+    spice: { x0: -4, slots: 4 }, annexDoor: -1.5,
     price: 600, d1: 'Two lines and room for 10 storage units. Rent $70 per day.',
   },
   hall: {
@@ -139,6 +142,7 @@ export const PREMISES = {
     stationX: evenX(7, 8.5, -26).map((x, i) => (i === 6 ? x + 1 : x)),
     office: { x: -33.5, z: 14.9 },
     rent: 160, slots: 16,
+    spice: { x0: -6, slots: 6 }, annexDoor: 2.5,
     price: 3000, d1: 'Three long lines and room for 16 storage units. Rent $160 per day.',
   },
 };
@@ -191,6 +195,20 @@ export const STORAGE_UNITS = {
   shelf: { n: 'Shelf rack', d: 'A tall rack with three shelves.', cap: 150, price: 160, w: 2.2 },
 };
 export const START_STORAGE = ['sack', 'sack', 'sack']; // förvaringen man börjar med i skjulet
+
+// Next 24: kryddlager och förråd (Otto 2026-12-14).
+// Kryddan står som burkar i smakens färg på kryddhyllor. En burk rymmer SPICE_JAR portioner.
+// jars = så många burkar hyllan rymmer, w = bredd i meter. Hyllorna ställs automatiskt på fasta platser (PLACE.spice).
+export const SPICE_JAR = 10;
+export const SPICE_RACKS = {
+  small: { n: 'Spice shelf', d: 'A small wall shelf for seasoning jars.', jars: 10, price: 30, w: 1.0 },
+  rack: { n: 'Spice rack', d: 'A tall rack with four shelves of jars.', jars: 24, price: 110, w: 1.4 },
+};
+export const START_SPICE_RACKS = ['small'];
+// Förrådsrummet: ett extra rum bakom en dörr i högra gaveln. Kostar att bygga och sedan hyra per dag.
+// w, d = rummets mått i meter, slots = extra platser för potatisförvaring, spiceSlots = extra platser för kryddhyllor,
+// build = sekunder innan rummet är klart.
+export const ANNEX = { n: 'Store room', price: 450, rent: 20, w: 10, d: 9, slots: 3, spiceSlots: 4, build: 60, doorW: 2 };
 export const DELIVERY = { potatoes: 45, machine: 60, parts: 30, equipment: 30 };
 
 // Next 9: leverantörer, kontorsuppgradering och supply chain

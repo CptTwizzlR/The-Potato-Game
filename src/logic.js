@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, EVENTS } from './config.js';
+import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
@@ -466,7 +467,7 @@ export function dailyBills() {
     electricity: n * BILLS.electricityPerMachine,
     water: BILLS.waterBase + n * BILLS.waterPerMachine,
     upkeep: Math.round(upkeep),
-    wages: OFFICE_LEVELS[G.office].wage + (G.sales.agent ? SALES.agentWage : 0), // anställd inköpare (Next 9) och säljagent (Next 17)
+    wages: OFFICE_LEVELS[G.office].wage + (G.sales.agent ? SALES.agentWage : 0) + EVENTS.sub[G.news.sub].wage, // + nyhetsabonnemang (Next 25) // anställd inköpare (Next 9) och säljagent (Next 17)
   };
 }
 export const gameDay = () => Math.floor(G.time / DAY_LENGTH) + 1;
@@ -487,6 +488,7 @@ export function updateClock(dt) {
   if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
+  if (unseen().length) act('news'); // Next 25: ny nyhet på Spud News
   if (G.time >= G.nextOffer || G.deals.some((d) => gameDay() > d.due) || G.offers.some((o) => o.expires <= G.time)) act('wholesale');
 }
 
@@ -546,7 +548,7 @@ function orderPotatoes(v, n, cost, sup, label) {
   if (G.money < cost) return 'Not enough money';
   if (potTotal() + incomingPotatoes() + n > storageCap()) return 'Not enough room in storage';
   spend('potatoes', cost);
-  G.orders.push({ kind: 'potatoes', variety: v, n, sup, eta: G.time + SUPPLIERS[sup].eta });
+  G.orders.push({ kind: 'potatoes', variety: v, n, sup, eta: G.time + SUPPLIERS[sup].eta + eventDelay('potato') }); // Next 25: strejk försenar
   if (label) toast(`${label}: ${n} ${VARIETIES[v].n} potatoes from ${SUPPLIERS[sup].n} for ${money(cost)}`);
   return null;
 }
@@ -1185,7 +1187,7 @@ export function act(type, a = {}) {
       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
       if (!c || G.money < c || (it === 'spice' && !FLAVORS[f])) return;
       spend('supplies', c);
-      G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts });
+      G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
     case 'q': qAction(s, a.mode, a.look, a.aim); break;
@@ -1410,6 +1412,22 @@ export function act(type, a = {}) {
       toast(`Ordered ${FARM.seedPack} ${VARIETIES[v].n} seed potatoes for ${money(c)}`); save(); break;
     }
     case 'fieldVar': if (G.field && VARIETIES[a.v]) { G.field.v = a.v; save(); } break;
+    case 'news': { // Next 25: visa nya nyheter som notis och markera dem som sedda
+      for (const e of unseen()) {
+        G.news.seen.push(e.key);
+        const fx = effectsOf(e).map((x) => `${x.what} ${x.pct === null ? '' : x.up ? 'up' : 'down'}`.trim()).join(', ');
+        const soon = phaseOf(e) === 'soon' ? `Coming on day ${e.start}: ` : '';
+        toast(`📰 Spud News: ${soon}${headline(e)}. ${fx}. Read more on the office computer (News).`);
+      }
+      if (G.news.seen.length > 60) G.news.seen = G.news.seen.slice(-40);
+      save(); break;
+    }
+    case 'newsSub': { // Next 25: bättre nyhetsbevakning ger förvarning
+      const nx = EVENTS.sub[G.news.sub + 1];
+      if (!nx || G.money < price(nx.price)) return;
+      spend('building', price(nx.price)); G.news.sub++;
+      toast(`${nx.n}: you now hear about events ${nx.warn} day${nx.warn > 1 ? 's' : ''} before they happen`); save(); break;
+    }
     case 'upgradeOffice': {
       const nx = OFFICE_LEVELS[G.office + 1];
       if (!nx || G.money < price(nx.price)) return;

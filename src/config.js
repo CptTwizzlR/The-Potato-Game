@@ -509,3 +509,34 @@ export const RAW_INDEX = {
   min: 40, max: 220,
   history: 14,
 };
+
+// ---------- Next 25: världshändelser och Spud News ----------
+// Händelser börjar då och då (chance per dag, högst max samtidigt) och flyttar råvaruindex (idx, Next 22) och efterfrågan (dem)
+// under len dagar: de byggs upp under första delen (rise), ligger på topp till peak och klingar sedan av.
+// idx: 'potato', 'spice' (alla kryddor) eller kryddans id. dem: 'all', 'trend' (en slumpad smak) eller smakens id.
+// delay = extra leveranstid i sekunder (potato, spice). seasons = bara under de säsongerna. w = vikt när händelsen lottas.
+export const EVENTS = {
+  chance: 0.4, max: 2, firstDay: 3,
+  rise: 0.3, peak: 0.6,
+  keepDays: 2, // avslutade nyheter ligger kvar på sidan så här länge
+  noTrend: ['truffle'],
+  // Prenumeration på kontoret: förvarning i dagar. wage = kostnad per dag. exact = man ser hur mycket priserna rör sig.
+  sub: [
+    { n: 'Free headlines', d: 'You read about things when they happen.', price: 0, wage: 0, warn: 0 },
+    { n: 'Spud News Insider', d: 'A paid subscription with tips one day before things happen.', price: 250, wage: 12, warn: 1 },
+    { n: 'Market analyst', d: 'A hired analyst who reads the world for you: warnings three days ahead, with how much prices will move.', price: 900, wage: 35, warn: 3, exact: true },
+  ],
+  list: [
+    { id: 'drought', seasons: ['summer'], len: 4, idx: { potato: 1.4 }, n: 'Drought dries out the potato fields', t: 'No rain for weeks. Farmers expect a small harvest and potato prices are climbing.' },
+    { id: 'wet', seasons: ['spring', 'summer'], len: 3, idx: { potato: 1.2 }, n: 'Wettest summer in years', t: 'Flooded fields and potatoes rotting in the ground. Buy before the price goes up.' },
+    { id: 'harvest', seasons: ['autumn'], len: 4, w: 1.5, idx: { potato: 0.75 }, n: 'Record potato harvest', t: 'The barns are full and farmers are selling cheap. A good time to fill your storage.' },
+    { id: 'ship', len: 4, idx: { spice: 1.35 }, delay: { spice: 40 }, n: 'Cargo ship stuck in the canal', t: 'A giant container ship is wedged sideways. Seasoning from abroad is late and expensive.' },
+    { id: 'strike', len: 2, idx: { spice: 1.2 }, delay: { spice: 30, potato: 30 }, n: 'Dock workers on strike', t: 'Nothing leaves the harbour. Deliveries are slow and seasoning costs more.' },
+    { id: 'paprika', len: 3, idx: { paprika: 1.5 }, needs: 'paprika', n: 'Paprika crop fails', t: 'Hail flattened the pepper fields. Paprika seasoning is suddenly hard to find.' },
+    { id: 'cheesefest', len: 3, idx: { cheese: 1.15 }, dem: { cheese: 1.7 }, needs: 'cheese', n: 'Cheese festival in town', t: 'Thousands of visitors and everyone wants something cheesy. Cheese chips sell like never before.' },
+    { id: 'viral', len: 3, w: 1.5, trend: true, dem: { trend: 1.6 }, n: 'Everyone is talking about {f} chips', t: 'A video of someone tasting {f} chips went viral. Shops want more of them.' },
+    { id: 'heat', seasons: ['summer'], len: 3, dem: { all: 1.15, bbq: 1.4 }, n: 'Heatwave: barbecue season is here', t: 'Garden parties everywhere. People buy more chips, and BBQ most of all.' },
+    { id: 'chef', len: 3, idx: { truffle: 1.25 }, dem: { truffle: 1.5 }, needs: 'truffle', n: 'Celebrity chef loves truffle chips', t: 'A TV chef called truffle chips "the snack of the year". Fancy shops want more, and truffle costs more.' },
+    { id: 'health', len: 3, dem: { all: 0.85, unsalted: 1.4 }, n: 'New study: too much salt is bad for you', t: 'People are cutting down on salty snacks for a while. Unsalted chips do better.' },
+  ],
+};

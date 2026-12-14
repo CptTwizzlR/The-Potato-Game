@@ -251,3 +251,18 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .pcIndex .up,.idx.up{color:#ffcf6b}
 .pcIndex .dn,.idx.dn{color:#8fd0ff}
 #panel.pc .pcIndex{flex:none}
+/* Next 25: Spud News */
+.news{border:1px solid #1d4a30;border-radius:6px;padding:10px 12px;margin:8px 0;background:rgba(141,252,176,.03)}
+.news .mast{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px double #2f8a55;padding-bottom:6px;margin-bottom:8px}
+.news .mast b{font-size:22px;letter-spacing:4px}
+.news article{border-bottom:1px dashed #1d4a30;padding:6px 0 8px}
+.news article:last-child{border-bottom:0}
+.news article h4{margin:2px 0 4px;font-size:16px}
+.news article p{margin:0 0 6px}
+.news article.over{opacity:.5}
+.news article.soon h4::before{content:'⚠ ';}
+.news .fx{display:flex;flex-wrap:wrap;gap:4px}
+.news .nt{font-style:normal;font-size:12px;padding:1px 6px;border-radius:3px;border:1px solid #2f8a55}
+.news .nt.up{color:#ffb070;border-color:#a8652a}
+.news .nt.down{color:#8dfcb0}
+.news .nt.warn{color:#ffd76a;border-color:#a88a2a}

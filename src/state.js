@@ -29,6 +29,7 @@ export const fresh = () => ({
   tree: [], // upplåsta noder i trädet (Next 14), gäller hela företaget
   market: { sat: {}, stk: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
   sales: { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }, // köpare och avtal (Next 17), se sales.js
+  news: { sub: 0, seen: [] }, // Next 25: nyhetsabonnemang och lästa nyheter, se events.js
 });
 // Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
 const supplyChain = () => ({ office: 0, supplier: 'local', rules: [], contracts: [], pq: {}, nextAuto: 0 });
@@ -81,6 +82,7 @@ function load() {
       for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå
       if (!s.sales) s.sales = { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }; // före Next 17
       if (!s.market) s.market = { sat: {}, today: {}, hist: {} }; // före Next 16
+      if (!s.news) s.news = { sub: 0, seen: [] }; // före Next 25
       if (!s.market.stk) s.market.stk = {}; // köparnas lager (Potatozon, 2026-12-13)
       return s;
     }

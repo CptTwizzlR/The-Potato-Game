@@ -53,7 +53,7 @@ function model() {
     const sub = own ? '✓ unlocked' : block || `${n.pts} pt${n.pts > 1 ? 's' : ''}${n.price ? ' + ' + money(price(n.price)) : ''}`;
     if (T.pos[n.id]) add(n.id, { kind: 'node', n: n.n, sub, st, node: n });
     else {
-      const r = T.pos['s:' + n.skill], x = r ? r[0] : 9.5, y = (low[x] = (low[x] ?? 0) + 1);
+      const r = T.pos['s:' + n.skill], x = r ? r[0] : 10.5, y = (low[x] = (low[x] ?? 0) + 1);
       add(n.id, { kind: 'node', n: n.n, sub, st, node: n, x, y, par: r ? 's:' + n.skill : null });
     }
   }

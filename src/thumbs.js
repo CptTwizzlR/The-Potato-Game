@@ -141,6 +141,16 @@ function office(lv) {
   for (let i = 0; i <= Math.min(lv, 2); i++) { box(0.4, 0.3, 0.04, mat.dark, -0.3 + i * 0.32, 1.0, -0.1, g); box(0.36, 0.25, 0.01, M(0x0b2416, { emissive: 0x2f8a55 }), -0.3 + i * 0.32, 1.0, -0.075, g); }
   return g;
 }
+// Next 25: en hopvikt tidning till nyhetsabonnemanget
+function paper() {
+  const g = new THREE.Group(), pg = M(0xece6d6), ink = M(0x2a2a2a);
+  const a = box(0.9, 0.03, 0.6, pg, 0, 0.3, 0, g); a.rotation.z = 0.05;
+  box(0.7, 0.012, 0.09, ink, 0, 0.33, -0.2, g);
+  for (let i = 0; i < 4; i++) box(0.32, 0.01, 0.03, M(0x777777), -0.18, 0.325, -0.05 + i * 0.08, g);
+  box(0.3, 0.012, 0.26, M(0xc9a46a), 0.2, 0.325, 0.06, g);
+  g.rotation.y = -0.4;
+  return g;
+}
 function building(size) {
   const g = new THREE.Group(), w = 1 + size * 0.5;
   box(w, 0.7, 0.9, M([0x8a5a32, 0x9aa3ad, 0x6d7b86][size] || 0x9aa3ad), 0, 0.35, 0, g);
@@ -203,6 +213,7 @@ export async function makeThumbs(onDone) {
     for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) shot('tool:' + id, handTool(id));
     shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', tractor('harvester'));
     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
+    shot('news', paper());
     [0, 1, 2].forEach((s) => shot('prem:' + s, building(s)));
   } catch (e) { console.warn('thumbs', e); }
   if (R) { R.dispose(); R.forceContextLoss(); R = null; }

@@ -104,7 +104,7 @@ export const PREMISES = {
     name: 'Wooden shed', style: 'wood', next: 'workshop',
     // Ottos önskemål: ett trångt skjul där linjen står mot bakväggen och lagret mot framväggen.
     w: 40, d: 9, wallH: 4.5, roofH: 7.5, // innermått och höjder
-    lineZ: [-2.95], // linjernas z-läge (här tätt mot bakväggen)
+    lineZ: [-2.0], // linjernas z-läge: nära bakväggen men med en gång bakom (Otto vill kunna gå runt stationerna)
     lineCost: [0], // pris för att bygga varje linje
     stationX: [-14, -9.5, -5, 0.2, 5.4, 9.9, 14.9], // stationernas x-läge längs linjen
     office: { x: -17.8, z: 2.5 },

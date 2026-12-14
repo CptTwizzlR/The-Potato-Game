@@ -13,6 +13,7 @@ import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice } from './quality.js';
 import { routeCrate, contractOf, contractOffer } from './sales.js';
+import { rawBuyMult, rawSellMult } from './rawindex.js';
 import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
 import { toast } from './ui.js';
@@ -268,7 +269,7 @@ function newOffer() {
   const own = ownedRecipes(), r = own[Math.floor(Math.random() * own.length)];
   const big = Math.min(4, 1 + Math.floor(G.rep / 30) + (PLACE.next ? 0 : 1));
   const n = 1 + Math.floor(Math.random() * big);
-  const ppc = Math.round(CARTON.size * bagPrice(0.9, recipeMult(r)) * (WHOLESALE.premium + repBonus()) * marketMult(r.id)); // Next 16: dagens marknadspris
+  const ppc = Math.round(CARTON.size * bagPrice(0.9, recipeMult(r)) * (WHOLESALE.premium + repBonus()) * marketMult(r.id) * rawSellMult(r)); // Next 16: dagens marknadspris, Next 22: råvaruindex
   G.offers.push({ id: Math.floor(G.time * 10) + G.offers.length, buyer: WHOLESALE.buyers[Math.floor(Math.random() * WHOLESALE.buyers.length)], rid: r.id, n, ppc, due: gameDay() + 1 + (n > 2 ? 1 : 0), expires: G.time + DAY_LENGTH });
 }
 function updateWholesale() {
@@ -530,7 +531,9 @@ export const incomingOf = (v) => G.orders.filter((o) => o.kind === 'potatoes' &&
 
 // ---------- supply chain (Next 9) ----------
 // Pris för en potatispack från en leverantör. disc = kontraktsrabatt.
-export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * ((SUPPLIERS[sup].best && SUPPLIERS[sup].best[v]) || 1) * (1 - disc) * potatoSeason()));
+// Next 22: en kryddsäck kostar grundpriset × smakens värde × kryddans index.
+export const spicePackCost = (f) => (FLAVORS[f] && !FLAVORS[f].none ? price(Math.round(CONSUME.spicePrice * FLAVORS[f].v * rawBuyMult(FLAVORS[f].id))) : 0);
+export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * ((SUPPLIERS[sup].best && SUPPLIERS[sup].best[v]) || 1) * (1 - disc) * rawBuyMult('potato'))); // Next 22: potatisindexet (säsongen ingår i det)
 // Otto: leverantörerna låses upp med total försäljning och rykte (SUPPLIERS[].need).
 export const supplierOpen = (sup) => { const n = SUPPLIERS[sup] && SUPPLIERS[sup].need; return !!SUPPLIERS[sup] && (!n || (G.sold >= (n.sold || 0) && G.rep >= (n.rep || 0))); }; // Next 18: säsongens potatispris
 // Kontrakt: styckpriset från närmaste större pack, minus kontraktsrabatten.
@@ -651,7 +654,7 @@ export function exportPrice(m, rid, q, pct = cartonPct(rid)) {
   const mk = EXPORT.markets[m];
   if (!mk.likes.includes(rid)) return 0;
   const bonus = hotRecipe(m) === rid ? 1 + EXPORT.hotBonus : 1;
-  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid)) * gradePrice(pct)) * mk.mult * bonus * marketMult(rid, m)));
+  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid)) * gradePrice(pct)) * mk.mult * bonus * marketMult(rid, m) * rawSellMult(recipeById(rid))));
 }
 export const freeTrucks = () => (G.export ? G.export.trucks - G.export.trips.length : 0);
 // Lasta automatiskt: de kartonger marknaden vill ha, mest värda först, upp till en lastbil.
@@ -820,7 +823,7 @@ function finish(s, manualQ) {
 // Next 17: påsarna går till köpare (routeCrate), med köparens pris eller avtalspris. Säljagenten tar provision.
 export function crateValue(crate) {
   const r = routeCrate(crate);
-  const sum = crate.reduce((a, c, i) => a + c.p * r[i].f * (r[i].mk ? marketMult(c.rid) : 1), 0);
+  const sum = crate.reduce((a, c, i) => a + c.p * r[i].f * (r[i].mk ? marketMult(c.rid) : 1) * rawSellMult(recipeById(c.rid)), 0); // Next 22: råvaruindex
   return salePrice(sum * (G.sales.agent ? 1 - SALES.commission : 1));
 }
 // Registrera en försäljning: marknaden mättas (m = exportmarknad, annars hemmamarknaden).
@@ -1179,7 +1182,7 @@ export function act(type, a = {}) {
     case 'service': service(s, a.dt); break;
     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
       const it = a.item, f = +a.f || 0;
-      const c = it === 'spice' ? price(Math.round(CONSUME.spicePrice * FLAVORS[f].v)) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
+      const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
       if (!c || G.money < c || (it === 'spice' && !FLAVORS[f])) return;
       spend('supplies', c);
       G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts });

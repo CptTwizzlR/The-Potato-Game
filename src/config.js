@@ -2,18 +2,21 @@
 
 // Kryddor. v = värdefaktor på påspriset.
 export const FLAVORS = [
-  { n: 'Salted', c: '#2a6fdb', v: 1 },
-  { n: 'Sour cream & onion', c: '#2b9a55', v: 1.1 },
-  { n: 'Paprika', c: '#d8342c', v: 1.1 },
-  { n: 'Dill', c: '#7d45c0', v: 1.15 },
-  { n: 'BBQ', c: '#7a3b1c', v: 1.2 },
-  { n: 'Salt & vinegar', c: '#1aa3a3', v: 1.2 },
-  { n: 'Chili lime', c: '#5fae1e', v: 1.3 },
-  { n: 'Truffle', c: '#2b2b2b', v: 1.6 },
+  { id: 'salt', n: 'Salted', c: '#2a6fdb', v: 1 },
+  { id: 'sourcream', n: 'Sour cream & onion', c: '#2b9a55', v: 1.1 },
+  { id: 'paprika', n: 'Paprika', c: '#d8342c', v: 1.1 },
+  { id: 'dill', n: 'Dill', c: '#7d45c0', v: 1.15 },
+  { id: 'bbq', n: 'BBQ', c: '#7a3b1c', v: 1.2 },
+  { id: 'vinegar', n: 'Salt & vinegar', c: '#1aa3a3', v: 1.2 },
+  { id: 'chili', n: 'Chili lime', c: '#5fae1e', v: 1.3 },
+  { id: 'truffle', n: 'Truffle', c: '#2b2b2b', v: 1.6 },
   // Otto 2026-12-14: tom kryddtrumma ger osaltade chips. De går alltid att sälja, men billigare.
-  { n: 'Unsalted', c: '#9c9384', v: 0.75, none: true },
+  { id: 'unsalted', n: 'Unsalted', c: '#9c9384', v: 0.75, none: true },
+  // Next 22: ostchips. Ligger sist så att Unsalted behåller sitt index (8) i gamla sparningar.
+  { id: 'cheese', n: 'Cheese', c: '#e8b923', v: 1.2 },
 ];
-export const UNSALTED = FLAVORS.length - 1;
+export const UNSALTED = FLAVORS.findIndex((f) => f.none);
+export const flavorById = (id) => FLAVORS.findIndex((f) => f.id === id);
 
 // ---------- chipssorter och recept (Next 6) ----------
 // Varje del i ett recept påverkar priset (v), tiden på sin station (t) och potatisens inköpspris (cost).
@@ -246,7 +249,7 @@ export const VARIETY_UNLOCK = {
   sweet: { main: 'rep', rep: 80, sold: 400, checked: 250 }, // söt potatis: köparna måste lita på en
 };
 export const DEMAND = {
-  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08], // samma ordning som FLAVORS, sist Unsalted
+  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08, 0.65], // samma ordning som FLAVORS (Unsalted på plats 8, Cheese på 9)
   cut: { regular: 1, thin: 0.6, crinkle: 0.5 },
   fry: { regular: 1, kettle: 0.45 },
   variety: { russet: 1, yukon: 0.55, sweet: 0.3 },
@@ -260,6 +263,7 @@ export const DEMAND = {
     { cut: 'thin', fry: 'kettle', x: 1.3, n: 'Thin kettle chips are a favourite' },
     { cut: 'thin', flavor: 5, x: 1.2, n: 'Thin chips and vinegar go together' },
     { fry: 'kettle', flavor: 7, x: 1.4, n: 'Truffle belongs on kettle chips' },
+    { cut: 'crinkle', flavor: 9, x: 1.25, n: 'Crinkle cut holds cheese well' },
     { variety: 'sweet', flavor: 6, x: 1.3, n: 'Sweet potato and chili lime' },
     { variety: 'sweet', flavor: 0, x: 0.7, n: 'Sweet potato with only salt is odd' },
     { bag: 'maxi', flavor: 7, x: 0.5, n: 'Nobody buys a maxi bag of truffle' },
@@ -418,6 +422,7 @@ export const SKILL_TREE = [
   { id: 'f4', skill: 'season', lvl: 4, pts: 1, price: 80, part: ['flavor', 4], n: 'BBQ', d: 'A new flavour.' },
   { id: 'f5', skill: 'season', lvl: 5, pts: 1, price: 100, part: ['flavor', 5], n: 'Salt & vinegar', d: 'A new flavour.' },
   { id: 'f6', skill: 'season', lvl: 6, pts: 2, price: 140, part: ['flavor', 6], n: 'Chili lime', d: 'A new flavour.' },
+  { id: 'f9', skill: 'season', lvl: 4, pts: 1, price: 70, part: ['flavor', 9], n: 'Cheese', d: 'Cheese chips. The cheese index moves more than the others.' },
   { id: 'f7', skill: 'season', lvl: 8, pts: 3, price: 300, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
   { id: 'maxi', skill: 'bag', lvl: 3, pts: 1, price: 120, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
   { id: 'haggle', skill: 'sell', lvl: 3, pts: 1, price: 0, eff: 'haggle', n: 'Haggler', d: 'Every sale pays 5% more.' },
@@ -479,3 +484,28 @@ export const SURFACES = {
   out: [{ n: 'Bench corner', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
 };
 export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
+
+// ---------- Next 22: råvaruindex ----------
+// Potatisen och varje krydda har ett eget index runt 100 som ändras från dag till dag. Kurvan räknas fram ur
+// speldagen (samma för alla spelare samma dag): en mjuk kurva med slump (två lager brus) gånger säsongen.
+// knot = dagar mellan kurvans knutpunkter (längre = lugnare kurva), swing = största svängning (0,2 = ±20 %),
+// slow = andel av svängningen som kommer från en långsam våg (knot × 3 dagar), jitter = lite brus varje dag.
+// season (potatis) = hur mycket SEASON.potato och dålig skörd slår in (1 = fullt). Kryddor: season = faktor per säsong.
+// buy = hur mycket indexet slår igenom på inköpspriset (1 = fullt: index 120 ger 20 % dyrare).
+// sellPotato / sellSpice = hur mycket indexen slår igenom på chipsens säljpris (0,5 = index 120 ger 10 % mer).
+// Unsalted följer bara potatisen. history = dagar bakåt i graferna under Sales.
+export const RAW_INDEX = {
+  potato: { start: 100, knot: 4, swing: 0.15, slow: 0.4, jitter: 0.02, season: 1 },
+  spice: { start: 100, knot: 5, swing: 0.2, slow: 0.4, jitter: 0.03 }, // standard för alla kryddor
+  spices: { // egna värden per krydda (id i FLAVORS), resten tar standarden ovan
+    cheese: { swing: 0.32, knot: 3 }, // ost-indexet svänger mest (Otto: först ett ost-index)
+    truffle: { swing: 0.3, knot: 6 },
+    salt: { swing: 0.08 }, // salt är billigt och stabilt
+    dill: { season: { spring: 1, summer: 0.85, autumn: 1, winter: 1.2 } },
+    chili: { season: { spring: 1, summer: 0.9, autumn: 1.05, winter: 1.1 } },
+  },
+  buy: 1,
+  sellPotato: 0.5, sellSpice: 0.35,
+  min: 40, max: 220,
+  history: 14,
+};

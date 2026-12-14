@@ -245,3 +245,9 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .pcard.hot{border-color:#ffc26b}
 .pcard.own{opacity:.75}
 .pcard.own .pimg{filter:saturate(.6)}
+
+/* Next 22: råvaruindex i Potatozon-huvudet och listorna. Upp = varm gul, ned = kall blå (bra eller dåligt beror på om man köper eller säljer). */
+.pcIndex{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--crt2,#b9b6ac);margin:-4px 0 8px}
+.pcIndex .up,.idx.up{color:#ffcf6b}
+.pcIndex .dn,.idx.dn{color:#8fd0ff}
+#panel.pc .pcIndex{flex:none}

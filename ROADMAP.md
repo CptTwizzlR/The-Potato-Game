@@ -273,13 +273,13 @@ Otto 2026-12-13: bättre verktyg innan man kan köpa maskinerna. Arbetet är for
 - **Klart när:** man kan köpa ett verktyg för varje station, veva eller dra i takt för att använda det, märkbart hinna mer än med händerna och byta det när det är slitet, utan att verktygen krävs för att köpa maskiner.
 
 ### Next 22 – Råvaruindex (potatis, ost och kryddor)
-Otto 2026-12-14: först ett "ost-index", sedan utökat: potatisen och varje krydda har ett eget index. När en råvara blir dyr blir chipsen gjorda av den också värda mer, och tvärtom. Byggs när Otto säger kör.
-- [ ] Ny krydda Cheese (ostchips), upplåst i R&D som de andra smakerna. Ostchips upptäcks som andra recept (t.ex. "Crinkle Cut Cheese").
-- [ ] Ett potatisindex och ett eget index per krydda (Salt, Paprika, Cheese och så vidare). Varje index är ett tal runt 100 som ändras från dag till dag (en mjuk kurva med slump, påverkad av säsong). Indexen rör sig var för sig.
-- [ ] Inköpspriset följer indexet: potatis och varje krydda kostar index/100 × grundpris (bulkrabatt och leverantör räknas som i dag ovanpå).
-- [ ] Chipsens säljpris följer råvarorna: potatisindexet påverkar alla chips, kryddans index påverkar chipsen med den kryddan (Unsalted följer bara potatisen). Råvaran som köptes billigt kan alltså säljas som chips när indexet är högt.
-- [ ] Indexen visas i Potatozon-huvudet (pil upp/ned per råvara) och som grafer under Sales, och dagens pris syns vid köpknapparna under Ordering → Supplies.
-- [ ] Alla tal (startvärden, svängning, hur mycket varje index påverkar inköps- och säljpris) i `config.js`.
+Otto 2026-12-14: först ett "ost-index", sedan utökat: potatisen och varje krydda har ett eget index. När en råvara blir dyr blir chipsen gjorda av den också värda mer, och tvärtom. Klart 2026-12-14 (Otto: kör).
+- [x] Ny krydda Cheese (ostchips), upplåst i R&D som de andra smakerna. Ostchips upptäcks som andra recept (t.ex. "Crinkle Cut Cheese").
+- [x] Ett potatisindex och ett eget index per krydda (Salt, Paprika, Cheese och så vidare). Varje index är ett tal runt 100 som ändras från dag till dag (en mjuk kurva med slump, påverkad av säsong). Indexen rör sig var för sig.
+- [x] Inköpspriset följer indexet: potatis och varje krydda kostar index/100 × grundpris (bulkrabatt och leverantör räknas som i dag ovanpå).
+- [x] Chipsens säljpris följer råvarorna: potatisindexet påverkar alla chips, kryddans index påverkar chipsen med den kryddan (Unsalted följer bara potatisen). Råvaran som köptes billigt kan alltså säljas som chips när indexet är högt.
+- [x] Indexen visas i Potatozon-huvudet (pil upp/ned per råvara) och som grafer under Sales, och dagens pris syns vid köpknapparna under Ordering → Supplies.
+- [x] Alla tal (startvärden, svängning, hur mycket varje index påverkar inköps- och säljpris) i `config.js`.
 - **Klart när:** potatis och varje krydda har ett eget index som ändras, inköpspriset och chipsens säljpris följer dem, och man kan tjäna på att köpa råvaror när indexet är lågt och sälja chipsen när det är högt.
 
 ### Next 23 – Riktigt skill tree med noder
@@ -420,3 +420,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: Roadmap (Otto): nytt Next 25 Världshändelser och nyheter (torka, fast lastskepp m.m. som flyttar index och efterfrågan, nyhetssida på datorn, förvarning med uppgraderat kontor).
 
 - 2026-12-14: Roadmap (Otto): nytt Next 26 Fler produkter av potatisen (pommes frites, destilleri, fler idéer).
+- 2026-12-14: Next 22 klar: råvaruindex. Potatisen och varje krydda har ett eget index runt 100 (src/rawindex.js, värden i `RAW_INDEX`), räknat ur speldagen med mjuk slumpkurva och säsong, så det sparas inte och är lika för alla spelare. Potatisindexet ersätter säsongsfaktorn i potatispriset. Inköpspriset följer indexet, och chipsens säljpris följer potatisindexet (alla chips) och kryddans index (chipsen med den kryddan). Index syns i Potatozon-huvudet, under Sales → Index som grafer och vid köpknapparna. Ny krydda Cheese (FLAVORS index 9, R&D-nod f9), ost-indexet svänger mest. FLAVORS har nu id-fält.

@@ -4,6 +4,7 @@
 import { G } from './state.js';
 import { RAW_INDEX, FLAVORS, DAY_LENGTH } from './config.js';
 import { potatoSeason, seasonOf } from './season.js';
+import { eventIndexMul } from './events.js';
 
 const dayNow = () => Math.floor(G.time / DAY_LENGTH) + 1;
 const salt = (key) => { let h = 17; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) % 100003; return h; };
@@ -32,7 +33,7 @@ export function rawIndex(key, day = dayNow()) {
   let v = c.start * (1 + c.swing * wave + c.jitter * rnd(day, s + 13));
   if (key === 'potato') v *= 1 + c.season * (potatoSeason(day) - 1); // säsong och dålig skörd
   else if (c.season) v *= c.season[seasonOf(day).id] || 1;
-  // Next 25 (världshändelser) multiplicerar in sin effekt här.
+  v *= eventIndexMul(key, day); // Next 25: världshändelser (torka, fast lastskepp …) flyttar indexet
   return Math.round(Math.max(RAW_INDEX.min, Math.min(RAW_INDEX.max, v)));
 }
 // Ändring mot i går, i indexpunkter.

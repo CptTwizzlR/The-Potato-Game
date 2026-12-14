@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF } from './config.js';
 import { setTier } from './machines.js';
 import { buildTools, buildPackTable } from './benchfx.js';
 import { lineRecipe } from './recipes.js';
@@ -294,6 +294,22 @@ export function buildLine(i) {
   box(0.04, 1.75, 0.04, mat.dark, px + 1.4, 0.875, 1.58, g);
   addCollider(px - 0.75, px + 0.75, z + 1.5, z + 2.5);
   g.add(ring(px, 3.4, 0.55));
+
+  // lasthylla för färdiga påsar (Otto): två hyllplan i trä med en skylt, påsarna läggs ut i logic.js
+  const hx = CRATE_X + BAG_SHELF.dx, hz = BAG_SHELF.z;
+  for (const y of [0.36, 0.92]) box(1.7, 0.04, 0.5, mat.wood, hx, y, hz, g);
+  for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, hx + a, 0.725, hz + b, g);
+  box(1.7, 0.6, 0.02, mat.wood, hx, 1.15, hz + 0.25, g);
+  const shs = ctex(256, 64, (c, w, h) => {
+    c.fillStyle = '#f6c418'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#14161a'; c.font = `700 40px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BAG SHELF', w / 2, h / 2 + 2);
+  });
+  const shm = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ map: shs }));
+  shm.position.set(hx, 1.6, hz + 0.2); shm.rotation.y = Math.PI; g.add(shm);
+  box(0.84, 0.24, 0.02, mat.dark, hx, 1.6, hz + 0.215, g);
+  addCollider(hx - 0.87, hx + 0.87, z + hz - 0.27, z + hz + 0.27);
+  g.add(ring(hx, hz - 0.85, 0.55));
+  line.bagShelf = { bagShelf: true, line, sx: hx, sz: z + hz - 0.85, x: hx };
 
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));

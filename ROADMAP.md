@@ -281,6 +281,16 @@ Otto 2026-12-14: ett "ost-index" som styr både vad ostchips säljs för och vad
 - [ ] Alla tal (startvärde, svängning, hur mycket indexet påverkar pris och kryddkostnad) i `config.js`.
 - **Klart när:** man kan göra ostchips, se ost-indexet ändras, och tjäna på att köpa ostkrydda billigt och sälja ostchips när indexet är högt.
 
+### Next 23 – Riktigt skill tree med noder
+Otto 2026-12-14: ett riktigt skill tree med noder, för upptäckter. Bygger vidare på Next 14 (forskningsträdet) och de upptäckta recepten (recept-upptack). Byggs när Otto säger kör.
+- [ ] Trädet ritas som en graf på datorn (R&D): noder som rutor, linjer mellan dem som visar vad som leder till vad, och man kan panorera och zooma (mus, styrkors, spakar).
+- [ ] Noderna har tre lägen: låst (grå), kan låsas upp (lyser), upplåst (fylld). Man låser upp med poäng från färdigheterna som i dag.
+- [ ] Upptäckter är egna noder: när man gör en ny kombination (t.ex. "Crinkle Cut Paprika") dyker den upp i trädet, kopplad till delarna den består av (snitt, krydda, sort).
+- [ ] Okända upptäckter syns som ??? på sin plats i trädet, så man ser att det finns något att hitta och vilka delar som leder dit.
+- [ ] Vissa upptäckter ger en bonus när de hittas (t.ex. extra poäng eller ett nytt recept med bättre pris).
+- [ ] Alla tal och nodernas placering i `config.js`.
+- **Klart när:** R&D visar ett träd med noder och linjer, man kan låsa upp noder i det och nya upptäckter dyker upp som noder kopplade till sina delar.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -372,3 +382,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: skrivbord (Otto): kontorsdatorn är en Blender-modell (tools/blender/models/desk.py → public/models/desk.glb): träskrivbord med lådor, beige CRT-dator med grön Potatozon-skärm, tangentbord, mus, lampa, mugg och papper, stolen ställd åt sidan. Recepttips: när man låser upp en receptdel säger spelet vilka delar som saknas för standardreceptet (t.ex. Sharp Salt & Vinegar = Yukon Gold + Thin cut + Salt & vinegar), Production visar upplåsta smaker som inte ingår i något recept än, och R&D-noderna visar "Part of".
 - 2026-12-14: gång bakom linjen (Otto): i träskjulet står linjen nu på z -2,0 i stället för -2,95, så det blir en ca 1,5 m bred gång mellan stationerna och bakväggen.
 - 2026-12-14: recept-upptack (Otto): recepten upptäcks i stället för att låsas upp. Varje linje ställs in del för del under Production (potatis, snitt, fritering, krydda, påse). Smaken kommer från det som ligger i kryddtrumman: är den valda kryddan slut fylls trumman med den man har mest av, och en tom trumma ger osaltade chips (Unsalted, säljs alltid men billigare). En ny kombination blir ett upptäckt recept med namn av delarna (t.ex. "Crinkle Cut Paprika"), de kända recepten i RECIPES visas som ??? i receptboken (R&D) tills man gör dem. Demand-grafen under Sales visas först när man sålt en påse av receptet. Testköket är borttaget.
+- 2026-12-14: lasthylla (Otto): en hylla för färdiga påsar framför linjen, mellan påsningen och lådan (BAG_SHELF i config, 24 påsar). Q ställer påsarna man bär på hyllan, Q med tomma händer tar dem igen. Påsarna sparas (G.lines[].shelf) och syns på hyllplanen, så man kan vänta med att sälja. Roadmapen har fått Next 22 Ost-index och Next 23 Riktigt skill tree med noder (Ottos idéer).

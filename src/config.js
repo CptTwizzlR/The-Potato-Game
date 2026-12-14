@@ -314,6 +314,8 @@ export const BACKPACKS = [
   { n: 'Expedition pack', cap: 20, price: 140 },
 ];
 export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
+// Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
+export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot lådan, z = avstånd framför linjen
 export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
 export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
 export const BILLS = {

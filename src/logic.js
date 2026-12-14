@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF } from './config.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
@@ -316,9 +316,52 @@ function dropNear(it, x, z) {
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 // mode: 'station' (L2) sköter stationerna som förut, 'look' (L1) plockar upp eller lägger ned exakt där man tittar.
 // Utan mode (Q) gör det som passar. look = föremålet på golvet som spelaren tittar på, aim = punkten på golvet (player.js).
+// ---------- lasthyllan (Otto 2026-12-14) ----------
+// Påsarna på hyllan sparas i G.lines[i].shelf som { rid, q, fl } och syns som påsar på hyllplanen.
+export const shelfOf = (li) => G.lines[li].shelf || (G.lines[li].shelf = []);
+function makeBag(rec) {
+  const it = { g: new THREE.Group(), x: 0, inside: false, q: rec.q, fl: rec.fl, r: recipeById(rec.rid), ok: true, bad: false };
+  scene.add(it.g); setStage(it, 5);
+  return it;
+}
+function layoutShelf(line) {
+  const x0 = CRATE_X + BAG_SHELF.dx;
+  line.shelfItems.forEach((it, i) => {
+    const t = Math.floor(i / 12), j = i % 12;
+    it.g.visible = true; it.g.rotation.set(0, Math.PI, 0);
+    it.g.position.set(x0 - 0.65 + (j % 6) * 0.26, [0.94, 0.38][t] ?? 0.38, line.z + BAG_SHELF.z - 0.1 + Math.floor(j / 6) * 0.18);
+  });
+}
+function ensureShelf(line) {
+  if (line.shelfItems) return;
+  line.shelfItems = shelfOf(line.i).map(makeBag);
+  layoutShelf(line);
+}
+function shelfQ(line) {
+  ensureShelf(line);
+  const c = session.carry, rec = shelfOf(line.i), room = BAG_SHELF.cap - rec.length;
+  if (handHas(5) >= 0) {
+    if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them in the crate.`);
+    let n = 0;
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5) {
+      const it = c.splice(i, 1)[0];
+      rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl }); line.shelfItems.push(it); n++;
+    }
+    layoutShelf(line); save();
+    return toast(`Put ${n} bag${n > 1 ? 's' : ''} on the shelf (${rec.length}/${BAG_SHELF.cap}). They keep until you put them in the crate to sell.`);
+  }
+  if (!rec.length) return toast('The bag shelf is empty. Put finished bags here with Q to sell them later.');
+  if (invFull()) return fullMsg();
+  let n = 0;
+  while (rec.length && !invFull()) { rec.pop(); toHand(line.shelfItems.pop()); n++; }
+  layoutShelf(line); save();
+  toast(`Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them in the crate to sell them.`);
+}
+
 function qAction(s, mode, look, aim) {
   const c = session.carry, pick = true, put = true;
   if (mode === 'station') look = null;
+  if (s && s.bagShelf && mode !== 'look' && !(look && loose.includes(look))) return shelfQ(s.line);
   if (mode === 'look' && !look && s && s.k === 0 && manualStation(s) && c.some(unchecked)) c.forEach((it) => { it.fresh = false; }); // L1 vid kontrollbordet: tillbaka på bänken
   else if (mode === 'look') {
     if (look && loose.includes(look)) { if (invFull()) return fullMsg(); loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${STAGE_NAMES[look.stage]} · ${itemPct(look)} %`); return; }
@@ -838,6 +881,7 @@ function sellCrate(line) {
 
 export function updateLine(line, dt) {
   const S = line.st;
+  ensureShelf(line);
   if (line.shelves) line.shelves.forEach((g, k) => { g.visible = isAuto(S[k]); }); // IN- och OUT-bord finns bara vid maskiner
   const s0 = S[0];
   if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }

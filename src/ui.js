@@ -1,6 +1,6 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF } from './config.js';
 import { save } from './state.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf } from './recipes.js';
 import { lines } from './world.js';
@@ -798,6 +798,11 @@ function stationPrompt(s) {
     if (!d.v) return Object.values(G.seeds).some((n) => n > 0) ? `<b>Hold E</b> plant a seed potato <span class="dim">(${Object.values(G.seeds).reduce((a, b) => a + b, 0)} left)</span>${pb}` : 'No seed potatoes. Order them at the office computer (Supply chain).';
     if (growth(d) < 1) return `${VARIETIES[d.v].n} growing · ready in ${growLeft(d)} s <div class="pb"><i style="width:${Math.round(growth(d) * 100)}%"></i></div>`;
     return `<b>Hold E</b> harvest ${FARM.yield} ${VARIETIES[d.v].n} potatoes${pb}`;
+  }
+  if (s.bagShelf) { // lasthyllan (Otto)
+    const n = (G.lines[s.line.i].shelf || []).length, bags = session.carry.filter((it) => it.stage === 5).length;
+    if (bags) return n >= BAG_SHELF.cap ? `The bag shelf is full <span class="dim">(${n}/${BAG_SHELF.cap})</span>` : `<b>Q</b> put ${Math.min(bags, BAG_SHELF.cap - n)} bag${bags > 1 ? 's' : ''} on the shelf <span class="dim">(${n}/${BAG_SHELF.cap}) · sell them later from the crate</span>`;
+    return n ? `<b>Q</b> take bags from the shelf <span class="dim">(${n} here) · put them in the crate to sell</span>` : 'Bag shelf: put finished bags here with Q to wait with selling.';
   }
   if (s.pack) {
     const rid = packable(s.line);

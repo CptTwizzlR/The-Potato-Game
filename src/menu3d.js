@@ -3,7 +3,7 @@
 // till vänster om knapparna. Stängs av och städas bort när spelet startar.
 import * as THREE from 'three';
 import { POT, potatoesLoaded, potatoMesh, potatoMat } from './models.js';
-import { createArms } from './menuarms.js';
+import { createArms, CUT } from './menuarms.js';
 
 const CYAN = 0x34e6ff;
 let R = null; // { renderer, scene, cam, pot, rings, … }
@@ -16,12 +16,13 @@ export function startMenu3D(host) {
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.setClearColor(0x000000, 0);
+  renderer.localClippingEnabled = true; // snitten i potatisen
   const cv = renderer.domElement; cv.id = 'menu3d'; cv.setAttribute('aria-hidden', 'true');
   host.prepend(cv);
 
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
-  cam.position.set(0.35, 0.3, 9.4); // utzoomat, och scenen hamnar lite åt vänster
+  cam.position.set(0.1, 0.3, 9.4); // utzoomat, och scenen hamnar lite åt vänster
 
   scene.add(new THREE.HemisphereLight(0x9fdcff, 0x1a1410, 0.3));
   const key = new THREE.DirectionalLight(0xffe2b8, 1.0); key.position.set(2.5, 2, 3); scene.add(key);
@@ -68,10 +69,15 @@ export function startMenu3D(host) {
   const pot = new THREE.Group(); scene.add(pot);
   const fallback = new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 24), new THREE.MeshStandardMaterial({ color: 0xb98a4e, roughness: 0.9 }));
   fallback.scale.set(1.25, 0.85, 0.9); pot.add(fallback);
+  const capMat = new THREE.MeshBasicMaterial({ color: 0xf2d98a, side: THREE.BackSide, clippingPlanes: [CUT] }); // snittytan
+  fallback.material.clippingPlanes = [CUT];
+  const addCap = (root) => { const caps = []; root.traverse((o) => { if (o.isMesh) caps.push(o); }); for (const o of caps) { const c = new THREE.Mesh(o.geometry, capMat); c.position.copy(o.position); c.rotation.copy(o.rotation); c.scale.copy(o.scale); o.parent.add(c); } };
+  fallback.add(new THREE.Mesh(fallback.geometry, capMat));
   potatoesLoaded.then(() => {
     if (!R || !POT.ready) return;
     R.pmat = potatoMat(0x4a2c14).clone(); // egen kopia: färgen går från skal till skalad
-    const p = potatoMesh(4, R.pmat);
+    R.pmat.clippingPlanes = [CUT];
+    const p = potatoMesh(4, R.pmat); addCap(p);
     const box = new THREE.Box3().setFromObject(p), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     p.position.sub(c);
     const wrap = new THREE.Group(); wrap.add(p); wrap.scale.setScalar(1.35 / Math.max(size.x, size.y, size.z));
@@ -85,7 +91,7 @@ export function startMenu3D(host) {
     renderer.setSize(w, h, false); cam.aspect = w / h;
     // Smalt fönster: backa kameran så att ringarna får plats.
     const narrow = cam.aspect < 0.8; cam.position.z = narrow ? 7.6 / Math.max(0.5, cam.aspect / 0.8) : 9.4;
-    cam.position.x = narrow ? 0 : 0.35; cam.lookAt(cam.position.x, 0, 0);
+    cam.position.x = narrow ? 0 : 0.1; cam.lookAt(cam.position.x, 0, 0);
     cam.updateProjectionMatrix();
   };
   if (import.meta.env.DEV) window.__menu = R; // felsökning: sätt __menu.t för att hoppa i sekvensen

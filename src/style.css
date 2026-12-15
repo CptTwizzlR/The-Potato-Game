@@ -67,9 +67,9 @@ button.wide{width:100%;margin-top:8px}
 #start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(circle at 70% 30%,#3a2a0c,#14161a 70%);padding:16px;overflow:auto}
 #start .card{max-width:660px}
 /* Startmenyn med svävande 3D-potatis (Otto 2026-12-15): potatisen till vänster, menyn till höger. */
-#start{grid-template-columns:1fr minmax(0,620px);justify-items:start;padding:24px 5vw 24px 16px;background:radial-gradient(ellipse at 27% 50%,#0d3a46 0%,#0b1a22 32%,#14161a 62%),radial-gradient(circle at 80% 20%,#3a2a0c,#14161a 60%)}
+#start{grid-template-columns:1fr minmax(0,500px);justify-items:start;padding:24px 2.5vw 24px 16px;background:radial-gradient(ellipse at 27% 50%,#0d3a46 0%,#0b1a22 32%,#14161a 62%),radial-gradient(circle at 80% 20%,#3a2a0c,#14161a 60%)}
 #start .card{grid-column:2;position:relative;z-index:1;width:100%;background:rgba(20,22,26,.72);border:1px solid #2c3a40;border-radius:10px;padding:22px 26px;backdrop-filter:blur(3px)}
-#menu3d{position:fixed;left:0;top:0;width:52vw;height:100vh;pointer-events:none;z-index:0}
+#menu3d{position:fixed;left:0;top:0;width:calc(100vw - min(500px,44vw) - 4vw);height:100vh;pointer-events:none;z-index:0}
 #start:has(#menu3d) #chip{display:none}
 @media(max-width:860px){#start{grid-template-columns:1fr;justify-items:center;padding-top:34vh}#start .card{grid-column:1}#menu3d{width:100vw;height:38vh}}
 #start h1{font-size:clamp(44px,9vw,84px);color:var(--y)}

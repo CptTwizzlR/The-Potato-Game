@@ -58,7 +58,7 @@ export function initInput() {
       } else if (slicerCut(st)) {
         const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
         if (cuts.length > 1) act('plan', { line: st.line.i, k: 'cut', v: cuts[(i + step + cuts.length) % cuts.length] });
-        showCutPick(cuts, slicerCut(st));
+        showCutPick(cuts, slicerCut(st), st);
       }
     }
     if (qk !== null && !session.panel) {

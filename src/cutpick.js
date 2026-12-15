@@ -19,4 +19,4 @@ function bladeSvg(cut) {
     `<path d="${edge}" stroke="#eef3f8" stroke-width="2.5" fill="none"/>` +
     `<circle cx="28" cy="20" r="3.5" fill="#5b636e"/><circle cx="72" cy="20" r="3.5" fill="#5b636e"/>${slice}</svg>`;
 }
-export const showCutPick = (cuts, sel) => showPick(cuts.map((c) => ({ icon: bladeSvg(c), n: CUTS[c].n })), cuts.indexOf(sel));
+export const showCutPick = (cuts, sel, s) => showPick(cuts.map((c) => ({ icon: bladeSvg(c), n: CUTS[c].n })), cuts.indexOf(sel), s);

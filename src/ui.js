@@ -10,7 +10,7 @@ import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
-import { placePick } from './pick.js';
+import { placePick, checkPick } from './pick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { treeHTML, treeMounted, treeClick, treeZoom, initTree } from './tree.js';
@@ -1106,6 +1106,7 @@ function renderSideHud() {
   if (h !== sideSig) { sideSig = h; $('side').innerHTML = h; }
 }
 export function updateHUD(dt) {
+  checkPick(session.target, session.panel); // valen vid stationen tonas bort när man går därifrån
   const pt = promptText() + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
   if (pt !== lastPrompt) {
     lastPrompt = pt;

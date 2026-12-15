@@ -12,4 +12,4 @@ function tubSvg(t) {
     `<path d="M 12 44 L 88 44 L 82 68 L 18 68 Z" fill="#c9d1da"/><path d="M 12 44 L 88 44 L 86 50 L 14 50 Z" fill="#eef3f8"/>` +
     `<text x="50" y="64" text-anchor="middle" font-size="12" font-weight="700" fill="#3b4048">${full ? `${t.n}/${CONSUME.hopper}` : 'empty'}</text></svg>`;
 }
-export const showSpicePick = (s) => showPick(s.data.tubs.map((t) => ({ icon: tubSvg(t), n: t.n > 0 ? FLAVORS[t.f].n : 'Unsalted' })), s.data.sel);
+export const showSpicePick = (s) => showPick(s.data.tubs.map((t) => ({ icon: tubSvg(t), n: t.n > 0 ? FLAVORS[t.f].n : 'Unsalted' })), s.data.sel, s);

@@ -58,17 +58,14 @@ export function startMenu3D(host) {
     const r = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 96), waveMat());
     r.material.side = THREE.DoubleSide; r.rotation.x = Math.PI / 2 - 0.22; r.userData = { ring: i }; scene.add(r); ripples.push(r);
   }
-  // Strålar (Otto: "som ett magnetfält som bär potatisen"): ljusstrimmor skjuter från övre ringen
-  // ned mot mitten och från nedre ringen upp. De blir fler och starkare när något åker in eller ut.
-  const RAYS = 36, rays = [];
-  const rayGeo = new THREE.PlaneGeometry(0.03, 0.7);
-  for (let i = 0; i < RAYS; i++) {
-    const m = new THREE.Mesh(rayGeo, new THREE.MeshBasicMaterial({ color: 0x8ff7ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    m.userData = { dir: i % 2 ? 1 : -1, k: Math.random(), sp: 0.5 + Math.random() * 0.7, a: Math.random() * 6.283, r: 0.15 + Math.random() * 0.8 };
-    scene.add(m); rays.push(m);
+  // Röret fortsätter ovanför övre och under nedre ringen (Otto): samma svaga ljusrör och samma
+  // pulserande vågor, som går nedåt in i övre ringen och nedåt ut ur nedre ringen.
+  for (const y of [1.45 + 1.1, -1.45 - 1.1]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.2, 48, 1, true), beamMat); b.position.y = y; scene.add(b); }
+  const outer = [];
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+    const w = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 96), waveMat());
+    w.rotation.x = Math.PI / 2 - 0.22; w.userData = { top: i === 0, o: j / 3 }; scene.add(w); outer.push(w);
   }
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.9, 24, 1, true), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-  scene.add(core); // ljuspelaren i mitten som bär potatisen in och bitarna ut
   let flowS = 0;
   // Gnistor som virvlar i fältet.
   const N = 140, pos = new Float32Array(N * 3), seed = [];
@@ -119,14 +116,11 @@ export function startMenu3D(host) {
     pot.position.y = Math.sin(t * 0.8) * 0.12;
     const spin = arms(t, dt, pot, R.pmat); // robotarmarna skalar och hackar
     flowS += (arms.flow() - flowS) * Math.min(1, dt * 4); // mjuk övergång
-    core.material.opacity = 0.03 + flowS * 0.12; core.scale.set(1 + flowS * 0.6, 1, 1 + flowS * 0.6);
-    for (const m of rays) {
-      const u = m.userData; u.k += dt * u.sp * (0.5 + flowS * 1.6);
-      if (u.k > 1) { u.k -= 1; u.a = Math.random() * 6.283; u.r = 0.12 + Math.random() * (0.35 + (1 - flowS) * 0.5); }
-      const y0 = u.dir < 0 ? 1.4 : -1.4; // övre strålar går nedåt, nedre uppåt
-      m.position.set(Math.cos(u.a) * u.r, y0 + u.dir * u.k * 1.5, Math.sin(u.a) * u.r);
-      m.lookAt(cam.position.x, m.position.y, cam.position.z); // vänd mot kameran
-      m.material.opacity = Math.sin(u.k * Math.PI) * (0.18 + flowS * 0.55);
+    for (const w of outer) {
+      const { top, o } = w.userData, age = (t / PULSE + o) % 1;
+      w.position.y = top ? 3.5 - age * 2.0 : -1.5 - age * 2.0; // båda går nedåt: in uppifrån, ut nedåt
+      const r = top ? 1.0 + (1 - age) * 0.08 : 1.0 + age * 0.08; w.scale.set(r, r, r);
+      w.material.opacity = Math.sin(age * Math.PI) * (0.35 + flowS * 0.4);
     }
     pot.rotation.y += dt * (still ? 0.06 : 0.3) * spin;
     pot.rotation.x = Math.sin(t * 0.4) * 0.22; pot.rotation.z = Math.cos(t * 0.5) * 0.16;

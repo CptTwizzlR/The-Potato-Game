@@ -340,6 +340,19 @@ Otto 2026-12-15: mer avancerade maskiner som känns futuristiska och tar fler po
 - [ ] Alla tal (sats, fart, kvalitet, pris, el, delar) i `config.js`.
 - **Klart när:** varje station, även pommes frites- och vodkastationerna, har en Hi-Tech-maskin som går att låsa upp och köpa, tar märkbart fler potatisar åt gången än Industrial och ser och låter futuristisk.
 
+### Next 28 – Spårbara potatisar på bandet
+Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verkligen är just den potatisen som åker vidare genom linjen. I dag räknas lagret som ett antal, och potatisen som hamnar på bandet skapas ny med slumpad form, vrids om vid varje steg och försvinner in i maskinen. Byggs när Otto säger kör.
+- [ ] Varje potatis är ett eget föremål med id från det att den levereras (eller skördas på fältet, Next 8) tills den ligger i en påse. Lagret räknar inte längre bara antal, utan håller de faktiska potatisarna.
+- [ ] Potatisen man ser i säcken, på pallen eller i hyllan (Next 7d) är samma som läggs på bandet: samma form av de tio, samma storlek, sort och kvalitet. Den som tas ur lagret försvinner därifrån.
+- [ ] Potatisen behåller sin form och sitt läge när den byter steg. Skalad potatis är samma potatis med skalet borta, och skivorna kommer från just den potatisen (antal och storlek efter dess storlek).
+- [ ] Maskinerna döljer den inte: man ser den gå in i tratten, genom maskinen (genom fönster eller lucka där det går) och ut på andra sidan, i samma ordning som den kom in.
+- [ ] Ruttna och gröna potatisar (inspektionen) är också egna föremål som syns hela vägen tills de sorteras bort.
+- [ ] Följ en potatis: titta på en potatis (eller välj den på bandet) och tryck en knapp, så följer kameran den genom hela linjen. En liten etikett visar sort, kvalitet och vilket steg den är på. Passar ihop med dokumentärläget (Next 10).
+- [ ] Påsen minns vilka potatisar den gjordes av, och påsens kvalitet (Next 19) räknas från just dem.
+- [ ] Sparning: potatisarna sparas med id, form, sort, kvalitet och steg. Gamla sparningar får potatisar skapade ur sitt lagersaldo.
+- [ ] Prestanda: många potatisar på flera linjer får inte göra spelet segt (samma mesh delas, bara läget ändras).
+- **Klart när:** man kan välja en potatis i lagret, följa den med kameran över bandet och genom varje maskin, och se att det är samma potatis (samma form) hela vägen till påsen.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -446,3 +459,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: Next 23 klar: forskningsträdet i R&D är en graf (src/tree.js) med noder som rutor och böjda linjer mellan dem. Panorera genom att dra, zooma med hjulet eller +/−/Fit; handkontrollen flyttar mellan noderna med styrkorset, panorerar med höger spak och zoomar med L2/R2. Noderna är låsta (grå), kan låsas upp (lyser) eller upplåsta (fyllda); första klicket väljer, andra låser upp. Grenarna kräver föräldern (t.ex. Crinkle cut efter Thin cut). Upptäckta recept är egna noder under delarna, kopplade med streckade linjer till snitt, krydda, sort, fritering och påse; okända kända recept syns som ??? med sin bonus. Bonusar i DISCOVERY (extra poäng i G.bonusPts, pengar, högre pris) och en poäng var femte upptäckt. Placeringen i TREE_MAP.
 - 2026-12-14: Next 26 klar: varje linje gör en produkt (`G.lines[].product`): chips, Frozen fries eller Potato vodka. Produkten väljs under Production när linjen är tom, och stationerna får nya namn och steg (`PRODUCTS` i config, src/products.js). Pommes frites: stavskärning, förfritering (kortare ideal), frysning, 2,5 kg-påsar till restauranger. Vodka: kokning och mos, jäskar på fritösens plats (fyll med upp till 12 hinkar, håll E för att försegla, jäser 2 speldagar och sparas i `st[3].tank`), destillering, buteljering. Fries låses upp i R&D (Slicing 3), vodka i R&D (Frying 4) plus bränneritillstånd för $2 500 under Production. Båda har egen marknad (600 påsar och 120 flaskor per dag), egna köpare utanför chipsköparna, följer potatisindexet men inte chipsnyheterna. Egna 3D-föremål i src/productfx.js. Stationerna använder ännu chipsens maskinmodeller.
 - 2026-12-15: Roadmap (Otto): nytt Next 27 Framtidsmaskiner (Hi-Tech-nivå efter Industrial för alla stationer, t.ex. laserskärare, som tar fler potatisar åt gången).
+- 2026-12-15: Roadmap (Otto): nytt Next 28 Spårbara potatisar på bandet (varje potatis är samma föremål från lagret, genom maskinerna och till påsen, och kameran kan följa den).

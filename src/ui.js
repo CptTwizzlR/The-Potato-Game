@@ -5,7 +5,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy } from './logic.js';
+import { carried, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -900,10 +900,18 @@ function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
   const lk = session.look;
-  const lkTxt = !lk ? '' : session.carry.length < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
+  const jt = lk && lk.jar ? jarLookTxt(lk) : null;
+  const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
   if (lk && (!s || !pad.active)) return lkTxt; // med handkontroll sköter L2 stationen samtidigt, då visas båda
   if (lk) { const b = stationPrompt(s); return b ? `${lkTxt} <span class="dim">·</span> ${b}` : lkTxt; }
   return stationPrompt(s);
+}
+// Otto 2026-12-15: burken man tittar på (gul ring). Ingen kvalitet, bara smak och portioner.
+function jarLookTxt(lk) {
+  const j = jarOf(), nm = FLAVORS[lk.f].n, sv = Math.min(SPICE_JAR, spiceOf(lk.f));
+  if (j && j.f === lk.f) return `<b>Q</b> put the ${nm} jar back`;
+  if (j) return `<b>Q</b> swap your ${FLAVORS[j.f].n} jar for ${nm} <span class="dim">(${sv} servings)</span>`;
+  return carried() < carryCap() ? `<b>Q</b> take the jar of ${nm} <span class="dim">(${sv} servings)</span>` : `Your hands are full <span class="dim">(jar of ${nm})</span>`;
 }
 function stationPrompt(s) {
   if (!s) {
@@ -916,13 +924,14 @@ function stationPrompt(s) {
   if (s.store) { // lagret längs väggen (Otto): Q tar så många potatisar man kan bära
     const u = STORAGE_UNITS[s.id], n = potTotal();
     if (!n) return `${u.n}: empty. Order potatoes at the office computer.`;
-    return session.carry.length < carryCap() ? `<b>Q</b> take ${Math.min(n, carryCap() - session.carry.length)} potato${n > 1 ? 'es' : ''} <span class="dim">(${n} in storage)</span>` : `Your hands are full <span class="dim">(${n} in storage)</span>`;
+    return carried() < carryCap() ? `<b>Q</b> take ${Math.min(n, carryCap() - carried())} potato${n > 1 ? 'es' : ''} <span class="dim">(${n} in storage)</span>` : `Your hands are full <span class="dim">(${n} in storage)</span>`;
   }
   if (s.spiceRack) { // Next 24: kryddburkar på hyllan
     const j = jarOf(), f = wantedSpice(0), n = spiceTotal();
-    if (j) return `Carrying a jar of ${FLAVORS[j.f].n} (${j.n}) · <b>Q</b> ${FLAVORS.some((x, k) => k > j.f && !x.none && spiceOf(k) > 0) ? 'swap for the next flavour' : 'put it back'}`;
+    if (j) return `Carrying a jar of ${FLAVORS[j.f].n} (${j.n}) · <b>Q</b> ${FLAVORS.some((x, k) => k > j.f && !x.none && spiceOf(k) > 0) ? 'swap for the next flavour' : 'put it back'} <span class="dim">· or look at a jar</span>`;
     if (f === null) return `${SPICE_RACKS[s.id].n}: no seasoning. Order it at the office computer (Ordering → Supplies).`;
-    return `<b>Q</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span>`;
+    if (carried() >= carryCap()) return `Your hands are full <span class="dim">(${n} of ${spiceCap()} servings on the shelves)</span>`;
+    return `Look at a jar to pick it · <b>Q</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span>`;
   }
   if (s.plot) {
     const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;
@@ -944,7 +953,7 @@ function stationPrompt(s) {
     return rid ? `<b>Hold or tap E</b> ${what} <span class="dim">(${CARTON.size} bags of one recipe)</span>${sellNote}<div class="pb"><i style="width:${Math.round((st / packSteps()) * 100)}%"></i></div>`
       : `Packing table: needs ${CARTON.size} bags of one recipe on the sales table <span class="dim">(${s.line.crate.length} bags now)</span>` + sellNote;
   }
-  const c = session.carry, room = c.length < carryCap(), belt = hasBelt(s.line);
+  const c = session.carry, room = carried() < carryCap(), belt = hasBelt(s.line);
   const fit = c.filter((it) => it.stage === s.k - 1 && (it.stage <= 1 || itemProduct(it) === productOf(s.line.i))).length;
   const sep = ' <span class="dim">·</span> ';
   const nm = (k) => stageNameOf(productOf(s.line.i), k);
@@ -1041,14 +1050,16 @@ let hudT = 0, lastPrompt = '';
 const orderT0 = new WeakMap(); // när en beställning först syntes, för stapelns längd
 let sideSig = '';
 function renderSideHud() {
-  const c = session.carry, cap = carryCap(), n = c.length;
+  const c = session.carry, cap = carryCap(), n = carried(), jr = jarOf();
   const byStage = {};
   for (const it of c) { const key = itemProduct(it) + '|' + it.stage; byStage[key] = (byStage[key] || 0) + 1; } // Next 26: per produkt och steg
   const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
+  // Otto 2026-12-15: kryddburken tar en plats men har ingen kvalitet, så den visar portioner i stället för procent.
+  const jarRow = jr ? (n <= 8 ? `<div class="qi"><span>Jar of ${FLAVORS[jr.f].n}</span><b>${jr.n} serv.</b></div>` : ` · jar of ${FLAVORS[jr.f].n}`) : '';
   const parts = n <= 8 ? c.slice().sort((a, b) => a.stage - b.stage || b.q - a.q).map((it) => `<div class="qi"><span>${cap1(stageName(it))}</span><b class="${itemPct(it) >= 70 ? 'ok' : itemPct(it) < 40 ? 'bad' : ''}">${itemPct(it)} %</b></div>`).join('')
     : Object.entries(byStage).map(([key, k]) => { const [pr, st] = key.split('|'), its = c.filter((it) => it.stage === +st && itemProduct(it) === pr); return `${k} ${stageNameOf(pr, +st, k > 1)} <span class="dim">(${Math.min(...its.map(itemPct))}–${Math.max(...its.map(itemPct))} %)</span>`; }).join(' · ');
   const cells = cap <= 40 ? `<div class="cells">${Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'on' : ''}${i === handCap() ? ' bp' : ''}"></i>`).join('')}</div>` : `<div class="pb"><i style="width:${Math.round((n / cap) * 100)}%"></i></div>`;
-  const carry = `<div class="box side"><small>Carrying</small><div class="cnt"><b class="big">${n}</b><span>/ ${cap}</span></div>${cells}<div class="dim">${n ? parts : 'Empty hands'}</div></div>`;
+  const carry = `<div class="box side"><small>Carrying</small><div class="cnt"><b class="big">${n}</b><span>/ ${cap}</span></div>${cells}<div class="dim">${n ? parts + jarRow : 'Empty hands'}</div></div>`;
   const os = G.orders.slice().sort((a, b) => a.eta - b.eta);
   const rows = os.map((o) => {
     if (!orderT0.has(o)) orderT0.set(o, { t0: G.time, tot: Math.max(1, o.eta - G.time) });

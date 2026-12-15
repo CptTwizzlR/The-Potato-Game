@@ -7,7 +7,7 @@ import { OFFICE, PLACE, JUMP } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf } from './logic.js';
-import { rackTargets, jarMesh, inAnnex, annexBox } from './storeroom.js';
+import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { storeTargets } from './storage.js';
@@ -158,6 +158,22 @@ function findLook() {
       if (sc < bs) { bs = sc; best = it; }
     }
   }
+  return best || findJar();
+}
+// Otto 2026-12-15: kryddburkarna på hyllan väljs som potatisarna. Kamerans siktlinje, närmast linjen vinner (i båda kameralägena).
+const jv = new THREE.Vector3();
+function findJar() {
+  let best = null, bs = 0.14;
+  cam.getWorldDirection(cdir);
+  for (const sp of jarSpots()) {
+    const p = sp.g.position;
+    if (Math.hypot(p.x - P.x, p.z - P.z) > (session.mode === 'fp' ? 2.0 : 2.2)) continue;
+    jv.set(p.x - cam.position.x, p.y + 0.08 - cam.position.y, p.z - cam.position.z);
+    const along = jv.dot(cdir);
+    if (along <= 0) continue;
+    const off = Math.sqrt(Math.max(0, jv.lengthSq() - along * along)); // avstånd från siktlinjen i meter
+    if (off < bs) { bs = off; best = sp; }
+  }
   return best;
 }
 
@@ -235,7 +251,8 @@ export function updatePlayer(dt) {
   session.look = lk;
   session.aim = aimPoint();
   lookRing.visible = !!lk;
-  if (lk) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
+  if (lk && lk.jar) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.09, lk.g.position.z); lookRing.lookAt(cam.position); lookRing.scale.setScalar(0.75); } // ring runt burken, vänd mot kameran
+  else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });

@@ -9,7 +9,7 @@ import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } fro
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
-import { buildSpiceRacks, buildAnnex } from './storeroom.js';
+import { buildSpiceRacks, buildAnnex, markJarTaken } from './storeroom.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
@@ -98,24 +98,42 @@ function installSpiceRack(id) {
   buildSpiceRacks();
 }
 // Q vid kryddhyllan: ta en burk. Med en burk i handen byter Q till nästa krydda på hyllan, och efter den sista ställs burken tillbaka.
+// Otto 2026-12-15: tittar man på en burk (gul ring) tas just den. Burken tar en plats i inventoryt men har ingen kvalitet.
+function jarBack() {
+  const p = me(), j = p.jar;
+  if (!j) return;
+  G.stock.spice[j.f] = spiceOf(j.f) + j.n; p.jar = null;
+}
+function takeJar(f, spot) {
+  const p = me(), n = Math.min(SPICE_JAR, spiceOf(f));
+  if (n <= 0) return;
+  if (spot !== undefined) markJarTaken(spot);
+  G.stock.spice[f] -= n; p.jar = { f, n };
+  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). Hold E at the seasoning drum to fill it.`);
+  save();
+}
+function lookJarQ(look) {
+  const j = jarOf();
+  if (j && j.f === look.f) { jarBack(); toast(`Put the ${FLAVORS[look.f].n} jar back on the shelf`); save(); return; }
+  if (!j && invFull()) return fullMsg();
+  jarBack(); // byter burk: den man bär ställs tillbaka
+  takeJar(look.f, look.i);
+}
 function rackQ() {
   const p = me(), j = p.jar;
   const kinds = FLAVORS.map((f, k) => k).filter((k) => !FLAVORS[k].none && (spiceOf(k) > 0 || (j && j.f === k)));
   let f;
   if (j) {
-    G.stock.spice[j.f] = spiceOf(j.f) + j.n; p.jar = null;
+    jarBack();
     const next = kinds.filter((k) => k > j.f && spiceOf(k) > 0)[0];
     if (next === undefined) { toast(`Put the ${FLAVORS[j.f].n} jar back on the shelf`); save(); return; }
     f = next;
   } else {
+    if (invFull()) return fullMsg();
     f = wantedSpice(0);
     if (f === null) return toast('The spice shelves are empty. Order seasoning at the office computer (Ordering → Supplies).');
   }
-  const n = Math.min(SPICE_JAR, spiceOf(f));
-  G.stock.spice[f] -= n; p.jar = { f, n };
-  const more = kinds.filter((k) => k !== f && spiceOf(k) > 0).length;
-  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). Hold E at the seasoning drum to fill it.${more ? ' Q again for another flavour.' : ''}`);
-  save();
+  takeJar(f);
 }
 // Fritösens olja: kvaliteten sjunker när slitaget går över oilBad, ner till oilWorst när oljan är helt slut.
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
@@ -354,7 +372,9 @@ const fitsLine = (it, li) => li === undefined || it.stage <= 1 || itemProduct(it
 const handHas = (stage, li) => session.carry.findIndex((it) => it.stage === stage && fitsLine(it, li));
 // Receptet en vara får när den läggs på en linje: linjens produkt, eller chips med linjens plan.
 const itemRecipe = (li, v) => PRODUCT_RECIPES[productOf(li)] || recipeFor({ ...planOf(li), variety: v || planOf(li).variety });
-const invFull = () => session.carry.length >= carryCap();
+// Otto 2026-12-15: kryddburken man bär räknas mot inventoryt (en plats).
+export const carried = () => session.carry.length + (me().jar ? 1 : 0);
+const invFull = () => carried() >= carryCap();
 function toHand(it) { session.carry.push(it); }
 // Sortera själv (Otto): på bänken läggs den bästa först, på golvet släpps den sämsta först.
 function takeFromHand(stage, li) {
@@ -424,6 +444,7 @@ function shelfQ(line) {
 function qAction(s, mode, look, aim) {
   const c = session.carry, pick = true, put = true;
   if (mode === 'station') look = null;
+  if (look && look.jar) return lookJarQ(look); // en burk på kryddhyllan som man tittar på
   if (s && s.bagShelf && mode !== 'look' && !(look && loose.includes(look))) return shelfQ(s.line);
   if (mode === 'look' && !look && s && s.k === 0 && manualStation(s) && c.some(unchecked)) c.forEach((it) => { it.fresh = false; }); // L1 vid kontrollbordet: tillbaka på bänken
   else if (mode === 'look') {

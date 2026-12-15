@@ -29,6 +29,12 @@ export function annexUnitSpot(x, w) {
 const targets = [];
 export const rackTargets = () => targets;
 let rGroup = null, jars = null, lids = null, spots = [], sig = '';
+// Otto 2026-12-15: burkarna plockas som potatisar, man tittar på en burk och den markeras.
+// slotF = smaken som står på varje plats (-1 = tom). Platserna ligger kvar, så att bara burken man tar försvinner.
+let slotF = [], takeHint = -1;
+const shown = [];
+export const jarSpots = () => shown; // { i, f, g: { position } } för burkarna som syns
+export const markJarTaken = (i) => { takeHint = i; };
 
 // Hyllornas lägen: först lokalens platser längs framväggen, sedan förrådsrummets längs dess framvägg.
 export function rackPositions(list = G.spiceRacks) {
@@ -66,7 +72,7 @@ export function buildSpiceRacks() {
   if (rGroup) scene.remove(rGroup);
   rGroup = new THREE.Group(); scene.add(rGroup);
   for (const c of rCols) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
-  rCols.length = 0; spots = []; sig = ''; targets.length = 0;
+  rCols.length = 0; spots = []; sig = ''; targets.length = 0; slotF = []; shown.length = 0;
   const pos = rackPositions();
   const start = new Set(scene.children);
   G.spiceRacks.forEach((id, k) => {
@@ -83,25 +89,38 @@ export function buildSpiceRacks() {
   jars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); // färg per burk (skapas i full storlek)
   jars.castShadow = true; jars.count = lids.count = 0;
   rGroup.add(jars); rGroup.add(lids);
+  slotF = spots.map(() => -1);
   updateSpiceRacks();
 }
 const rCols = [];
 
-// En burk per påbörjad SPICE_JAR portioner, smak för smak i hyllornas ordning.
+// En burk per påbörjad SPICE_JAR portioner. Burkar som redan står kvar flyttas inte: en tagen burk lämnar en lucka,
+// och nya burkar ställs på första lediga plats.
 const m4 = new THREE.Matrix4(), col = new THREE.Color();
 export function updateSpiceRacks() {
   if (!jars) return;
   const fl = FLAVORS.map((f, i) => i).filter((i) => !FLAVORS[i].none), counts = fl.map((f) => Math.ceil(((G.stock.spice && G.stock.spice[f]) || 0) / SPICE_JAR));
   const ns = counts.join(',');
   if (ns === sig) return; sig = ns;
-  let n = 0;
   fl.forEach((f, k) => {
+    let cur = slotF.filter((x) => x === f).length;
+    if (cur > counts[k] && takeHint >= 0 && slotF[takeHint] === f) { slotF[takeHint] = -1; cur--; }
+    for (let i = slotF.length - 1; i >= 0 && cur > counts[k]; i--) if (slotF[i] === f) { slotF[i] = -1; cur--; }
+  });
+  fl.forEach((f, k) => {
+    let cur = slotF.filter((x) => x === f).length;
+    for (let i = 0; i < slotF.length && cur < counts[k]; i++) if (slotF[i] < 0) { slotF[i] = f; cur++; }
+  });
+  takeHint = -1;
+  let n = 0; shown.length = 0;
+  slotF.forEach((f, i) => {
+    if (f < 0) return;
+    const s = spots[i];
     col.set(FLAVORS[f].c);
-    for (let i = 0; i < counts[k] && n < spots.length; i++, n++) {
-      const s = spots[n];
-      m4.makeTranslation(s[0], s[1] + 0.075, s[2]); jars.setMatrixAt(n, m4); jars.setColorAt(n, col);
-      m4.makeTranslation(s[0], s[1] + 0.165, s[2]); lids.setMatrixAt(n, m4);
-    }
+    m4.makeTranslation(s[0], s[1] + 0.075, s[2]); jars.setMatrixAt(n, m4); jars.setColorAt(n, col);
+    m4.makeTranslation(s[0], s[1] + 0.165, s[2]); lids.setMatrixAt(n, m4);
+    shown.push({ jar: true, i, f, g: { position: new THREE.Vector3(s[0], s[1], s[2]) } });
+    n++;
   });
   jars.count = lids.count = n;
   jars.instanceMatrix.needsUpdate = lids.instanceMatrix.needsUpdate = true;

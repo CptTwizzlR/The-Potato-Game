@@ -212,7 +212,8 @@ export function glyphs(html) {
     .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
     .replace(/<b>Q<\/b> (pick up the|put the [^<]* on the floor)/g, (m, v) => `<b>${GLYPH.D}</b> ${v}`) // golvet, det man tittar på, är L1
     .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
-    .replace(/\b1–(\d) change\b/g, '<i class="ps">◀ ▶</i> change')
+    .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>') // stegningen vid stationerna
+    .replace(/<b>1<\/b> and <b>2<\/b>/g, '<i class="ps">◀</i> and <i class="ps">▶</i>')
     .replace(/\bF info\b/g, `${GLYPH.F} info`)
     .replace(/\bE or Esc closes\b/g, `${GLYPH.Esc} closes`);
 }

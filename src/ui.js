@@ -439,7 +439,7 @@ function tabProd() {
     const cur = lineRecipe(l.i), plan = planOf(l.i), tubs = l.st[4].data.tubs || [], sel = l.st[4].data.sel || 0;
     h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4><p class="dim">People want about <b>${fmt(demandOf(cur.id))} bags a day</b> of this. Finer recipes pay more per bag but sell fewer.${matchPairs(cur).map((x) => ` <span class="${x.x > 1 ? 'ok' : 'bad'}">${x.n}.</span>`).join('')}</p>`;
     h += `<p class="dim">Spice tubs at the seasoning station (the chosen one seasons the chips): ${tubs.map((x, i) => `${i === sel ? '<b>' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}${i === sel ? '</b>' : ''}`).join(' · ')}</p>`;
-    h += `<div class="seg"><span class="dim">Cut:</span> <b>${CUTS[plan.cut].n}</b> <small class="dim">(set it at the slicer, station 3: press 1, 2, 3 there, or F)</small></div>`;
+    h += `<div class="seg"><span class="dim">Cut:</span> <b>${CUTS[plan.cut].n}</b> <small class="dim">(set it at the slicer, station 3: step with 1 and 2 there, or F)</small></div>`;
     for (const k of ['variety', 'fry', 'flavor', 'bag']) {
       const list = k === 'flavor' ? kp.flavor.concat([UNSALTED]) : kp[k];
       h += `<div class="seg"><span class="dim">${NAMES[k]}:</span>` + list.map((v) => `<button data-a="plan" data-l="${l.i}" data-k="${k}" data-t="${v}" class="${plan[k] === v ? 'on' : ''}">${LBL[k](v)}${k === 'flavor' && !FLAVORS[v].none ? ` <small>(${spiceOf(v)})</small>` : ''}</button>`).join('') + '</div>';
@@ -757,10 +757,10 @@ function renderStation(s) {
     ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Hold E to open the hatch and fit a new one.</p>`
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
-  if (s.k === 4) h += `<p><b>Spice tubs:</b> ${s.data.tubs.map((x, i) => `${i === s.data.sel ? '▶ ' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}`).join(' · ')}. The chosen tub seasons the chips, one serving per bag. Switch tub with 1–${s.data.tubs.length} or the D-pad.</p>`;
+  if (s.k === 4) h += `<p><b>Spice tubs:</b> ${s.data.tubs.map((x, i) => `${i === s.data.sel ? '▶ ' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}`).join(' · ')}. The chosen tub seasons the chips, one serving per bag. Step between the tubs with 1 and 2 or ◀ ▶ on the D-pad.</p>`;
   if (slicerCut(s)) { // Otto 2026-12-15: snittet väljs här, på skärstationen
     const cut = slicerCut(s);
-    h += `<h3>Cut</h3><p class="dim">The next potatoes you slice get this cut. At the slicer you can also press 1, 2, 3 (or ◀ ▶ on the d-pad) to switch. Thin and crinkle take longer but sell for more. Unlock more cuts under R&amp;D.</p><div class="seg">` +
+    h += `<h3>Cut</h3><p class="dim">The next potatoes you slice get this cut. At the slicer you can also step with 1 and 2 (or ◀ ▶ on the d-pad). Thin and crinkle take longer but sell for more. Unlock more cuts under R&amp;D.</p><div class="seg">` +
       knownParts().cut.map((v) => `<button data-a="plan" data-l="${s.line.i}" data-k="cut" data-t="${v}" class="${cut === v ? 'on' : ''}">${CUTS[v].n}</button>`).join('') + '</div>';
   }
   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
@@ -927,6 +927,7 @@ function jarLookTxt(lk) {
   if (j) return `<b>Q</b> swap your ${FLAVORS[j.f].n} jar for ${nm} <span class="dim">(${sv} servings)</span>`;
   return carried() < carryCap() ? `<b>Q</b> take the jar of ${nm} <span class="dim">(${sv} servings)</span>` : `Your hands are full <span class="dim">(jar of ${nm})</span>`;
 }
+const stepper = (v) => `<div class="stp"><b>1</b> ◀ <span>${v}</span> ▶ <b>2</b></div>`;
 function stationPrompt(s) {
   if (!s) {
     const n = nearLoose(), c = session.carry;
@@ -971,9 +972,11 @@ function stationPrompt(s) {
   const fit = c.filter((it) => fitsStation(it, s)).length;
   const sep = ' <span class="dim">·</span> ';
   const nm = (k) => stageNameOf(productOf(s.line.i), k);
-  let tail = slicerCut(s) ? ` <span class="dim">· ${CUTS[slicerCut(s)].n.toLowerCase()} cut${knownParts().cut.length > 1 ? `, 1–${knownParts().cut.length} change` : ''} · F info</span>` : ' <span class="dim">· F info</span>';
+  let tail = ' <span class="dim">· F info</span>';
+  // Otto 2026-12-15: vid skärstationen och kryddstationen visar HUD:n hur man stegar mellan valen: 1 ◀ val ▶ 2
+  if (slicerCut(s) && knownParts().cut.length > 1) tail += stepper(CUTS[slicerCut(s)].n + ' cut');
   // Otto 2026-12-15: vid kryddstationen står det alltid vad som ligger i trumman
-  if (s.k === 4 && productOf(s.line.i) === 'chips') tail = ` <span class="dim">· tub ${s.data.sel + 1}: ${spiceOk(s) ? `${FLAVORS[tubOf(s).f].n} ${tubOf(s).n}/${CONSUME.hopper}` : 'empty'} · 1–${s.data.tubs.length} change tub</span>${tail}`;
+  if (s.k === 4 && productOf(s.line.i) === 'chips') tail += stepper(`Tub ${s.data.sel + 1}: ${spiceOk(s) ? `${FLAVORS[tubOf(s).f].n} <span class="dim">${tubOf(s).n}/${CONSUME.hopper}</span>` : 'empty'}`);
   const unsalted = s.k === 4 ? c.filter((it) => reseason(it, s)).length : 0;
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
@@ -988,7 +991,7 @@ function stationPrompt(s) {
     const re = unsalted ? `, then put the ${unsalted} unsalted back in to season them` : '';
     const other = s.data.tubs.findIndex((x) => x.n > 0);
     return f !== null ? `${refillTxt(s)} <span class="dim">(${jarOf().n} servings in the jar${re})</span>${sbar}${tail}`
-      : other >= 0 ? `Tub ${s.data.sel + 1} is empty, so the chips come out unsalted. Press <b>${other + 1}</b> for the ${FLAVORS[s.data.tubs[other].f].n} tub, or fill this one from a jar.${tail}`
+      : other >= 0 ? `Tub ${s.data.sel + 1} is empty, so the chips come out unsalted. Step with <b>1</b> and <b>2</b> to the ${FLAVORS[s.data.tubs[other].f].n} tub, or fill this one from a jar.${tail}`
       : spiceTotal() ? `The spice tubs are empty, so the chips come out unsalted. Get a seasoning jar from the spice shelf with <b>Q</b>${re}.${tail}`
       : `The spice tubs are empty, so the chips come out unsalted. Buy seasoning under Ordering → Supplies.${tail}`;
   }

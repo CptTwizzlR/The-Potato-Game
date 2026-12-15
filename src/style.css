@@ -28,6 +28,10 @@ h1,h2,h3,.big{font-family:'Barlow Condensed',system-ui,sans-serif;font-weight:70
 #alerts div{background:rgba(80,10,8,.88);border-left:4px solid var(--r);padding:6px 10px;border-radius:4px;font-weight:600}
 #prompt{left:50%;bottom:84px;transform:translateX(-50%);font:700 20px 'Barlow Condensed',sans-serif;background:var(--p);padding:8px 16px;border-radius:4px;display:none;text-align:center;max-width:calc(100vw - 24px)}
 #prompt b{color:var(--y)}
+/* Otto 2026-12-15: 1 ◀ val ▶ 2 vid skär- och kryddstationen */
+#prompt .stp{margin-top:6px;font-size:22px;letter-spacing:.02em}
+#prompt .stp b{display:inline-block;min-width:22px;padding:0 5px;border:1px solid #6b6f76;border-radius:4px;background:#26292e;margin:0 4px}
+#prompt .stp span{margin:0 6px;color:#f3f1ea}
 #prompt .pb{height:6px;background:#3a3d42;border-radius:3px;margin-top:6px;overflow:hidden}
 #prompt .pb i{display:block;height:100%;background:var(--y)}
 #prompt .rhy{position:relative;height:8px;background:#3a3d42;border-radius:4px;margin-top:6px}

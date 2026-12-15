@@ -13,6 +13,7 @@ import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { animateTools, animatePack } from './benchfx.js';
 import { updateSpiceDisplay } from './spicedisplay.js';
+import { updateCutBoard } from './cutboard.js';
 import { productOf } from './products.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
@@ -53,6 +54,7 @@ function tick(now) {
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
     animateHatch(s, dt, blink);
     animateTools(s, dt); // handverktygen på bänkarna
+    if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
     if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)
       const j = jarOf(), pouring = j && now - (s.svcT || -1e9) < 150;
       updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pouring ? s.svc || 0 : null, pouring ? j.f : 0, pouring ? pourTub(s, j.f) : 0, now, dt);

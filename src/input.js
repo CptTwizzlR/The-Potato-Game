@@ -48,19 +48,18 @@ export function initInput() {
     // Q plockar upp och lägger ned. Handkontrollen (Otto): L2 (PadPick) sköter stationerna som förut,
     // L1 (PadDrop) plockar upp eller lägger ned exakt det man tittar på.
     const qk = e.code === 'KeyQ' ? '' : e.code === 'PadPick' ? 'station' : e.code === 'PadDrop' ? 'look' : null;
-    // Otto 2026-12-15: vid kryddstationen väljer siffertangenterna kryddkar (1, 2, 3), d-paden ◀ ▶ stegar mellan dem.
-    if (st && st.k === 4 && productOf(st.line.i) === 'chips' && !session.panel) {
-      const dig = /^Digit([1-9])$/.exec(e.code), step = e.code === 'PadNext' ? 1 : e.code === 'PadPrev' ? -1 : 0;
-      if (dig && +dig[1] <= st.data.tubs.length) act('pick', { s: st, i: +dig[1] - 1 });
-      else if (step) act('step', { s: st, d: step });
-      if (dig || step) showSpicePick(st);
-    } else if (st && slicerCut(st)) {
-      // Otto 2026-12-15: vid skärstationen väljer siffertangenterna snittet (1, 2, 3 …), d-paden ◀ ▶ stegar mellan dem.
-      const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
-      const dig = /^Digit([1-9])$/.exec(e.code), step = e.code === 'PadNext' ? 1 : e.code === 'PadPrev' ? -1 : 0;
-      const v = dig ? cuts[+dig[1] - 1] : step && cuts.length > 1 ? cuts[(i + step + cuts.length) % cuts.length] : null;
-      if (v && v !== cuts[i]) act('plan', { line: st.line.i, k: 'cut', v });
-      if (v || step) showCutPick(cuts, slicerCut(st));
+    // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
+    // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
+    const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;
+    if (step && st && !session.panel) {
+      if (st.k === 4 && productOf(st.line.i) === 'chips') {
+        act('step', { s: st, d: step });
+        showSpicePick(st);
+      } else if (slicerCut(st)) {
+        const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
+        if (cuts.length > 1) act('plan', { line: st.line.i, k: 'cut', v: cuts[(i + step + cuts.length) % cuts.length] });
+        showCutPick(cuts, slicerCut(st));
+      }
     }
     if (qk !== null && !session.panel) {
       if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret

@@ -6,6 +6,15 @@ export function showPick(items, sel) {
   if (!el) { el = document.createElement('div'); el.id = 'pick'; document.body.appendChild(el); }
   el.innerHTML = items.map((it, i) => `<div class="cp${i === sel ? ' on' : ''}">${it.icon}<b>${it.n}</b></div>`).join('');
   el.classList.add('show');
+  placePick();
   clearTimeout(timer);
   timer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+// Otto 2026-12-15: korten ligger kant i kant med uppmaningsrutan (#prompt) ovanför den.
+export function placePick() {
+  if (!el) return;
+  const pr = document.getElementById('prompt');
+  const r = pr && pr.style.display !== 'none' ? pr.getBoundingClientRect() : null;
+  el.style.bottom = r && r.height ? `${Math.round(window.innerHeight - r.top)}px` : '';
 }

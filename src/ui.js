@@ -10,6 +10,7 @@ import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
+import { placePick } from './pick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { treeHTML, treeMounted, treeClick, treeZoom, initTree } from './tree.js';
@@ -1111,6 +1112,7 @@ export function updateHUD(dt) {
     const pr = $('prompt');
     pr.style.display = pt ? 'block' : 'none';
     pr.innerHTML = glyphs(pt);
+    placePick(); // väljarkorten följer uppmaningsrutans överkant
   }
   hudT += dt;
   if (hudT < 0.2) return;

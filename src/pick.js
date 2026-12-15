@@ -28,8 +28,11 @@ export function syncPick(d, padOn) {
   const k = d.key + '|' + padOn;
   if (k !== key) {
     key = k;
-    el.innerHTML = `<div class="cards">${d.items.map((it, i) => `<div class="cp${i === d.sel ? ' on' : ''}">${it.icon}<b>${it.n}</b></div>`).join('')}</div>` +
-      glyphs(`<div class="stp"><b>1</b> ◀ <span>${d.label}</span> ▶ <b>2</b></div>`);
+    // Korten och raden byts inuti behållarna, som får vara kvar: en ny behållare skulle hoppa direkt
+    // till utfällt läge i stället för att fällas ut (Otto 2026-12-15).
+    if (!el.firstChild) el.innerHTML = '<div class="cards"></div><div class="stp"></div>';
+    el.firstChild.innerHTML = d.items.map((it, i) => `<div class="cp${i === d.sel ? ' on' : ''}">${it.icon}<b>${it.n}</b></div>`).join('');
+    el.lastChild.innerHTML = glyphs(`<b>1</b> ◀ <span>${d.label}</span> ▶ <b>2</b>`);
   }
   clearTimeout(gone);
   fadeIn(el);

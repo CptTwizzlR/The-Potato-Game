@@ -1,7 +1,7 @@
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
-import { G, save, clearSave, newLine, newLedger, session } from './state.js';
+import { G, save, autosave, clearSave, newLine, newLedger, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
@@ -1476,7 +1476,7 @@ export function act(type, a = {}) {
         const err = orderPotatoes(c.v, c.n, contractCost(c), c.sup, null);
         if (err) toast(`Contract delivery from ${SUPPLIERS[c.sup].n} skipped: ${err.toLowerCase()}`);
       }
-      save(); break;
+      save(); autosave(); break;
     }
     case 'autoBuy': autoBuy(); break;
     case 'sellTo': if (BUYERS[a.b] && !G.sales.contracts.some((c) => c.excl)) { G.sales.to = a.b; save(); } break;

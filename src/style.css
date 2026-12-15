@@ -284,3 +284,8 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .news .nt.up{color:#ffb070;border-color:#a8652a}
 .news .nt.down{color:#8dfcb0}
 .news .nt.warn{color:#ffd76a;border-color:#a88a2a}
+/* daglig autosparning i Load game */
+#start .slots .autos{display:flex;flex-direction:column;gap:3px;margin:2px 0 2px 10px}
+#start .slots .autos button.auto{min-height:28px;font-size:13px;padding:2px 8px;text-align:left;align-self:stretch}
+#start .slots .auto-none{margin-left:10px;font-size:12px}
+#start .slots .autos button.auto span{display:inline;font-weight:400}

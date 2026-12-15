@@ -1,7 +1,7 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX } from './config.js';
-import { save } from './state.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, autoKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX } from './config.js';
+import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
@@ -1134,13 +1134,25 @@ const hasGame = (s) => !!(s && !s.bankrupt && s.players && s.players.p1 && s.pla
 const slotsAll = () => Array.from({ length: SLOTS }, (_, i) => i + 1);
 const gotoSlot = (n, view, wipe) => {
   try {
-    if (wipe) localStorage.removeItem(slotKey(n));
+    if (wipe) { localStorage.removeItem(slotKey(n)); localStorage.removeItem(autoKey(n)); }
     localStorage.setItem('potatogame-slot', String(n));
     sessionStorage.setItem('potatogame-view', view);
   } catch (err) { /* lagring saknas */ }
   location.reload(); // config och spelstatus läses om för den nya platsen
 };
-let slotDel = 0, menuReady = null;
+let slotDel = 0, autoPick = '', menuReady = null;
+// Autosparningarna under en sparplats i Load game. Första klicket frågar, andra laddar.
+const autoList = (n) => {
+  const list = autosaves(n);
+  if (!list.length) return '<small class="dim auto-none">Autosaves appear here at the start of each new day.</small>';
+  const cur = slotInfo(n), now = cur ? Math.floor((cur.time || 0) / DAY_LENGTH) + 1 : 0;
+  return '<div class="autos"><small class="dim">Go back to the start of a day:</small>' + list.map((a) => {
+    const id = n + ':' + a.day, back = now - a.day;
+    return `<button class="auto ${autoPick === id ? 'warn' : ''}" data-auto="${id}">${autoPick === id
+      ? `Click again to go back to day ${a.day}. Later progress is lost.`
+      : `↺ Day ${a.day} · ${money(a.money)} <span class="dim">· ${back <= 0 ? 'today' : back === 1 ? '1 day back' : back + ' days back'}</span>`}</button>`;
+  }).join('') + '</div>';
+};
 export function startView() {
   let v = null;
   try { v = sessionStorage.getItem('potatogame-view'); sessionStorage.removeItem('potatogame-view'); } catch (e) { /* ingen lagring */ }
@@ -1165,6 +1177,7 @@ export function renderStartMenu(view, onReady) {
   } else if (view === 'load') {
     box.innerHTML = back + '<h3>Load game</h3><div class="classes slots">' + saved.map((n) =>
       `<div class="slot"><button data-load="${n}" class="${n === SLOT ? 'on' : ''}"><b>Slot ${n}</b>${slotText(slotInfo(n))}</button>` +
+      autoList(n) +
       `<button class="del" data-del="${n}">${slotDel === n ? 'Click again to delete' : 'Delete'}</button></div>`).join('') + '</div>';
   } else if (view === 'setup') {
     box.innerHTML = back + `<h3>New company in slot ${SLOT}</h3>`;
@@ -1177,7 +1190,7 @@ export function renderStartMenu(view, onReady) {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     if (b.dataset.v) {
-      slotDel = 0;
+      slotDel = 0; autoPick = '';
       if (b.dataset.v === 'cont' && SLOT && hasGame(cur)) return renderStartMenu('cont');
       return renderStartMenu(b.dataset.v);
     }
@@ -1187,11 +1200,19 @@ export function renderStartMenu(view, onReady) {
       if (n === SLOT && !used && !hasGame(cur)) return renderStartMenu('setup'); // redan här, och tom
       return gotoSlot(n, 'setup', true);
     }
+    if (b.dataset.auto) {
+      const id = b.dataset.auto, [n, day] = id.split(':').map(Number);
+      slotDel = 0;
+      if (autoPick !== id) { autoPick = id; return renderStartMenu('load'); }
+      autoPick = '';
+      if (restoreAutosave(n, day)) return gotoSlot(n, 'cont');
+      return renderStartMenu('load');
+    }
     if (b.dataset.load) { const n = +b.dataset.load; return n === SLOT ? renderStartMenu('cont') : gotoSlot(n, 'cont'); }
     if (b.dataset.del) {
       const n = +b.dataset.del;
       if (slotDel !== n) { slotDel = n; return renderStartMenu('load'); }
-      try { localStorage.removeItem(slotKey(n)); } catch (err) { /* lagring saknas */ }
+      try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(autoKey(n)); } catch (err) { /* lagring saknas */ }
       if (n === SLOT) { try { sessionStorage.setItem('potatogame-view', 'load'); } catch (err) { /* */ } location.reload(); return; }
       slotDel = 0; renderStartMenu(slotsAll().some((k) => hasGame(slotInfo(k))) ? 'load' : 'menu');
     }

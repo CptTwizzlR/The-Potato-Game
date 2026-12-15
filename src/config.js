@@ -154,6 +154,10 @@ function activeSlot() {
 }
 export const SLOT = activeSlot(); // vald sparplats för den här sidladdningen; byte av plats laddar om sidan
 export const SAVE_KEY = slotKey(SLOT);
+// Daglig autosparning (Otto 2026-12-15): varje ny speldag sparas en kopia per sparplats. De AUTOSAVES senaste finns kvar,
+// så att man kan gå tillbaka 1, 2 eller 3 dagar från Load game.
+export const AUTOSAVES = 3;
+export const autoKey = (n) => slotKey(n) + '-auto';
 
 // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
 function savedPremises() {

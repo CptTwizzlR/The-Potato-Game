@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { STATIONS, SAVE_KEY, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR } from './config.js';
+import { STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR } from './config.js';
 
 // crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -105,7 +105,31 @@ export function save() {
 }
 
 export function clearSave() {
-  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* lagring saknas */ }
+  try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(autoKey(SLOT)); } catch (e) { /* lagring saknas */ }
+}
+
+// ---------- daglig autosparning ----------
+// Listan ligger under en egen nyckel per sparplats, nyast först: [{ day, money, at, s }].
+export function autosaves(n) {
+  try { const a = JSON.parse(localStorage.getItem(autoKey(n))); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+// Körs när en ny speldag börjar, efter hyran: sparar dagens startläge.
+export function autosave() {
+  const day = Math.floor(G.time / DAY_LENGTH) + 1;
+  let list = [{ day, money: G.money, at: Date.now(), s: JSON.parse(JSON.stringify(G)) }, ...autosaves(SLOT).filter((a) => a.day < day)].slice(0, AUTOSAVES);
+  while (list.length) { // blir lagringen full sparas färre dagar hellre än inga
+    try { localStorage.setItem(autoKey(SLOT), JSON.stringify(list)); return; } catch (e) { list = list.slice(0, -1); }
+  }
+}
+// Lägger en autosparning som sparplatsens vanliga sparning. Dagar efter den tas bort, så att listan stämmer med tiden.
+export function restoreAutosave(n, day) {
+  const all = autosaves(n), a = all.find((x) => x.day === day);
+  if (!a) return false;
+  try {
+    localStorage.setItem(slotKey(n), JSON.stringify(a.s));
+    localStorage.setItem(autoKey(n), JSON.stringify(all.filter((x) => x.day <= day)));
+    return true;
+  } catch (e) { return false; }
 }
 
 // Lokal sessionsstatus som inte sparas (kamera, öppen panel, vald station).

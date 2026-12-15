@@ -31,7 +31,9 @@ export function fitStationCol(s) {
   if (i >= 0) COL.splice(i, 1);
   s.col = null;
   if (s.d.id === 'salj') return; // säljbordet och skåpbilen har egna hinder
-  s.g.updateMatrixWorld(true);
+  // uppdatera från roten: linjens grupp har inte fått sin matris än när stationen byggs (innan första bildrutan)
+  let root = s.g; while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
   let b = null;
   s.g.traverse((o) => {
     if (!o.isMesh || o === s.surfG) return;

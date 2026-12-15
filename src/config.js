@@ -204,6 +204,9 @@ export const START_STORAGE = ['sack', 'sack', 'sack']; // förvaringen man börj
 // Kryddan står som burkar i smakens färg på kryddhyllor. En burk rymmer SPICE_JAR portioner.
 // jars = så många burkar hyllan rymmer, w = bredd i meter. Hyllorna ställs automatiskt på fasta platser (PLACE.spice).
 export const SPICE_JAR = 10;
+// Otto 2026-12-15: kryddstationen har flera kryddkar framme på bänken. Man stegar mellan dem med 1/2/3 eller styrkorset,
+// och det valda karet är det som kryddar. Varje kar rymmer CONSUME.hopper portioner av en smak.
+export const SPICE_TUBS = 3;
 export const SPICE_RACKS = {
   small: { n: 'Spice shelf', d: 'A small wall shelf for seasoning jars.', jars: 10, price: 30, w: 1.0 },
   rack: { n: 'Spice rack', d: 'A tall rack with four shelves of jars.', jars: 24, price: 110, w: 1.4 },

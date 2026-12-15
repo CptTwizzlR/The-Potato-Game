@@ -6,6 +6,7 @@ import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ } from './config.js';
 import { setTier } from './machines.js';
 import { buildTools, buildPackTable } from './benchfx.js';
+import { buildSpiceDisplay } from './spicedisplay.js';
 import { lineRecipe } from './recipes.js';
 import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
@@ -390,6 +391,7 @@ function buildBench(s) {
   // Otto: inga låtsaspotatisar på kontrollbordet, bara de riktiga syns
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
+  if (id === 'krydd') buildSpiceDisplay(s); // Otto: skylt och behållare som visar vad som ligger i trumman
 }
 
 // IN-yta till vänster och OUT-yta till höger om bänken (Otto). Modellen växer med nivån:

@@ -53,14 +53,32 @@ const stationSkill = (s) => SKILL_OF_STATION[s.k];
 // Kryddtrumman tar en portion ur behållaren per påse. Behållaren har en smak åt gången.
 export const spiceOf = (f) => (G.stock.spice && G.stock.spice[f]) || 0;
 // Otto 2026-12-14: smaken kommer från det som ligger i trumman. Tom trumma ger osaltade chips, linjen stannar inte.
-export const spiceOk = (s) => { const h = s.data.hop; return !!h && h.n > 0; };
+// Otto 2026-12-15: flera kryddkar på bänken, det valda (s.data.sel) är det som kryddar.
+export const tubOf = (s) => s.data.tubs[s.data.sel] || { f: null, n: 0 };
+export const spiceOk = (s) => tubOf(s).n > 0;
+// Karet som en burk hälls i: ett kar med samma smak, annars det valda om det är tomt, annars första tomma.
+// Är alla fulla av andra smaker byts det valda karets krydda (den gamla går tillbaka till hyllan).
+export function pourTub(s, f) {
+  const T = s.data.tubs;
+  let i = T.findIndex((x) => x.f === f && x.n > 0);
+  if (i < 0) i = tubOf(s).n <= 0 ? s.data.sel : T.findIndex((x) => x.n <= 0);
+  return i < 0 ? s.data.sel : i;
+}
+// Stega mellan karen (1/2/3 eller styrkorset). Bara vid chipslinjens kryddstation.
+export function pickTub(s, i) {
+  if (!s || s.k !== 4 || productOf(s.line.i) !== 'chips') return;
+  const n = s.data.tubs.length;
+  s.data.sel = ((i % n) + n) % n;
+  save();
+}
 // Next 24: kryddan hämtas som en burk från kryddhyllan (Q) och hälls i trumman (håll E).
 // Burken man bär sparas på spelaren, så att den finns kvar efter omladdning.
 export const jarOf = () => me().jar || null;
 // Vilken krydda påfyllningen tar: den i burken man bär, om trumman inte redan är full av den.
 export function refillFlavor(s) {
-  const j = jarOf(), h = s.data.hop;
+  const j = jarOf();
   if (!j || j.n <= 0) return null;
+  const h = s.data.tubs[pourTub(s, j.f)];
   return h.f !== j.f || h.n < CONSUME.hopper ? j.f : null;
 }
 // Den krydda man borde hämta till en linje: linjens valda smak om den finns på hyllan, annars den man har mest av.
@@ -153,19 +171,21 @@ export function serviceKind(s) {
 function service(s, dt) {
   const kind = serviceKind(s);
   if (!kind) { s.svc = 0; return; }
+  s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
   P.stamp = P.stamp || 0.25;
   s.svc = (s.svc || 0) + (dt * workSpeed()) / (kind === 'refill' ? CONSUME.refillHold : CONSUME.serviceHold);
   if (s.svc < 1) return;
   s.svc = 0;
   if (kind === 'refill') {
-    const j = jarOf(), f = j.f, h = s.data.hop, want = planOf(s.line.i).flavor;
+    const j = jarOf(), f = j.f, i = pourTub(s, f), h = s.data.tubs[i];
     const back = h.f !== f && h.n ? h.n : 0, old = h.f;
     if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka på hyllan
     const n = Math.min(CONSUME.hopper - h.n, j.n);
     j.n -= n; h.n += n;
+    s.data.sel = i; // karet man fyllde blir det valda
     if (j.n <= 0) me().jar = null;
     const left = j.n > 0 ? ` ${j.n} servings left in the jar.` : ' The jar is empty.';
-    toast(`Filled the drum with ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper}).${left}${back ? ` The ${FLAVORS[old].n} that was in it went back on the shelf.` : ''}${f !== want && !FLAVORS[want].none ? ` The chips get ${FLAVORS[f].n} now, not ${FLAVORS[want].n}.` : ''}`);
+    toast(`Filled tub ${i + 1} with ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper}).${left}${back ? ` The ${FLAVORS[old].n} that was in it went back on the shelf.` : ''}`);
   } else if (kind === 'oil') {
     G.stock.oil--; s.data.oil = 0; s.data.filters = 0; toast('Fresh oil in the fryer');
   } else {
@@ -173,12 +193,6 @@ function service(s, dt) {
     toast(`Oil filtered (${s.data.filters}/${CONSUME.maxFilters} before it must be changed)`);
   }
   save();
-}
-
-// Kryddstationens färg följer kryddan linjen är inställd på.
-function tintSeasoner(li) {
-  const k = lines[li] && lines[li].st[4], c = FLAVORS[planOf(li).flavor].c;
-  if (k) { if (k.band) k.band.material.color.set(c); if (k.shaker) k.shaker.material.color.set(c); }
 }
 
 export function breakPart(s, part) {
@@ -370,6 +384,11 @@ export const loose = []; // föremål som ligger fritt på golvet
 // Next 26: varor efter steg 1 hör till sin produkt. li = linjen man lägger på (potatis passar alla linjer).
 const fitsLine = (it, li) => li === undefined || it.stage <= 1 || itemProduct(it) === productOf(li);
 const handHas = (stage, li) => session.carry.findIndex((it) => it.stage === stage && fitsLine(it, li));
+// Otto 2026-12-15: chips som kom ut osaltade (tom trumma) kan läggas tillbaka i kryddstationen och kryddas igen.
+export const reseason = (it, s) => s.k === 4 && it.stage === 4 && it.fl === UNSALTED && !(it.r && it.r.product) && productOf(s.line.i) === 'chips';
+// Passar varan på den här stationen: föregående steg på rätt linje, eller osaltade chips vid kryddstationen.
+export const fitsStation = (it, s) => (it.stage === s.k - 1 && fitsLine(it, s.line.i)) || reseason(it, s);
+const handFor = (s) => session.carry.findIndex((it) => fitsStation(it, s));
 // Receptet en vara får när den läggs på en linje: linjens produkt, eller chips med linjens plan.
 const itemRecipe = (li, v) => PRODUCT_RECIPES[productOf(li)] || recipeFor({ ...planOf(li), variety: v || planOf(li).variety });
 // Otto 2026-12-15: kryddburken man bär räknas mot inventoryt (en plats).
@@ -377,6 +396,11 @@ export const carried = () => session.carry.length + (me().jar ? 1 : 0);
 const invFull = () => carried() >= carryCap();
 function toHand(it) { session.carry.push(it); }
 // Sortera själv (Otto): på bänken läggs den bästa först, på golvet släpps den sämsta först.
+function takeFor(s) {
+  let i = -1;
+  session.carry.forEach((it, k) => { if (fitsStation(it, s) && (i < 0 || it.q > session.carry[i].q)) i = k; });
+  return i < 0 ? null : session.carry.splice(i, 1)[0];
+}
 function takeFromHand(stage, li) {
   let i = -1;
   session.carry.forEach((it, k) => { if (it.stage === stage && fitsLine(it, li) && (i < 0 || it.q > session.carry[i].q)) i = k; });
@@ -495,9 +519,10 @@ function qAction(s, mode, look, aim) {
       layoutBench(s); return;
     }
     // lägg varan på bänken. Med handverktyg får flera plats innan man börjar veva.
-    if (put && handHas(s.k - 1, s.line.i) >= 0 && (!s.busy || (s.prog === 0 && !s.frying && 1 + s.more.length < toolBatch(s)))) {
-      while (handHas(s.k - 1, s.line.i) >= 0) {
-        const it = takeFromHand(s.k - 1, s.line.i);
+    if (put && handFor(s) >= 0 && !spiceOk(s) && session.carry.every((it) => !fitsStation(it, s) || reseason(it, s))) return toast('Those chips are unsalted because the drum was empty. Fill the drum first: take a jar from the spice shelf with Q and hold E here.');
+    if (put && handFor(s) >= 0 && (!s.busy || (s.prog === 0 && !s.frying && 1 + s.more.length < toolBatch(s)))) {
+      while (handFor(s) >= 0) {
+        const it = takeFor(s);
         it.inside = true; if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; }
         if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
         if (1 + s.more.length >= toolBatch(s)) break;
@@ -506,13 +531,13 @@ function qAction(s, mode, look, aim) {
     }
     // bänken är upptagen: lägg på IN-ytan till vänster om den finns (Otto)
     const pin = s.pin || (s.pin = []);
-    if (put && handHas(s.k - 1, s.line.i) >= 0 && pin.length < inCap(s)) {
+    if (put && handFor(s) >= 0 && pin.length < inCap(s)) {
       let n = 0;
-      while (handHas(s.k - 1, s.line.i) >= 0 && pin.length < inCap(s)) { const it = takeFromHand(s.k - 1, s.line.i); it.inside = true; if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; } pin.push(it); n++; }
+      while (handFor(s) >= 0 && pin.length < inCap(s)) { const it = takeFor(s); it.inside = true; if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; } pin.push(it); n++; }
       layoutPin(s); toast(`Put ${n} on the IN table (${pin.length}/${inCap(s)}). They go in when the bench is free.`); return;
     }
-    if (put && handHas(s.k - 1, s.line.i) < 0 && handHas(s.k - 1) >= 0) return toast(`That belongs on a ${PRODUCTS[itemProduct(c[handHas(s.k - 1)])].n.toLowerCase()} line. This line makes ${PRODUCTS[productOf(s.line.i)].n.toLowerCase()}.`);
-    if (put && handHas(s.k - 1, s.line.i) >= 0 && s.busy) return toast(inCap(s) ? 'The IN table is full.' : 'The bench is busy. Buy an IN table under Ordering to queue more.');
+    if (put && handFor(s) < 0 && handHas(s.k - 1) >= 0) return toast(`That belongs on a ${PRODUCTS[itemProduct(c[handHas(s.k - 1)])].n.toLowerCase()} line. This line makes ${PRODUCTS[productOf(s.line.i)].n.toLowerCase()}.`);
+    if (put && handFor(s) >= 0 && s.busy) return toast(inCap(s) ? 'The IN table is full.' : 'The bench is busy. Buy an IN table under Ordering to queue more.');
   }
   if (put && s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
     let n = 0;
@@ -522,7 +547,7 @@ function qAction(s, mode, look, aim) {
   if (s && s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) { // maskin utan band: IN- och OUT-borden
     if (pick && s.out.length && !invFull()) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return; }
     let n = 0;
-    if (put) for (let i = c.length - 1; i >= 0; i--) { if (c[i].stage !== s.k - 1 || !fitsLine(c[i], s.line.i) || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; }
+    if (put) for (let i = c.length - 1; i >= 0; i--) { if (!fitsStation(c[i], s) || (reseason(c[i], s) && !spiceOk(s)) || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; }
     if (n) { layoutIn(s); toast(`Put ${n} on the IN table`); return; }
   }
   if (pick && s && s.k === 0 && isAuto(s) && !hasBelt(s.line) && s.out.length) { // intagsmaskinens OUT-bord
@@ -869,8 +894,8 @@ function spawnPotato(line, hand) {
 // Kryddningen (Otto 2026-12-14): det som ligger i trumman bestämmer smaken. Är trumman tom blir chipsen osaltade.
 // En ny kombination är ett upptäckt recept.
 function seasonItem(s, it) {
-  const h = s.data.hop, f = h && h.n > 0 ? h.f : UNSALTED;
-  if (h && h.n > 0) h.n--;
+  const h = tubOf(s), f = h.n > 0 ? h.f : UNSALTED; // det valda karet
+  if (h.n > 0) h.n--;
   const base = it.r ? partsOf(it.r) : planOf(s.line.i);
   it.r = recipeFor({ ...base, flavor: f }); it.fl = f;
   if (!owns(it.r.id)) discover(it.r);
@@ -1321,6 +1346,8 @@ export function act(type, a = {}) {
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
     case 'q': qAction(s, a.mode, a.look, a.aim); break;
+    case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
+    case 'step': if (s && s.k === 4) pickTub(s, s.data.sel + a.d); break; // styrkorset vänster/höger
     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
       const line = a.line;
       if (!packable(line)) { resetPack(line); return; }
@@ -1409,7 +1436,6 @@ export function act(type, a = {}) {
       const l = G.lines[a.line];
       if (!l || !owns(a.id)) return;
       l.recipe = a.id; l.plan = partsOf(recipeById(a.id));
-      tintSeasoner(a.line);
       toast(`Line ${a.line + 1} is set up for ${recipeById(a.id).n}`); save(); break;
     }
     case 'plan': { // Otto 2026-12-14: ställ in en del av linjens plan (potatis, snitt, fritering, krydda, påse)
@@ -1418,7 +1444,6 @@ export function act(type, a = {}) {
       const v = a.k === 'flavor' ? +a.v : a.v;
       if (!partOpen(a.k, v) && !(a.k === 'flavor' && FLAVORS[v] && FLAVORS[v].none)) return;
       l.plan = { ...planOf(a.line), [a.k]: v };
-      tintSeasoner(a.line);
       const r = recipeFor(l.plan);
       toast(owns(r.id) ? `Line ${a.line + 1} is set up for ${r.n}` : `Line ${a.line + 1} is set up for something new. Make a bag to discover it!`); save(); break;
     }

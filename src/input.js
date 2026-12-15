@@ -4,6 +4,8 @@ import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
 import { act, crankTool, parcels } from './logic.js';
+import { productOf } from './products.js';
+import { showSpicePick } from './spicepick.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -44,6 +46,13 @@ export function initInput() {
     // Q plockar upp och lägger ned. Handkontrollen (Otto): L2 (PadPick) sköter stationerna som förut,
     // L1 (PadDrop) plockar upp eller lägger ned exakt det man tittar på.
     const qk = e.code === 'KeyQ' ? '' : e.code === 'PadPick' ? 'station' : e.code === 'PadDrop' ? 'look' : null;
+    // Otto 2026-12-15: vid kryddstationen väljer siffertangenterna kryddkar (1, 2, 3), d-paden ◀ ▶ stegar mellan dem.
+    if (st && st.k === 4 && productOf(st.line.i) === 'chips' && !session.panel) {
+      const dig = /^Digit([1-9])$/.exec(e.code), step = e.code === 'PadNext' ? 1 : e.code === 'PadPrev' ? -1 : 0;
+      if (dig && +dig[1] <= st.data.tubs.length) act('pick', { s: st, i: +dig[1] - 1 });
+      else if (step) act('step', { s: st, d: step });
+      if (dig || step) showSpicePick(st);
+    }
     if (qk !== null && !session.panel) {
       if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
       else act('q', { s: st, mode: qk || undefined, look: session.look, aim: session.aim });

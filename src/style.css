@@ -289,3 +289,11 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #start .slots .autos button.auto{min-height:28px;font-size:13px;padding:2px 8px;text-align:left;align-self:stretch}
 #start .slots .auto-none{margin-left:10px;font-size:12px}
 #start .slots .autos button.auto span{display:inline;font-weight:400}
+/* Otto 2026-12-15: väljaren vid stationerna (pick.js), det valda visas störst */
+#pick{position:fixed;left:50%;bottom:22%;transform:translateX(-50%);display:flex;gap:18px;align-items:flex-end;pointer-events:none;opacity:0;transition:opacity .25s;z-index:30}
+#pick.show{opacity:1}
+#pick .cp{width:96px;padding:8px 8px 6px;border-radius:10px;background:rgba(20,22,26,.82);border:2px solid #444;text-align:center;color:#b9b6ac;transform:scale(.85);transform-origin:bottom center;transition:transform .2s,border-color .2s}
+#pick .cp.on{transform:scale(1.45);border-color:#f6c418;color:#f3f1ea}
+#pick .cp svg{width:100%;display:block}
+#pick .cp b{display:block;font-size:14px;margin-top:2px}
+#pick .cp small{display:block;font-size:11px;opacity:.7}

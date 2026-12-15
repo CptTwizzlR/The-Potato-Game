@@ -1,13 +1,16 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR } from './config.js';
+import { STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
 
 // crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
 // Next 15: kryddbehållaren (hop) i kryddtrumman och oljans slitage (oil 0–1) i fritösen
 const consumables = (l) => {
   const k = l.st[4], f = l.st[3];
-  if (!k.hop) k.hop = { f: 0, n: CONSUME.hopper };
+  // Otto 2026-12-15: flera kryddkar (tubs), sel = det valda. Gamla sparningar: trummans innehåll blir kar 1.
+  if (!k.tubs) { k.tubs = [k.hop || { f: 0, n: CONSUME.hopper }]; k.sel = 0; delete k.hop; }
+  while (k.tubs.length < SPICE_TUBS) k.tubs.push({ f: null, n: 0 });
+  if (!(k.sel >= 0 && k.sel < k.tubs.length)) k.sel = 0;
   if (f.oil === undefined) { f.oil = 0; f.filters = 0; }
   return l;
 }; // belt: har linjen transportband

@@ -761,7 +761,7 @@ function renderMenu() {
   const ns = JSON.stringify(['m', confirmReset, SLOT]);
   if (ns === sig) return; sig = ns;
   $('pBody').innerHTML = `<h2>Menu</h2><p class="dim">The game saves itself every few seconds in slot ${SLOT}.</p>` +
-    '<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="slots">Save and switch slot</button>' +
+    '<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to menu</button>' +
     `<button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
 }
 function renderPanel() {
@@ -785,6 +785,7 @@ export function initUI() {
     if (a === 'line') act('line');
     if (a === 'pot') act('buyPotatoes', { i: v, variety: buyVar });
     if (a === 'var') buyVar = b.dataset.t;
+    if (a === 'savenow') { save(); confirmReset = false; toast(`Game saved in slot ${SLOT}`); }
     if (a === 'slots') { save(); location.reload(); return; }
     if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
     if (a === 'sellto') act('sellTo', { b: b.dataset.t });

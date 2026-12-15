@@ -110,7 +110,7 @@ Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet l�
 Otto 2026-12-12: man ska kunna ha tre olika sparningar.
 - [x] Tre sparplatser. Startskärmen visar varje plats med dag, kassa, lokal, klass och sålda påsar, eller "Empty".
 - [x] Byte av plats laddar om spelet med den platsens sparning. En plats kan raderas (klicka två gånger).
-- [x] Spelet sparar automatiskt i vald plats. På datorn (Finances) finns "Save and switch slot". Konkurs och "Start over" rensar bara den egna platsen.
+- [x] Spelet sparar automatiskt i vald plats. I Esc-menyn finns "Save" (manuell sparning) och "Save and exit to menu". Konkurs och "Start over" rensar bara den egna platsen.
 - [x] Daglig autosparning (Otto 2026-12-15): varje ny speldag sparas en kopia per plats (`autoKey`, `AUTOSAVES = 3`). Under Load game kan man gå tillbaka till början av någon av de tre senaste dagarna (klicka två gånger). Dagar efter den laddade tas bort.
 - [x] Tidigare sparningar hamnar i plats 1.
 - **Klart när:** man kan ha tre företag igång och växla mellan dem utan att något skrivs över.

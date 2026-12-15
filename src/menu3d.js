@@ -21,7 +21,7 @@ export function startMenu3D(host) {
 
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
-  cam.position.set(0, 0.25, 7.6); cam.lookAt(0, 0, 0);
+  cam.position.set(0.35, 0.3, 9.4); // utzoomat, och scenen hamnar lite åt vänster
 
   scene.add(new THREE.HemisphereLight(0x9fdcff, 0x1a1410, 0.3));
   const key = new THREE.DirectionalLight(0xffe2b8, 1.0); key.position.set(2.5, 2, 3); scene.add(key);
@@ -84,7 +84,8 @@ export function startMenu3D(host) {
     const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
     renderer.setSize(w, h, false); cam.aspect = w / h;
     // Smalt fönster: backa kameran så att ringarna får plats.
-    cam.position.z = cam.aspect < 0.8 ? 7.6 / Math.max(0.5, cam.aspect / 0.8) : 7.6;
+    const narrow = cam.aspect < 0.8; cam.position.z = narrow ? 7.6 / Math.max(0.5, cam.aspect / 0.8) : 9.4;
+    cam.position.x = narrow ? 0 : 0.35; cam.lookAt(cam.position.x, 0, 0);
     cam.updateProjectionMatrix();
   };
   if (import.meta.env.DEV) window.__menu = R; // felsökning: sätt __menu.t för att hoppa i sekvensen

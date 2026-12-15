@@ -36,11 +36,23 @@ function makeArm(side, tool) {
 }
 
 // Skalaren: ett snurrande sågblad. Kniven: ett brett blad som skär lodrätt.
+// Y-skalare som i köket (Otto: "tydligare att det är en skalare"): orange handtag, två skänklar
+// och ett lodrätt blad med skåra som dras upp och ned över den snurrande potatisen.
 function peelerTool() {
   const g = new THREE.Group();
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.22, 12), steel); stem.rotation.z = Math.PI / 2; stem.position.x = 0.2; g.add(stem);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.025, 28), steel); disc.rotation.z = Math.PI / 2; disc.position.x = 0.32; g.add(disc);
-  g.userData.spin = disc; g.userData.reach = 0.34;
+  const orange = new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.45 });
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.22, 16), orange); grip.rotation.z = Math.PI / 2; grip.position.x = 0.2; g.add(grip);
+  for (const sy of [1, -1]) { // skänklarna i ett Y
+    const prong = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.035, 0.035), orange);
+    prong.position.set(0.38, sy * 0.075, 0); prong.rotation.z = sy * 0.62; g.add(prong);
+  }
+  const blade = new THREE.Group(); blade.position.x = 0.47; g.add(blade);
+  for (const sx of [-0.022, 0.022]) { // två stållister med skåran emellan
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.05), steel); bar.position.x = sx; blade.add(bar);
+  }
+  for (const sy of [0.15, -0.15]) { const pin = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), black); pin.position.y = sy; blade.add(pin); }
+  g.scale.setScalar(1.4); // större så att den syns i utzoomad bild
+  g.userData.blade = blade; g.userData.reach = 0.5 * 1.4;
   return g;
 }
 function knifeTool() {
@@ -71,7 +83,7 @@ const seg = (t, a, b) => ease((t - a) / (b - a));
 export function createArms(scene) {
   // Armarna står utanför bild till vänster och höger och sträcker sig in mellan ringarna.
   const L = makeArm(-1, peelerTool()), Rt = makeArm(1, knifeTool());
-  L.root.position.set(-2.75, -0.55, -0.35); Rt.root.position.set(2.75, -0.55, -0.35);
+  L.root.position.set(-2.45, -0.35, 0.2); Rt.root.position.set(3.1, -0.55, -0.35); // vänster lägre: tydlig armbåge
   scene.add(L.root, Rt.root);
 
   // Skalflagor (bruna) och chipsskivor.
@@ -84,7 +96,7 @@ export function createArms(scene) {
   const chipMat = new THREE.MeshStandardMaterial({ color: 0xf3cf72, roughness: 0.6, emissive: 0x3a2a08 });
   const chipGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.02, 20);
   const chips = [];
-  const rest = (arm) => tmp.set(arm.side * 2.35, 1.15, 0.1).clone();
+  const rest = (arm) => tmp.set(arm.side * 3.2, 1.7, 0.1).clone();
   const target = new THREE.Vector3();
   let lastCut = -1, lastCycle = -1;
 
@@ -100,14 +112,13 @@ export function createArms(scene) {
 
     // Vänster arm: in 2–3.5, skalar 3.5–7.5, ut 7.5–9.
     const inL = seg(c, 2, 3.5) * (1 - seg(c, 7.5, 9));
-    target.set(p.x - 0.62 * s, p.y + Math.sin(t * 9) * 0.04, p.z + 0.05);
+    target.set(p.x - 0.6 * s, p.y + Math.sin(t * 3.2) * 0.26 * s * Math.min(1, seg(c, 3.2, 3.8)), p.z + 0.05); // skalaren drar upp och ned
     aim(L, rest(L).lerp(target, inL));
-    L.wrist.children[1].userData.spin.rotation.x += dt * 30;
     if (c > 3.5 && c < 7.5) {
       spin = 9;
       for (let k = 0; k < 4; k++) { // skalflagor sprutar ut från bladet
         const i = fNext++ % FL; fLife[i] = 1.2;
-        fPos[i * 3] = target.x + 0.05; fPos[i * 3 + 1] = target.y; fPos[i * 3 + 2] = target.z;
+        fPos[i * 3] = target.x + 0.02; fPos[i * 3 + 1] = target.y; fPos[i * 3 + 2] = target.z;
         fVel[i].set(-0.6 - Math.random() * 1.2, (Math.random() - 0.3) * 1.6, (Math.random() - 0.5) * 1.4);
       }
     }

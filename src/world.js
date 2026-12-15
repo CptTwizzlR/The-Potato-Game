@@ -1,7 +1,7 @@
 // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
 import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
-import { addCollider, COL } from './collision.js';
+import { addCollider, COL, fitStationCol } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ } from './config.js';
 import { setTier } from './machines.js';
@@ -279,7 +279,7 @@ export function buildLine(i) {
   for (const a of [-1, 1]) box(0.05, 0.1, td, rim, CRATE_X + a * (tw / 2 - 0.025), ty + 0.08, 0, g);
   // Otto: ingen osynlig vägg längs hela linjen. Bara lådan, borden/maskinerna och bandet (om det finns) stoppar.
   addCollider(CRATE_X - 1.25, CRATE_X + 1.25, z - 1.05, z + 1.05);
-  for (const x of STATION_X.slice(0, 6)) addCollider(x - 0.8, x + 0.8, z - 0.9, z + 1.4); // IN- och OUT-ytorna får egna i buildSurf
+  // Stationernas hinder räknas fram ur det som står där (fitStationCol), IN- och OUT-ytorna får egna i buildSurf.
   line.beltCol = [BELT_START - 0.1, BELT_END + 0.5, z - 0.45, z + 0.45];
 
   // packbord för kartonger bredvid lådan (Next 7). Kartongerna i lagret staplas bredvid.

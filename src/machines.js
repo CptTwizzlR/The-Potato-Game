@@ -5,7 +5,7 @@ import { M, mat, mesh, box, cyl, rnd } from './engine.js';
 import { FLAVORS } from './config.js';
 import { G } from './state.js';
 import { lineRecipe } from './recipes.js';
-import { addCollider } from './collision.js';
+import { addCollider, fitStationCol } from './collision.js';
 import { drawSign } from './world.js';
 import { loadModel, prepare } from './models.js';
 
@@ -91,7 +91,7 @@ const BUILDERS = {
     box(1.2, 1.5, 2.1, M(0x2b5fae), 1.6, 1.2, 0, van);
     box(0.05, 0.6, 1.8, M(0x9ec8e8, { metalness: 0.4, roughness: 0.1 }), 2.21, 1.55, 0, van);
     for (const x of [-1.3, 1.5]) for (const z of [-1.05, 1.05]) cyl(0.38, 0.38, 0.25, mat.blk, x, 0.38, z, van, 16).rotation.x = Math.PI / 2;
-    addCollider(s.x - 1.6, s.x + 2.9, s.z - 4.75, s.z - 2.45);
+    if (!s.vanCol) { s.vanCol = true; addCollider(s.x - 1.6, s.x + 2.9, s.z - 4.75, s.z - 2.45); } // bara en gång, även när nivån byts
   },
 };
 
@@ -155,6 +155,7 @@ export function setTier(s, t) {
   s.sp.length = 0; s.band = null; s.oil = null; s.door = null; s.parts = {}; s.mixer = null; s.hatchAct = null;
   if (t > 0) { s.mg = new THREE.Group(); s.g.add(s.mg); BUILDERS[s.d.id](s.mg, s); addHatch(s, s.mg); useMachineModel(s); }
   s.mp.visible = t === 0;
+  fitStationCol(s);
   if (s.busy && t > 0) { s.busy.g.visible = false; s.frying = false; s.t = 0; }
   drawSign(s);
 }
@@ -189,6 +190,7 @@ function useMachineModel(s) {
       if (o.material.name === 'Oil') s.oil = o;
       if (o.material.name === 'FlavorColor') { s.band = o; if (flavor !== null) o.material.color.setHex(flavor); }
     });
+    fitStationCol(s); // modellen är inte lika stor som den procedurella maskinen
     s.mixer = new THREE.AnimationMixer(root);
     const clip = (n) => g.animations.find((a) => a.name === n);
     // skåpbilen står parkerad, så hjulen ska inte snurra

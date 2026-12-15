@@ -320,6 +320,26 @@ Otto 2026-12-14: potatisen ska kunna bli mer än chips, till exempel pommes frit
 - [x] Alla tal (stationstider, värde, jästid, licenspris) i `config.js`.
 - **Klart när:** man kan låsa upp och köra minst pommes frites och potatisvodka som egna linjer och sälja dem på egna marknader.
 
+### Next 27 – Framtidsmaskiner (high-tech)
+Otto 2026-12-15: mer avancerade maskiner som känns futuristiska och tar fler potatisar åt gången, till exempel en laserskärare. Det ska finnas en motsvarighet för alla stationer. Byggs när Otto säger kör.
+- [ ] Ny maskinnivå efter Industrial (i spelet t.ex. "Hi-Tech"): händer → handverktyg → Used → New → Industrial → Hi-Tech. Den tar flera gånger fler potatisar per sats än Industrial, går fortare och ger lite bättre kvalitet.
+- [ ] Mycket dyr, låses upp i R&D (en egen nod per station i skill tree, Next 23) och kräver fabrikshallen (Next 5). Drar mer el per dag än andra maskiner.
+- [ ] Egen look: blankt stål och glas, blått eller cyan sken, skärmar med siffror och synliga strålar eller ånga, så att man ser skillnaden direkt.
+- [ ] Inspektion: optisk sorterare. Kameror och AI scannar varje potatis och luftdysor blåser bort ruttna och gröna, med ultraljudstvätt.
+- [ ] Skalning: laserskalare. Potatisarna snurrar i en laserstråle som bränner bort skalet, nästan inget spill.
+- [ ] Skivning: laserskärare (Ottos exempel). Laserstrålar skär hela potatisar i perfekt lika tjocka skivor, flera i taget, och snittet (tunt, räfflat) ställs in på skärmen.
+- [ ] Fritering: vakuumfritös med induktion. Lägre temperatur och sensorer som lyfter i exakt rätt ögonblick, så chipsen aldrig bränns. Oljan filtreras automatiskt (Next 15).
+- [ ] Kryddning: elektrostatisk kryddare. Kryddan laddas så att den fastnar jämnt på varje chip, går åt mindre krydda per påse. Fylls på automatiskt från kryddhyllan (Next 24).
+- [ ] Påsning: robotarmar som fyller, svetsar och kontrollerar flera påsar samtidigt, med kamera som sorterar bort dåliga påsar.
+- [ ] Kartong: robotarm som packar kartonger och lastar pall.
+- [ ] Försäljning: självkörande skåpbil som kör ut och säljer själv (Next 20), eller drönarleverans.
+- [ ] Transportband: magnetband (svävande lameller) som går snabbare än vanligt band.
+- [ ] Pommes frites (Next 26): vattenstråleskärare för stavarna och kryotunnel med flytande kväve för frysningen.
+- [ ] Vodka (Next 26): tryckkokare med automatisk enzymdosering, bioreaktor som jäser på 1 speldag i stället för 2, vakuumkolonn för destilleringen och robotlinje för buteljeringen.
+- [ ] Haverier är sällsynta men dyra: egna reservdelar som laserdiod, lins, sensor och kretskort (Next 4). Efter bytet måste maskinen kalibreras med ett kort moment vid stationen.
+- [ ] Alla tal (sats, fart, kvalitet, pris, el, delar) i `config.js`.
+- **Klart när:** varje station, även pommes frites- och vodkastationerna, har en Hi-Tech-maskin som går att låsa upp och köpa, tar märkbart fler potatisar åt gången än Industrial och ser och låter futuristisk.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -425,3 +445,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-14: Next 24 klar: kryddan står som burkar i smakens färg (en burk = 10 portioner) på kryddhyllor längs framväggen (src/storeroom.js, SPICE_RACKS/SPICE_JAR i config). Man börjar med en liten hylla (10 burkar) och köper fler under Ordering → Equipment; kryddbeställningar spärras när hyllorna är fulla. Q vid hyllan tar en burk (Q igen byter smak, efter sista ställs den tillbaka), håll E vid kryddtrumman häller i den; burken sparas på spelaren. Förrådsrummet (ANNEX: $450, hyra $20/dag) byggs bakom en dörr i högra gaveln och ger 3 platser till för potatisförvaring och 4 för kryddhyllor; det följer med vid flytt. Inventory visar vad som ligger var. Dörrhålet skärs ur skjulets väggar med clipping-plan (clipShell i world.js).
 - 2026-12-14: Next 23 klar: forskningsträdet i R&D är en graf (src/tree.js) med noder som rutor och böjda linjer mellan dem. Panorera genom att dra, zooma med hjulet eller +/−/Fit; handkontrollen flyttar mellan noderna med styrkorset, panorerar med höger spak och zoomar med L2/R2. Noderna är låsta (grå), kan låsas upp (lyser) eller upplåsta (fyllda); första klicket väljer, andra låser upp. Grenarna kräver föräldern (t.ex. Crinkle cut efter Thin cut). Upptäckta recept är egna noder under delarna, kopplade med streckade linjer till snitt, krydda, sort, fritering och påse; okända kända recept syns som ??? med sin bonus. Bonusar i DISCOVERY (extra poäng i G.bonusPts, pengar, högre pris) och en poäng var femte upptäckt. Placeringen i TREE_MAP.
 - 2026-12-14: Next 26 klar: varje linje gör en produkt (`G.lines[].product`): chips, Frozen fries eller Potato vodka. Produkten väljs under Production när linjen är tom, och stationerna får nya namn och steg (`PRODUCTS` i config, src/products.js). Pommes frites: stavskärning, förfritering (kortare ideal), frysning, 2,5 kg-påsar till restauranger. Vodka: kokning och mos, jäskar på fritösens plats (fyll med upp till 12 hinkar, håll E för att försegla, jäser 2 speldagar och sparas i `st[3].tank`), destillering, buteljering. Fries låses upp i R&D (Slicing 3), vodka i R&D (Frying 4) plus bränneritillstånd för $2 500 under Production. Båda har egen marknad (600 påsar och 120 flaskor per dag), egna köpare utanför chipsköparna, följer potatisindexet men inte chipsnyheterna. Egna 3D-föremål i src/productfx.js. Stationerna använder ännu chipsens maskinmodeller.
+- 2026-12-15: Roadmap (Otto): nytt Next 27 Framtidsmaskiner (Hi-Tech-nivå efter Industrial för alla stationer, t.ex. laserskärare, som tar fler potatisar åt gången).

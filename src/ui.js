@@ -853,8 +853,8 @@ function goal() {
   const st = G.lines[0].st, machines = G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
-    ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Sell the bags at the sales table (station 7).'
-    : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Sell the bags at the sales table (station 7).'];
+    ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Put the bags on the sales table (station 7) and customers come to buy them.'
+    : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Put the bags on the sales table (station 7) and customers come to buy them.'];
   if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Ordering → Equipment on the office computer. It is placed along the back wall.`];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket on the office computer (Ordering → Equipment).`];
   const canUnlock = SKILL_TREE.some((n) => !nodeBlock(n) && G.money >= price(n.price));
@@ -1012,10 +1012,10 @@ function stationPrompt(s) {
     return `${check}${toolWear(s)}${tail}${cbar}`;
   }
   if (s.k === 6) {
-    const n = s.line.crate.length, sum = crateValue(s.line.crate);
+    const n = s.line.crate.length;
     const q = fit ? `<b>Q</b> put ${fit} bag${fit > 1 ? 's' : ''} on the sales table` : '';
     const cw = customersWaiting(s.line), cust = `<br><span class="dim">${G.lines[s.line.i].crateMode === 'pack' ? 'Kept for cartons: no customers come' : cw ? `${cw} customer${cw > 1 ? 's' : ''} in the queue, they buy the bags themselves` : 'Customers come in through the loading door and buy bags here. Better quality brings more of them.'}</span>`;
-    return (n ? `${q}${q ? sep : ''}<b>Hold E</b> sell all ${n} bags to the shops: ${money(sum)}${tail}${bar}` : (q || 'The sales table is empty') + tail) + cust;
+    return (q || (n ? `${n} bag${n > 1 ? 's' : ''} on the sales table` : 'The sales table is empty')) + tail + cust;
   }
   if (belt) { // handarbete vid bandet: varorna kommer själva
     if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${svc}${tail}`;

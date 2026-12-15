@@ -43,10 +43,18 @@ export function startMenu3D(host) {
   // Fältet: en svag ljuskägla mellan ringarna och några tunna fältlinjer som glider upp och ned.
   const beamMat = new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.035, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 2.9, 48, 1, true), beamMat); scene.add(beam);
-  const waves = [];
-  for (let i = 0; i < 4; i++) {
-    const w = new THREE.Mesh(new THREE.TorusGeometry(1, 0.008, 6, 96), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    w.rotation.x = Math.PI / 2 - 0.22; w.userData.o = i / 4; scene.add(w); waves.push(w);
+  // Pulser (Otto: ringarna ska "skicka ut"): varje ring blixtrar till i takt och skickar en våg in mot
+  // potatisen och en krusning utåt i sitt eget plan. Två vågor per ring är i luften samtidigt.
+  const PULSE = 2.8; // sekunder mellan pulserna
+  const waveMat = () => new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const waves = [], ripples = [];
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 2; j++) {
+      const w = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 6, 96), waveMat());
+      w.rotation.x = Math.PI / 2 - 0.22; w.userData = { ring: i, o: j }; scene.add(w); waves.push(w);
+    }
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 96), waveMat());
+    r.material.side = THREE.DoubleSide; r.rotation.x = Math.PI / 2 - 0.22; r.userData = { ring: i }; scene.add(r); ripples.push(r);
   }
   // Gnistor som virvlar i fältet.
   const N = 140, pos = new Float32Array(N * 3), seed = [];
@@ -68,7 +76,7 @@ export function startMenu3D(host) {
     pot.remove(fallback); pot.add(wrap);
   });
 
-  R = { renderer, scene, cam, pot, rings, waves, sparks, pos, seed, glowTop, glowBot, beam, host, t: 0, last: performance.now(), raf: 0 };
+  R = { renderer, scene, cam, pot, rings, waves, ripples, sparks, pos, seed, glowTop, glowBot, beam, host, t: 0, last: performance.now(), raf: 0 };
   const fit = () => {
     const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
     renderer.setSize(w, h, false); cam.aspect = w / h;
@@ -85,20 +93,32 @@ export function startMenu3D(host) {
     const dt = Math.min(0.05, (now - R.last) / 1000); R.last = now; R.t += still ? dt * 0.15 : dt;
     const t = R.t;
     // Svävar: långsam gungning, snurr runt egen axel och en liten vickning.
-    pot.position.y = Math.sin(t * 1.3) * 0.12;
-    pot.rotation.y += dt * (still ? 0.1 : 0.55);
-    pot.rotation.x = Math.sin(t * 0.7) * 0.25; pot.rotation.z = Math.cos(t * 0.9) * 0.18;
-    const pulse = 0.85 + Math.sin(t * 3.1) * 0.15;
-    glowTop.intensity = 1.6 * pulse; glowBot.intensity = 1.6 * (1.7 - pulse);
-    rings.forEach((g, i) => { g.rotation.z = t * (i ? -0.3 : 0.3); g.position.y = (i ? -1.45 : 1.45) + Math.sin(t * 1.3 + i) * 0.02; });
-    haloMat.opacity = 0.1 + pulse * 0.06; beamMat.opacity = 0.025 + pulse * 0.015;
+    pot.position.y = Math.sin(t * 0.8) * 0.12;
+    pot.rotation.y += dt * (still ? 0.06 : 0.3);
+    pot.rotation.x = Math.sin(t * 0.4) * 0.22; pot.rotation.z = Math.cos(t * 0.5) * 0.16;
+    // Pulsen: ph = 0 när ringarna blixtrar, sedan klingar skenet av.
+    const ph = (t / PULSE) % 1, flash = Math.exp(-ph * 7), glow = 0.55 + flash * 1.6;
+    ringMat.color.setHex(CYAN).multiplyScalar(0.75 + flash * 1.4);
+    glowTop.intensity = glowBot.intensity = 1.6 * glow;
+    rings.forEach((g, i) => {
+      g.rotation.z = t * (i ? -0.15 : 0.15); g.position.y = (i ? -1.45 : 1.45) + Math.sin(t * 0.8 + i) * 0.02;
+      g.children[2].scale.setScalar(1 + flash * 0.08);
+    });
+    haloMat.opacity = 0.07 + flash * 0.3; beamMat.opacity = 0.02 + flash * 0.05;
     for (const w of waves) {
-      const k = (t * 0.35 + w.userData.o) % 1; // 0 = nedre ringen, 1 = övre
-      w.position.y = -1.4 + k * 2.8; const r = 1.0 - Math.sin(k * Math.PI) * 0.18; w.scale.set(r, r, r);
-      w.material.opacity = Math.sin(k * Math.PI) * 0.45;
+      const { ring, o } = w.userData, age = ((t / PULSE + o) % 2); // 0..2 pulser gammal
+      const k = Math.min(1, age / 1.4), e = 1 - Math.pow(1 - k, 2); // vågen bromsar in mot mitten
+      const y0 = ring ? -1.45 : 1.45; w.position.y = y0 * (1 - e * 0.95);
+      const r = 1.0 + Math.sin(k * Math.PI) * 0.12; w.scale.set(r, r, r);
+      w.material.opacity = age < 1.4 ? Math.pow(1 - k, 1.5) * 0.75 : 0;
+    }
+    for (const r of ripples) {
+      r.position.y = rings[r.userData.ring].position.y;
+      const k = Math.min(1, ph / 0.55), sc = 1.05 + k * 0.85; r.scale.set(sc, sc, sc);
+      r.material.opacity = (1 - k) * 0.35;
     }
     for (let i = 0; i < N; i++) {
-      const s = seed[i], a = s.a + t * s.s * 2, y = ((s.y + t * s.s * 0.25) % 1) * 2.8 - 1.4;
+      const s = seed[i], a = s.a + t * s.s * 1, y = ((s.y + t * s.s * 0.12) % 1) * 2.8 - 1.4;
       pos[i * 3] = Math.cos(a) * s.r; pos[i * 3 + 1] = y; pos[i * 3 + 2] = Math.sin(a) * s.r;
     }
     sparkGeo.attributes.position.needsUpdate = true;

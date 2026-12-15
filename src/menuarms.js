@@ -115,20 +115,22 @@ export function createArms(scene) {
   const chipGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.02, 20);
   const chips = [];
   const rest = (arm) => tmp.set(arm.side * 2.5, 1.25, 0.1).clone();
-  const target = new THREE.Vector3(), sinkTo = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  let flow = 0;
   let lastCut = -1, lastCycle = -1, x0 = 0, x1 = 0; // potatisens utsträckning i x när hackningen börjar
 
-  return function update(t, dt, pot, pmat) {
+  update.flow = () => flow;
+  return update;
+  function update(t, dt, pot, pmat) {
     const c = t % CYCLE, cyc = Math.floor(t / CYCLE), p = pot.position;
     if (cyc !== lastCycle) { lastCycle = cyc; lastCut = -1; if (pmat) pmat.color.copy(BROWN); }
     // 0–2 s: ny potatis faller in genom övre ringen och bromsar in i mitten (Otto: ringarna är
-    // start och slut på ett rör). 12.8–14 s: sista biten sugs ned genom nedre ringen.
+    // start och slut på ett rör). 12.8–14 s: sista biten åker på samma sätt ut genom nedre ringen.
     const k = Math.min(1, c / 2), drop = (1 - k) * (1 - k) * (1 - k) * 3.2; // snabbt in, mjukt stopp
-    const sink = seg(c, 12.8, 14);
-    p.y += drop - sink * 1.5;
+    const sk = Math.max(0, Math.min(1, (c - 12.8) / 1.2)), sink = sk * sk * sk * 4.8; // långsam start, sedan snabbt ut
+    p.y += drop - sink;
     const cuts = Math.max(0, Math.min(6, Math.floor((c - 9) / 0.6) + 1));
-    let s = 1 - seg(c, 13.3, 14); // krymper först när den är inne i ringen
-    pot.scale.setScalar(Math.max(0.001, s));
+    const s = 1; pot.scale.setScalar(1);
     let spin = 1;
     if (pmat) pmat.color.copy(BROWN).lerp(PEELED, seg(c, 3.6, 7.2)); // skalet försvinner medan armen skalar
 
@@ -170,19 +172,19 @@ export function createArms(scene) {
     }
     fGeo.attributes.position.needsUpdate = true;
     for (let i = chips.length - 1; i >= 0; i--) {
-      // Skivan glider ut en kort stund och sugs sedan i en virvel ned i nedre ringen.
+      // Skivan glider ut en kort stund, dras in mot rörets mitt och åker sedan rakt ned ut genom
+      // nedre ringen, som potatisen kom in uppifrån (Otto).
       const m = chips[i], u = m.userData; u.age += dt;
       if (u.age > 0.45) {
-        sinkTo.set(0, -1.45, 0).sub(m.position); const d = sinkTo.length();
-        sinkTo.normalize();
-        u.v.multiplyScalar(1 - dt * 2.2).addScaledVector(sinkTo, dt * (3 + u.age * 4));
-        u.v.x += -sinkTo.z * dt * 2.5; u.v.z += sinkTo.x * dt * 2.5; // virvel runt röret
-        m.scale.setScalar(u.s0 * Math.min(1, d / 0.7));
-        if (d < 0.12 || m.position.y < -1.5) { scene.remove(m); chips.splice(i, 1); continue; }
+        u.v.x += (-m.position.x * 7 - u.v.x * 3.5) * dt; u.v.z += (-m.position.z * 7 - u.v.z * 3.5) * dt; // in mot mitten
+        if (u.age > 0.9) u.v.y -= dt * (2 + (u.age - 0.9) * 9); else u.v.y *= 1 - dt * 3;
+        if (m.position.y < -4) { scene.remove(m); chips.splice(i, 1); continue; }
       } else u.v.multiplyScalar(1 - dt * 1.5);
       m.position.addScaledVector(u.v, dt);
       m.rotation.x += u.w.x * dt; m.rotation.y += u.w.y * dt;
     }
+    // Hur mycket fältet bär just nu (strålarna i menu3d.js lyser starkare): in, skivor ut, sista biten ut.
+    flow = Math.max(1 - k, chips.length ? 0.6 : 0, sk > 0 && sk < 1 ? 1 : 0);
     return spin;
-  };
+  }
 }

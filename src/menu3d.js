@@ -58,6 +58,18 @@ export function startMenu3D(host) {
     const r = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 96), waveMat());
     r.material.side = THREE.DoubleSide; r.rotation.x = Math.PI / 2 - 0.22; r.userData = { ring: i }; scene.add(r); ripples.push(r);
   }
+  // Strålar (Otto: "som ett magnetfält som bär potatisen"): ljusstrimmor skjuter från övre ringen
+  // ned mot mitten och från nedre ringen upp. De blir fler och starkare när något åker in eller ut.
+  const RAYS = 36, rays = [];
+  const rayGeo = new THREE.PlaneGeometry(0.03, 0.7);
+  for (let i = 0; i < RAYS; i++) {
+    const m = new THREE.Mesh(rayGeo, new THREE.MeshBasicMaterial({ color: 0x8ff7ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    m.userData = { dir: i % 2 ? 1 : -1, k: Math.random(), sp: 0.5 + Math.random() * 0.7, a: Math.random() * 6.283, r: 0.15 + Math.random() * 0.8 };
+    scene.add(m); rays.push(m);
+  }
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.9, 24, 1, true), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+  scene.add(core); // ljuspelaren i mitten som bär potatisen in och bitarna ut
+  let flowS = 0;
   // Gnistor som virvlar i fältet.
   const N = 140, pos = new Float32Array(N * 3), seed = [];
   for (let i = 0; i < N; i++) seed.push({ a: Math.random() * 6.283, r: 0.35 + Math.random() * 0.75, y: Math.random(), s: 0.2 + Math.random() * 0.6 });
@@ -106,6 +118,16 @@ export function startMenu3D(host) {
     // Svävar: långsam gungning, snurr runt egen axel och en liten vickning.
     pot.position.y = Math.sin(t * 0.8) * 0.12;
     const spin = arms(t, dt, pot, R.pmat); // robotarmarna skalar och hackar
+    flowS += (arms.flow() - flowS) * Math.min(1, dt * 4); // mjuk övergång
+    core.material.opacity = 0.03 + flowS * 0.12; core.scale.set(1 + flowS * 0.6, 1, 1 + flowS * 0.6);
+    for (const m of rays) {
+      const u = m.userData; u.k += dt * u.sp * (0.5 + flowS * 1.6);
+      if (u.k > 1) { u.k -= 1; u.a = Math.random() * 6.283; u.r = 0.12 + Math.random() * (0.35 + (1 - flowS) * 0.5); }
+      const y0 = u.dir < 0 ? 1.4 : -1.4; // övre strålar går nedåt, nedre uppåt
+      m.position.set(Math.cos(u.a) * u.r, y0 + u.dir * u.k * 1.5, Math.sin(u.a) * u.r);
+      m.lookAt(cam.position.x, m.position.y, cam.position.z); // vänd mot kameran
+      m.material.opacity = Math.sin(u.k * Math.PI) * (0.18 + flowS * 0.55);
+    }
     pot.rotation.y += dt * (still ? 0.06 : 0.3) * spin;
     pot.rotation.x = Math.sin(t * 0.4) * 0.22; pot.rotation.z = Math.cos(t * 0.5) * 0.16;
     // Pulsen: ph = 0 när ringarna blixtrar, sedan klingar skenet av.

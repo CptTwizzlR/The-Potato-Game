@@ -1,7 +1,5 @@
-// Otto 2026-12-15: när man byter snitt vid skärstationen (1, 2, 3 eller d-paden) visas bladen stort på skärmen,
-// och det valda bladet är störst, så att det syns vad man väljer.
+// Otto 2026-12-15: korten i väljaren vid skärstationen (pick.js): bladen, det valda är störst.
 import { CUTS } from './config.js';
-import { showPick } from './pick.js';
 
 // Bladets egg och skivan det ger: rak och tjock, rak och tunn, eller räfflad.
 function wave(y, amp, n) {
@@ -19,4 +17,4 @@ function bladeSvg(cut) {
     `<path d="${edge}" stroke="#eef3f8" stroke-width="2.5" fill="none"/>` +
     `<circle cx="28" cy="20" r="3.5" fill="#5b636e"/><circle cx="72" cy="20" r="3.5" fill="#5b636e"/>${slice}</svg>`;
 }
-export const showCutPick = (cuts, sel, s) => showPick(cuts.map((c) => ({ icon: bladeSvg(c), n: CUTS[c].n })), cuts.indexOf(sel), s);
+export const cutItems = (cuts) => cuts.map((c) => ({ icon: bladeSvg(c), n: CUTS[c].n }));

@@ -10,7 +10,9 @@ import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
 import { pad, glyphs } from './gamepad.js';
-import { placePick, checkPick } from './pick.js';
+import { placePick, syncPick, showPrompt } from './pick.js';
+import { cutItems } from './cutpick.js';
+import { tubItems } from './spicepick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { treeHTML, treeMounted, treeClick, treeZoom, initTree } from './tree.js';
@@ -928,7 +930,21 @@ function jarLookTxt(lk) {
   if (j) return `<b>Q</b> swap your ${FLAVORS[j.f].n} jar for ${nm} <span class="dim">(${sv} servings)</span>`;
   return carried() < carryCap() ? `<b>Q</b> take the jar of ${nm} <span class="dim">(${sv} servings)</span>` : `Your hands are full <span class="dim">(jar of ${nm})</span>`;
 }
-const stepper = (v) => `<div class="stp"><b>1</b> ◀ <span>${v}</span> ▶ <b>2</b></div>`;
+// Otto 2026-12-15: väljaren (pick.js) vid skärstationen och kryddstationen, eller null.
+function pickData(s) {
+  if (!s || s === 'office' || session.panel || !s.line) return null;
+  if (slicerCut(s)) {
+    const cuts = knownParts().cut, cut = slicerCut(s);
+    if (cuts.length < 2) return null;
+    return { key: `cut:${s.line.i}:${cuts}:${cut}`, items: cutItems(cuts), sel: cuts.indexOf(cut), label: `${CUTS[cut].n} cut` };
+  }
+  if (s.k === 4 && productOf(s.line.i) === 'chips') {
+    const t = tubOf(s), ok = spiceOk(s);
+    return { key: `tub:${s.line.i}:${JSON.stringify(s.data.tubs)}:${s.data.sel}`, items: tubItems(s), sel: s.data.sel,
+      label: `Tub ${s.data.sel + 1}: ${ok ? `${FLAVORS[t.f].n} <span class="dim">${t.n}/${CONSUME.hopper}</span>` : 'empty'}` };
+  }
+  return null;
+}
 function stationPrompt(s) {
   if (!s) {
     const n = nearLoose(), c = session.carry;
@@ -975,9 +991,7 @@ function stationPrompt(s) {
   const nm = (k) => stageNameOf(productOf(s.line.i), k);
   let tail = ' <span class="dim">· F info</span>';
   // Otto 2026-12-15: vid skärstationen och kryddstationen visar HUD:n hur man stegar mellan valen: 1 ◀ val ▶ 2
-  if (slicerCut(s) && knownParts().cut.length > 1) tail += stepper(CUTS[slicerCut(s)].n + ' cut');
   // Otto 2026-12-15: vid kryddstationen står det alltid vad som ligger i trumman
-  if (s.k === 4 && productOf(s.line.i) === 'chips') tail += stepper(`Tub ${s.data.sel + 1}: ${spiceOk(s) ? `${FLAVORS[tubOf(s).f].n} <span class="dim">${tubOf(s).n}/${CONSUME.hopper}</span>` : 'empty'}`);
   const unsalted = s.k === 4 ? c.filter((it) => reseason(it, s)).length : 0;
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
@@ -1106,15 +1120,13 @@ function renderSideHud() {
   if (h !== sideSig) { sideSig = h; $('side').innerHTML = h; }
 }
 export function updateHUD(dt) {
-  checkPick(session.target, session.panel); // valen vid stationen tonas bort när man går därifrån
   const pt = promptText() + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
   if (pt !== lastPrompt) {
     lastPrompt = pt;
-    const pr = $('prompt');
-    pr.style.display = pt ? 'block' : 'none';
-    pr.innerHTML = glyphs(pt);
-    placePick(); // väljarkorten följer uppmaningsrutans överkant
+    showPrompt($('prompt'), pt.trim() ? glyphs(pt) : '');
+    placePick(); // väljaren följer instruktionsrutans överkant
   }
+  syncPick(pt.trim() ? pickData(session.target) : null, pad.active); // väljaren vid skär- och kryddstationen
   hudT += dt;
   if (hudT < 0.2) return;
   hudT = 0;

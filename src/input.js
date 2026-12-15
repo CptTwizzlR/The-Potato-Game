@@ -6,8 +6,6 @@ import { P, orbit, jump } from './player.js';
 import { act, crankTool, parcels, slicerCut } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
-import { showSpicePick } from './spicepick.js';
-import { showCutPick } from './cutpick.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -54,11 +52,9 @@ export function initInput() {
     if (step && st && !session.panel) {
       if (st.k === 4 && productOf(st.line.i) === 'chips') {
         act('step', { s: st, d: step });
-        showSpicePick(st);
       } else if (slicerCut(st)) {
         const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
         if (cuts.length > 1) act('plan', { line: st.line.i, k: 'cut', v: cuts[(i + step + cuts.length) % cuts.length] });
-        showCutPick(cuts, slicerCut(st), st);
       }
     }
     if (qk !== null && !session.panel) {

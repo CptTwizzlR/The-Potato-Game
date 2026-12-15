@@ -936,11 +936,11 @@ function pickData(s) {
   if (slicerCut(s)) {
     const cuts = knownParts().cut, cut = slicerCut(s);
     if (cuts.length < 2) return null;
-    return { key: `cut:${s.line.i}:${cuts}:${cut}`, items: cutItems(cuts), sel: cuts.indexOf(cut), label: `${CUTS[cut].n} cut` };
+    return { key: `cut:${s.line.i}:${cuts}:${cut}`, at: `cut${s.line.i}:${cut}`, items: cutItems(cuts), sel: cuts.indexOf(cut), label: `${CUTS[cut].n} cut` };
   }
   if (s.k === 4 && productOf(s.line.i) === 'chips') {
     const t = tubOf(s), ok = spiceOk(s);
-    return { key: `tub:${s.line.i}:${JSON.stringify(s.data.tubs)}:${s.data.sel}`, items: tubItems(s), sel: s.data.sel,
+    return { key: `tub:${s.line.i}:${JSON.stringify(s.data.tubs)}:${s.data.sel}`, at: `tub${s.line.i}:${s.data.sel}`, items: tubItems(s), sel: s.data.sel,
       label: `Tub ${s.data.sel + 1}: ${ok ? `${FLAVORS[t.f].n} <span class="dim">${t.n}/${CONSUME.hopper}</span>` : 'empty'}` };
   }
   return null;

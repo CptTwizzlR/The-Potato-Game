@@ -291,14 +291,17 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #start .slots .autos button.auto span{display:inline;font-weight:400}
 /* Otto 2026-12-15: väljaren vid skär- och kryddstationen (pick.js), egen panel med gul ram ovanför instruktionsrutan */
 #prompt.off{opacity:0}
-#pick{position:fixed;left:50%;bottom:190px;transform:translateX(-50%);padding:22px 14px 6px;border:2px solid #f6c418;border-radius:8px;background:var(--p,rgba(20,22,26,.82));pointer-events:none;transition:opacity .25s;z-index:30;font:700 18px 'Barlow Condensed',sans-serif;text-align:center}
+#pick{position:fixed;left:50%;bottom:190px;transform:translateX(-50%);padding:4px 12px;border:2px solid #f6c418;border-radius:8px;background:var(--p,rgba(20,22,26,.82));pointer-events:none;transition:opacity .25s,padding .25s;z-index:30;font:700 18px 'Barlow Condensed',sans-serif;text-align:center}
 #pick.off{opacity:0}
-#pick .cards{display:flex;gap:10px;align-items:flex-end;justify-content:center}
+#pick .cards{display:flex;gap:10px;align-items:flex-end;justify-content:center;max-height:0;opacity:0;overflow:hidden;transition:max-height .25s,opacity .25s}
+#pick.open{padding-top:22px}
+#pick.open .cards{max-height:160px;opacity:1;overflow:visible}
 #pick .cp{width:70px;padding:6px 6px 5px;border-radius:8px;background:rgba(255,255,255,.04);border:2px solid #444;text-align:center;color:#b9b6ac;transform:scale(.85);transform-origin:bottom center;transition:transform .2s,border-color .2s}
 #pick .cp.on{transform:scale(1.2);border-color:#f6c418;color:#f3f1ea}
 #pick .cp svg{width:100%;display:block}
 #pick .cp b{display:block;font-size:13px;margin-top:1px}
-#pick .stp{display:flex;align-items:center;justify-content:center;gap:2px;margin-top:6px;color:#f3f1ea}
+#pick .stp{display:flex;align-items:center;justify-content:center;gap:2px;margin-top:0;transition:margin .25s;color:#f3f1ea}
+#pick.open .stp{margin-top:6px}
 #pick .stp b{display:inline-block;min-width:18px;padding:0 4px;border:1px solid #6b6f76;border-radius:4px;background:#26292e;margin:0 3px;color:var(--y,#f6c418)}
 #pick .stp span{margin:0 5px}
 #pick .stp .dim{opacity:.6;font-size:.85em}

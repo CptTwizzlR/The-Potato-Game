@@ -1,10 +1,12 @@
 // Väljaren vid stationerna (Otto 2026-12-15): en egen panel med gul ram som ligger precis ovanför
-// instruktionsrutan så länge man står vid skärstationen eller kryddstationen. Överst korten (det valda
-// är störst), under dem "1 ◀ val ▶ 2". Panelen tonas in och ut samtidigt som instruktionsrutan.
-// d = { key, items: [{ icon: html/svg, n: namn }], sel: index, label: html } eller null.
+// instruktionsrutan så länge man står vid skärstationen eller kryddstationen. Raden "1 ◀ val ▶ 2" syns
+// hela tiden; korten (det valda störst) tonas in ovanför bara när man stegar och tonas sedan ut igen.
+// Panelen tonas in och ut samtidigt som instruktionsrutan.
+// d = { key, at: station + valt, items: [{ icon: html/svg, n: namn }], sel: index, label: html } eller null.
 import { glyphs } from './gamepad.js';
 
-let el = null, key = '', gone = 0;
+let el = null, key = '', gone = 0, at = '', shut = 0;
+export const CARDS_MS = 1800; // så länge korten syns efter ett steg
 const fadeIn = (e) => { if (getComputedStyle(e).display === 'none') { e.style.display = 'block'; e.classList.add('off'); void e.offsetWidth; } e.classList.remove('off'); };
 // Tona ut och dölj sedan helt (display none), så att inget kan bli liggande på skärmen.
 function fadeOut(e, done) {
@@ -15,7 +17,14 @@ function fadeOut(e, done) {
 
 export function syncPick(d, padOn) {
   if (!el) { el = document.createElement('div'); el.id = 'pick'; el.className = 'off'; el.style.display = 'none'; document.body.appendChild(el); }
-  if (!d) { if (!el.classList.contains('off')) gone = fadeOut(el, () => { key = ''; }); return; }
+  if (!d) { if (!el.classList.contains('off')) gone = fadeOut(el, () => { key = ''; at = ''; el.classList.remove('open'); }); return; }
+  // korten visas när valet ändras vid samma station, inte när man bara kommer fram
+  const here = d.at.split(':')[0];
+  if (at && at !== d.at && at.split(':')[0] === here) {
+    el.classList.add('open');
+    clearTimeout(shut); shut = setTimeout(() => el.classList.remove('open'), CARDS_MS);
+  } else if (at.split(':')[0] !== here) { el.classList.remove('open'); clearTimeout(shut); }
+  at = d.at;
   const k = d.key + '|' + padOn;
   if (k !== key) {
     key = k;

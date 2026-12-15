@@ -5,7 +5,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy } from './logic.js';
+import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy, slicerCut } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -431,7 +431,8 @@ function tabProd() {
     const cur = lineRecipe(l.i), plan = planOf(l.i), hop = l.st[4].data.hop || { n: 0 };
     h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4><p class="dim">People want about <b>${fmt(demandOf(cur.id))} bags a day</b> of this. Finer recipes pay more per bag but sell fewer.${matchPairs(cur).map((x) => ` <span class="${x.x > 1 ? 'ok' : 'bad'}">${x.n}.</span>`).join('')}</p>`;
     h += `<p class="dim">In the seasoning drum now: ${hop.n > 0 ? `<b>${FLAVORS[hop.f].n}</b> ${hop.n}/${CONSUME.hopper}` : '<b>empty</b> (chips come out unsalted)'}</p>`;
-    for (const k of ['variety', 'cut', 'fry', 'flavor', 'bag']) {
+    h += `<div class="seg"><span class="dim">Cut:</span> <b>${CUTS[plan.cut].n}</b> <small class="dim">(set it at the slicer, station 3: press 1, 2, 3 there, or F)</small></div>`;
+    for (const k of ['variety', 'fry', 'flavor', 'bag']) {
       const list = k === 'flavor' ? kp.flavor.concat([UNSALTED]) : kp[k];
       h += `<div class="seg"><span class="dim">${NAMES[k]}:</span>` + list.map((v) => `<button data-a="plan" data-l="${l.i}" data-k="${k}" data-t="${v}" class="${plan[k] === v ? 'on' : ''}">${LBL[k](v)}${k === 'flavor' && !FLAVORS[v].none ? ` <small>(${spiceOf(v)})</small>` : ''}</button>`).join('') + '</div>';
     }
@@ -741,7 +742,7 @@ function renderOffice() {
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
 function renderStation(s) {
   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
-  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.hop, Math.round((s.data.oil || 0) * 100), s.data.filters]);
+  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.hop, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
@@ -749,6 +750,11 @@ function renderStation(s) {
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
   if (s.k === 4) h += `<p><b>Seasoning:</b> ${s.data.hop.n}/${CONSUME.hopper} servings of ${FLAVORS[s.data.hop.f].n} in the drum. One serving per bag.</p>`;
+  if (slicerCut(s)) { // Otto 2026-12-15: snittet väljs här, på skärstationen
+    const cut = slicerCut(s);
+    h += `<h3>Cut</h3><p class="dim">The next potatoes you slice get this cut. At the slicer you can also press 1, 2, 3 (or ◀ ▶ on the d-pad) to switch. Thin and crinkle take longer but sell for more. Unlock more cuts under R&amp;D.</p><div class="seg">` +
+      knownParts().cut.map((v) => `<button data-a="plan" data-l="${s.line.i}" data-k="cut" data-t="${v}" class="${cut === v ? 'on' : ''}">${CUTS[v].n}</button>`).join('') + '</div>';
+  }
   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
@@ -948,7 +954,7 @@ function stationPrompt(s) {
   const fit = c.filter((it) => it.stage === s.k - 1 && (it.stage <= 1 || itemProduct(it) === productOf(s.line.i))).length;
   const sep = ' <span class="dim">·</span> ';
   const nm = (k) => stageNameOf(productOf(s.line.i), k);
-  let tail = ' <span class="dim">· F info</span>';
+  let tail = slicerCut(s) ? ` <span class="dim">· ${CUTS[slicerCut(s)].n.toLowerCase()} cut${knownParts().cut.length > 1 ? `, 1–${knownParts().cut.length} change` : ''} · F info</span>` : ' <span class="dim">· F info</span>';
   if (s.broken && isAuto(s)) {
     const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
     if (!s.open) return `<b>Hold E</b> open the hatch on the ${s.d.name.toLowerCase()} <span class="dim">(broken ${pn})</span>${rb}`;

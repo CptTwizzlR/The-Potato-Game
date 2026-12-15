@@ -5,7 +5,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { carried, jarOf, reseason, fitsStation, tubOf, pourTub, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy } from './logic.js';
+import { carried, jarOf, reseason, fitsStation, tubOf, pourTub, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy, slicerCut } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -439,7 +439,8 @@ function tabProd() {
     const cur = lineRecipe(l.i), plan = planOf(l.i), tubs = l.st[4].data.tubs || [], sel = l.st[4].data.sel || 0;
     h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4><p class="dim">People want about <b>${fmt(demandOf(cur.id))} bags a day</b> of this. Finer recipes pay more per bag but sell fewer.${matchPairs(cur).map((x) => ` <span class="${x.x > 1 ? 'ok' : 'bad'}">${x.n}.</span>`).join('')}</p>`;
     h += `<p class="dim">Spice tubs at the seasoning station (the chosen one seasons the chips): ${tubs.map((x, i) => `${i === sel ? '<b>' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}${i === sel ? '</b>' : ''}`).join(' · ')}</p>`;
-    for (const k of ['variety', 'cut', 'fry', 'flavor', 'bag']) {
+    h += `<div class="seg"><span class="dim">Cut:</span> <b>${CUTS[plan.cut].n}</b> <small class="dim">(set it at the slicer, station 3: press 1, 2, 3 there, or F)</small></div>`;
+    for (const k of ['variety', 'fry', 'flavor', 'bag']) {
       const list = k === 'flavor' ? kp.flavor.concat([UNSALTED]) : kp[k];
       h += `<div class="seg"><span class="dim">${NAMES[k]}:</span>` + list.map((v) => `<button data-a="plan" data-l="${l.i}" data-k="${k}" data-t="${v}" class="${plan[k] === v ? 'on' : ''}">${LBL[k](v)}${k === 'flavor' && !FLAVORS[v].none ? ` <small>(${spiceOf(v)})</small>` : ''}</button>`).join('') + '</div>';
     }
@@ -749,7 +750,7 @@ function renderOffice() {
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
 function renderStation(s) {
   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
-  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters]);
+  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
@@ -757,6 +758,11 @@ function renderStation(s) {
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
   if (s.k === 4) h += `<p><b>Spice tubs:</b> ${s.data.tubs.map((x, i) => `${i === s.data.sel ? '▶ ' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}`).join(' · ')}. The chosen tub seasons the chips, one serving per bag. Switch tub with 1–${s.data.tubs.length} or the D-pad.</p>`;
+  if (slicerCut(s)) { // Otto 2026-12-15: snittet väljs här, på skärstationen
+    const cut = slicerCut(s);
+    h += `<h3>Cut</h3><p class="dim">The next potatoes you slice get this cut. At the slicer you can also press 1, 2, 3 (or ◀ ▶ on the d-pad) to switch. Thin and crinkle take longer but sell for more. Unlock more cuts under R&amp;D.</p><div class="seg">` +
+      knownParts().cut.map((v) => `<button data-a="plan" data-l="${s.line.i}" data-k="cut" data-t="${v}" class="${cut === v ? 'on' : ''}">${CUTS[v].n}</button>`).join('') + '</div>';
+  }
   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
@@ -965,7 +971,7 @@ function stationPrompt(s) {
   const fit = c.filter((it) => fitsStation(it, s)).length;
   const sep = ' <span class="dim">·</span> ';
   const nm = (k) => stageNameOf(productOf(s.line.i), k);
-  let tail = ' <span class="dim">· F info</span>';
+  let tail = slicerCut(s) ? ` <span class="dim">· ${CUTS[slicerCut(s)].n.toLowerCase()} cut${knownParts().cut.length > 1 ? `, 1–${knownParts().cut.length} change` : ''} · F info</span>` : ' <span class="dim">· F info</span>';
   // Otto 2026-12-15: vid kryddstationen står det alltid vad som ligger i trumman
   if (s.k === 4 && productOf(s.line.i) === 'chips') tail = ` <span class="dim">· tub ${s.data.sel + 1}: ${spiceOk(s) ? `${FLAVORS[tubOf(s).f].n} ${tubOf(s).n}/${CONSUME.hopper}` : 'empty'} · 1–${s.data.tubs.length} change tub</span>${tail}`;
   const unsalted = s.k === 4 ? c.filter((it) => reseason(it, s)).length : 0;

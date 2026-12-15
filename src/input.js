@@ -3,9 +3,11 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, crankTool, parcels } from './logic.js';
+import { act, crankTool, parcels, slicerCut } from './logic.js';
 import { productOf } from './products.js';
+import { knownParts } from './recipes.js';
 import { showSpicePick } from './spicepick.js';
+import { showCutPick } from './cutpick.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -52,6 +54,13 @@ export function initInput() {
       if (dig && +dig[1] <= st.data.tubs.length) act('pick', { s: st, i: +dig[1] - 1 });
       else if (step) act('step', { s: st, d: step });
       if (dig || step) showSpicePick(st);
+    } else if (st && slicerCut(st)) {
+      // Otto 2026-12-15: vid skärstationen väljer siffertangenterna snittet (1, 2, 3 …), d-paden ◀ ▶ stegar mellan dem.
+      const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
+      const dig = /^Digit([1-9])$/.exec(e.code), step = e.code === 'PadNext' ? 1 : e.code === 'PadPrev' ? -1 : 0;
+      const v = dig ? cuts[+dig[1] - 1] : step && cuts.length > 1 ? cuts[(i + step + cuts.length) % cuts.length] : null;
+      if (v && v !== cuts[i]) act('plan', { line: st.line.i, k: 'cut', v });
+      if (v || step) showCutPick(cuts, slicerCut(st));
     }
     if (qk !== null && !session.panel) {
       if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret

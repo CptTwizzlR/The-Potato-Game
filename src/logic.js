@@ -22,7 +22,7 @@ import { toast } from './ui.js';
 import { PRODUCT_RECIPES, productOf, productOpen, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
 import { P } from './player.js';
 
-export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, s.busy && s.busy.r);
+export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
 export const isAuto = (s) => s.data.tier > 0;
 export const works = (s) => isAuto(s) && !s.broken;
 
@@ -913,6 +913,11 @@ function discover(r) {
   toast(`New recipe discovered: ${r.n}!${got.length ? ` Bonus: ${got.join(', ')}.` : ''} It is now in the tree under R&D. Sell a bag to see how much people want it.`);
 }
 
+// Otto 2026-12-15: snittet ställs in direkt på skärstationen (linjens plan.cut). Varan får stationens snitt
+// när den skivas, och skivningen tar den tid snittet kräver.
+const cutAt = (s, r) => (s.k === 2 && r && !r.product ? recipeFor({ ...partsOf(r), cut: planOf(s.line.i).cut }) : r);
+const busyR = (s) => cutAt(s, s.busy && s.busy.r);
+export const slicerCut = (s) => s.k === 2 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).cut : null;
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
 function finish(s, manualQ) {
   const line = s.line, it = s.busy;
@@ -932,6 +937,7 @@ function finish(s, manualQ) {
     it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdeal(it.r))).convertSRGBToLinear(); // hex är sRGB
   } else {
     if (auto) it.q *= TIERS[s.data.tier].q;
+    if (k === 2) it.r = cutAt(s, it.r); // snittet från skärstationen
     if (k === 4 && !(it.r && it.r.product)) seasonItem(s, it); // pommes frites och vodka kryddas inte // smaken från trumman, eller osaltat
     setStage(it, k);
   }
@@ -1210,7 +1216,7 @@ function crank(s, now) {
   s.acc = (s.acc || 0) + acc; s.accN = (s.accN || 0) + 1;
   s.cr = (s.cr || 0) + 1; s.crT = now; s.wt = 0.45;
   const n = 1 + s.more.length, T = toolDef(s);
-  const dur = (s.d.hold * stepTime(s.k, s.busy && s.busy.r) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s));
+  const dur = (s.d.hold * stepTime(s.k, busyR(s)) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s));
   s.prog = Math.min(1, s.prog + (eff * CRANK.sweep) / dur);
   if (s.prog >= 1) finishBatch(s);
 }
@@ -1282,7 +1288,7 @@ function work(s, dt) {
     s.held = true;
     return;
   }
-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, s.busy && s.busy.r)));
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s))));
   s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
   s.fxT = (s.fxT || 0) + dt;
   if (s.fxT > 0.15 && s.k === 5) { s.fxT = 0; emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 }); }
@@ -1445,6 +1451,7 @@ export function act(type, a = {}) {
       if (!partOpen(a.k, v) && !(a.k === 'flavor' && FLAVORS[v] && FLAVORS[v].none)) return;
       l.plan = { ...planOf(a.line), [a.k]: v };
       const r = recipeFor(l.plan);
+      if (a.k === 'cut') { toast(`The slicer on line ${a.line + 1} now makes ${CUTS[v].n.toLowerCase()} cut slices`); save(); break; }
       toast(owns(r.id) ? `Line ${a.line + 1} is set up for ${r.n}` : `Line ${a.line + 1} is set up for something new. Make a bag to discover it!`); save(); break;
     }
     case 'product': { // Next 26: ställ om linjen till en annan produkt. Linjen måste vara tom.

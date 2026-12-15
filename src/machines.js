@@ -16,6 +16,8 @@ function frame(g, m, h) {
   }
 }
 
+// Skåpbilen står till höger i lastporten så att kunderna kan gå in till säljbordet bredvid den (Otto 2026-12-15).
+const VAN_POS = [2.1, -3.85];
 const BUILDERS = {
   in(g, s) {
     const gm = M(0x3d8a5a, { metalness: 0.4, roughness: 0.45 });
@@ -86,18 +88,18 @@ const BUILDERS = {
   },
   salj(g, s) {
     // skåpbil som står parkerad bakom lådan och kör ut fulla lådor
-    const van = new THREE.Group(); van.position.set(0.6, 0, -3.6); g.add(van);
+    const van = new THREE.Group(); van.position.set(VAN_POS[0], 0, VAN_POS[1]); g.add(van);
     box(3, 2, 2.1, M(0xf6c418), -0.5, 1.45, 0, van);
     box(1.2, 1.5, 2.1, M(0x2b5fae), 1.6, 1.2, 0, van);
     box(0.05, 0.6, 1.8, M(0x9ec8e8, { metalness: 0.4, roughness: 0.1 }), 2.21, 1.55, 0, van);
     for (const x of [-1.3, 1.5]) for (const z of [-1.05, 1.05]) cyl(0.38, 0.38, 0.25, mat.blk, x, 0.38, z, van, 16).rotation.x = Math.PI / 2;
-    addCollider(s.x - 1.6, s.x + 2.9, s.z - 4.75, s.z - 2.45);
+    addCollider(s.x + VAN_POS[0] - 2.1, s.x + VAN_POS[0] + 2.3, s.z + VAN_POS[1] - 1.15, s.z + VAN_POS[1] + 1.15);
   },
 };
 
 // Serviceluckan på framsidan. Bakom luckan sitter maskinens delar; den trasiga lyser rött när luckan är öppen.
 // Läget [x, y, z] är i maskinens koordinater, luckan pekar mot spelaren (+z), på skåpbilen mot lådan.
-const HATCH = { in: [0.75, 1.1, 1.25], skal: [0.75, 1.1, 1.25], skiv: [0, 2.2, 1.25], fry: [1.2, 1.2, 1.35], krydd: [0.75, 1.1, 1.25], pase: [0.65, 1.0, 1.35], salj: [0.1, 1.2, -2.5] };
+const HATCH = { in: [0.75, 1.1, 1.25], skal: [0.75, 1.1, 1.25], skiv: [0, 2.2, 1.25], fry: [1.2, 1.2, 1.35], krydd: [0.75, 1.1, 1.25], pase: [0.65, 1.0, 1.35], salj: [VAN_POS[0] - 0.5, 1.2, VAN_POS[1] + 1.1] };
 const partMat = () => M(0xb8bec4, { metalness: 0.7, roughness: 0.35 });
 export function partMesh(id, m) {
   const g = new THREE.Group();
@@ -177,7 +179,7 @@ function useMachineModel(s) {
         o.material.userData.c0 = o.material.color.getHex();
       }
     });
-    if (s.d.id === 'salj') root.position.set(0.6, 0, -3.6); // skåpbilen står där den procedurella stod
+    if (s.d.id === 'salj') root.position.set(VAN_POS[0], 0, VAN_POS[1]); // skåpbilen står där den procedurella stod
     const flavor = s.band ? s.band.material.color.getHex() : null;
     for (const c of mg.children) c.visible = false;
     mg.add(root);

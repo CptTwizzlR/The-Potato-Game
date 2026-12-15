@@ -12,6 +12,7 @@ import { setStage } from './items.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { animateTools, animatePack } from './benchfx.js';
+import { updateCustomers } from './customers.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
@@ -43,6 +44,7 @@ function tick(now) {
 
   const blink = Math.sin(flash * 10) > 0;
   for (const l of lines) if (l) animatePack(l, dt); // packbordet
+  for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
   showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
   for (const l of lines) if (l) for (const s of l.st) {
     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;

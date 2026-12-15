@@ -64,6 +64,24 @@ export const WHOLESALE = {
   repStart: 50, repWin: 4, repLoss: 12,
   buyers: ['Northside Grocers', 'Big Bite Wholesale', 'Corner Shop Co-op', 'Harbor Foods', 'Snack Depot', 'Valley Markets'],
 };
+// Kartonger utan order (Otto 2026-12-15): bensinmackar och restauranger tar dem till ett lägre pris än en order.
+export const LOOSE_CARTON = {
+  pay: 0.95, // mot grossistorderns 1,25–1,5 (WHOLESALE.premium + rykte)
+  perDay: 6, // så många kartonger tar de per speldag
+  buyers: ['FuelStop petrol stations', 'Local restaurants', 'Roadside cafés', 'Highway diners'],
+};
+// Kunder vid skjulet (Otto 2026-12-15): säljbordet är en disk där folk köar och köper påsar direkt.
+// Bättre kvalitet ger fler kunder.
+export const WALKIN = {
+  every: 32, // sekunder mellan kunder vid 50 % kvalitet
+  qLo: 0.5, qHi: 1.6, // kundflödet vid 0 % och 100 % kvalitet
+  want: [1, 3], // påsar per kund
+  pay: 1.1, // pris per påse jämfört med hörnbutiken (ingen mellanhand)
+  queue: 6, // max antal i kön
+  patience: 55, // sekunder en kund väntar på påsar innan den går
+  serve: 1.5, // sekunder vid disken per kund
+  walk: 1.3, // gånghastighet, m/s
+};
 export const TEST_KITCHEN = { unlockSold: 60, cost: 50 }; // egna recept efter 60 sålda påsar, varje test kostar $50
 
 

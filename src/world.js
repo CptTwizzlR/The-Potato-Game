@@ -389,7 +389,6 @@ function buildBench(s) {
   if (id !== 'salj') table(p);
   // Otto: inga låtsaspotatisar på kontrollbordet, bara de riktiga syns
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
-  if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
 }
 
 // IN-yta till vänster och OUT-yta till höger om bänken (Otto). Modellen växer med nivån:

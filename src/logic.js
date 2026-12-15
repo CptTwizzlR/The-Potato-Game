@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { scene, rnd } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
@@ -13,7 +13,7 @@ import { buildSpiceRacks, buildAnnex } from './storeroom.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
-import { qualityPct, gradeOf, gradePrice } from './quality.js';
+import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
 import { routeCrate, contractOf, contractOffer } from './sales.js';
 import { rawBuyMult, rawSellMult } from './rawindex.js';
 import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
@@ -974,6 +974,51 @@ function sellCrate(line) {
   return sum;
 }
 
+// ---------- kunder vid skjulet (Otto 2026-12-15) ----------
+// Kvaliteten som styr kundflödet: påsarna på bordet, annars de senast sålda.
+export function walkinPct(line) {
+  const c = line.crate.filter((b) => !PRODUCT_RECIPES[b.rid]);
+  if (c.length) return c.reduce((a, b) => a + (b.g || 10), 0) / c.length;
+  return recentPct() || 30;
+}
+// Sekunder till nästa kund: färre sekunder med bättre kvalitet.
+export const walkinGap = (line) => WALKIN.every / (WALKIN.qLo + ((WALKIN.qHi - WALKIN.qLo) * walkinPct(line)) / 100);
+// Kunderna kommer bara när bordet säljer påsar (inte "Keep for cartons") och ingen kartong håller på att packas.
+export const walkinOpen = (line) => G.lines[line.i] && G.lines[line.i].crateMode !== 'pack';
+export const walkinCanBuy = (line) => walkinOpen(line) && line.crate.length > 0 && !(line.pk && line.pk.step);
+// En kund köper upp till n påsar från säljbordet, de bästa först. Ger antalet påsar.
+function walkinBuy(line, want) {
+  if (!walkinCanBuy(line)) return 0;
+  const idx = line.crate.map((c, i) => i).sort((a, b) => (line.crate[b].g || 10) - (line.crate[a].g || 10)).slice(0, want).sort((a, b) => b - a);
+  let sum = 0;
+  for (const i of idx) {
+    const c = line.crate[i], pr = PRODUCT_RECIPES[c.rid];
+    sum += c.p * WALKIN.pay * (pr ? PRODUCTS[pr.product].pay || 1 : 1) * marketMult(c.rid) * rawSellMult(recipeById(c.rid));
+    addSale(c.rid, 1, null, marketMult(c.rid));
+    if (!pr) G.qs.push(c.g);
+    line.crate.splice(i, 1);
+    const m = line.pile.splice(i, 1)[0]; if (m) scene.remove(m);
+  }
+  while (G.qs.length > 30) G.qs.shift();
+  line.pile.forEach((g, k) => placeInCrate(line, g, k));
+  const pay = salePrice(sum), n = idx.length;
+  earn(pay); G.sold += n;
+  gainXp('sell', SKILL.xpMachine);
+  emit(CRATE_X, 1.4, line.z - 0.6, pm.coin, 5, { s: 0.3, v: 1.2, vy: 3, g: 10, life: 0.8, size: 0.07 });
+  toast(`A customer bought ${n} bag${n > 1 ? 's' : ''} at the shed: +${money(pay)}`);
+  save();
+  return n;
+}
+
+// ---------- kartonger utan order (Otto 2026-12-15) ----------
+const looseToday = () => (G.loose && G.loose.day === gameDay() ? G.loose.n : 0);
+export const looseLeft = () => Math.max(0, LOOSE_CARTON.perDay - looseToday());
+// Pris för en kartong utan order, med kartongernas snittkvalitet.
+export function loosePrice(rid) {
+  const r = recipeById(rid), c = G.cartons[rid];
+  return salePrice(CARTON.size * bagPrice(0.9, recipeMult(r)) * LOOSE_CARTON.pay * marketMult(rid) * rawSellMult(r) * (0.8 + 0.2 * (c ? c.q : 0.9)) * gradePrice(cartonPct(rid)));
+}
+
 export function updateLine(line, dt) {
   const S = line.st;
   ensureShelf(line);
@@ -1321,6 +1366,18 @@ export function act(type, a = {}) {
       const i = G.offers.findIndex((o) => o.id === a.id);
       if (i < 0 || G.deals.length >= WHOLESALE.maxAccepted) return;
       G.deals.push(G.offers.splice(i, 1)[0]); save(); break;
+    }
+    case 'walkin': if (lines[a.line]) walkinBuy(lines[a.line], a.n || 1); break;
+    case 'sellLoose': { // kartonger utan order till bensinmackar och restauranger, sämsta nivån först
+      const c = G.cartons[a.rid], n = Math.min(a.n || 1, cartonsOf(a.rid), looseLeft());
+      if (!c || n < 1) return;
+      const q = c.q, r = recipeById(a.rid), pct = takeCartons(a.rid, n);
+      const pay = salePrice(n * CARTON.size * bagPrice(0.9, recipeMult(r)) * LOOSE_CARTON.pay * marketMult(a.rid) * rawSellMult(r) * (0.8 + 0.2 * q) * gradePrice(pct));
+      G.loose = { day: gameDay(), n: looseToday() + n };
+      earn(pay); G.sold += n * CARTON.size; addSale(a.rid, n * CARTON.size, null, marketMult(a.rid));
+      const who = LOOSE_CARTON.buyers[Math.floor(Math.random() * LOOSE_CARTON.buyers.length)];
+      toast(`${who} bought ${n} carton${n > 1 ? 's' : ''} of ${r.n} for ${money(pay)}`);
+      save(); break;
     }
     case 'deliverDeal': { // grossisten betalar när kartongerna levereras
       const i = G.deals.findIndex((d) => d.id === a.id), d = G.deals[i];

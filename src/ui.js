@@ -5,7 +5,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy } from './logic.js';
+import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, oilZone, fryZone, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -160,7 +160,7 @@ function suppliesTable() {
   const inc = (it, f) => G.orders.filter((o) => o.kind === 'supply' && o.item === it && (it !== 'spice' || o.f === f)).reduce((a, o) => a + o.n, 0);
   const full = (it) => it === 'spice' && spiceRoom() < CONSUME.spicePack; // Next 24: hyllorna är fulla
   const one = (img, name, sub, have, it, f, c) => card(img, name, sub, `<button data-a="supply" data-t="${it}" data-v="${f}" ${G.money < c || full(it) ? 'disabled' : ''}>🛒 ${money(c)}</button>`, '', `${have} in storage${inc(it, f) ? ` · ${inc(it, f)} on the way` : ''}${full(it) ? ' · no room on the shelves' : ''}`);
-  return `<h3>Seasoning and frying oil</h3><p class="dim">The seasoning drum uses one serving per bag. Seasoning is kept in jars on the spice shelves: take a jar with Q and hold E at the drum to pour it in. Room on the shelves: ${Math.max(0, spiceRoom())} of ${spiceCap()} servings free. Frying oil wears out batch by batch; hold E at the fryer to change it, or filter it (cheaper, but only ${CONSUME.maxFilters} times).</p>` +
+  return `<h3>Seasoning and frying oil</h3><p class="dim">The seasoning drum uses one serving per bag. Seasoning is kept in jars on the spice shelves: take a jar with Q and hold E at the drum to pour it in. Room on the shelves: ${Math.max(0, spiceRoom())} of ${spiceCap()} servings free. Frying oil wears out batch by batch. When you fry by hand, old oil makes the green zone smaller and harder to hit; a fryer machine makes worse chips instead. Hold E at the fryer to change the oil (full size again), or filter it: cheaper, takes away ${Math.round(CONSUME.filterCut * 100)} % of the wear, but only ${CONSUME.maxFilters} times per oil change.</p>` +
     shop(fl.map((f) => one('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings · ${idxTag(FLAVORS[f].id)}`, spiceOf(f), 'spice', f, spicePackCost(f)))
       .concat([one('oil', 'Frying oil', 'One can, a full oil change', G.stock.oil, 'oil', 0, price(CONSUME.oilPrice)),
         one('filter', 'Oil filter', `Removes ${Math.round(CONSUME.filterCut * 100)} % of the wear`, G.stock.filters, 'filter', 0, price(CONSUME.filterPrice))]));
@@ -400,7 +400,7 @@ function estimateQ(li) {
   const st = G.lines[li].st, r = lineRecipe(li);
   let q = potatoQ(r.variety);
   for (let k = 0; k < 6; k++) q *= st[k].tier ? TIERS[st[k].tier].q : 0.97;
-  return q * oilQ(st[3].oil || 0);
+  return st[3].tier ? q * oilQ(st[3].oil || 0) : q; // för hand krymper gammal olja det gröna fältet i stället
 }
 function qualitySection() {
   const w = QUALITY.w, NAMES = { proc: ['Handling', 'potato quality, frying, oil'], equip: ['Machines', 'better machines on the line'], craft: ['Skills', 'your levels in the factory skills'], recipe: ['Recipe', 'finer potatoes, cuts and frying'] };
@@ -749,7 +749,7 @@ function renderStation(s) {
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
   if (s.k === 4) h += `<p><b>Seasoning:</b> ${s.data.hop.n}/${CONSUME.hopper} servings of ${FLAVORS[s.data.hop.f].n} in the drum. One serving per bag.</p>`;
-  if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
+  if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
   h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? '<i class="ps t">△</i> or <i class="ps o">○</i>' : 'F or Esc') + ' closes</p>';
@@ -879,8 +879,8 @@ function rhythmBar(s) {
   return `<div class="rhy"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(1)}%"></i></div>`;
 }
 // Fritösens mätare: från rått (vänster) till bränt (höger), det gröna fältet är perfekt gyllene.
-function fryBar(t, ideal) {
-  const w = ideal * 2, x = Math.min(1, t / w) * 100, lo = ((ideal - FRY_ZONE) / w) * 100, hi = ((ideal + FRY_ZONE) / w) * 100;
+function fryBar(t, ideal, z = FRY_ZONE) {
+  const w = ideal * 2, x = Math.min(1, t / w) * 100, lo = ((ideal - z) / w) * 100, hi = ((ideal + z) / w) * 100;
   return `<div class="rhy fryb"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(1)}%"></i></div>`;
 }
 function fryPrompt(s, fit, room, sep, svc, tail) {
@@ -892,7 +892,7 @@ function fryPrompt(s, fit, room, sep, svc, tail) {
   else if (bk.some((b) => b.it && !b.down)) q = room ? '<b>Q</b> take the fried chips' : 'The chips are done. Your hands are full.';
   else if (bk.some((b) => b.it && b.down)) q = '<b>Q</b> lift a basket early';
   else q = 'Bring slices and press Q';
-  const bars = bk.filter((b) => b.it && b.down).map((b) => fryBar(b.t, id(b))).join('');
+  const bars = bk.filter((b) => b.it && b.down).map((b) => fryBar(b.t, id(b), fryZone(s))).join('');
   return `${q}${sep}<span class="dim">Baskets</span> ${parts} <span class="dim">(lift when the line is in the green)</span>${toolWear(s)}${svc}${tail}${bars}`;
 }
 
@@ -1029,7 +1029,7 @@ function stationPrompt(s) {
   if (s.k === 3) { // med flera korgar går alla ned tillsammans (Otto)
     const nb = toolBatch(s), n = 1 + s.more.length, more = nb > 1 && n < nb && fit ? `${sep}<b>Q</b> fill another basket <span class="dim">(${n}/${nb})</span>` : nb > 1 ? ` <span class="dim">(${n}/${nb} baskets)</span>` : '';
     return s.frying
-      ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdeal(s.busy.r))}`
+      ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdeal(s.busy.r), fryZone(s))}`
       : `<b>Hold E</b> to lower the basket${nb > 1 ? 's' : ''} into the oil${more}${tail}`;
   }
   if (s.d.id === 'pase' && s.busy && !belt && productOf(s.line.i) === 'chips') { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }

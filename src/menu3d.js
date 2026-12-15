@@ -3,6 +3,7 @@
 // till vänster om knapparna. Stängs av och städas bort när spelet startar.
 import * as THREE from 'three';
 import { POT, potatoesLoaded, potatoMesh, potatoMat } from './models.js';
+import { createArms } from './menuarms.js';
 
 const CYAN = 0x34e6ff;
 let R = null; // { renderer, scene, cam, pot, rings, … }
@@ -69,14 +70,16 @@ export function startMenu3D(host) {
   fallback.scale.set(1.25, 0.85, 0.9); pot.add(fallback);
   potatoesLoaded.then(() => {
     if (!R || !POT.ready) return;
-    const p = potatoMesh(4, potatoMat(0x7a4f28));
+    R.pmat = potatoMat(0x4a2c14).clone(); // egen kopia: färgen går från skal till skalad
+    const p = potatoMesh(4, R.pmat);
     const box = new THREE.Box3().setFromObject(p), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     p.position.sub(c);
     const wrap = new THREE.Group(); wrap.add(p); wrap.scale.setScalar(1.35 / Math.max(size.x, size.y, size.z));
     pot.remove(fallback); pot.add(wrap);
   });
 
-  R = { renderer, scene, cam, pot, rings, waves, ripples, sparks, pos, seed, glowTop, glowBot, beam, host, t: 0, last: performance.now(), raf: 0 };
+  const arms = createArms(scene);
+  R = { pmat: fallback.material, renderer, scene, cam, pot, rings, waves, ripples, sparks, pos, seed, glowTop, glowBot, beam, host, t: 0, last: performance.now(), raf: 0 };
   const fit = () => {
     const w = cv.clientWidth || innerWidth, h = cv.clientHeight || innerHeight;
     renderer.setSize(w, h, false); cam.aspect = w / h;
@@ -84,6 +87,7 @@ export function startMenu3D(host) {
     cam.position.z = cam.aspect < 0.8 ? 7.6 / Math.max(0.5, cam.aspect / 0.8) : 7.6;
     cam.updateProjectionMatrix();
   };
+  if (import.meta.env.DEV) window.__menu = R; // felsökning: sätt __menu.t för att hoppa i sekvensen
   R.fit = fit; addEventListener('resize', fit); fit();
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const loop = (now) => {
@@ -94,7 +98,8 @@ export function startMenu3D(host) {
     const t = R.t;
     // Svävar: långsam gungning, snurr runt egen axel och en liten vickning.
     pot.position.y = Math.sin(t * 0.8) * 0.12;
-    pot.rotation.y += dt * (still ? 0.06 : 0.3);
+    const spin = arms(t, dt, pot, R.pmat); // robotarmarna skalar och hackar
+    pot.rotation.y += dt * (still ? 0.06 : 0.3) * spin;
     pot.rotation.x = Math.sin(t * 0.4) * 0.22; pot.rotation.z = Math.cos(t * 0.5) * 0.16;
     // Pulsen: ph = 0 när ringarna blixtrar, sedan klingar skenet av.
     const ph = (t / PULSE) % 1, flash = Math.exp(-ph * 7), glow = 0.55 + flash * 1.6;

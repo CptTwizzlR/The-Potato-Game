@@ -115,15 +115,19 @@ export function createArms(scene) {
   const chipGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.02, 20);
   const chips = [];
   const rest = (arm) => tmp.set(arm.side * 2.5, 1.25, 0.1).clone();
-  const target = new THREE.Vector3();
+  const target = new THREE.Vector3(), sinkTo = new THREE.Vector3();
   let lastCut = -1, lastCycle = -1, x0 = 0, x1 = 0; // potatisens utsträckning i x när hackningen börjar
 
   return function update(t, dt, pot, pmat) {
     const c = t % CYCLE, cyc = Math.floor(t / CYCLE), p = pot.position;
     if (cyc !== lastCycle) { lastCycle = cyc; lastCut = -1; if (pmat) pmat.color.copy(BROWN); }
-    // 0–1.5 s: ny potatis materialiseras. 12.6–14 s: det sista försvinner.
-    const born = seg(c, 0, 1.5), cuts = Math.max(0, Math.min(6, Math.floor((c - 9) / 0.6) + 1));
-    let s = born * (1 - seg(c, 12.8, 13.6));
+    // 0–2 s: ny potatis faller in genom övre ringen och bromsar in i mitten (Otto: ringarna är
+    // start och slut på ett rör). 12.8–14 s: sista biten sugs ned genom nedre ringen.
+    const k = Math.min(1, c / 2), drop = (1 - k) * (1 - k) * (1 - k) * 3.2; // snabbt in, mjukt stopp
+    const sink = seg(c, 12.8, 14);
+    p.y += drop - sink * 1.5;
+    const cuts = Math.max(0, Math.min(6, Math.floor((c - 9) / 0.6) + 1));
+    let s = 1 - seg(c, 13.3, 14); // krymper först när den är inne i ringen
     pot.scale.setScalar(Math.max(0.001, s));
     let spin = 1;
     if (pmat) pmat.color.copy(BROWN).lerp(PEELED, seg(c, 3.6, 7.2)); // skalet försvinner medan armen skalar
@@ -142,7 +146,8 @@ export function createArms(scene) {
     }
     // Höger arm: in 8–9, sex snitt 9–12.6, ut 12.6–14.
     const inR = seg(c, 8, 9) * (1 - seg(c, 12.6, 14));
-    if (c < 8.5) { CUT.constant = 100; box3.setFromObject(pot); x0 = box3.min.x; x1 = box3.max.x; }
+    if (c < 8.5) CUT.constant = 100;
+    if (c >= 2 && c < 8.5) { box3.setFromObject(pot); x0 = box3.min.x; x1 = box3.max.x; }
     const step = (x1 - x0) / 7, cutAt = (k) => x1 - (k + 1) * step; // sex snitt, sista sjundedelen blir kvar
     const stroke = c > 9 && c < 12.6 ? ((c - 9) % 0.6) / 0.6 : 0; // 0 = uppe, ner, upp
     const down = stroke < 0.45 ? ease(stroke / 0.45) : 1 - ease((stroke - 0.45) / 0.55);
@@ -153,7 +158,7 @@ export function createArms(scene) {
       lastCut = cuts - 1; CUT.constant = cutAt(lastCut);
       const m = new THREE.Mesh(chipGeo, chipMat); m.rotation.z = Math.PI / 2;
       const mid = lastCut / 5; m.position.set(cutAt(lastCut) + step / 2, p.y, p.z); m.scale.setScalar(0.75 + Math.sin(0.5 + mid * 2.2) * 0.45); // skivorna är störst på mitten
-      m.userData = { v: new THREE.Vector3(0.5 + Math.random() * 0.4, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.6), w: new THREE.Vector3(Math.random() * 3, Math.random() * 3, Math.random() * 3), life: 3.2 };
+      m.userData = { v: new THREE.Vector3(0.7 + Math.random() * 0.4, 0.3 + Math.random() * 0.4, (Math.random() - 0.5) * 0.6), w: new THREE.Vector3(Math.random() * 3, Math.random() * 3, Math.random() * 3), age: 0, s0: m.scale.x };
       scene.add(m); chips.push(m);
     }
     // Fysiken för flagor och skivor.
@@ -165,11 +170,18 @@ export function createArms(scene) {
     }
     fGeo.attributes.position.needsUpdate = true;
     for (let i = chips.length - 1; i >= 0; i--) {
-      const m = chips[i], u = m.userData; u.life -= dt;
-      u.v.multiplyScalar(1 - dt * 0.6); m.position.addScaledVector(u.v, dt);
+      // Skivan glider ut en kort stund och sugs sedan i en virvel ned i nedre ringen.
+      const m = chips[i], u = m.userData; u.age += dt;
+      if (u.age > 0.45) {
+        sinkTo.set(0, -1.45, 0).sub(m.position); const d = sinkTo.length();
+        sinkTo.normalize();
+        u.v.multiplyScalar(1 - dt * 2.2).addScaledVector(sinkTo, dt * (3 + u.age * 4));
+        u.v.x += -sinkTo.z * dt * 2.5; u.v.z += sinkTo.x * dt * 2.5; // virvel runt röret
+        m.scale.setScalar(u.s0 * Math.min(1, d / 0.7));
+        if (d < 0.12 || m.position.y < -1.5) { scene.remove(m); chips.splice(i, 1); continue; }
+      } else u.v.multiplyScalar(1 - dt * 1.5);
+      m.position.addScaledVector(u.v, dt);
       m.rotation.x += u.w.x * dt; m.rotation.y += u.w.y * dt;
-      if (u.life < 0.6) m.scale.multiplyScalar(1 - dt * 4);
-      if (u.life <= 0) { scene.remove(m); chips.splice(i, 1); }
     }
     return spin;
   };

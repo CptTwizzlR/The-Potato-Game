@@ -358,6 +358,17 @@ Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verk
 - [ ] Prestanda: många potatisar på flera linjer får inte göra spelet segt (samma mesh delas, bara läget ändras).
 - **Klart när:** man kan välja en potatis i lagret, följa den med kameran över bandet och genom varje maskin, och se att det är samma potatis (samma form) hela vägen till påsen.
 
+### Next 29 – Skill tree med en flik per färdighet
+Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptlinjerna korsar allt. Dela upp det så att man ser ett träd i taget, en flik per färdighet i den ordning potatisen går genom fabriken.
+- [ ] Underflikar under R&D i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming, sist Recipes.
+- [ ] Varje flik visar bara den färdighetens träd, uppifrån och ned, och får plats utan zoom (dra/zoom bara om trädet är större än rutan).
+- [ ] Fliken visar färdighetens nivå och en siffra för hur många noder som kan låsas upp nu, som R&D-badgen i dag.
+- [ ] Potatissorterna ligger under Washing (där potatisen kommer in), produkterna under sin färdighet (Frozen fries under Slicing, Potato vodka under Frying).
+- [ ] Recipes är en egen flik: upptäckterna som en kokbok med kort i ett rutnät, ??? för okända, i stället för streckade linjer i trädet.
+- [ ] Handkontrollen byter flik med L1/R1.
+- [ ] Flikarnas ordning och nodernas placering i `config.js` (TREE_MAP per färdighet).
+- **Klart när:** R&D visar en flik per färdighet i linjens ordning, varje flik visar bara sitt eget träd utan receptlinjer, och recepten finns i en egen Recipes-flik.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.

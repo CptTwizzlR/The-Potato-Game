@@ -5,6 +5,10 @@ Du börjar i ett litet träskjul och gör allt för hand. Du säljer chipsen, be
 
 Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget**, i nummerordning. Ett steg är klart först när alla punkter under *Klart när* stämmer och spelet går att spela i webbläsaren utan fel i konsolen. Bocka av stegen här när de är klara och skriv en rad under *Logg* längst ned.
 
+## Arbetssätt (token-snålt)
+
+Se *Token-snålt arbete* i `CLAUDE.md`: utgå från `main`, läs bara relevanta delar av filerna, bygg artifacten med `npm run artifact` och publicera från disk med `publish_files`, och ta skärmbilder bara när något visuellt ska bedömas.
+
 ## Spelets grundregler
 
 - **Produktionssteg:** Intag → Skalning → Skivning → Fritering → Kryddning → Påsning → (Kartong) → Försäljning.

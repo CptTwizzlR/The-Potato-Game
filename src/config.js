@@ -451,9 +451,9 @@ export const PAD = { deadzone: 0.15, lookSpeed: 2.6, invertY: false, repeatDelay
 // angle = största vinkeln (grader) i sidled mellan blicken och bordet, down = hur mycket kameran minst måste luta nedåt i förstaperson.
 export const LOOK_AT = { angle: 45, down: 0.12 };
 
-// ---------- färdigheter och research tree (Next 14) ----------
+// ---------- färdigheter (Next 14) och Skills/Research (Next 29) ----------
 // Learn by doing: varje steg man gör ger erfarenhet (XP) i den färdigheten.
-// Nivå l kräver base * growth^(l-1) XP mer än nivån före. Varje nivå ger en poäng till trädet.
+// Nivå l kräver base * growth^(l-1) XP mer än nivån före. Varje nivå ger en poäng till färdighetens eget träd.
 export const SKILLS = {
   wash: { n: 'Washing', k: 0, d: 'Taking potatoes in and washing them' },
   peel: { n: 'Peeling', k: 1, d: 'Peeling potatoes' },
@@ -474,56 +474,68 @@ export const SKILL = {
   sellBonus: 0.01, sellCap: 0.2, // Selling: +1 % på försäljningen per nivå, högst +20 %
   classXp: 1.1, // Worker får 10 % mer XP i fabriken, Farmer 10 % mer på fältet
 };
-// Noderna i trädet. part = receptdel som låses upp, eff = en fördel. lvl = nivå som krävs i färdigheten,
-// pts = poäng, price = pengar. Recept man har alla delar till blir tillgängliga av sig själva.
-export const SKILL_TREE = [
-  // Potatissorterna ligger inte i trädet längre (Otto 2026-12-14), de låses upp med VARIETY_UNLOCK.
-  { id: 'cleanpeel', skill: 'peel', lvl: 3, pts: 1, price: 0, eff: 'cleanpeel', n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
-  { id: 'thin', skill: 'slice', lvl: 2, pts: 1, price: 40, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
-  { id: 'crinkle', skill: 'slice', lvl: 4, pts: 1, price: 80, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
-  { id: 'kettle', skill: 'fry', lvl: 3, pts: 2, price: 150, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
-  { id: 'f1', skill: 'season', lvl: 1, pts: 1, price: 30, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
-  { id: 'f2', skill: 'season', lvl: 2, pts: 1, price: 40, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
-  { id: 'f3', skill: 'season', lvl: 3, pts: 1, price: 60, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
-  { id: 'f4', skill: 'season', lvl: 4, pts: 1, price: 80, part: ['flavor', 4], n: 'BBQ', d: 'A new flavour.' },
-  { id: 'f5', skill: 'season', lvl: 5, pts: 1, price: 100, part: ['flavor', 5], n: 'Salt & vinegar', d: 'A new flavour.' },
-  { id: 'f6', skill: 'season', lvl: 6, pts: 2, price: 140, part: ['flavor', 6], n: 'Chili lime', d: 'A new flavour.' },
-  { id: 'f9', skill: 'season', lvl: 4, pts: 1, price: 70, part: ['flavor', 9], n: 'Cheese', d: 'Cheese chips. The cheese index moves more than the others.' },
-  { id: 'f7', skill: 'season', lvl: 8, pts: 3, price: 300, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
-  { id: 'maxi', skill: 'bag', lvl: 3, pts: 1, price: 120, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
-  { id: 'haggle', skill: 'sell', lvl: 3, pts: 1, price: 0, eff: 'haggle', n: 'Haggler', d: 'Every sale pays 5% more.' },
-  { id: 'tinker', skill: 'repair', lvl: 3, pts: 1, price: 0, eff: 'tinker', n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
-  { id: 'greenthumb', skill: 'farm', lvl: 3, pts: 1, price: 0, eff: 'greenthumb', n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
-  // Next 26: nya produkter. eff låser upp produkten, som sedan väljs per linje under Production.
-  { id: 'fries', skill: 'slice', lvl: 3, pts: 2, price: 300, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
-  { id: 'vodka', skill: 'fry', lvl: 4, pts: 3, price: 800, eff: 'vodka', n: 'Potato vodka', d: 'A new product: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
+// Next 29 (Otto 2026-12-16): Skills är personliga, ett träd per station. Poängen från en färdighet går bara till dess eget träd.
+// br = gren (0 = fart till vänster, 1 = kvalitet till höger), par = noden ovanför (saknas = direkt under roten),
+// lvl = nivå som krävs i färdigheten, pts = poäng, v = nodens värde (används i logic.js). Noderna är dolda tills man når dem.
+export const SKILL_NODES = [
+  { id: 'quickrinse', skill: 'wash', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick rinse', d: 'Washing and checking by hand goes 15% faster.' },
+  { id: 'doublebasket', skill: 'wash', br: 0, par: 'quickrinse', lvl: 6, pts: 2, v: 2, n: 'Double basket', d: 'Wash two potatoes at a time by hand.' },
+  { id: 'sharpeye', skill: 'wash', br: 1, lvl: 3, pts: 1, v: 1.03, n: 'Sharp eye', d: 'You spot the bad ones: every potato you check by hand gets 3% better quality.' },
+  { id: 'watersaver', skill: 'wash', br: 1, par: 'sharpeye', lvl: 8, pts: 2, v: 0.8, n: 'Water saver', d: 'Water costs 20% less per day.' },
+  { id: 'fastpeel', skill: 'peel', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast peeler', d: 'Peeling by hand goes 15% faster.' },
+  { id: 'steadyhand', skill: 'peel', br: 0, par: 'fastpeel', lvl: 5, pts: 2, v: 0.1, n: 'Steady hand', d: '10% less waste: now and then a potato you peel by hand gives an extra portion.' },
+  { id: 'cleanpeel', skill: 'peel', br: 1, lvl: 3, pts: 1, v: 1.05, n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
+  { id: 'quickknife', skill: 'slice', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick knife', d: 'Slicing by hand goes 15% faster.' },
+  { id: 'knifecare', skill: 'slice', br: 0, par: 'quickknife', lvl: 7, pts: 2, v: 0.5, n: 'Knife care', d: 'Your hand tools wear out half as fast.' },
+  { id: 'evenslices', skill: 'slice', br: 1, lvl: 4, pts: 1, v: 1.05, n: 'Even slices', d: 'Even slices: everything you slice by hand gets 5% better quality.' },
+  { id: 'hothands', skill: 'fry', br: 0, lvl: 2, pts: 1, v: 1.1, n: 'Hot hands', d: 'Frying by hand goes 10% faster.' },
+  { id: 'oilwhisperer', skill: 'fry', br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
+  { id: 'perfecttiming', skill: 'fry', br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
+  { id: 'quickshake', skill: 'season', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick shake', d: 'Seasoning by hand goes 15% faster.' },
+  { id: 'spicesaver', skill: 'season', br: 0, par: 'quickshake', lvl: 6, pts: 2, v: 0.2, n: 'Spice saver', d: '20% less spice per batch.' },
+  { id: 'evencoating', skill: 'season', br: 1, lvl: 4, pts: 1, v: 1.05, n: 'Even coating', d: 'Even seasoning: everything you season by hand gets 5% better quality.' },
+  { id: 'fastpacker', skill: 'bag', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast packer', d: 'Bags and cartons are packed 15% faster by hand.' },
+  { id: 'lessair', skill: 'bag', br: 0, par: 'fastpacker', lvl: 5, pts: 2, v: 10, n: 'Less air', d: 'Less air in the bags: one extra bag for every ten you bag by hand.' },
+  { id: 'tightseal', skill: 'bag', br: 1, lvl: 7, pts: 2, v: 1.05, n: 'Tight seal', d: 'Bags you seal by hand keep fresh on the shelf: 5% better quality.' },
+  { id: 'haggle', skill: 'sell', br: 0, lvl: 3, pts: 1, v: 1.05, n: 'Haggler', d: 'Every sale pays 5% more.' },
+  { id: 'smoothtalker', skill: 'sell', br: 0, par: 'haggle', lvl: 8, pts: 2, v: 0.05, n: 'Smooth talker', d: 'Better terms: sales contracts pay 5% more.' },
+  { id: 'regulars', skill: 'sell', br: 1, lvl: 5, pts: 1, v: 1.2, n: 'Regulars', d: 'More customers come back to the counter (20% more walk-ins).' },
+  { id: 'quickfix', skill: 'repair', br: 0, lvl: 2, pts: 1, v: 1.25, n: 'Quick fix', d: 'Repairs go 25% faster.' },
+  { id: 'earlywarning', skill: 'repair', br: 0, par: 'quickfix', lvl: 5, pts: 2, v: 4, n: 'Early warning', d: 'You hear when a machine is about to break, a little while before it does.' },
+  { id: 'tinker', skill: 'repair', br: 1, lvl: 3, pts: 1, v: 0.25, n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
+  { id: 'preventive', skill: 'repair', br: 1, par: 'tinker', lvl: 8, pts: 2, v: 0.8, n: 'Preventive care', d: '20% lower risk that a machine breaks down.' },
+  { id: 'fastharvest', skill: 'farm', br: 0, lvl: 2, pts: 1, v: 1.2, n: 'Fast harvest', d: 'Harvesting goes 20% faster.' },
+  { id: 'seedsaver', skill: 'farm', br: 0, par: 'fastharvest', lvl: 5, pts: 2, v: 1, n: 'Seed saver', d: 'Keep a seed potato from every harvest.' },
+  { id: 'greenthumb', skill: 'farm', br: 1, lvl: 3, pts: 1, v: 2, n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
+  { id: 'weathersense', skill: 'farm', br: 1, par: 'greenthumb', lvl: 7, pts: 2, v: 3, n: 'Weather sense', d: 'You see the weather three days ahead, at the top of the screen.' },
 ];
-// Next 23: trädet ritas som en graf (Otto 2026-12-14). pos = [kolumn, rad, föräldernod] i rutnätet,
-// noder som saknas här placeras automatiskt under sin färdighet. Id: 's:<färdighet>' = rot,
-// 'b:<del>:<värde>' = grunddel man har från början, 'v:<sort>' = potatissort, övriga = noderna i SKILL_TREE.
-// Upptäckterna (recept) ligger under delarna: kända recept på raden discRow, övriga fylls på i rader under.
-export const TREE_MAP = {
-  w: 150, h: 56, dx: 172, dy: 96, // nodens storlek och rutnätets steg i pixlar
-  discRow: 7, perRow: 11, // rad för de kända recepten, upptäckter per rad under dem
-  zoom: [0.3, 1.6], start: 0.8, // minsta och största zoom, zoom när trädet öppnas första gången
-  padPan: 520, padZoom: 1.6, // handkontroll: pixlar per sekund med höger spak, zoom per sekund med L2/R2
-  pos: {
-    's:peel': [0, 0], cleanpeel: [0, 1, 's:peel'],
-    's:pot': [1.25, 0], 'b:variety:russet': [1.25, 1, 's:pot'], 'v:yukon': [0.7, 2, 'b:variety:russet'], 'v:sweet': [1.65, 2, 'b:variety:russet'],
-    's:slice': [2.6, 0], 'b:cut:regular': [2.6, 1, 's:slice'], thin: [2.6, 2, 'b:cut:regular'], crinkle: [2.6, 3, 'thin'],
-    's:season': [4.5, 0], 'b:flavor:0': [4, 1, 's:season'], unsalted: [5.5, 1, 's:season'],
-    f1: [3.5, 2, 'b:flavor:0'], f3: [3.5, 3, 'f1'], f5: [3.5, 4, 'f3'], f7: [3.5, 5, 'f5'],
-    f2: [4.5, 2, 'b:flavor:0'], f4: [4.5, 3, 'f2'], f6: [4.5, 4, 'f4'], f9: [5.5, 2, 'b:flavor:0'],
-    's:fry': [6.5, 0], 'b:fry:regular': [6.5, 1, 's:fry'], kettle: [6.5, 2, 'b:fry:regular'],
-    's:bag': [7.5, 0], 'b:bag:regular': [7.5, 1, 's:bag'], maxi: [7.5, 2, 'b:bag:regular'],
-    's:sell': [8.5, 0], haggle: [8.5, 1, 's:sell'],
-    's:repair': [9.5, 0], tinker: [9.5, 1, 's:repair'],
-    's:farm': [10.5, 0], greenthumb: [10.5, 1, 's:farm'],
-    // kända recept, okända visas som ???
-    'd:classic': [1, 7], 'd:thinsco': [2, 7], 'd:crinkpap': [3, 7], 'd:kettledill': [4, 7], 'd:maxibbq': [5, 7], 'd:vinegar': [6, 7], 'd:sweetchili': [7, 7], 'd:truffle': [8, 7],
-  },
-};
-// Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng till trädet, money = pengar,
+// Skills-vyn: nodernas storlek och avstånd i pixlar (trädet ritas uppifrån och ned och får plats utan zoom).
+export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
+
+// Next 29: Research är företagets kunskap. Ett projekt syns först när en färdighet (hos någon spelare) når lvl,
+// då kommer en idé som notis. Det kostar price och tar days speldagar, ett projekt i taget, sedan har hela fabriken det.
+// part = receptdel som låses upp, eff = en fördel (v = dess värde).
+export const RESEARCH = [
+  { id: 'watercycle', skill: 'wash', lvl: 5, price: 400, days: 2, eff: 'watercycle', v: 0.1, n: 'Water recycling', d: 'Clean and reuse the washing water: water costs almost nothing.' },
+  { id: 'compost', skill: 'peel', lvl: 6, price: 250, days: 2, eff: 'compost', v: 1, n: 'Peel compost', d: 'The peel becomes fertiliser for the field: every harvest gives 1 more potato.' },
+  { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
+  { id: 'crinkle', skill: 'slice', lvl: 4, price: 80, days: 1, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
+  { id: 'fries', skill: 'slice', lvl: 5, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
+  { id: 'kettle', skill: 'fry', lvl: 4, price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+  { id: 'f1', skill: 'season', lvl: 1, price: 30, days: 1, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
+  { id: 'f2', skill: 'season', lvl: 2, price: 40, days: 1, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
+  { id: 'f3', skill: 'season', lvl: 3, price: 60, days: 1, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
+  { id: 'f4', skill: 'season', lvl: 4, price: 80, days: 1, part: ['flavor', 4], n: 'BBQ', d: 'A new flavour.' },
+  { id: 'f5', skill: 'season', lvl: 5, price: 100, days: 1, part: ['flavor', 5], n: 'Salt & vinegar', d: 'A new flavour.' },
+  { id: 'f6', skill: 'season', lvl: 6, price: 140, days: 2, part: ['flavor', 6], n: 'Chili lime', d: 'A new flavour.' },
+  { id: 'f9', skill: 'season', lvl: 7, price: 120, days: 2, part: ['flavor', 9], n: 'Cheese', d: 'Cheese chips. The cheese index moves more than the others.' },
+  { id: 'f7', skill: 'season', lvl: 8, price: 300, days: 3, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
+  { id: 'maxi', skill: 'bag', lvl: 3, price: 120, days: 1, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
+  { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
+  { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
+  { id: 'vodka', skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
+];
+// Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng som får användas i vilket Skills-träd som helst, money = pengar,
 // price = receptet säljs för så mycket mer (1,1 = +10 %). every = en poäng per så många upptäckta recept.
 export const DISCOVERY = {
   bonus: {

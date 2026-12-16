@@ -1,9 +1,10 @@
-// Färdigheter och research tree (Next 14). Bara läsfunktioner; ändringar sker via act() i logic.js.
-// Erfarenheten är per spelare (G.players[pid].xp), trädets noder gäller hela företaget (G.tree).
+// Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
+// Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
 import { G, session } from './state.js';
-import { SKILLS, SKILL, SKILL_TREE, BASE_PARTS, TREE_MAP } from './config.js';
+import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS } from './config.js';
 
 export const SKILL_OF_STATION = Object.keys(SKILLS).filter((k) => SKILLS[k].k !== undefined).sort((a, b) => SKILLS[a].k - SKILLS[b].k);
+export const SKILL_ORDER = Object.keys(SKILLS); // Washing … Farming, i linjens ordning
 export const me = () => G.players[session.pid] || {};
 export const xpOf = (sk, p = me()) => (p.xp && p.xp[sk]) || 0;
 export const need = (l) => Math.round(SKILL.base * Math.pow(SKILL.growth, l - 1)); // XP från nivå l-1 till l
@@ -15,33 +16,48 @@ export function levelInfo(sk, p = me()) {
   return { lvl, into: x, next: lvl < SKILL.maxLevel ? need(lvl + 1) : 0 };
 }
 export const level = (sk, p) => levelInfo(sk, p).lvl;
-export const totalLevels = (p = me()) => Object.keys(SKILLS).reduce((a, sk) => a + level(sk, p), 0);
-// Next 23: upptäckter kan ge extra poäng (G.bonusPts). De gäller företaget, så varje spelare får dem.
-export const pointsLeft = (p = me()) => totalLevels(p) + (G.bonusPts || 0) - (p.spent || 0);
+// Högsta nivån bland alla spelare (Research väcks av företaget, vid co-op räcker det att någon kan).
+export const bestLevel = (sk) => Math.max(0, ...Object.values(G.players).map((p) => level(sk, p)));
 
-export const hasNode = (id) => (G.tree || []).includes(id);
-export const hasEff = (e) => SKILL_TREE.some((n) => n.eff === e && hasNode(n.id));
-export const nodeById = (id) => SKILL_TREE.find((n) => n.id === id);
-
-// Är en receptdel upplåst? Grunddelarna har alla, resten kommer från trädet.
-export function partOpen(key, v) {
-  if (BASE_PARTS[key] === v) return true;
-  if (key === 'variety') return (G.varieties || []).includes(v); // Otto: sorterna låses upp med krav, inte i trädet
-  const n = SKILL_TREE.find((x) => x.part && x.part[0] === key && x.part[1] === v);
-  return !!n && hasNode(n.id);
-}
-export const recipeOpen = (r) => ['variety', 'cut', 'fry', 'flavor', 'bag'].every((k) => partOpen(k, r[k]));
-
-// Kan den här spelaren låsa upp noden nu? Returnerar en orsak om inte.
-export function nodeBlock(n) {
-  if (hasNode(n.id)) return 'Unlocked';
-  const par = parentOf(n.id); // Next 23: noden ritas under en annan nod i trädet, den måste vara upplåst först
-  if (par && nodeById(par) && !hasNode(par)) return `Unlock ${nodeById(par).n} first`;
-  if (level(n.skill) < n.lvl) return `Needs ${SKILLS[n.skill].n} level ${n.lvl}`;
-  if (pointsLeft() < n.pts) return `Needs ${n.pts} skill point${n.pts > 1 ? 's' : ''}`;
+// ---------- Skills (personliga) ----------
+export const nodeById = (id) => SKILL_NODES.find((n) => n.id === id);
+export const hasNode = (id, p = me()) => (p.nodes || []).includes(id);
+export const sk = (id) => (hasNode(id) ? nodeById(id).v : null); // nodens värde om man har den, annars null
+export const spentIn = (s, p = me()) => SKILL_NODES.reduce((a, n) => a + (n.skill === s && hasNode(n.id, p) ? n.pts : 0), 0);
+// Extra poäng från upptäckter (G.bonusPts) får användas i vilket träd som helst. Det som ett träd har använt
+// utöver sina egna nivåer tas från dem.
+export const bonusLeft = (p = me()) => (G.bonusPts || 0) - SKILL_ORDER.reduce((a, s) => a + Math.max(0, spentIn(s, p) - level(s, p)), 0);
+export const ownPts = (s, p = me()) => Math.max(0, level(s, p) - spentIn(s, p));
+export const ptsFor = (s, p = me()) => ownPts(s, p) + Math.max(0, bonusLeft(p));
+export const pointsLeft = (p = me()) => SKILL_ORDER.reduce((a, s) => a + ownPts(s, p), 0) + Math.max(0, bonusLeft(p));
+// Synlig i trädet: roten och noderna direkt under det man låst upp. Resten syns inte alls.
+export const nodeVisible = (n, p = me()) => !n.par || hasNode(n.par, p);
+export const nodeKnown = (n, p = me()) => hasNode(n.id, p) || level(n.skill, p) >= n.lvl; // annars visas ???
+// Kan spelaren låsa upp noden nu? Returnerar en orsak om inte.
+export function nodeBlock(n, p = me()) {
+  if (hasNode(n.id, p)) return 'Unlocked';
+  if (n.par && !hasNode(n.par, p)) return `Unlock ${nodeById(n.par).n} first`;
+  if (level(n.skill, p) < n.lvl) return `Needs ${SKILLS[n.skill].n} level ${n.lvl}`;
+  if (ptsFor(n.skill, p) < n.pts) return `Needs ${n.pts} ${SKILLS[n.skill].n} point${n.pts > 1 ? 's' : ''}`;
   return null;
 }
-// Föräldern i trädets graf (TREE_MAP.pos), eller null.
-export const parentOf = (id) => (TREE_MAP.pos[id] && TREE_MAP.pos[id][2]) || null;
-// Snabbare handarbete per nivå i färdigheten (multiplikator på farten).
-export const skillSpeed = (sk) => 1 + level(sk) * SKILL.speed;
+export const canUnlockIn = (s, p = me()) => SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n, p) && !nodeBlock(n, p)).length;
+// Snabbare handarbete per nivå i färdigheten, gånger fart-noderna (multiplikator på farten).
+const SPEED_NODE = { wash: 'quickrinse', peel: 'fastpeel', slice: 'quickknife', fry: 'hothands', season: 'quickshake', bag: 'fastpacker', repair: 'quickfix' }; // Fast harvest gäller bara skörden (logic.js)
+export const skillSpeed = (s) => (1 + level(s) * SKILL.speed) * (sk(SPEED_NODE[s]) || 1);
+
+// ---------- Research (företaget) ----------
+export const research = () => G.research || { done: [], seen: [], active: null };
+export const researchById = (id) => RESEARCH.find((r) => r.id === id);
+export const hasResearch = (id) => research().done.includes(id);
+export const hasEff = (e) => RESEARCH.some((r) => r.eff === e && hasResearch(r.id));
+export const effV = (e) => { const r = RESEARCH.find((x) => x.eff === e); return r && hasResearch(r.id) ? r.v : null; };
+export const researchVisible = (r) => hasResearch(r.id) || research().seen.includes(r.id) || bestLevel(r.skill) >= r.lvl;
+// Är en receptdel upplåst? Grunddelarna har alla, resten kommer från Research.
+export function partOpen(key, v) {
+  if (BASE_PARTS[key] === v) return true;
+  if (key === 'variety') return (G.varieties || []).includes(v); // Otto: sorterna låses upp med krav
+  const r = RESEARCH.find((x) => x.part && x.part[0] === key && x.part[1] === v);
+  return !!r && hasResearch(r.id);
+}
+export const recipeOpen = (r) => ['variety', 'cut', 'fry', 'flavor', 'bag'].every((k) => partOpen(k, r[k]));

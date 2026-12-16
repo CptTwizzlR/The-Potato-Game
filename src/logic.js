@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP } from './config.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
-import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
+import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, research } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
@@ -29,12 +29,16 @@ export const isAuto = (s) => s.data.tier > 0;
 export const works = (s) => isAuto(s) && !s.broken;
 
 // Haveri: en slumpad del i maskinen går sönder. Delen sparas i s.data.broken så att haveriet finns kvar efter omladdning.
+// Next 29: Preventive care sänker risken, Early warning varnar några varor innan maskinen går sönder.
 function maybeBreak(s) {
-  if (s.done > 5 && Math.random() < TIERS[s.data.tier].brk) {
-    const ps = s.d.parts, part = ps[Math.floor(Math.random() * ps.length)];
-    breakPart(s, part);
-    toast(`${s.d.name} (line ${s.line.i + 1}): broken ${PARTS[part].n.toLowerCase()}`);
+  if (s.doom !== undefined) { if (--s.doom > 0) return; delete s.doom; } // varnad tidigare, nu går den
+  else {
+    if (!(s.done > 5 && Math.random() < TIERS[s.data.tier].brk * (sk('preventive') || 1))) return;
+    if (sk('earlywarning')) { s.doom = sk('earlywarning'); toast(`${s.d.name} on line ${s.line.i + 1} sounds rough. It will break down soon.`); return; }
   }
+  const ps = s.d.parts, part = ps[Math.floor(Math.random() * ps.length)];
+  breakPart(s, part);
+  toast(`${s.d.name} (line ${s.line.i + 1}): broken ${PARTS[part].n.toLowerCase()}`);
 }
 // ---------- färdigheter (Next 14) ----------
 // Erfarenhet till den lokala spelaren. Worker får mer i fabriken, Farmer mer på fältet.
@@ -47,7 +51,14 @@ function gainXp(sk, n) {
   const before = level(sk, p);
   p.xp[sk] = (p.xp[sk] || 0) + n;
   const after = level(sk, p);
-  if (after > before) toast(`${SKILLS[sk].n} reached level ${after}! +1 skill point (office computer, R&D)`);
+  if (after > before) {
+    toast(`${SKILLS[sk].n} reached level ${after}! +1 ${SKILLS[sk].n} point (office computer, Skills)`);
+    // Next 29: att bli bra på något väcker idéer. Dolda Research-projekt dyker upp när färdigheten når sin nivå.
+    const R0 = research();
+    for (const r of RESEARCH) if (r.skill === sk && r.lvl <= after && !R0.seen.includes(r.id) && !R0.done.includes(r.id)) {
+      R0.seen.push(r.id); toast(`New idea: ${r.n}! Start it under Research on the office computer.`);
+    }
+  }
 }
 const stationSkill = (s) => SKILL_OF_STATION[s.k];
 
@@ -160,7 +171,7 @@ function rackQ() {
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
 // Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
 export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
-export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0);
+export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
 export function serviceKind(s) {
   if (!s || s.k === undefined || s.frying) return null;
@@ -204,6 +215,7 @@ function service(s, dt) {
 export function breakPart(s, part) {
   s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
 }
+export const partPrice = (id) => price(Math.round(PARTS[id].price * (effV('ownparts') || 1))); // Next 29: Own spare parts
 export const partsInStock = (id) => G.stock.parts[id] || 0;
 export const incomingParts = (id) => G.orders.filter((o) => o.kind === 'part' && o.part === id).reduce((a, o) => a + o.n, 0);
 
@@ -221,7 +233,7 @@ function repairStep(s, dt) {
   s.repair += step / REPAIR.replace;
   if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
   if (s.repair >= 1) {
-    const mended = hasEff('tinker') && Math.random() < 0.25; // Tinkerer: ibland lagas den gamla delen
+    const mended = Math.random() < (sk('tinker') || 0); // Tinkerer: ibland lagas den gamla delen
     if (!mended) G.stock.parts[s.part]--;
     toast(mended ? `${s.d.name} repaired: you mended the old ${PARTS[s.part].n.toLowerCase()}` : `${s.d.name} repaired: new ${PARTS[s.part].n.toLowerCase()} fitted`);
     gainXp('repair', SKILL.xpRepair);
@@ -746,7 +758,7 @@ export function dailyBills() {
   return {
     rent: PLACE.rent + (G.annex ? ANNEX.rent : 0), // Next 24: förrådsrummet hyrs per dag
     electricity: n * BILLS.electricityPerMachine,
-    water: BILLS.waterBase + n * BILLS.waterPerMachine,
+    water: Math.round((BILLS.waterBase + n * BILLS.waterPerMachine) * (sk('watersaver') || 1) * (effV('watercycle') || 1)), // Next 29: Water saver och Water recycling
     upkeep: Math.round(upkeep),
     wages: OFFICE_LEVELS[G.office].wage + (G.sales.agent ? SALES.agentWage : 0) + EVENTS.sub[G.news.sub].wage, // + nyhetsabonnemang (Next 25) // anställd inköpare (Next 9) och säljagent (Next 17)
   };
@@ -767,6 +779,7 @@ export function updateClock(dt) {
   G.time += dt;
   if (gameDay() > before) act('newDay');
   if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
+  if (G.research && G.research.active && G.time >= G.research.active.end) act('researchDone'); // Next 29
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
   if (unseen().length) act('news'); // Next 25: ny nyhet på Spud News
@@ -780,7 +793,7 @@ const hasClass = (c) => Object.values(G.players).some((p) => p.cls === c);
 // Inköpspris och försäljning med Managerns bonus (gäller hela företaget).
 export const price = (c) => Math.round(c * (hasClass('manager') ? CLASSES.manager.buy : 1));
 // Försäljning: Manager-bonus, Selling-nivån (+1 % per nivå) och Haggler (+5 %).
-export const sellMult = () => (hasClass('manager') ? CLASSES.manager.sell : 1) * (1 + Math.min(SKILL.sellCap, level('sell') * SKILL.sellBonus)) * (hasEff('haggle') ? 1.05 : 1);
+export const sellMult = () => (hasClass('manager') ? CLASSES.manager.sell : 1) * (1 + Math.min(SKILL.sellCap, level('sell') * SKILL.sellBonus)) * (sk('haggle') || 1);
 export const salePrice = (v) => Math.round(v * sellMult());
 export const workSpeed = () => 1 / bonus('work'); // Worker: snabbare handarbete och reparationer
 export const farmSpeed = () => 1 / bonus('farm'); // Farmer: används när odlingen byggs
@@ -941,7 +954,7 @@ export function exportPrice(m, rid, q, pct = cartonPct(rid)) {
   const mk = EXPORT.markets[m];
   if (!mk.likes.includes(rid)) return 0;
   const bonus = hotRecipe(m) === rid ? 1 + EXPORT.hotBonus : 1;
-  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid)) * gradePrice(pct)) * mk.mult * bonus * marketMult(rid, m) * rawSellMult(recipeById(rid))));
+  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid)) * gradePrice(pct)) * mk.mult * bonus * marketMult(rid, m) * rawSellMult(recipeById(rid)) * (effV('exportcontacts') || 1))); // Export contacts
 }
 export const freeTrucks = () => (G.export ? G.export.trucks - G.export.trips.length : 0);
 // Lasta automatiskt: de kartonger marknaden vill ha, mest värda först, upp till en lastbil.
@@ -987,13 +1000,15 @@ function plant(i) {
   G.seeds[v]--; d.v = v; d.at = G.time; d.g = 0;
   return true;
 }
-const farmYield = () => FARM.yield + (hasEff('greenthumb') ? 2 : 0); // Green thumb
+const farmYield = () => FARM.yield + (sk('greenthumb') || 0) + (effV('compost') || 0); // Green thumb, Peel compost
 function harvest(i) {
   const d = G.field.plots[i];
   if (!d || !d.v || growth(d) < 1) return false;
   if (potTotal() + incomingPotatoes() + farmYield() > storageCap()) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
   harvest.warned = false;
-  const n = farmYield(); addPotatoes(d.v, n, FARM.quality); d.v = null; G.grown = (G.grown || 0) + n;
+  const n = farmYield(); addPotatoes(d.v, n, FARM.quality); G.grown = (G.grown || 0) + n;
+  if (sk('seedsaver')) G.seeds[d.v] = (G.seeds[d.v] || 0) + sk('seedsaver'); // Seed saver
+  d.v = null;
   return true;
 }
 // Handarbete på fältet (håll E vid en ruta).
@@ -1005,7 +1020,7 @@ function farmWork(i, dt) {
   if (!d.v && !canPlant()) { p.prog = 0; if (!farmWork.warned) toast('The ground is frozen. Plant again in spring.'); farmWork.warned = true; return; }
   farmWork.warned = false;
   P.stamp = P.stamp || 0.25;
-  p.prog = (p.prog || 0) + (dt * farmSpeed() * skillSpeed('farm')) / hold;
+  p.prog = (p.prog || 0) + (dt * farmSpeed() * skillSpeed('farm') * (d.v ? sk('fastharvest') || 1 : 1)) / hold; // Fast harvest
   if (p.prog < 1) return;
   p.prog = 0;
   if (!d.v) { if (plant(i)) { toast(`Planted ${VARIETIES[d.v].n} potatoes`); gainXp('farm', SKILL.xpFarm); } }
@@ -1067,7 +1082,7 @@ function spawnPotato(line, hand) {
 // En ny kombination är ett upptäckt recept.
 function seasonItem(s, it) {
   const h = tubOf(s), f = h.n > 0 ? h.f : UNSALTED; // det valda karet
-  if (h.n > 0) h.n--;
+  if (h.n > 0 && !(Math.random() < (sk('spicesaver') || 0))) h.n--; // Spice saver
   const base = it.r ? partsOf(it.r) : planOf(s.line.i);
   it.r = recipeFor({ ...base, flavor: f }); it.fl = f;
   if (!owns(it.r.id)) discover(it.r);
@@ -1082,7 +1097,7 @@ function discover(r) {
   if (pts) { G.bonusPts = (G.bonusPts || 0) + pts; got.push(`+${pts} skill point${pts > 1 ? 's' : ''}`); }
   if (b.money) { earn(b.money); got.push(`+${money(b.money)}`); }
   if (b.price) got.push(`sells for ${Math.round((b.price - 1) * 100)} % more`);
-  toast(`New recipe discovered: ${r.n}!${got.length ? ` Bonus: ${got.join(', ')}.` : ''} It is now in the tree under R&D. Sell a bag to see how much people want it.`);
+  toast(`New recipe discovered: ${r.n}!${got.length ? ` Bonus: ${got.join(', ')}.` : ''} It is now in the recipe book under Production. Sell a bag to see how much people want it.`);
 }
 
 // Otto 2026-12-15: snittet ställs in direkt på skärstationen (linjens plan.cut). Varan får stationens snitt
@@ -1095,6 +1110,17 @@ export const slicerCut = (s) => s.k === 2 && productOf(s.line.i) === 'chips' ? p
 export const fryerFry = (s) => s.k === 3 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).fry : null;
 // sekunder i oljan för perfekt fritering av varan i just den här fritösen
 export const fryIdealAt = (s, r) => fryIdeal(cutAt(s, r));
+const HAND_Q = { 1: 'cleanpeel', 2: 'evenslices', 4: 'evencoating', 5: 'tightseal' }; // kvalitetsnoderna per station
+// Next 29: en extra vara likadan som it (Steady hand, Less air). Får den inte plats blir det ingen.
+function extraItem(s, it) {
+  const x = { g: new THREE.Group(), x: it.x, inside: false, q: it.q, fl: it.fl, r: it.r, ok: it.ok, shape: it.shape };
+  scene.add(x.g); setStage(x, it.stage);
+  if (it.mat && x.mat) x.mat.color.copy(it.mat.color);
+  const bench = !isAuto(s) && !hasBelt(s.line);
+  if (bench && outCount(s) < outCap(s)) { if (s.ready) s.rdy.push(x); else s.ready = x; placeOnBench(x, s, s.ready === x ? 0 : s.rdy.length); return; }
+  if (!bench && release(s, x)) return;
+  scene.remove(x.g);
+}
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
 function finish(s, manualQ) {
   const line = s.line, it = s.busy;
@@ -1107,7 +1133,7 @@ function finish(s, manualQ) {
   } else if (k === 3) {
     const q = auto ? TIERS[s.data.tier].q * oilQ(s.data.oil || 0) : manualQ; // sliten olja: sämre chips i maskinen, mindre grönt fält för hand
     it.q *= q;
-    s.data.oil = Math.min(1, (s.data.oil || 0) + CONSUME.oilWear);
+    s.data.oil = Math.min(1, (s.data.oil || 0) + CONSUME.oilWear * (sk('oilwhisperer') || 1));
     if (s.data.oil >= 0.8 && !s.oilWarned) { s.oilWarned = true; toast(`The oil in the fryer on line ${line.i + 1} is nearly spent. Change or filter it.`); }
     if (s.data.oil < 0.8) s.oilWarned = false;
     it.r = cutAt(s, it.r); // friteringen från fritösen
@@ -1120,10 +1146,12 @@ function finish(s, manualQ) {
     setStage(it, k);
   }
   it.inside = false;
-  if (!auto && k === 1 && hasEff('cleanpeel')) it.q *= 1.05; // Clean peel
+  if (!auto) it.q *= sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
   gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
   if (bench) { if (s.ready) s.rdy.push(it); else s.ready = it; placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length); } // färdig, ligger på bänken tills spelaren tar den med Q
   else release(s, it);
+  if (!auto && k === 1 && Math.random() < (sk('steadyhand') || 0)) extraItem(s, it); // Steady hand: mindre svinn
+  if (!auto && k === 5 && sk('lessair') && (s.data.la = (s.data.la || 0) + 1) % sk('lessair') === 0) extraItem(s, it); // Less air
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
   if (auto) maybeBreak(s);
   return true;
@@ -1222,7 +1250,7 @@ export function walkinRush(h = clockHour()) {
   if (h >= W.dayTo && h < W.nightFrom) return 1 - ((1 - n) * (h - W.dayTo)) / (W.nightFrom - W.dayTo); // kväll
   return n;
 }
-export const walkinGap = (line) => WALKIN.every / (WALKIN.qLo + ((WALKIN.qHi - WALKIN.qLo) * walkinPct(line)) / 100);
+export const walkinGap = (line) => WALKIN.every / (WALKIN.qLo + ((WALKIN.qHi - WALKIN.qLo) * walkinPct(line)) / 100) / (sk('regulars') || 1); // Regulars
 // Kunderna kommer bara när bordet säljer påsar (inte "Keep for cartons") och ingen kartong håller på att packas.
 export const walkinOpen = (line) => G.lines[line.i] && G.lines[line.i].crateMode !== 'pack';
 export const walkinCanBuy = (line) => walkinOpen(line) && line.crate.length > 0;
@@ -1428,7 +1456,7 @@ function wearTool(s, n) {
   const t = toolOf(s);
   if (!t || !n) return;
   const was = t.w;
-  t.w = Math.min(1, t.w + TOOLS[s.d.id].wear * n);
+  t.w = Math.min(1, t.w + TOOLS[s.d.id].wear * n * (sk('knifecare') || 1)); // Knife care
   if (was < 0.8 && t.w >= 0.8) toast(`The ${toolDef(s).n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts on the office computer (Factory).`);
 }
 // Taktmätaren: strecket pendlar fram och tillbaka (0–1). pass = vilken väg det är på, så att man bara får en träff per väg.
@@ -1508,7 +1536,7 @@ function inspect(s, dt) {
     s.cur = it; s.prog = 0;
   }
   s.wt = 0.12;
-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash')) / INSPECT.hold);
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / INSPECT.hold); // Double basket: två i taget
   if (s.prog < 1) return;
   const it = s.cur;
   s.cur = null; s.prog = 0; s.done++;
@@ -1519,7 +1547,7 @@ function inspect(s, dt) {
     s.toss.push({ it, t: 0 });
     toast(`Sorted out a ${['rotten', 'green', 'damaged'][Math.floor(Math.random() * 3)]} potato`);
   } else {
-    it.q *= INSPECT.bonus * toolQ(s); it.ok = true; // tvättbaljan ger lite extra
+    it.q *= INSPECT.bonus * toolQ(s) * (sk('sharpeye') || 1); it.ok = true; // Sharp eye // tvättbaljan ger lite extra
     if (toolOf(s)) wearTool(s, 1);
     s.insp.push(it); layoutInsp(s);
   }
@@ -1692,7 +1720,7 @@ export function act(type, a = {}) {
     case 'buyPart': { // reservdelar beställs styckvis och levereras efter DELIVERY.parts sekunder
       const p = PARTS[a.part], n = a.n || 1;
       if (!p) return;
-      const cost = price(p.price) * n;
+      const cost = partPrice(a.part) * n;
       if (G.money < cost) return;
       spend('parts', cost);
       G.orders.push({ kind: 'part', part: a.part, n, eta: G.time + DELIVERY.parts });
@@ -1745,16 +1773,29 @@ export function act(type, a = {}) {
       }
       save(); break;
     }
-    case 'unlockNode': { // Next 14: lås upp en nod i trädet med poäng (och ibland pengar)
-      const n = nodeById(a.id), block = n && nodeBlock(n), c = n ? price(n.price) : 0;
+    case 'unlockNode': { // Next 29: lås upp en Skills-nod med poäng ur färdighetens eget träd
+      const n = nodeById(a.id), block = n && nodeBlock(n);
       if (!n || block) { if (block && block !== 'Unlocked') toast(block); return; }
+      const p = me(); p.nodes = p.nodes || []; p.nodes.push(n.id);
+      toast(`Unlocked ${n.n}: ${n.d}`); save(); break;
+    }
+    case 'startResearch': { // Next 29: ett Research-projekt i taget, kostar pengar och tar några speldagar
+      const r = researchById(a.id), R0 = research(), c = r ? price(r.price) : 0;
+      if (!r || R0.done.includes(r.id) || R0.active || !researchVisible(r)) return;
       if (G.money < c) { toast(`You need ${money(c)}`); return; }
-      if (c) spend('research', c);
-      G.tree.push(n.id); me().spent = (me().spent || 0) + n.pts;
+      spend('research', c);
+      if (!G.research) G.research = R0;
+      G.research.active = { id: r.id, end: G.time + r.days * DAY_LENGTH };
+      toast(`Research started: ${r.n}. Ready in ${r.days} day${r.days > 1 ? 's' : ''}.`); save(); break;
+    }
+    case 'researchDone': {
+      const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
+      if (!r || G.time < R0.active.end) return;
+      R0.done.push(r.id); R0.active = null;
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = !n.part ? '' : n.part[0] === 'flavor' ? '. Buy the seasoning under Ordering → Supplies and fill the drum: the chips get that flavour.'
-        : n.part[0] === 'variety' ? '. Order the potatoes and choose them for a line under Production.' : '. Choose it for a line under Production.';
-      toast(`Unlocked ${n.n}${next}`); save(); break;
+      const next = r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and fill a tub: the chips get that flavour.' : ' Choose it at its station or under Production.')
+        : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
+      toast(`Research done: ${r.n}!${next}`); save(); break;
     }
     case 'testRecipe': { // testköket: kombinera kända delar till ett eget recept och se vad marknaden tycker
       const kp = knownParts(), r = a.r;

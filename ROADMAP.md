@@ -358,22 +358,22 @@ Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verk
 - [ ] Prestanda: många potatisar på flera linjer får inte göra spelet segt (samma mesh delas, bara läget ändras).
 - **Klart när:** man kan välja en potatis i lagret, följa den med kameran över bandet och genom varje maskin, och se att det är samma potatis (samma form) hela vägen till påsen.
 
-### Next 29 – Skills och Research
+### Next 29 – Skills och Research ✅
 Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptlinjerna korsar allt. Dela på det som *du kan* (Skills, lärs genom att göra) och det som *företaget vet* (Research, kostar pengar och tid). Att bli bra på något öppnar nya möjligheter: dolda Research-projekt dyker upp först när en färdighet når en viss nivå. Man ska lära sig under spelets gång, inte kunna läsa på bästa vägen.
 
 **Skills (personliga)**
-- [ ] Ett träd i taget, ett per station i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1) och grannträden syns svagt i kanterna. Inspiration (Otto): hur Skyrim visar sina skills, men i spelets egen stil (Potatozons gröna terminal, noder som ritning/kretskort), ingen kopia.
-- [ ] Det valda trädet visas uppifrån och ned och får plats utan zoom. Under trädet: namn, nivå, XP-stapel och hur många noder som kan låsas upp. Vald nod förklaras i en panel bredvid; första klicket väljer, andra låser upp.
-- [ ] Poängen från en färdighet går bara till dess eget träd. Noderna gör en bättre på hantverket (fart, svinn, kvalitet, haverier), t.ex. Clean peel, Haggler, Tinkerer, Green thumb. Varje station får egna noder i två grenar, fart och kvalitet (Otto godkände listan 2026-12-16, se tabellen nedan).
-- [ ] Noderna är dolda tills man når dem: bara roten och noderna direkt under det man låst upp syns, och de visar ??? tills man har nivån. Resten syns inte alls.
-- [ ] Skills hör till spelaren (vid co-op, Next 11, har varje spelare sina egna).
+- [x] Ett träd i taget, ett per station i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1) och grannträden syns svagt i kanterna. Inspiration (Otto): hur Skyrim visar sina skills, men i spelets egen stil (Potatozons gröna terminal, noder som ritning/kretskort), ingen kopia.
+- [x] Det valda trädet visas uppifrån och ned och får plats utan zoom. Under trädet: namn, nivå, XP-stapel och hur många noder som kan låsas upp. Vald nod förklaras i en panel bredvid; första klicket väljer, andra låser upp.
+- [x] Poängen från en färdighet går bara till dess eget träd. Noderna gör en bättre på hantverket (fart, svinn, kvalitet, haverier), t.ex. Clean peel, Haggler, Tinkerer, Green thumb. Varje station får egna noder i två grenar, fart och kvalitet (Otto godkände listan 2026-12-16, se tabellen nedan).
+- [x] Noderna är dolda tills man når dem: bara roten och noderna direkt under det man låst upp syns, och de visar ??? tills man har nivån. Resten syns inte alls.
+- [x] Skills hör till spelaren (vid co-op, Next 11, har varje spelare sina egna).
 
 **Research (företagets kunskap)**
-- [ ] En egen Research-sida på datorn med projekt: nya produkter, smaker, snitt, fritering och påsar. Thin/Crinkle cut, Deep frying, smakerna, Maxi bags, Frozen fries och Potato vodka flyttar hit från trädet.
-- [ ] Ett projekt kostar pengar och tar några speldagar; sedan kan hela fabriken använda det (delas vid co-op).
-- [ ] Projekten är dolda tills en färdighet når rätt nivå. Då kommer en idé som notis och projektet syns i Research. Vilka nivåer som väcker vad: se tabellen nedan (Otto godkände 2026-12-16).
-- [ ] Recept är ingen färdighet: receptnoderna tas bort ur trädet, och receptboken flyttar från R&D (där den ligger under trädet i dag) till Production.
-- [ ] Nivåkrav, priser, tider och placering i `config.js`.
+- [x] En egen Research-sida på datorn med projekt: nya produkter, smaker, snitt, fritering och påsar. Thin/Crinkle cut, Deep frying, smakerna, Maxi bags, Frozen fries och Potato vodka flyttar hit från trädet.
+- [x] Ett projekt kostar pengar och tar några speldagar; sedan kan hela fabriken använda det (delas vid co-op).
+- [x] Projekten är dolda tills en färdighet når rätt nivå. Då kommer en idé som notis och projektet syns i Research. Vilka nivåer som väcker vad: se tabellen nedan (Otto godkände 2026-12-16).
+- [x] Recept är ingen färdighet: receptnoderna tas bort ur trädet, och receptboken flyttar från R&D (där den ligger under trädet i dag) till Production.
+- [x] Nivåkrav, priser, tider och placering i `config.js`.
 
 Skill-noder (nivå = färdighetens nivå som krävs, ✓ = finns i dag; siffrorna är startvärden i `config.js`):
 
@@ -541,3 +541,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-16: Trängre startskjul (Otto): skjulet är 34 m i stället för 40, stationerna står tätare (kortare avstånd till IN/OUT-hyllorna och smalare hyllor, `entry`/`shelfW` i PREMISES.shed), kontor, lager och kryddhyllor flyttade, shed.glb ombyggd.
 - 2026-12-16: Packa direkt i kartongen (Otto): vid packbordet läggs påsarna man bär med Q direkt ned i kartongen (ett recept, 12 påsar, sparas i G.benches som `box`), Q utan påsar tar tillbaka dem. E viker, stänger och tejpar. Säljhyllan används inte längre för handpackning, så kunderna kan handla samtidigt. Kartongmaskinen packar fortfarande från hyllan i läget Keep for cartons.
 - 2026-12-16: Smidigare menyer med DualSense (Otto): man kan stega till alla knappar, även de man inte har råd med (✕ gör inget på dem). Upp/ned går till närmaste raden och stannar i datorns lista innan flikarna. Hållet styrkors upprepar som spaken (PAD.repeatDelay/repeatRate), mjuk skrollning.
+- 2026-12-16: Next 29 klart: datorn har Skills (ett träd per färdighet, bläddra med ◀ ▶/A/D/pilar, dolda noder, poäng per träd, noderna sparas per spelare) och Research (dolda projekt som väcks av färdighetsnivåer, kostar pengar och speldagar, ett i taget). Receptboken ligger under Production. Gamla sparningar: receptdelar blir klar Research, Clean peel m.fl. blir Skills-noder. Tight seal ger +5 % kvalitet (det finns inget kvalitetstapp på hyllan), Steady hand ger ibland en extra portion.

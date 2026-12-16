@@ -10,6 +10,7 @@ import { productMesh } from './productfx.js';
 import { G } from './state.js';
 import { peelerBoard, peelerInputSlot } from './peelerfx.js';
 import { aimedSeasoning, seasonSlot } from './seasonfx.js';
+import { preciseFryer, fryBasketSpot } from './fryerfx.js';
 
 // Storlekar i meter. Lite större än i verkligheten så att de syns, men små bredvid spelaren.
 const potGeo = new THREE.SphereGeometry(0.11, 12, 8);
@@ -108,6 +109,7 @@ export function placeOnBelt(it, line) {
 // i = plats i ordningen när flera varor ligger på bänken (Next 21: handverktyg tar flera åt gången)
 // Var vara nummer i ligger på bänken, [x, y, z]. Används också för den gula placeringsringen.
 export function benchSpot(s, i = 0) {
+  if (preciseFryer(s)) return fryBasketSpot(s, i);
   if (s.d.id === 'skal' && !s.data.tier && !G.lines[s.line.i].belt) return s.data.tool ? peelerInputSlot(s, i) : peelerBoard(s);
   const b = BENCH_POS[s.d.id] || [0, 0.92];
   if (aimedSeasoning(s) && s.data.tool) return seasonSlot(s, i);

@@ -93,7 +93,7 @@ export function bagMat(r) {
     c.font = `700 28px ${FONT}`; c.fillStyle = '#f6c418'; c.fillText(wd.cut, w / 2, h * 0.835, w - 56);
     // märken: kettle, sort och maxi
     const badge = (txt, x, y, bg) => { c.fillStyle = bg; c.beginPath(); c.arc(x, y, 27, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = `700 15px ${FONT}`; txt.split(' ').forEach((t, i, a) => c.fillText(t, x, y + (i - (a.length - 1) / 2) * 15)); };
-    if (r.fry === 'kettle') badge('KETTLE COOKED', w - 58, h * 0.36, '#3b2412');
+    if (r.fry === 'kettle') badge('DEEP FRIED', w - 58, h * 0.36, '#3b2412');
     if (r.variety !== 'russet') badge(VARIETIES[r.variety].n.toUpperCase(), 58, h * 0.36, '#2b6a3a');
     if (r.bag === 'maxi') badge('MAXI BAG', w - 58, h * 0.6, '#c0391b');
   };

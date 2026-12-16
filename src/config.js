@@ -32,7 +32,7 @@ export const CUTS = {
 };
 export const FRIES = {
   regular: { n: 'Regular', v: 1, t: 1 },
-  kettle: { n: 'Kettle (deep fried)', v: 1.35, t: 1.4 }, // längre i oljan, krispigare
+  kettle: { n: 'Deep fried', v: 1.35, t: 8 / 3.5 }, // längre i oljan, krispigare. Otto 2026-12-16: 8 s till gröna fältet vid handfritering (FRY_IDEAL × t)
 };
 export const BAGS = {
   regular: { n: 'Regular bag', v: 1, t: 1 },
@@ -440,7 +440,7 @@ export const SKILL_TREE = [
   { id: 'cleanpeel', skill: 'peel', lvl: 3, pts: 1, price: 0, eff: 'cleanpeel', n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
   { id: 'thin', skill: 'slice', lvl: 2, pts: 1, price: 40, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
   { id: 'crinkle', skill: 'slice', lvl: 4, pts: 1, price: 80, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
-  { id: 'kettle', skill: 'fry', lvl: 3, pts: 2, price: 150, part: ['fry', 'kettle'], n: 'Kettle frying', d: 'Longer in the oil, extra crunchy and more expensive.' },
+  { id: 'kettle', skill: 'fry', lvl: 3, pts: 2, price: 150, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
   { id: 'f1', skill: 'season', lvl: 1, pts: 1, price: 30, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
   { id: 'f2', skill: 'season', lvl: 2, pts: 1, price: 40, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
   { id: 'f3', skill: 'season', lvl: 3, pts: 1, price: 60, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },

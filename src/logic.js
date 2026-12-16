@@ -919,9 +919,14 @@ function discover(r) {
 
 // Otto 2026-12-15: snittet ställs in direkt på skärstationen (linjens plan.cut). Varan får stationens snitt
 // när den skivas, och skivningen tar den tid snittet kräver.
-const cutAt = (s, r) => (s.k === 2 && r && !r.product ? recipeFor({ ...partsOf(r), cut: planOf(s.line.i).cut }) : r);
+// Otto 2026-12-16: friteringen (regular / deep fried) ställs in på samma sätt direkt på fritösen (plan.fry).
+const cutAt = (s, r) => (!r || r.product ? r : s.k === 2 ? recipeFor({ ...partsOf(r), cut: planOf(s.line.i).cut })
+  : s.k === 3 ? recipeFor({ ...partsOf(r), fry: planOf(s.line.i).fry }) : r);
 const busyR = (s) => cutAt(s, s.busy && s.busy.r);
 export const slicerCut = (s) => s.k === 2 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).cut : null;
+export const fryerFry = (s) => s.k === 3 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).fry : null;
+// sekunder i oljan för perfekt fritering av varan i just den här fritösen
+export const fryIdealAt = (s, r) => fryIdeal(cutAt(s, r));
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
 function finish(s, manualQ) {
   const line = s.line, it = s.busy;
@@ -937,8 +942,9 @@ function finish(s, manualQ) {
     s.data.oil = Math.min(1, (s.data.oil || 0) + CONSUME.oilWear);
     if (s.data.oil >= 0.8 && !s.oilWarned) { s.oilWarned = true; toast(`The oil in the fryer on line ${line.i + 1} is nearly spent. Change or filter it.`); }
     if (s.data.oil < 0.8) s.oilWarned = false;
+    it.r = cutAt(s, it.r); // friteringen från fritösen
     setStage(it, 3);
-    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdeal(it.r))).convertSRGBToLinear(); // hex är sRGB
+    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdealAt(s, it.r))).convertSRGBToLinear(); // hex är sRGB
   } else {
     if (auto) it.q *= TIERS[s.data.tier].q;
     if (k === 2) it.r = cutAt(s, it.r); // snittet från skärstationen
@@ -1046,7 +1052,7 @@ export function updateLine(line, dt) {
     else if (k === 3 && isTank(s)) { if (s.tankMsg && !s.data.tank) s.tankMsg = false; tankDone(s); }
     else if (s.busy && !isAuto(s) && s.frying) {
       // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
-      if (s.held) { s.t += dt; for (const it of [s.busy, ...s.more]) it.mat.color.copy(fryColor(s.t, fryIdeal(it.r))).convertSRGBToLinear(); } // Otto: alla korgar har samma tid
+      if (s.held) { s.t += dt; for (const it of [s.busy, ...s.more]) it.mat.color.copy(fryColor(s.t, fryIdealAt(s, it.r))).convertSRGBToLinear(); } // Otto: alla korgar har samma tid
       else liftBasket(s);
     }
     s.held = false;
@@ -1117,7 +1123,7 @@ function fryMsg(it, tt, ideal, z = FRY_ZONE) {
   return (tt < ideal - z ? 'Pale and soggy…' : tt > ideal + z ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
 }
 function liftBasket(s) {
-  const tt = s.t, ideal = fryIdeal(s.busy && s.busy.r), first = s.busy, rest = s.more || [];
+  const tt = s.t, ideal = fryIdealAt(s, s.busy && s.busy.r), first = s.busy, rest = s.more || [];
   const z = fryZone(s), q = fryQuality(tt, ideal, z) * toolQ(s);
   if (!finish(s, q)) { if (!s.full) { s.full = true; toast('No room after the fryer'); } return; }
   s.full = false;
@@ -1456,6 +1462,7 @@ export function act(type, a = {}) {
       l.plan = { ...planOf(a.line), [a.k]: v };
       const r = recipeFor(l.plan);
       if (a.k === 'cut') { toast(`The slicer on line ${a.line + 1} now makes ${CUTS[v].n.toLowerCase()} cut slices`); save(); break; }
+      if (a.k === 'fry') { toast(`The fryer on line ${a.line + 1} now makes ${FRIES[v].n.toLowerCase()} chips (${+fryIdeal(r).toFixed(1)} s in the oil)`); save(); break; }
       toast(owns(r.id) ? `Line ${a.line + 1} is set up for ${r.n}` : `Line ${a.line + 1} is set up for something new. Make a bag to discover it!`); save(); break;
     }
     case 'product': { // Next 26: ställ om linjen till en annan produkt. Linjen måste vara tom.

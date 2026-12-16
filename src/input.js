@@ -3,7 +3,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, crankTool, parcels, slicerCut } from './logic.js';
+import { act, crankTool, parcels, slicerCut, fryerFry } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { clamp } from './engine.js';
@@ -55,6 +55,9 @@ export function initInput() {
       } else if (slicerCut(st)) {
         const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
         if (cuts.length > 1) act('plan', { line: st.line.i, k: 'cut', v: cuts[(i + step + cuts.length) % cuts.length] });
+      } else if (fryerFry(st)) { // Otto 2026-12-16: regular / deep fried på fritösen
+        const frs = knownParts().fry, i = frs.indexOf(fryerFry(st));
+        if (frs.length > 1) act('plan', { line: st.line.i, k: 'fry', v: frs[(i + step + frs.length) % frs.length] });
       }
     }
     if (qk !== null && !session.panel) {

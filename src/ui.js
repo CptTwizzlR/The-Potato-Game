@@ -1,11 +1,11 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, autoKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX } from './config.js';
+import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, autoKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, FRY_IDEAL, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { carried, jarOf, reseason, fitsStation, tubOf, pourTub, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, oilZone, fryZone, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy, slicerCut } from './logic.js';
+import { carried, jarOf, reseason, fitsStation, tubOf, pourTub, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, oilZone, fryZone, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy, slicerCut, fryerFry, fryIdealAt } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -13,6 +13,7 @@ import { pad, glyphs } from './gamepad.js';
 import { placePick, syncPick, showPrompt } from './pick.js';
 import { cutItems } from './cutpick.js';
 import { tubItems } from './spicepick.js';
+import { fryItems } from './frypick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { treeHTML, treeMounted, treeClick, treeZoom, initTree } from './tree.js';
@@ -443,7 +444,8 @@ function tabProd() {
     h += `<h4>Line ${l.i + 1}: ${cur.n} ${owns(cur.id) ? `<span class="dim">(up to ${topPrice(cur)} a bag)</span>` : '<span class="ok">new, make a bag to discover it</span>'}</h4><p class="dim">People want about <b>${fmt(demandOf(cur.id))} bags a day</b> of this. Finer recipes pay more per bag but sell fewer.${matchPairs(cur).map((x) => ` <span class="${x.x > 1 ? 'ok' : 'bad'}">${x.n}.</span>`).join('')}</p>`;
     h += `<p class="dim">Spice tubs at the seasoning station (the chosen one seasons the chips): ${tubs.map((x, i) => `${i === sel ? '<b>' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}${i === sel ? '</b>' : ''}`).join(' · ')}</p>`;
     h += `<div class="seg"><span class="dim">Cut:</span> <b>${CUTS[plan.cut].n}</b> <small class="dim">(set it at the slicer, station 3: step with 1 and 2 there, or F)</small></div>`;
-    for (const k of ['variety', 'fry', 'flavor', 'bag']) {
+    h += `<div class="seg"><span class="dim">Frying:</span> <b>${FRIES[plan.fry].n}</b> <small class="dim">(set it at the fryer, station 4: step with 1 and 2 there, or F)</small></div>`;
+    for (const k of ['variety', 'flavor', 'bag']) {
       const list = k === 'flavor' ? kp.flavor.concat([UNSALTED]) : kp[k];
       h += `<div class="seg"><span class="dim">${NAMES[k]}:</span>` + list.map((v) => `<button data-a="plan" data-l="${l.i}" data-k="${k}" data-t="${v}" class="${plan[k] === v ? 'on' : ''}">${LBL[k](v)}${k === 'flavor' && !FLAVORS[v].none ? ` <small>(${spiceOf(v)})</small>` : ''}</button>`).join('') + '</div>';
     }
@@ -753,7 +755,7 @@ function renderOffice() {
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
 function renderStation(s) {
   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
-  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut]);
+  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
@@ -765,6 +767,11 @@ function renderStation(s) {
     const cut = slicerCut(s);
     h += `<h3>Cut</h3><p class="dim">The next potatoes you slice get this cut. At the slicer you can also step with 1 and 2 (or ◀ ▶ on the d-pad). Thin and crinkle take longer but sell for more. Unlock more cuts under R&amp;D.</p><div class="seg">` +
       knownParts().cut.map((v) => `<button data-a="plan" data-l="${s.line.i}" data-k="cut" data-t="${v}" class="${cut === v ? 'on' : ''}">${CUTS[v].n}</button>`).join('') + '</div>';
+  }
+  if (fryerFry(s)) { // Otto 2026-12-16: friteringen väljs här, på fritösen
+    const fr = fryerFry(s);
+    h += `<h3>Frying</h3><p class="dim">The next slices you fry get this. At the fryer you can also step with 1 and 2 (or ◀ ▶ on the d-pad). Deep fried takes longer in the oil but sells for more.${knownParts().fry.length < 2 ? ' Unlock deep frying under R&amp;D.' : ''}</p><div class="seg">` +
+      knownParts().fry.map((v) => `<button data-a="plan" data-l="${s.line.i}" data-k="fry" data-t="${v}" class="${fr === v ? 'on' : ''}">${FRIES[v].n} <small>(${+(FRY_IDEAL * FRIES[v].t).toFixed(1)} s)</small></button>`).join('') + '</div>';
   }
   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
@@ -901,7 +908,7 @@ function fryBar(t, ideal, z = FRY_ZONE) {
   return `<div class="rhy fryb"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(1)}%"></i></div>`;
 }
 function fryPrompt(s, fit, room, sep, svc, tail) {
-  const bk = fryBaskets(s), id = (b) => fryIdeal(b.it.r);
+  const bk = fryBaskets(s), id = (b) => fryIdealAt(s, b.it.r);
   const parts = bk.map((b, i) => !b.it ? `${i + 1}: empty` : b.down ? `${i + 1}: <span style="color:#${fryColor(b.t, id(b)).getHexString()}">${b.t.toFixed(1)} s</span>` : `${i + 1}: <span class="ok">done</span>`).join(' · ');
   let q;
   if (bk.some((b) => b.it && b.down && b.t >= id(b) * 0.8)) q = '<b>Q</b> lift the basket';
@@ -937,6 +944,11 @@ function pickData(s) {
     const cuts = knownParts().cut, cut = slicerCut(s);
     if (cuts.length < 2) return null;
     return { key: `cut:${s.line.i}:${cuts}:${cut}`, at: `cut${s.line.i}:${cut}`, items: cutItems(cuts), sel: cuts.indexOf(cut), label: `${CUTS[cut].n} cut` };
+  }
+  if (fryerFry(s)) { // Otto 2026-12-16
+    const frs = knownParts().fry, fr = fryerFry(s);
+    if (frs.length < 2) return null;
+    return { key: `fry:${s.line.i}:${frs}:${fr}`, at: `fry${s.line.i}:${fr}`, items: fryItems(frs), sel: frs.indexOf(fr), label: `${FRIES[fr].n} <span class="dim">${+(FRY_IDEAL * FRIES[fr].t).toFixed(1)} s</span>` };
   }
   if (s.k === 4 && productOf(s.line.i) === 'chips') {
     const t = tubOf(s), ok = spiceOk(s);
@@ -1077,7 +1089,7 @@ function stationPrompt(s) {
   if (s.k === 3) { // med flera korgar går alla ned tillsammans (Otto)
     const nb = toolBatch(s), n = 1 + s.more.length, more = nb > 1 && n < nb && fit ? `${sep}<b>Q</b> fill another basket <span class="dim">(${n}/${nb})</span>` : nb > 1 ? ` <span class="dim">(${n}/${nb} baskets)</span>` : '';
     return s.frying
-      ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdeal(s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdeal(s.busy.r), fryZone(s))}`
+      ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdealAt(s, s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdealAt(s, s.busy.r), fryZone(s))}`
       : `<b>Hold E</b> to lower the basket${nb > 1 ? 's' : ''} into the oil${more}${tail}`;
   }
   if (s.d.id === 'pase' && s.busy && !belt && productOf(s.line.i) === 'chips') { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }

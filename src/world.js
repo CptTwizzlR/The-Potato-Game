@@ -9,6 +9,7 @@ import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable } from './benchfx.js';
 import { buildSpiceDisplay } from './spicedisplay.js';
 import { buildCutBoard } from './cutboard.js';
+import { buildFryBoard } from './fryboard.js';
 import { lineRecipe } from './recipes.js';
 import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
@@ -395,6 +396,7 @@ function buildBench(s) {
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
   if (id === 'salj') box(0.6, 0.35, 0.4, M(0x333a40), 0, 1.45, 1.3, p);
   if (id === 'skiv') buildCutBoard(s); // Otto: whiteboard med snitten (display när maskinen köpts)
+  if (id === 'fry') buildFryBoard(s); // Otto 2026-12-16: regular / deep fried på whiteboard (display när maskinen köpts)
   if (id === 'krydd') buildSpiceDisplay(s); // Otto: skylt och behållare som visar vad som ligger i trumman
 }
 

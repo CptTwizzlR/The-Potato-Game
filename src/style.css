@@ -321,3 +321,22 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #pick .stp b{display:inline-block;min-width:18px;padding:0 4px;border:1px solid #6b6f76;border-radius:4px;background:#26292e;margin:0 3px;color:var(--y,#f6c418)}
 #pick .stp span{margin:0 5px}
 #pick .stp .dim{opacity:.6;font-size:.85em}
+
+/* Slicing Research växer upp från roten; placeringen av nästa rad avslöjar inte fler noder. */
+#panel.pc .rsTitle{display:flex;align-items:baseline;gap:12px}
+.rsTreeView{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;gap:10px;margin:6px 0 14px}
+.rsBoard{min-width:0;border:1px solid var(--crtd);background:rgba(3,14,9,.5)}
+.rsBranches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));text-align:center;color:var(--crt2);font-size:.77em;padding:6px 10px 0}
+.rsTree{position:relative;display:grid;grid-template-columns:1fr 16px 1fr;grid-template-rows:repeat(3,minmax(64px,auto));align-items:center;gap:0;min-width:0;padding:6px 10px}
+.rsTree svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.rsTree path{fill:none;stroke:var(--crtd);stroke-width:1.5px;vector-effect:non-scaling-stroke}
+.rsTree path.done,.rsTree path.available,.rsTree path.active{stroke:var(--crt)}
+#panel.pc .rsNode{position:relative;z-index:1;display:grid;justify-items:center;gap:2px;min-width:0;line-height:1.18;padding:7px 4px;box-shadow:none;background:#071911;color:var(--crt);border:1px solid var(--crtd);text-align:center;text-shadow:none}
+#panel.pc .rsNode small{color:inherit;font-size:.8em}
+#panel.pc .rsNode.locked{border-style:dashed;color:#f5be64}
+#panel.pc .rsNode.done{background:#123222}
+#panel.pc .rsNode.sel{border-color:currentColor;outline:1px solid currentColor}
+#panel.pc .rsNode:not(:disabled):hover{background:#122c1e}
+#panel.pc .rsRoot{grid-column:1/4;grid-row:3;justify-self:center;min-width:90px;background:#10261b}
+.rsDetails{min-width:0}.rsDetails h4{margin-top:0!important}
+@media (max-width:620px){.rsTreeView{grid-template-columns:1fr}}

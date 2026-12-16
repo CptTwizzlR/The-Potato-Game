@@ -6,7 +6,7 @@
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
 import { G } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, VARIETIES, VARIETY_UNLOCK, DAY_LENGTH, money } from './config.js';
-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchVisible, hasResearch, partOpen } from './skills.js';
+import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, partOpen } from './skills.js';
 import { price, act, varietyProgress } from './logic.js';
 
 let cur = 0; // vilket träd som visas (index i SKILL_ORDER)
@@ -83,18 +83,68 @@ export function skillStep(d) { const N = SKILL_ORDER.length; cur = (cur + d + N)
 export function skillGo(i) { cur = i; sel = null; }
 
 // ---------- Research ----------
+let researchSel = null;
+export const researchSig = () => researchSel;
+export function researchClick(id) { researchSel = id; }
+
+function researchState(r, current) {
+  return hasResearch(r.id) ? 'done' : current === r.id ? 'active' : researchVisible(r) ? 'available' : 'locked';
+}
+function researchStart(r, current) {
+  const c = price(r.price);
+  return `<button data-a="research" data-t="${r.id}" ${current || G.money < c ? 'disabled' : ''}>Start · ${money(c)} · ${r.days} day${r.days > 1 ? 's' : ''}</button>`;
+}
+
+function slicingResearchHTML(current) {
+  const nodes = RESEARCH.filter((r) => SLICING_RESEARCH[r.id] && researchNodeExposed(r));
+  const status = (r) => researchState(r, current);
+  const selected = nodes.find((r) => r.id === researchSel) || nodes.find((r) => status(r) === 'active')
+    || nodes.find((r) => status(r) === 'available') || nodes.find((r) => status(r) === 'locked') || nodes[0];
+  const root = { x: 50, y: 83 };
+  const pos = (r) => {
+    const n = SLICING_RESEARCH[r.id];
+    return { x: n.column ? 76 : 24, y: n.parent ? 17 : 51 };
+  };
+  const paths = nodes.map((r) => {
+    const parent = SLICING_RESEARCH[r.id].parent, from = parent ? pos(researchById(parent)) : root, to = pos(r);
+    const mid = (from.y + to.y) / 2;
+    return `<path class="${status(r)}" d="M${from.x} ${from.y} C${from.x} ${mid}, ${to.x} ${mid}, ${to.x} ${to.y}"/>`;
+  }).join('');
+  const buttons = nodes.map((r) => {
+    const st = status(r), p = pos(r), sel = r === selected;
+    const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: `Slicing level ${r.lvl}` }[st];
+    return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}" data-a="rsnode" data-t="${r.id}" style="grid-column:${SLICING_RESEARCH[r.id].column ? 3 : 1};grid-row:${p.y === 17 ? 1 : 2}"><b>${st === 'locked' ? '???' : esc(r.n)}</b><small>${tag}</small></button>`;
+  }).join('');
+  const st = status(selected), level = bestLevel('slice'), unlocked = st !== 'locked';
+  const details = unlocked
+    ? `<h4>${esc(selected.n)}</h4><p>${esc(selected.d)}</p>`
+    : `<h4>???</h4><p>${esc(SLICING_RESEARCH[selected.id].hint)}</p><p class="dim">Reveals at Slicing level ${selected.lvl}.</p>`;
+  const cta = st === 'available' ? researchStart(selected, current)
+    : st === 'active' ? '<span class="ok">Research in progress</span>'
+    : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';
+  return `<h4 class="rsTitle">Slicing research <small>Level ${level}</small></h4>
+    <div class="rsTreeView"><div class="rsBoard"><div class="rsBranches"><span>Products</span><span>Cuts</span></div>
+    <div class="rsTree" role="group" aria-label="Slicing research tree, starting at the bottom">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
+      <div class="rsNode rsRoot"><b>Slicing</b><small>Start</small></div>${buttons}
+    </div></div><div class="tinfo rsDetails">${details}${cta}</div></div>`;
+}
+
 export function researchHTML() {
-  const R0 = research(), act0 = R0.active, list = RESEARCH.filter(researchVisible), hidden = RESEARCH.length - list.length;
+  const R0 = research(), act0 = R0.active, other = RESEARCH.filter((r) => !SLICING_RESEARCH[r.id]);
+  const list = other.filter(researchVisible), hidden = other.length - list.length;
   let h = '<h3>Research</h3><p class="dim">What the company knows: new products, flavours, cuts, frying and bags. A project costs money and takes a few days, then the whole factory can use it. One project at a time. New ideas show up when you get good at something.</p>';
-  if (act0) {
-    const r = RESEARCH.find((x) => x.id === act0.id), left = Math.max(0, act0.end - G.time), tot = r.days * DAY_LENGTH;
+  const active = act0 && researchById(act0.id);
+  if (active) {
+    const r = active, left = Math.max(0, act0.end - G.time), tot = r.days * DAY_LENGTH;
     h += `<div class="tinfo"><h4>In progress: ${esc(r.n)}</h4><p class="dim">${esc(r.d)}</p><div class="pb"><i style="width:${Math.round((1 - left / tot) * 100)}%"></i></div><small class="dim">Ready in about ${left >= DAY_LENGTH ? `${(left / DAY_LENGTH).toFixed(1)} days` : `${Math.ceil(left / 60)} min`}</small></div>`;
   }
-  h += '<table class="fin parts">';
+  h += slicingResearchHTML(act0?.id);
+  h += '<h4>Other projects</h4><table class="fin parts">';
   for (const r of list) {
-    const done = hasResearch(r.id), on = act0 && act0.id === r.id, c = price(r.price);
+    const done = hasResearch(r.id), on = act0 && act0.id === r.id;
     const st = done ? '<span class="ok">✓ Done</span>' : on ? '<span class="dim">in progress…</span>'
-      : `<button data-a="research" data-t="${r.id}" ${act0 || G.money < c ? 'disabled' : ''}>Start · ${money(c)} · ${r.days} day${r.days > 1 ? 's' : ''}</button>`;
+      : researchStart(r, act0?.id);
     h += `<tr><td><b>${esc(r.n)}</b><small class="dim">${esc(r.d)} Idea from ${SKILLS[r.skill].n.toLowerCase()}.</small></td><td>${st}</td></tr>`;
   }
   h += '</table>';

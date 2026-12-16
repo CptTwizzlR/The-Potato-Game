@@ -1,0 +1,198 @@
+// Modeller och animationer för manuell skalning. Måtten delas med siktet och varornas placering.
+import * as THREE from 'three';
+import { M, mat, box, cyl } from './engine.js';
+import { emit, pm } from './particles.js';
+import { TOOLS } from './config.js';
+
+const DRUM = { x: -0.075, z: 0.99, y: 1.035, rim: 1.175 };
+const CATCH = { x: 0.15, y: 0.946, z: 1.58 };
+const BOARD = { x: 0, y: 0.947, z: 1.05, w: 0.55, d: 0.41 };
+const HAND_CATCH = { x: 0.515, y: 0.945, z: 1.04, w: 0.47, d: 0.48 };
+const HAND_RESULTS = [[0, 0.115], [-0.112, -0.112], [0.112, -0.112]];
+const SMALL = { n: TOOLS.skal.batch, r: 0.29, orbit: 0.14, w: 0.71, d: 0.37 };
+const LARGE = { n: TOOLS.skal.up[0].batch, r: 0.375, orbit: 0.244, w: 0.78, d: 0.49 };
+const spec = (s) => s.data.tool?.lv ? LARGE : SMALL;
+const xyz = (s, x, y, z) => [s.x + x, y, s.z + z];
+const area = (s, part, p, w = p.w, d = p.d) => ({ part, xyz: xyz(s, p.x, p.y, p.z), w, d });
+
+export function peelerWorkArea(s) {
+  const d = spec(s).r * 1.82;
+  return s.data.tool ? area(s, 'work', { ...DRUM, y: DRUM.rim }, d, d) : area(s, 'work', BOARD);
+}
+export function peelerCatchArea(s) {
+  const { w, d } = spec(s);
+  return s.data.tool ? area(s, 'out', CATCH, w, d) : area(s, 'out', HAND_CATCH);
+}
+export const peelerBoard = (s) => xyz(s, BOARD.x, BOARD.y, BOARD.z);
+export function peelerCatch(s, i) {
+  if (!s.data.tool) {
+    const [x, z] = HAND_RESULTS[i % HAND_RESULTS.length];
+    return xyz(s, HAND_CATCH.x + x, HAND_CATCH.y, HAND_CATCH.z + z);
+  }
+  const large = spec(s) === LARGE;
+  return xyz(s, CATCH.x + ((i % 3) - 1) * 0.218, CATCH.y, CATCH.z + (large ? (Math.floor(i / 3) - 0.5) * 0.222 : 0));
+}
+
+function slot(s, i, spin = 0, bob = 0) {
+  const { n, orbit } = spec(s), a = Math.PI * 2 * (i % n) / n + spin + Math.PI / 12;
+  return xyz(s, DRUM.x + Math.cos(a) * orbit, DRUM.y + bob, DRUM.z + Math.sin(a) * orbit);
+}
+export const peelerInputSlot = (s, i) => slot(s, i);
+
+const metal = M(0x9caab5, { side: THREE.DoubleSide, metalness: 0.5, roughness: 0.35 });
+const frame = M(0x38596b, { metalness: 0.33, roughness: 0.4 });
+const abrasive = M(0x62615b, { roughness: 0.98 });
+const amber = M(0xd29446, { roughness: 0.4 });
+const trayMetal = M(0xa6bac2, { metalness: 0.36, roughness: 0.53 });
+const outGreen = M(0x3fbf6a);
+const boardWood = M(0xcd9f6b, { metalness: 0, roughness: 0.88 });
+
+function catchModel(p, a, w, d, wall = 0.055) {
+  const g = new THREE.Group();
+  box(w, 0.036, d, trayMetal, a.x, a.y - 0.018, a.z, g);
+  for (const x of [-w / 2, w / 2]) box(0.026, wall, d, metal, a.x + x, a.y + wall / 2, a.z, g);
+  box(w, wall, 0.026, metal, a.x, a.y + wall / 2, a.z + d / 2, g);
+  // Den gröna kanten känner man igen från de köpta OUT-brickorna.
+  box(w * 0.83, 0.017, 0.011, outGreen, a.x, a.y + 0.008, a.z + d / 2 + 0.018, g);
+  p.add(g);
+  return g;
+}
+
+export function buildPeelingBoard(p) {
+  const g = new THREE.Group();
+  box(BOARD.w, 0.027, BOARD.d, boardWood, BOARD.x, BOARD.y - 0.0135, BOARD.z, g);
+  box(BOARD.w - 0.06, 0.007, 0.007, mat.wood, BOARD.x, BOARD.y + 0.001, BOARD.z - BOARD.d / 2 + 0.035, g);
+  const catcher = catchModel(g, HAND_CATCH, HAND_CATCH.w, HAND_CATCH.d, 0.04);
+  p.add(g);
+  return { g, catcher };
+}
+
+const OPEN = 0.49;
+const lane = { a: [DRUM.x, 1.061, 1.245], b: [0.12, CATCH.y + 0.013, 1.49], right: [0.80, 0.96, 1.25] };
+function chute(p, a, b, w) {
+  const dir = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
+  const g = new THREE.Group();
+  g.position.set(...a);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
+  box(w, 0.028, dir.length() + 0.03, trayMetal, 0, -0.014, dir.length() / 2, g);
+  for (const x of [-w / 2, w / 2]) box(0.022, 0.07, dir.length(), metal, x, 0.023, dir.length() / 2, g);
+  p.add(g);
+  return g;
+}
+
+function buildCrankPeeler(p, spec) {
+  const g = new THREE.Group();
+  const { x, z, y, rim } = DRUM, { r, w, d } = spec;
+  box(2 * r + 0.09, 0.047, 0.59, frame, x, 0.947, z, g);
+  for (const xx of [-r * 0.78, r * 0.78]) for (const zz of [-0.23, 0.23]) {
+    const foot = box(0.065, 0.095, 0.067, frame, x + xx, 0.969, z + zz, g);
+    foot.rotation.z = xx * 0.43;
+    box(0.10, 0.018, 0.09, mat.dark, x + xx, 0.93, z + zz, g);
+  }
+  cyl(r - 0.02, r - 0.045, 0.042, metal, x, y - 0.021, z, g);
+  const disk = cyl(r - 0.022, r - 0.022, 0.015, abrasive, x, y - 0.007, z, g);
+  for (let i = 0; i < 10; i++) {
+    const t = i * Math.PI / 5;
+    const rib = box(0.07, 0.008, 0.008, metal, Math.cos(t) * r * 0.72, 0.01, Math.sin(t) * r * 0.72, disk);
+    rib.rotation.y = -t;
+  }
+  // Den öppna överdelen visar satsen. Urtaget framtill leder till rännan.
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r - 0.025, rim - y, 42, 1, true, OPEN, Math.PI * 2 - OPEN * 2), metal);
+  shell.position.set(x, (y + rim) / 2, z); shell.castShadow = shell.receiveShadow = true; g.add(shell);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(r, 0.013, 8, 40, Math.PI * 2 - OPEN * 2), frame);
+  lip.rotation.set(-Math.PI / 2, 0, OPEN - Math.PI / 2);
+  lip.position.set(x, rim, z); g.add(lip);
+  for (const sign of [-1, 1]) {
+    box(0.026, 0.14, 0.032, frame, x + sign * Math.sin(OPEN) * r, (rim + y) / 2, z + Math.cos(OPEN) * r, g);
+  }
+  const flap = new THREE.Group();
+  flap.position.set(x, y + 0.014, z + r - 0.016); g.add(flap);
+  box(2 * Math.sin(OPEN) * r - 0.014, 0.096, 0.019, frame, 0, 0.048, 0, flap);
+  box(0.10, 0.016, 0.024, amber, 0, 0.078, 0.018, flap);
+  const axleX = x + r + 0.06;
+  box(0.105, 0.113, 0.13, frame, axleX - 0.02, 1.089, z, g);
+  const axle = cyl(0.034, 0.034, 0.11, metal, axleX + 0.035, 1.089, z, g, 16);
+  axle.rotation.z = Math.PI / 2;
+  const crank = new THREE.Group(); crank.position.set(axleX + 0.074, 1.089, z); g.add(crank);
+  box(0.022, 0.164, 0.026, metal, 0, 0.073, 0, crank);
+  const handle = cyl(0.025, 0.024, 0.103, amber, 0.04, 0.15, 0, crank, 12); handle.rotation.z = Math.PI / 2;
+
+  chute(g, lane.a, lane.b, Math.min(0.29, 1.7 * Math.sin(OPEN) * r));
+  const catcher = catchModel(g, CATCH, w, d);
+  for (const xx of [-0.21, 0.21]) {
+    const brace = box(0.036, 0.055, 0.42, frame, CATCH.x + xx, 0.904, 1.49, catcher);
+    brace.rotation.x = -0.04;
+  }
+  const transfer = chute(g, lane.b, lane.right, 0.25);
+  p.add(g);
+  return { g, crank, disk, flap, catcher, transfer, ang: 0, last: 0 };
+}
+
+export const buildCrankPeelers = (p) => [SMALL, LARGE].map((v) => buildCrankPeeler(p, v));
+
+const mix = (a, b, t) => a.map((v, j) => v + (b[j] - v) * t);
+const ease = (dt, k) => 1 - Math.exp(-k * dt);
+const modelOf = (s) => s.peelerModels?.[s.data.tool?.lv ? 1 : 0];
+
+export function startPeelerRoll(s, it, index, to) {
+  const model = modelOf(s);
+  it.peelRoll = {
+    from: slot(s, index, (model?.ang || 0) * 0.36),
+    gate: xyz(s, DRUM.x, DRUM.y, DRUM.z + spec(s).r - 0.03),
+    chute: xyz(s, ...lane.b),
+    transfer: xyz(s, ...lane.right),
+    delay: 0.075 * index,
+    t: 0,
+    to,
+  };
+  it.g.position.set(...it.peelRoll.from);
+  it.g.visible = true;
+}
+
+function roll(s, it, dt) {
+  const f = it.peelRoll;
+  if (!f) return;
+  f.t += dt;
+  const t = f.t - f.delay;
+  if (t <= 0) return;
+  const transfer = f.to[0] - s.x > 0.77;
+  const end = transfer ? 0.86 : 0.66;
+  const arrival = t >= end;
+  const path = t < 0.17 ? mix(f.from, f.gate, t / 0.17)
+    : t < 0.39 ? mix(f.gate, f.chute, (t - 0.17) / 0.22)
+    : transfer && t < 0.64 ? mix(f.chute, f.transfer, (t - 0.39) / 0.25)
+    : mix(transfer ? f.transfer : f.chute, f.to, Math.min(1, (t - (transfer ? 0.64 : 0.39)) / (transfer ? 0.22 : 0.27)));
+  it.g.position.set(...path);
+  // Potatisens grupp sitter under potatisen. Rotera själva potatisen runt sin mitt.
+  if (!arrival) {
+    const m = it.g.children[0];
+    if (m) { m.rotation.x += dt * 13; if (transfer && t >= 0.39) m.rotation.z -= dt * 9; }
+  } else delete it.peelRoll;
+}
+
+export function animateCrankPeeler(s, h, dt) {
+  const turn = s.cr || 0;
+  h.ang += (turn * Math.PI * 2 - h.ang) * ease(dt, 13);
+  h.crank.rotation.x = -h.ang;
+  h.disk.rotation.y = -h.ang * 0.7;
+  const stepping = performance.now() / 1000 - (s.crT ?? -9) < 0.42;
+  // Alla potatisar har samma grundvinkel så att avståndet mellan dem är konstant under vevningen.
+  if (s.busy) [s.busy, ...s.more].forEach((it, i) => {
+    const a = h.ang * 0.36;
+    const bob = stepping ? Math.abs(Math.sin(h.ang * 1.5 + i * 0.8)) * 0.054 : 0;
+    it.g.position.set(...slot(s, i, a, bob));
+    it.g.rotation.y = a + i;
+    const m = it.g.children[0];
+    if (m && stepping) { m.rotation.x += dt * 6; m.rotation.z += dt * (i % 2 ? 3 : -3); }
+  });
+  const result = s.ready ? [s.ready, ...s.rdy] : [];
+  const unloading = result.some((it) => it.peelRoll);
+  h.flap.rotation.x += ((unloading ? Math.PI / 2 : 0) - h.flap.rotation.x) * ease(dt, 18);
+  h.transfer.visible = !!s.data.sout;
+  h.catcher.visible = !s.data.sout;
+  for (const it of result) roll(s, it, dt);
+  if (turn !== h.last && stepping) emit(s.x + DRUM.x, DRUM.rim, s.z + DRUM.z, pm.peel, 2, {
+    s: 0.05, v: 0.3, vy: 0.6, g: 9, life: 0.4, size: 0.03,
+  });
+  h.last = turn;
+}

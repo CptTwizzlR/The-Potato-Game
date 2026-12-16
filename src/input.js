@@ -40,7 +40,7 @@ export function initInput() {
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
-      else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
+      else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
     const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.

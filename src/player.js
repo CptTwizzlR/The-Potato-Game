@@ -6,7 +6,7 @@ import { session, G } from './state.js';
 import { OFFICE, PLACE, JUMP, LOOK_AT } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedSlicing, sliceAreas, sliceMarker } from './logic.js';
+import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker } from './logic.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
@@ -208,12 +208,12 @@ function aimPoint() {
 }
 
 // Sikta på en yta i stället för att välja stationens Q baserat på vad som råkar ligga där.
-function aimSlicing(s) {
+function aimBench(s) {
   const fp = session.mode === 'fp';
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
   if (fp) cam.getWorldDirection(cdir);
   let best = null, score = Infinity;
-  for (const a of sliceAreas(s)) {
+  for (const a of benchAimAreas(s)) {
     const [x, y, z] = a.xyz, dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
     if (d > 1.95 || d < 0.1) continue;
     let off;
@@ -231,7 +231,7 @@ function aimSlicing(s) {
       if (off > Math.min(0.4, a.w / 2 + 0.11)) continue;
       // Brickan under pressen ligger nästan på samma siktlinje i tredjeperson.
       // Luta blicken ned för brickan; annars väljs pressen.
-      if (a.part === 'out' && Math.abs(x - s.x) < 0.1) off += P.pitch < -0.50 ? -0.04 : 0.17;
+      if (a.part === 'out' && Math.abs(x - s.x) < (s.k === 1 && !s.data.sout ? 0.22 : 0.1)) off += P.pitch < -0.50 ? -0.04 : 0.17;
     }
     const value = off + d * 0.035;
     if (value < score) { score = value; best = { part: a.part, d }; }
@@ -295,8 +295,8 @@ export function updatePlayer(dt) {
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) {
     const d = Math.hypot(P.x - s.sx, P.z - s.sz);
     if (d < nd) { nd = d; near = s; }
-    if (aimedSlicing(s)) {
-      const hit = aimSlicing(s);
+    if (aimedBench(s)) {
+      const hit = aimBench(s);
       // En träff på själva ytan går före det breda stationssiktet när två bord står nära varandra.
       if (hit && (!slicePick || hit.d < slicePick.d)) slicePick = { s, ...hit };
     } else if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
@@ -318,7 +318,7 @@ export function updatePlayer(dt) {
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   const sliceFocus = !!(session.sliceAim && !lk);
   const ps = can && session.started && target && target !== 'office'
-    ? (sliceFocus ? sliceMarker(target, session.sliceAim) : putSpot(target, lk)) : null;
+    ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus;
   putRing.scale.setScalar(sliceFocus ? 1.27 : 1);
   for (const m of [prCore, prFill, prWave]) m.material.color.setHex(sliceFocus ? 0xff8a30 : 0xffd23a);
@@ -333,7 +333,7 @@ export function updatePlayer(dt) {
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
   else if (target && (target.store || target.spiceRack || target.bagShelf)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
-  else if (target && target !== 'office' && keys.KeyE && can && (!aimedSlicing(target) || session.sliceAim === 'cutter')) {
+  else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
     else if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }
     else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)

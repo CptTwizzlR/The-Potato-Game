@@ -1,6 +1,6 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP } from './config.js';
-import { aimedSlicing } from './logic.js';
+import { aimedPeeling, aimedSlicing, peeledReady } from './logic.js';
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
@@ -962,6 +962,30 @@ function slicingPrompt(s, part) {
   return (add ? add + ' · ' + hint : hint + loaded) + meter + pb;
 }
 
+function peelingPrompt(s, part) {
+  const fit = session.carry.some((it) => fitsStation(it, s));
+  const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s);
+  const out = outCount(s), ready = peeledReady(s);
+  if (part === 'in') {
+    const count = s.pin.length, max = inCap(s);
+    const verb = count >= max ? 'IN tray is full' : fit ? '<b>Q</b> put potatoes on the IN tray' : 'Bring potatoes to the IN tray';
+    return `${verb} <span class="dim">(${count}/${max})</span>`;
+  }
+  if (part === 'out') {
+    if (!ready) return out ? 'Peeled potatoes are rolling out…' : 'OUT: no peeled potatoes yet';
+    return carried() < carryCap() ? `<b>Q</b> take peeled potatoes <span class="dim">(${ready} ready)</span>` : 'Your hands are full';
+  }
+  const crank = crankTool(s);
+  const loaded = ` <span class="dim">(${n}/${cap} loaded)</span>`;
+  const add = !s.prog && n < cap && fit ? '<b>Q</b> load one potato' + loaded : '';
+  if (out >= outCap(s)) return ready ? 'OUT is full. Aim at it and press Q to take peeled potatoes.' : 'Wait for the peeled potatoes to land.';
+  if (!n) return add || 'Aim here with a potato and press Q';
+  const hint = crank ? '<b>Tap E</b> in the green to peel' : '<b>Hold E</b> to peel';
+  const meter = crank ? rhythmBar(s) : '';
+  const pb = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+  return (add ? add + ' · ' + hint : hint + loaded) + meter + pb;
+}
+
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
@@ -969,6 +993,8 @@ function promptText() {
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
   const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
   if (lk) return lkTxt; // Q och L2 tar det man tittar på först
+  if (s && session.sliceAim && aimedPeeling(s)) return peelingPrompt(s, session.sliceAim);
+  if (!s && aimedPeeling(session.lookAway)) return 'Move closer and aim at the peeler or one of its trays';
   if (s && session.sliceAim && aimedSlicing(s)) return slicingPrompt(s, session.sliceAim);
   if (!s && aimedSlicing(session.lookAway)) return 'Move closer and aim at the slicer, IN tray or OUT tray';
   if (!s && session.lookAway) return `Look at the ${session.lookAway.bagShelf ? 'shelf' : 'table'} to work here`; // Otto: man måste titta mot bordet

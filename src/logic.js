@@ -12,7 +12,7 @@ import { buildStorage } from './storage.js';
 import { buildSpiceRacks, buildAnnex, markJarTaken } from './storeroom.js';
 import { showSale } from './shop.js';
 import { POT, potatoesLoaded } from './models.js';
-import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
+import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
@@ -422,7 +422,8 @@ const pctList = (its) => its.map((it) => `${itemPct(it)} %`).join(', ');
 // håll E för att bearbeta den, Q tar upp den färdiga varan. Vid maskiner används IN- och OUT-borden.
 const unchecked = (it) => it.stage === 0 && !it.ok;
 // Okontrollerade potatisar som lagts tillbaka ligger till vänster på kontrollbordet.
-function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, 0, 0); if (i >= INSPECT.bench && surfLv(s, 'in')) { const p = surfSpot(s, -1, i - INSPECT.bench); it.g.position.set(p[0], p[1], p[2]); return; } it.g.position.set(s.x - 0.62 + (i % 3) * 0.13, 0.93, s.z + 0.95 + Math.floor(i / 3) * 0.14); }); }
+const backSpot = (s, i) => (i >= INSPECT.bench && surfLv(s, 'in') ? surfSpot(s, -1, i - INSPECT.bench) : [s.x - 0.62 + (i % 3) * 0.13, 0.93, s.z + 0.95 + Math.floor(i / 3) * 0.14]);
+function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, 0, 0); const p = backSpot(s, i); it.g.position.set(p[0], p[1], p[2]); }); }
 const manualStation = (s) => s && s.k !== undefined && !isAuto(s) && !hasBelt(s.line);
 function dropNear(it, x, z) {
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
@@ -558,6 +559,33 @@ function shelfQ(line) {
   while (rec.length && !invFull()) { rec.pop(); toHand(line.shelfItems.pop()); n++; }
   layoutShelf(line); save();
   toast(`Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them on the chips shelf to sell them.`);
+}
+
+// Otto 2026-12-16: var Q skulle lägga det man bär på stationen man står vid, [x, y, z] eller null.
+// Speglar lägg-grenarna i qAction utan att ändra något, så att en gul ring kan visa platsen.
+export function putSpot(s, look) {
+  const c = session.carry;
+  if (!s || !c.length || (look && (look.jar || loose.includes(look)))) return null;
+  if (s.bagShelf || s.store || s.spiceRack || s.pack || s.plot) return null;
+  if (s.k === 0 && manualStation(s)) {
+    const room = Math.max(0, inCap(s) - s.back.length);
+    return c.some((it) => unchecked(it) && !it.fresh) && room ? backSpot(s, s.back.length) : null;
+  }
+  if (s.k > 0 && s.k < 6 && manualStation(s)) {
+    if (s.ready || handFor(s) < 0) return null;
+    if (s.k === 4 && handFor(s) >= 0 && !spiceOk(s) && c.every((it) => !fitsStation(it, s) || reseason(it, s))) return null;
+    if (!s.busy) return benchSpot(s, 0);
+    if (s.prog === 0 && !s.frying && 1 + s.more.length < toolBatch(s)) return benchSpot(s, 1 + s.more.length);
+    const pin = s.pin || [];
+    return pin.length < inCap(s) ? surfSpot(s, -1, pin.length) : null;
+  }
+  if (s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) {
+    if (s.out.length && !invFull()) return null;
+    if (s.inQ.length >= TRAY_CAP || !c.some((it) => fitsStation(it, s) && !(reseason(it, s) && !spiceOk(s)))) return null;
+    const i = s.inQ.length;
+    return [s.inX - 0.28 + (i % 3) * 0.28, BELT_Y + 0.03, s.z - 0.15 + Math.floor(i / 3) * 0.3];
+  }
+  return null;
 }
 
 function qAction(s, mode, look, aim) {

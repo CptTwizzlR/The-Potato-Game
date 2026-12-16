@@ -6,7 +6,7 @@ import { session, G } from './state.js';
 import { OFFICE, PLACE, JUMP } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf } from './logic.js';
+import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot } from './logic.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
@@ -135,6 +135,9 @@ function layoutJar() {
 // ---------- titta på det du vill ta (Otto: plocka upp exakt det man tittar på) ----------
 const lookRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: 0.9 }));
 lookRing.rotation.x = -Math.PI / 2; lookRing.renderOrder = 5; lookRing.visible = false; scene.add(lookRing);
+// Otto 2026-12-16: gul cirkel där Q lägger det man bär (stationens bänk eller avlastningsbordet).
+const putRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: 0.9 }));
+putRing.rotation.x = -Math.PI / 2; putRing.renderOrder = 5; putRing.visible = false; scene.add(putRing);
 const cdir = new THREE.Vector3(), tdir = new THREE.Vector3();
 function findLook() {
   let best = null, bs = Infinity;
@@ -253,6 +256,9 @@ export function updatePlayer(dt) {
   lookRing.visible = !!lk;
   if (lk && lk.jar) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.09, lk.g.position.z); lookRing.lookAt(cam.position); lookRing.scale.setScalar(0.75); } // ring runt burken, vänd mot kameran
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
+  const ps = can && session.started && target && target !== 'office' ? putSpot(target, lk) : null;
+  session.put = ps; putRing.visible = !!ps;
+  if (ps) { putRing.position.set(ps[0], ps[1] + 0.01, ps[2]); putRing.scale.setScalar(1 + 0.12 * Math.sin(performance.now() / 180)); } // pulserar lite
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });

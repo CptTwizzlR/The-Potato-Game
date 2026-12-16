@@ -33,7 +33,10 @@ export function buildTools(s, flavorColor) {
   const p = s.mp, id = s.d.id;
   s.handG = []; // det som döljs när ett köpt handverktyg (Next 21) står på bänken
   if (id === 'skal') { buildPeel(s, p); s.handG.push(s.tool.g); s.ht = crankDrum(p, 0x8a99a8, false); }
-  if (id === 'skiv') { buildSlice(s, p); s.handG.push(s.tool.g, s.tool.slices); s.ht = leverSlicer(p); }
+  if (id === 'skiv') {
+    buildSlice(s, p); s.handG.push(s.tool.g, s.tool.slices);
+    s.leverModels = [TOOLS.skiv.batch, ...TOOLS.skiv.up.map((u) => u.batch)].map((n) => leverSlicer(p, n));
+  }
   if (id === 'fry') buildFryer(s, p);
   if (id === 'krydd') { buildSeason(s, p, flavorColor); s.handG.push(s.tool.g, s.tool.bowl); s.ht = crankDrum(p, 0xe6e2d8, true); }
   if (id === 'pase') { buildBagging(s, p, flavorColor); s.handG.push(s.tool.g); s.ht = scaleSealer(p); }
@@ -47,12 +50,23 @@ const DRUM = { x: 0.06, z: 1.05, floor: 0.95, r: 0.09 };
 export const TOOL_POS = {
   skal: [0, 1, 2].map((i) => [DRUM.x + Math.cos(i * 2.1) * DRUM.r, DRUM.floor]),
   krydd: [0, 1, 2].map((i) => [DRUM.x + Math.cos(i * 2.1) * 0.04, DRUM.floor + i * 0.03]),
-  skiv: [[-0.36, BOARD_TOP], [-0.2, BOARD_TOP]],
   pase: [[-0.22, 0.975], [-0.08, 0.975]],
 };
 const drumR = (id) => (id === 'krydd' ? 0.04 : DRUM.r); // chipsen är bredare än potatisarna
 const toolZ = (id, i) => (id === 'skal' || id === 'krydd' ? DRUM.z + Math.sin(i * 2.1) * drumR(id) : 1.05);
-export const toolSlot = (id, i) => { const a = TOOL_POS[id]; if (!a) return null; const v = a[Math.min(i, a.length - 1)]; return [v[0], v[1], toolZ(id, i)]; };
+export const leverLanes = (lv = 0) => TOOLS.skiv.up[lv - 1]?.batch || TOOLS.skiv.batch;
+const PRESS_Z = 1.05, PRESS_Y = 1.235, PAN_Y = 0.946, LANE_GAP = 0.235;
+export const leverLaneX = (i, n) => (i - (n - 1) / 2) * LANE_GAP;
+export const leverExit = (s, i) => [s.x + leverLaneX(i, leverLanes(s.data.tool?.lv)), PRESS_Y - 0.08, s.z + PRESS_Z];
+export const leverPan = (s, i) => {
+  const n = leverLanes(s.data.tool?.lv);
+  return [s.x + leverLaneX(i % n, n), PAN_Y + Math.floor(i / n) * 0.045, s.z + PRESS_Z + 0.03];
+};
+export const toolSlot = (id, i, lv = 0) => {
+  if (id === 'skiv') return [leverLaneX(i, leverLanes(lv)), PRESS_Y + 0.01, PRESS_Z];
+  const a = TOOL_POS[id]; if (!a) return null;
+  const v = a[Math.min(i, a.length - 1)]; return [v[0], v[1], toolZ(id, i)];
+};
 
 // Vevad trumma (skalslunga eller kryddslunga): öppen hink med vev på sidan.
 function crankDrum(p, color, spice) {
@@ -78,18 +92,36 @@ function crankDrum(p, color, spice) {
 }
 
 // Skärmaskin med spak: varje tryck drar ned spaken och knivgallret.
-function leverSlicer(p) {
-  const g = new THREE.Group(), x = 0.14;
-  box(0.24, 0.03, 0.3, mat.dark, x, BOARD_TOP + 0.015, 1.05, g);
-  for (const a of [-0.09, 0.09]) box(0.025, 0.32, 0.025, mat.steel, x + a, BOARD_TOP + 0.16, 0.92, g);
-  const grid = new THREE.Group(); grid.position.set(x, BOARD_TOP + 0.04, 1.05); g.add(grid);
-  for (let i = -3; i <= 3; i++) box(0.004, 0.03, 0.14, mat.steel, i * 0.022, 0.015, 0, grid); // knivarna
-  box(0.18, 0.012, 0.16, M(0x8a99a8), 0, 0.12, 0, grid); // tryckplattan
-  const arm = new THREE.Group(); arm.position.set(x, BOARD_TOP + 0.31, 0.92); g.add(arm);
-  box(0.03, 0.03, 0.46, mat.steel, 0, 0, 0.23, arm);
-  box(0.05, 0.05, 0.12, M(0xb8322a), 0, 0, 0.5, arm);
-  p.add(g);
-  return { kind: 'lever', g, arm, grid, a: -0.45 };
+function leverSlicer(p, n) {
+  const g = new THREE.Group(), w = n * LANE_GAP + 0.12;
+  const metal = M(0xa6b1b8, { metalness: 0.48, roughness: 0.34 }), grip = M(0x282f32);
+  // Öppen ram på ben, så att man ser skivorna mellan knivgallret och brickan.
+  for (const x of [-w / 2 + 0.04, w / 2 - 0.04]) {
+    for (const z of [PRESS_Z - 0.19, PRESS_Z + 0.19]) {
+      const leg = box(0.055, 0.33, 0.055, metal, x, 1.08, z, g);
+      leg.rotation.z = Math.sign(x) * 0.16;
+      box(0.07, 0.022, 0.07, grip, x + Math.sign(x) * 0.022, 0.933, z, g);
+    }
+    cyl(0.016, 0.016, 0.53, mat.steel, x, PRESS_Y + 0.25, PRESS_Z - 0.14, g, 12);
+    box(0.065, 0.06, 0.39, metal, x, PRESS_Y - 0.025, PRESS_Z, g);
+  }
+  for (const z of [PRESS_Z - 0.195, PRESS_Z + 0.195]) box(w, 0.06, 0.04, metal, 0, PRESS_Y - 0.026, z, g);
+  for (let i = 0; i < n; i++) {
+    const x = leverLaneX(i, n);
+    for (const dx of [-0.085, -0.042, 0, 0.042, 0.085]) box(0.01, 0.018, 0.28, mat.steel, x + dx, PRESS_Y, PRESS_Z, g);
+    if (i < n - 1) box(0.022, 0.09, 0.30, metal, x + LANE_GAP / 2, PRESS_Y + 0.025, PRESS_Z, g);
+  }
+  box(w - 0.04, 0.016, 0.48, metal, 0, PAN_Y - 0.015, PRESS_Z + 0.03, g);
+  for (const z of [PRESS_Z - 0.20, PRESS_Z + 0.26]) box(w - 0.04, 0.045, 0.021, metal, 0, PAN_Y + 0.008, z, g);
+  for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) box(0.02, 0.045, 0.48, metal, x, PAN_Y + 0.008, PRESS_Z + 0.03, g);
+  const grid = new THREE.Group(); grid.position.set(0, PRESS_Y + 0.29, PRESS_Z - 0.008); g.add(grid);
+  box(w - 0.05, 0.055, 0.27, metal, 0, 0.03, 0, grid);
+  for (let i = 0; i < n; i++) box(0.175, 0.042, 0.22, grip, leverLaneX(i, n), -0.014, 0, grid);
+  const arm = new THREE.Group(); arm.position.set(w / 2 - 0.05, PRESS_Y + 0.39, PRESS_Z - 0.15); g.add(arm);
+  box(0.034, 0.034, 0.46, metal, 0, 0, 0.23, arm);
+  box(0.054, 0.052, 0.15, grip, 0, 0, 0.44, arm);
+  g.visible = false; p.add(g);
+  return { kind: 'lever', g, arm, grid, a: -0.55 };
 }
 
 // Våg och handsvets för påsarna.
@@ -234,11 +266,13 @@ const drumFlavor = (s) => { const h = s.data.tubs && s.data.tubs[s.data.sel]; re
 export function animateTools(s, dt) {
   if (!s.mp.visible) return;
   const has = !!(s.data.tool && !s.data.tier); // köpt handverktyg på bänken
-  if (s.ht) s.ht.g.visible = has;
+  const handTool = s.leverModels ? s.leverModels[s.data.tool?.lv ? 1 : 0] : s.ht;
+  if (s.leverModels) for (const model of s.leverModels) model.g.visible = has && model === handTool;
+  else if (handTool) handTool.g.visible = has;
   if (s.handG) for (const o of s.handG) o.visible = !has;
   s.wt = Math.max(0, (s.wt || 0) - dt);
   if (s.insG) animateInspect(s, dt); // kontrollbordet
-  if (has && s.ht) { animateHandTool(s, s.ht, dt); return; }
+  if (has && handTool) { animateHandTool(s, handTool, dt); return; }
   const T = s.tool;
   if (!T) return;
   const on = s.wt > 0 && !!s.busy;
@@ -392,12 +426,27 @@ function animateHandTool(s, H, dt) {
       else emit(w.x, 1.22, w.z - 0.16, pm.dust[drumFlavor(s)], 4, { s: 0.04, v: 0.1, vy: -0.6, life: 0.5, size: 0.025 });
     }
   } else if (H.kind === 'lever') {
-    const down = s.busy && since < 0.16;
-    H.a += ((down ? 0.12 : -0.45) - H.a) * ease(dt, down ? 30 : 10);
+    // Slaget måste synas även på sista trycket, då satsen redan har blivit färdiga skivor.
+    const down = since < 0.22, lv = s.data.tool?.lv || 0;
+    H.a += ((down ? 0.19 : -0.55) - H.a) * ease(dt, down ? 31 : 12);
     H.arm.rotation.x = H.a;
-    H.grid.position.y = BOARD_TOP + 0.04 + (0.12 - H.a) / 0.57 * 0.12;
-    items.forEach((it, i) => { const v = toolSlot(id, i); it.g.position.set(s.x + v[0], v[1], s.z + v[2]); });
-    if (s.busy && s.cr !== H.last) { H.last = s.cr; const w = world(s, 0.14, BOARD_TOP + 0.03, 1.12); emit(w.x, w.y, w.z, pm.chip, 3, { s: 0.04, v: 0.4, vy: 0.5, g: 9, life: 0.35, size: 0.03 }); }
+    H.grid.position.y = PRESS_Y + 0.05 + (0.19 - H.a) / 0.74 * 0.24;
+    if (s.busy) items.forEach((it, i) => {
+      const v = toolSlot(id, i, lv);
+      it.g.position.set(s.x + v[0], v[1], s.z + v[2]);
+    });
+    for (const it of s.ready ? [s.ready, ...s.rdy] : []) {
+      const f = it.sliceFall; if (!f?.to) continue;
+      f.t += dt;
+      const t = Math.max(0, f.t - 0.09);
+      const u = Math.min(1, t / 0.33), pan = f.pan, a = f.from, dest = f.to;
+      const v = Math.min(1, Math.max(0, (t - 0.33) / 0.23));
+      const pos = u < 1 ? [a[0], a[1] + (pan[1] - a[1]) * u * u, a[2] + (pan[2] - a[2]) * u]
+        : [pan[0] + (dest[0] - pan[0]) * v, pan[1] + (dest[1] - pan[1]) * v, pan[2] + (dest[2] - pan[2]) * v];
+      it.g.position.set(...pos); it.g.visible = f.t >= 0.09;
+      it.g.rotation.set(u < 1 ? Math.sin(u * Math.PI) * 0.65 : 0, Math.PI / 2, 0);
+      if (v === 1 || (u === 1 && pan.every((p, i) => Math.abs(p - dest[i]) < 0.001))) delete it.sliceFall;
+    }
   } else if (H.kind === 'sealer') {
     const down = s.busy && since < 0.2;
     H.a += ((down ? 0 : -0.6) - H.a) * ease(dt, down ? 30 : 8);

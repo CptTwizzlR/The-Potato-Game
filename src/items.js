@@ -106,7 +106,7 @@ export function placeOnBelt(it, line) {
 // Var vara nummer i ligger på bänken, [x, y, z]. Används också för den gula placeringsringen.
 export function benchSpot(s, i = 0) {
   const b = BENCH_POS[s.d.id] || [0, 0.92];
-  const ts = s.data.tool && !s.data.tier ? toolSlot(s.d.id, i) : null;
+  const ts = s.data.tool && !s.data.tier ? toolSlot(s.d.id, i, s.data.tool.lv) : null;
   return ts ? [s.x + ts[0], ts[1], s.z + ts[2]] : [s.x + b[0] + i * 0.16, b[1], s.z + (s.d.id === 'fry' ? 1.0 : 1.05)];
 }
 export function placeOnBench(it, s, i = 0) {

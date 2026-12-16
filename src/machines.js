@@ -6,7 +6,7 @@ import { FLAVORS } from './config.js';
 import { G } from './state.js';
 import { lineRecipe } from './recipes.js';
 import { addCollider, fitStationCol } from './collision.js';
-import { drawSign } from './world.js';
+import { drawSign, buildSurf } from './world.js';
 import { loadModel, prepare } from './models.js';
 
 function frame(g, m, h) {
@@ -157,6 +157,7 @@ export function setTier(s, t) {
   s.sp.length = 0; s.band = null; s.oil = null; s.door = null; s.parts = {}; s.mixer = null; s.hatchAct = null;
   if (t > 0) { s.mg = new THREE.Group(); s.g.add(s.mg); BUILDERS[s.d.id](s.mg, s); addHatch(s, s.mg); useMachineModel(s); }
   s.mp.visible = t === 0;
+  if (s.d.id === 'skiv') buildSurf(s); // handbordets hinder ska inte ligga kvar framför maskinens hyllor
   fitStationCol(s);
   if (s.busy && t > 0) { s.busy.g.visible = false; s.frying = false; s.t = 0; }
   drawSign(s);

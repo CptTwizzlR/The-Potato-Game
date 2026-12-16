@@ -6,6 +6,7 @@ import { M, box, cyl, mesh, ctex } from './engine.js';
 import { addCollider } from './collision.js';
 import { loadModel, prepare } from './models.js';
 import { CRATE_X, SHOP } from './config.js';
+import { SHOP_STOCK_DX } from './handstations.js';
 
 const FONT = '"Barlow Condensed",sans-serif';
 const dark = M(0x5a3820, { roughness: 0.55 }), varnish = M(0x7a4b28, { roughness: 0.35, metalness: 0.05 });
@@ -116,6 +117,14 @@ function shelf(line, g) {
   box(S.w, S.top, 0.03, dark, x, S.top / 2, z + S.d / 2 - 0.015, g);
   for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, S.top - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, S.top / 2, z + S.d / 2 + 0.005, g);
   for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
+  // Spelarens sida: en liten påfyllningsyta visar var de färdiga påsarna läggs in.
+  const dropZ = z + S.d / 2 + 0.14, dropX = x + SHOP_STOCK_DX;
+  box(0.8, 0.055, 0.31, varnish, dropX, 1.02, dropZ, g);
+  box(0.06, 1, 0.06, dark, dropX - 0.32, 0.5, dropZ + 0.09, g);
+  const drop = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.094), new THREE.MeshBasicMaterial({
+    map: sign('STOCK BAGS', 512, 96, '#315e4c', '#f3e3b5'),
+  }));
+  drop.rotation.x = -0.54; drop.position.set(dropX, 1.035, dropZ + 0.152); g.add(drop);
   // skylt på toppen, läsbar från båda håll
   const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
   for (const r of [0, Math.PI]) {
@@ -124,6 +133,7 @@ function shelf(line, g) {
   }
   box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
   addCollider(x - S.w / 2, x + S.w / 2, line.z + z - S.d / 2, line.z + z + S.d / 2);
+  addCollider(dropX - 0.4, dropX + 0.4, line.z + dropZ - 0.155, line.z + dropZ + 0.155);
 }
 
 export function buildShop(line, g) {

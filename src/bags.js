@@ -13,7 +13,8 @@ function side(sign) {
   const g = new THREE.PlaneGeometry(W, H, 14, 18), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i);
-    const u = x / W + 0.5, v = y / H + 0.5;
+    // Float32-hörnen kan ligga precis utanför intervallet och ge NaN i potensen.
+    const u = Math.min(1, Math.max(0, x / W + 0.5)), v = y / H + 0.5;
     const edge = Math.min(v, 1 - v) * H; // avstånd till närmaste svets
     const s = Math.min(1, Math.max(0, (edge - SEAL) / 0.09));
     const bulge = 0.05 * Math.pow(Math.sin(Math.PI * u), 0.6) * s * (2 - s);

@@ -327,20 +327,22 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #panel.pc.pcResearch .pcSeason,#panel.pc.pcResearch .pcIndex{display:none}
 #panel.pc.pcResearch .pcBody{display:flex;flex-direction:column;padding:0 2px 2px}
 .rsScreen{display:flex;flex-direction:column;flex:1 1 0;min-height:320px;gap:8px;color:#d7e9dd;font-family:system-ui,sans-serif}
-.rsToolbar{display:flex;align-items:center;gap:12px;padding:12px 0 2px;position:relative;flex-wrap:wrap}
+.rsToolbar{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content max-content;align-items:center;gap:10px;padding:12px 0 2px}
 #panel.pc .rsToolbar h3{margin:0;padding:0;border:0;text-transform:none;font-size:clamp(20px,3vw,27px);letter-spacing:0;color:#d7e9dd}
 #panel.pc .rsToolbar>small{font-size:13px;color:#9eb8a9}
-.rsPicker{position:relative}
-#panel.pc .rsPicker>button{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:132px;padding:8px 11px;border:1px solid #527460;border-radius:8px;background:#20372a;color:#e3f2e7;font-size:14px;font-weight:650}
-.rsGroups{position:absolute;z-index:5;top:calc(100% + 5px);left:0;display:grid;min-width:155px;max-height:min(290px,55vh);overflow:auto;padding:5px;border:1px solid #557462;border-radius:9px;background:#15241b;box-shadow:0 8px 20px #0007}
-.rsGroups[hidden]{display:none}
-#panel.pc .rsGroups button{text-align:left;padding:7px 10px;border-color:transparent;border-radius:5px;line-height:1.15}
-#panel.pc .rsGroups button.on{background:#365b45;color:#f0fff4}
-.rsIdle,.rsRunning{margin-left:auto;font-size:13px;color:#a8bfb0}
+.rsNav{display:flex;align-items:center;min-width:0;gap:4px}
+.rsGroups{display:flex;align-items:center;flex:1 1 auto;min-width:0;gap:3px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;padding:3px}
+#panel.pc .rsGroups button,#panel.pc .rsNav .rsArrow{flex:none;padding:6px;border:1px solid transparent;border-radius:6px;color:#cde2d4;font-size:12px;font-weight:650;line-height:1.15;white-space:nowrap}
+#panel.pc .rsNav .rsArrow{padding:3px 4px;min-width:22px;border-color:#527460;background:#20372a;font-size:16px}
+#panel.pc .rsGroups button.on{background:#365b45;border-color:#527460;color:#f0fff4}
+.rsIdle,.rsRunning{justify-self:end;font-size:13px;color:#a8bfb0}
 .rsIdle::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;vertical-align:2px;border-radius:50%;background:#82ae94}
 .rsRunning{display:grid;grid-template-columns:1fr auto;column-gap:9px;min-width:135px}
 #panel.pc .rsRunning small{font-size:12px;color:#d7e9dd}
-.rsRunning .pb{grid-column:1/-1;margin-top:3px;height:4px}
+.rsMeter{display:block;width:100%;height:6px;overflow:hidden;border:1px solid #6b826f;border-radius:20px;background:#172a21;box-sizing:border-box}
+.rsMeter>span{display:block;height:100%;border-radius:inherit;background:#f1c17d;transform:scaleX(var(--rs-progress,0));transform-origin:left center;transition:transform 180ms linear}
+.rsRunning .rsMeter{grid-column:1/-1;margin-top:4px;height:4px}
+@media (prefers-reduced-motion:reduce){.rsMeter>span{transition:none}}
 .rsStage{position:relative;isolation:isolate;display:flex;flex:1 1 0;min-height:250px;min-width:0;overflow:hidden;border:1px solid #3c5949;border-radius:13px;background:radial-gradient(circle,#44685666 1px,transparent 1.5px) 0 0/24px 24px,linear-gradient(#14251c,#0e1c15)}
 .rsViewport{flex:1 1 auto;min-width:0;height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#658777 transparent}
 .rsTree{position:relative;height:max(100%,var(--graph-height));min-width:0}
@@ -356,6 +358,8 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #panel.pc .rsNode small{color:#b4d2bf;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 #panel.pc .rsNode.done{background:#234735;border-color:#76aa8e}
 #panel.pc .rsNode.active{background:#294b39;border-color:#a6d9ba}
+#panel.pc .rsNode.active small{color:#ffdaa4;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.rsNode .rsMeter{width:calc(100% - 8px);max-width:128px}
 #panel.pc .rsNode.locked{border-style:dashed;border-color:#719080}
 #panel.pc .rsNode.sel{border-style:solid;border-color:#efc486;outline:2px solid #dcb47750;outline-offset:3px}
 #panel.pc .rsNode.sel.locked{color:#f4d09a;background:#342e20}
@@ -363,7 +367,7 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #panel.pc .rsNode:not(:disabled):hover{background:#2b4939}
 #panel.pc .rsRoot{width:min(142px,28%);min-height:48px;border-color:#4b6c59;background:#20382b}
 .rsBranchLabel{color:#9db6a8;text-transform:uppercase;letter-spacing:.11em;font-size:10px}
-#panel.pc .rsGroups button:focus-visible,#panel.pc .rsNode:focus-visible,#panel.pc .rsDetails button:focus-visible,#panel.pc .rsPicker>button:focus-visible{outline:2px solid #f5be64;outline-offset:2px}
+#panel.pc .rsGroups button:focus-visible,#panel.pc .rsNode:focus-visible,#panel.pc .rsDetails button:focus-visible,#panel.pc .rsNav .rsArrow:focus-visible{outline:2px solid #f5be64;outline-offset:2px}
 .rsDetails{position:absolute;z-index:2;right:14px;top:18px;width:min(29%,296px);max-height:calc(100% - 38px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:1px solid #668372;border-radius:11px;background:#1b2b21;box-shadow:0 6px 24px #0007;color:#d7e9dd}
 .rsDetails.mystery{border-color:#8c7958}
 .rsDetailHead{display:flex;justify-content:space-between;align-items:center;gap:5px}
@@ -373,12 +377,19 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #panel.pc .rsDetails.mystery h4,.rsRequirement{color:#f3cb92}
 .rsDetails p{margin:5px 0 10px;font-size:14px;line-height:1.38}
 .rsDetails .rsRequirement{font-size:13px}
+.rsDetailProgress{display:grid;gap:7px;margin:12px 0 2px;color:#f5d6a5}
+.rsDetailProgress>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 8px;font-size:12px}
+#panel.pc .rsDetailProgress small{color:#f5d6a5;font-variant-numeric:tabular-nums}
+.rsDetailProgress .rsMeter{height:11px}
 #panel.pc .rsHelp{font-size:12px;color:#97b1a3}
+@media (max-width:800px){
+ .rsToolbar{grid-template-columns:max-content minmax(0,1fr);gap:4px 8px}
+ .rsToolbar>small,.rsToolbar .rsIdle,.rsToolbar .rsRunning{grid-row:2}
+ .rsToolbar .rsIdle,.rsToolbar .rsRunning{grid-column:2}
+}
 @media (max-width:620px){
  #panel.pc.pcResearch{padding:11px 9px}
- .rsToolbar{gap:7px}
  #panel.pc .rsNode{width:min(29%,135px);padding:8px 4px}
  #panel.pc .rsNode small{font-size:9px}
- #panel.pc .rsPicker>button{min-width:101px;gap:8px}
  .rsDetails{width:min(82%,280px);top:auto;bottom:9px;right:9px;max-height:72%;padding:8px 10px}
 }

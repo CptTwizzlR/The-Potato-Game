@@ -19,8 +19,8 @@ import { tubItems } from './spicepick.js';
 import { fryItems } from './frypick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
-import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, researchReady, researchClick, researchGo, researchTogglePicker, researchClosePicker, researchCloseDetails, researchSig, initTree } from './tree.js';
-import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, sk, researchById, research, researchRemaining } from './skills.js';
+import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
+import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, sk, researchById, research } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
@@ -751,12 +751,13 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const researchTick = active?.endMs != null ? Math.ceil(researchRemaining(active)) : Math.floor(G.time / 5);
-  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(), researchTick] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
-  if (ns === sig) return;
-  // Laggig skroll (Otto): rita inte om medan spelaren skrollar, vänta tills skrollen stannat.
-  if (performance.now() - lastScroll < SCROLL_QUIET) return;
+  // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+  if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+    if (pcTab === 'research') updateResearchProgress($('pBody').querySelector('.rsScreen'), active);
+    return;
+  }
   sig = ns;
   const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin }[pcTab]();
   const pts = pointsLeft(me());
@@ -775,25 +776,31 @@ function renderOffice() {
   const set = (n, h) => { if (n._h !== h) { n.innerHTML = h; n._h = h; } };
   set($('pBody').querySelector('.pcTop'), top);
   set($('pBody').querySelector('.pcFoot'), foot);
-  const previousTree = el.querySelector('.rsViewport');
+  const previousTree = el.querySelector('.rsViewport'), previousStrip = el.querySelector('.rsGroups');
   const previousSkill = previousTree?.dataset.skill, previousScroll = previousTree?.scrollTop;
-  const focused = document.activeElement, a = focused?.dataset.a, t = focused?.dataset.t ?? '';
+  const previousStripScroll = previousStrip?.scrollLeft || 0;
+  const focused = document.activeElement, a = focused?.dataset.a, t = focused?.dataset.t, v = focused?.dataset.v;
   const keepResearchFocus = pcTab === 'research' && el.contains(focused)
-    && ['rschoose', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
+    && ['rsstep', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
   else set(el, body);
-  const nextTree = el.querySelector('.rsViewport');
+  const nextTree = el.querySelector('.rsViewport'), nextStrip = el.querySelector('.rsGroups');
   // Börja vid roten i ett nytt träd; en tickande timer ska inte flytta kameran i trädet.
   if (nextTree && nextTree !== previousTree) {
     nextTree.scrollTop = previousSkill === nextTree.dataset.skill ? previousScroll : nextTree.scrollHeight;
   }
+  if (nextStrip && nextStrip !== previousStrip) {
+    nextStrip.scrollLeft = previousStripScroll;
+    keepResearchGroupVisible(nextStrip);
+  }
   if (keepResearchFocus && !focused.isConnected) {
-    const selector = t ? `[data-a="${a}"][data-t="${t}"]` : `[data-a="${a}"]`;
+    const selector = `[data-a="${a}"]` + (t ? `[data-t="${t}"]` : v ? `[data-v="${v}"]` : '');
     const replacement = el.querySelector(`${selector}:not(:disabled):not([hidden] *)`)
       || (t && el.querySelector(`[data-a="rsnode"][data-t="${t}"]`))
-      || el.querySelector('[data-a="rschoose"]');
+      || el.querySelector('.rsGroups .on');
     replacement?.focus({ preventScroll: true });
   }
+  if (pcTab === 'research') updateResearchProgress(el.querySelector('.rsScreen'), active);
 }
 
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
@@ -841,7 +848,7 @@ export function initUI() {
   $('x').onclick = closePanel;
   initTree();
   // scroll bubblar inte, fånga den på vägen ned. Passiv så att webbläsaren kan skrolla utan att vänta på spelet.
-  $('pBody').addEventListener('scroll', () => { lastScroll = performance.now(); }, { capture: true, passive: true });
+  $('pBody').addEventListener('scroll', (e) => { if (!e.target.classList?.contains('rsGroups')) lastScroll = performance.now(); }, { capture: true, passive: true });
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -849,7 +856,7 @@ export function initUI() {
     if (!b || !s) return;
     const a = b.dataset.a, v = +b.dataset.v;
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
-    if (a === 'tab') { if (b.dataset.t !== 'research') researchClosePicker(); pcTab = b.dataset.t; confirmReset = false; }
+    if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; }
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
@@ -871,7 +878,7 @@ export function initUI() {
     if (a === 'tnode') skillClick(b.dataset.t);
     if (a === 'skstep') skillStep(v);
     if (a === 'skgo') skillGo(v);
-    if (a === 'rschoose') researchTogglePicker();
+    if (a === 'rsstep') researchStep(v);
     if (a === 'rsclose') researchCloseDetails();
     if (a === 'rsgroup') researchGo(b.dataset.t);
     if (a === 'rsnode') researchClick(b.dataset.t);

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { M, box, cyl, mesh, ctex } from './engine.js';
 import { addCollider } from './collision.js';
+import { loadModel, prepare } from './models.js';
 import { CRATE_X, SHOP } from './config.js';
 
 const FONT = '"Barlow Condensed",sans-serif';
@@ -52,7 +53,7 @@ function counter(line, g) {
     cyl(0.006, 0.006, 0.05, black, k.position.x, 0.0, k.position.z, keys, 6);
   }
   box(0.5, 0.18, 0.14, brass, 0, 0.47, -0.15, reg); // visningsfönstret
-  const screen = sign('$ 0.00', 256, 64, '#1a1a1a', '#f6e7b0');
+  const screen = sign('$ 0.00', 320, 64, '#1a1a1a', '#f6e7b0');
   const win = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.08), new THREE.MeshBasicMaterial({ map: screen }));
   win.position.set(0, 0.48, -0.079); reg.add(win);
   const win2 = win.clone(); win2.rotation.y = Math.PI; win2.position.z = -0.221; reg.add(win2);
@@ -68,7 +69,8 @@ function counter(line, g) {
   cyl(0.02, 0.02, 0.06, black, 0.07, -0.13, 0, crank, 10).rotation.z = Math.PI / 2;
   box(0.52, 0.03, 0.16, brass, 0, 0.575, -0.15, reg);
   mesh(new THREE.SphereGeometry(0.03, 10, 8), brass, 0, 0.61, -0.15, reg);
-  line.reg = { g: reg, drawer, flag, crank, t: 9, screen };
+  line.reg = { g: reg, drawer, flag, crank, t: 9, screen, flagY: flag.position.y };
+  useRegisterModel(line, reg, screen, ft);
 
   // en ringklocka och en burk med godis gör disken till en lanthandel
   cyl(0.06, 0.07, 0.02, black, x - 0.6, h + 0.01, z - 0.05, g, 16);
@@ -77,6 +79,32 @@ function counter(line, g) {
   cyl(0.09, 0.09, 0.24, jar, x - 0.3, h + 0.12, z - 0.1, g, 18);
   for (let i = 0; i < 9; i++) mesh(new THREE.SphereGeometry(0.025, 8, 6), M([0xe74c3c, 0xf1c40f, 0x2ecc71][i % 3]), x - 0.3 + Math.cos(i * 2.3) * 0.05, h + 0.03 + (i % 3) * 0.04, z - 0.1 + Math.sin(i * 2.3) * 0.05, g);
   cyl(0.095, 0.095, 0.03, brass, x - 0.3, h + 0.255, z - 0.1, g, 18);
+}
+
+// Kassaapparaten som Blender-modell (Otto 2026-12-16): register.glb ersätter den procedurella när den har laddats.
+// Noderna Drawer, Flag och Crank animeras av updateRegister, beloppet läggs som textur framför WindowFront/WindowBack.
+function useRegisterModel(line, reg, screen, saleTex) {
+  loadModel('register').then((g) => {
+    if (line.reg?.g !== reg) return; // disken hann byggas om
+    const root = prepare(g.scene.clone(true));
+    const drawer = root.getObjectByName('Drawer'), flag = root.getObjectByName('Flag'), crank = root.getObjectByName('Crank');
+    if (!drawer || !flag || !crank) return;
+    const shown = new THREE.MeshBasicMaterial({ map: screen });
+    for (const [n, dz, ry] of [['WindowFront', 0.003, 0], ['WindowBack', -0.003, Math.PI]]) {
+      const w = root.getObjectByName(n);
+      if (!w) continue;
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.058), shown);
+      pl.position.z = dz; pl.rotation.y = ry; w.add(pl);
+    }
+    const sale = new THREE.MeshBasicMaterial({ map: saleTex });
+    for (const [dz, ry] of [[0.0035, 0], [-0.0035, Math.PI]]) { // SALE på båda sidor om den röda plattan
+      const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.068), sale);
+      pl.position.z = dz; pl.rotation.y = ry; flag.add(pl);
+    }
+    for (const c of reg.children) c.visible = false;
+    reg.add(root);
+    Object.assign(line.reg, { drawer, flag, crank, flagY: flag.position.y });
+  }).catch((e) => console.warn('register.glb kunde inte laddas, behåller den procedurella kassaapparaten', e));
 }
 
 // Chipshyllan bredvid disken: öppen mot kunderna, ryggen mot spelaren (som ställer in påsar med Q).
@@ -122,6 +150,6 @@ export function updateRegister(line, dt) {
   r.t += dt;
   const open = r.t < 0.25 ? r.t / 0.25 : r.t < 1.6 ? 1 : Math.max(0, 1 - (r.t - 1.6) / 0.3);
   r.drawer.position.z = open * 0.24;
-  r.flag.position.y = 0.5 + Math.min(1, r.t / 0.15) * (r.t < 2 ? 0.1 : Math.max(0, 0.1 - (r.t - 2) * 0.3));
+  r.flag.position.y = r.flagY + Math.min(1, r.t / 0.15) * (r.t < 2 ? 0.1 : Math.max(0, 0.1 - (r.t - 2) * 0.3));
   r.crank.rotation.x = r.t < 0.5 ? r.t * 12 : 0;
 }

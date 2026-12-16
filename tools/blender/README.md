@@ -40,6 +40,7 @@ uv venv -p 3.11 .blenv && uv pip install --python .blenv/bin/python bpy
 | `shed.glb` | Träskjulet | `Door`, `Lamp0..9`, `Window0..2`, `LoadingBay` |
 | `shed_props.glb` | Rekvisita i skjulet | en rotnod per sak |
 | `players.glb` | Spelarfigurer per klass | `Worker`/`Manager`/`Farmer` med `LegL/R`, `ArmL/R`, `Head` |
+| `register.glb` | Antik kassaapparat i mässing (tangenter mot +Z) | `Drawer`, `Flag`, `Crank`, `WindowFront`, `WindowBack` (animeras i `shop.js`) |
 
 Alla stationsmaskiner har en servicelucka fram (`HatchHinge`, `Hatch`, `HatchHandle`) och en nod
 `Part_<id>` per reservdel i `STATIONS[].parts`, med eget material `Part_<id>`. Gemensamma mått och

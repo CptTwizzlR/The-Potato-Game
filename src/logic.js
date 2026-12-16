@@ -15,6 +15,7 @@ import { POT, potatoesLoaded } from './models.js';
 import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { leverExit, leverPan } from './benchfx.js';
+import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
 import { routeCrate, contractOf, contractOffer } from './sales.js';
@@ -653,9 +654,12 @@ export function putSpot(s, look) {
   return null;
 }
 
-// Slicing utan band: sikta på inmatning, arbete eller uppsamling. Andra stationer behåller sitt beteende.
+// Slicing utan band och manuell skalning har separata mål för IN, arbete och OUT.
 export const aimedSlicing = (s) => !!s && s.k === 2 && s.d.id === 'skiv' && !hasBelt(s.line);
-const sliceSurface = (s, side) => {
+export const aimedPeeling = (s) => !!s && s.k === 1 && s.d.id === 'skal' && manualStation(s);
+export const aimedBench = (s) => aimedPeeling(s) || aimedSlicing(s);
+export const aimedWork = (part) => part === 'work' || part === 'cutter';
+const aimSurface = (s, side) => {
   const shape = SURFACES[side][surfLv(s, side)], w = shape.w || 0.5;
   return { part: side, xyz: [s.x + (side === 'in' ? -1 : 1) * (0.78 + w / 2), 0.94, s.z + 1.05], w, d: shape.d || 0.4 };
 };
@@ -668,35 +672,57 @@ export function sliceAreas(s) {
   ];
   const hand = crankTool(s);
   const a = [{ part: 'cutter', xyz: hand ? [s.x, benchSpot(s)[1], s.z + 1.05] : benchSpot(s), w: hand ? toolBatch(s) * 0.235 : 0.46, d: 0.28 }];
-  if (inCap(s)) a.push(sliceSurface(s, 'in'));
-  if (surfLv(s, 'out')) a.push(sliceSurface(s, 'out'));
+  if (inCap(s)) a.push(aimSurface(s, 'in'));
+  if (surfLv(s, 'out')) a.push(aimSurface(s, 'out'));
   else if (hand) a.push({ part: 'out', xyz: [s.x, leverPan(s, 0)[1], s.z + 1.29], w: toolBatch(s) * 0.235, d: 0.18 });
   else a.push({ part: 'out', xyz: [s.x + 0.45, 0.975, s.z + 1.12], w: 0.33, d: 0.3 });
   return a;
 }
-const canLoadSlice = (s) => !s.busy || (!s.prog && 1 + s.more.length < toolBatch(s));
-export function sliceMarker(s, part) {
-  const area = sliceAreas(s).find((a) => a.part === part);
+export function benchAimAreas(s) {
+  if (!aimedPeeling(s)) return sliceAreas(s);
+  const a = [peelerWorkArea(s), surfLv(s, 'out') ? aimSurface(s, 'out') : peelerCatchArea(s)];
+  if (inCap(s)) a.push(aimSurface(s, 'in'));
+  return a;
+}
+const canLoadBench = (s) => !s.busy || (!s.prog && 1 + s.more.length < toolBatch(s));
+export function benchAimMarker(s, part) {
+  const area = benchAimAreas(s).find((a) => a.part === part);
   if (!area) return null;
-  if (part === 'cutter' && !isAuto(s) && canLoadSlice(s) && handFor(s) >= 0) return benchSpot(s, s.busy ? 1 + s.more.length : 0);
+  if (aimedWork(part) && !isAuto(s) && canLoadBench(s) && handFor(s) >= 0) return benchSpot(s, s.busy ? 1 + s.more.length : 0);
   return area.xyz;
 }
-function stageSliceInput(s, it) {
+function stageAimedInput(s, it) {
   it.inside = true;
   it.r = itemRecipe(s.line.i, it.r && it.r.variety);
   it.fl = it.r.flavor;
 }
-function loadSliceSlot(s, it) {
+function loadAimedSlot(s, it) {
   if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
 }
-function sliceQ(s, part) {
+export const peeledReady = (s) => s.ready ? [s.ready, ...s.rdy].filter((it) => !it.peelRoll).length : 0;
+function aimedBenchQ(s, part) {
+  const peel = aimedPeeling(s);
+  const crop = peel ? 'a potato' : 'a peeled potato';
+  const crops = peel ? 'potatoes' : 'peeled potatoes';
   if (part === 'out') {
-    const n = isAuto(s) ? s.out.length : outCount(s);
-    if (!n) return toast('There are no slices on the OUT tray yet.');
+    const n = isAuto(s) ? s.out.length : peel ? peeledReady(s) : outCount(s);
+    if (!n) return toast(peel
+      ? (outCount(s) ? 'Wait for the peeled potatoes to land.' : 'There are no peeled potatoes to collect yet.')
+      : 'There are no slices on the OUT tray yet.');
     if (invFull()) return fullMsg();
     if (isAuto(s)) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); }
     else {
-      while (s.ready && !invFull()) { delete s.ready.sliceFall; toHand(s.ready); s.ready = s.rdy.shift() || null; }
+      if (peel) {
+        const left = [];
+        for (const it of [s.ready, ...s.rdy]) {
+          if (it.peelRoll || invFull()) left.push(it);
+          else toHand(it);
+        }
+        s.ready = left.shift() || null;
+        s.rdy = left;
+      } else {
+        while (s.ready && !invFull()) { delete s.ready.sliceFall; toHand(s.ready); s.ready = s.rdy.shift() || null; }
+      }
       layoutBench(s);
     }
     return;
@@ -704,23 +730,25 @@ function sliceQ(s, part) {
   if (part === 'in') {
     const auto = isAuto(s), cap = auto ? TRAY_CAP : inCap(s), q = auto ? s.inQ : s.pin;
     if (!cap || q.length >= cap) return toast('The IN tray is full.');
-    if (handFor(s) < 0) return toast('Bring peeled potatoes to the IN tray.');
+    if (handFor(s) < 0) return toast(`Bring ${crops} to the IN tray.`);
     let n = 0;
     while (q.length < cap && handFor(s) >= 0) {
       const it = takeFor(s);
       // Lägg råvaran i kön; recepten i den automatiska linjen väljs som tidigare.
-      if (!auto) stageSliceInput(s, it);
+      if (!auto) stageAimedInput(s, it);
       q.push(it); n++;
     }
     if (auto) layoutIn(s); else layoutPin(s);
     return toast(`Put ${n} on the IN tray`);
   }
-  if (part === 'cutter') {
+  if (aimedWork(part)) {
     if (isAuto(s)) return toast('Put peeled potatoes on the IN tray.');
-    if (!canLoadSlice(s)) return toast('The slicer is loaded. Aim at the IN tray to queue more.');
+    if (!canLoadBench(s)) return toast(peel
+      ? (inCap(s) ? 'Aim at the IN tray to queue more potatoes.' : 'Finish peeling this batch first.')
+      : 'The slicer is loaded. Aim at the IN tray to queue more.');
     const it = takeFor(s);
-    if (!it) return toast('Bring a peeled potato.');
-    stageSliceInput(s, it); loadSliceSlot(s, it); layoutBench(s);
+    if (!it) return toast(`Bring ${crop}.`);
+    stageAimedInput(s, it); loadAimedSlot(s, it); layoutBench(s);
   }
 }
 function qAction(s, mode, look, aim, slicePart) {
@@ -740,7 +768,7 @@ function qAction(s, mode, look, aim, slicePart) {
     if (invFull()) return fullMsg();
     loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${stageName(look)} · ${itemPct(look)} %`); return;
   }
-  if (aimedSlicing(s)) return sliceQ(s, slicePart);
+  if (aimedBench(s)) return aimedBenchQ(s, slicePart);
   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
   if (s && s.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
   if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
@@ -991,7 +1019,12 @@ function applyOrders(due) {
     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
-    if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
+    if (o.kind === 'belt' && lines[o.line]) {
+      const line = lines[o.line];
+      for (const s of line.st) settlePeelerRolls(s);
+      G.lines[o.line].belt = true; setBelt(line);
+      toast(`Conveyor belt installed on line ${o.line + 1}`);
+    }
     if (o.kind === 'supply') {
       if (o.item === 'spice') { G.stock.spice[o.f] = spiceOf(o.f) + o.n; toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
       else if (o.item === 'oil') { G.stock.oil++; toast('Delivery: a can of frying oil'); }
@@ -1015,6 +1048,7 @@ function applyOrders(due) {
     if (o.kind === 'machine') {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (!s || o.tier <= s.data.tier) continue;
+      settlePeelerRolls(s);
       s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
@@ -1193,7 +1227,11 @@ function extraItem(s, it) {
   scene.add(x.g); setStage(x, it.stage);
   if (it.mat && x.mat) x.mat.color.copy(it.mat.color);
   const bench = !isAuto(s) && !hasBelt(s.line);
-  if (bench && outCount(s) < outCap(s)) { if (s.ready) s.rdy.push(x); else s.ready = x; placeOnBench(x, s, s.ready === x ? 0 : s.rdy.length); return; }
+  if (bench && outCount(s) < outCap(s)) {
+    if (s.ready) s.rdy.push(x); else s.ready = x;
+    if (aimedPeeling(s)) layoutPeelerOutputs(s); else placeOnBench(x, s, s.ready === x ? 0 : s.rdy.length);
+    return;
+  }
   if (!bench && release(s, x)) return;
   scene.remove(x.g);
 }
@@ -1224,7 +1262,7 @@ function finish(s, manualQ) {
   it.inside = false;
   if (!auto) it.q *= sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
   gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
-  if (bench) { if (s.ready) s.rdy.push(it); else s.ready = it; if (aimedSlicing(s)) layoutSlicerOutputs(s); else placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length); } // färdig, ligger på bänken tills spelaren tar den med Q
+  if (bench) { if (s.ready) s.rdy.push(it); else s.ready = it; if (aimedSlicing(s)) layoutSlicerOutputs(s); else if (aimedPeeling(s)) layoutPeelerOutputs(s); else placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length); } // färdig, ligger på bänken tills spelaren tar den med Q
   else release(s, it);
   if (!auto && k === 1 && Math.random() < (sk('steadyhand') || 0)) extraItem(s, it); // Steady hand: mindre svinn
   if (!auto && k === 5 && sk('lessair') && (s.data.la = (s.data.la || 0) + 1) % sk('lessair') === 0) extraItem(s, it); // Less air
@@ -1564,10 +1602,31 @@ function layoutSlicerOutputs(s) {
     it.g.position.set(...p);
   });
 }
+const peelerOutputSpot = (s, i) => surfLv(s, 'out') ? surfSpot(s, 1, i) : peelerCatch(s, i);
+// När band eller maskin installeras avslutas bara den visuella rörelsen; varorna finns kvar.
+function settlePeelerRolls(s) {
+  if (!aimedPeeling(s) || !s.ready) return;
+  for (const it of [s.ready, ...s.rdy]) if (it.peelRoll) {
+    it.g.position.set(...it.peelRoll.to);
+    it.g.visible = true;
+    delete it.peelRoll;
+  }
+}
+function layoutPeelerOutputs(s) {
+  if (!s.ready) return;
+  [s.ready, ...s.rdy].forEach((it, i) => {
+    const p = peelerOutputSpot(s, i);
+    if (it.peelRoll) { it.peelRoll.to = p; return; }
+    it.g.visible = true;
+    it.g.rotation.set(0, i * 1.1, 0);
+    it.g.position.set(...p);
+  });
+}
 function layoutBench(s) {
   if (s.busy) [s.busy, ...s.more].forEach((it, i) => placeOnBench(it, s, i));
   // de färdiga: på bänken utan OUT-yta, annars på plåten till höger (Otto)
   if (aimedSlicing(s) && !isAuto(s)) layoutSlicerOutputs(s);
+  else if (aimedPeeling(s)) layoutPeelerOutputs(s);
   else if (s.ready) [s.ready, ...s.rdy].forEach((it, i) => { if (!surfLv(s, 'out')) placeOnBench(it, s, i); else { const p = surfSpot(s, 1, i); it.g.visible = true; it.g.rotation.set(0, i * 1.1, 0); it.g.position.set(p[0], p[1], p[2]); } });
   layoutPin(s);
 }
@@ -1598,6 +1657,12 @@ function finishBatch(s) {
       const j = outCount(s) - 1;
       it.sliceFall = { t: 0, from: leverExit(s, i), pan: leverPan(s, j % toolBatch(s)) };
       it.g.visible = false;
+    } else if (aimedPeeling(s)) {
+      const out = [s.ready, ...s.rdy];
+      const j = out.indexOf(it);
+      startPeelerRoll(s, it, i, peelerOutputSpot(s, j));
+      // Steady hand kan lägga en extra färdig potatis direkt efter den ordinarie.
+      for (let k = j + 1; k < out.length; k++) startPeelerRoll(s, out[k], i + (k - j) * 0.5, peelerOutputSpot(s, k));
     }
   }
   wearTool(s, all.length - left.length);

@@ -5,6 +5,8 @@ import { M, mat, box, cyl, ctex, scene } from './engine.js';
 import { emit, pm } from './particles.js';
 import { FLAVORS, CARTON, TOOLS, UNSALTED } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
+import { G } from './state.js';
+import { buildPeelingBoard, buildCrankPeelers, animateCrankPeeler } from './peelerfx.js';
 
 const R = 0.1; // ungefärlig potatisradie
 const BOARD_TOP = 0.975; // skärbrädans ovansida
@@ -32,7 +34,13 @@ const world = (s, x, y, z) => tmpV.set(s.x + x, y, s.z + z);
 export function buildTools(s, flavorColor) {
   const p = s.mp, id = s.d.id;
   s.handG = []; // det som döljs när ett köpt handverktyg (Next 21) står på bänken
-  if (id === 'skal') { buildPeel(s, p); s.handG.push(s.tool.g); s.ht = crankDrum(p, 0x8a99a8, false); }
+  if (id === 'skal') {
+    buildPeel(s, p); s.handG.push(s.tool.g);
+    s.ht = crankDrum(p, 0x8a99a8, false); // behåll den tidigare modellen på linjer med band
+    s.peelerBench = buildPeelingBoard(p);
+    s.peelerModels = buildCrankPeelers(p);
+    for (const model of s.peelerModels) model.g.visible = false;
+  }
   if (id === 'skiv') {
     buildSlice(s, p); s.handG.push(s.tool.g, s.tool.slices);
     s.leverModels = [TOOLS.skiv.batch, ...TOOLS.skiv.up.map((u) => u.batch)].map((n) => leverSlicer(p, n));
@@ -151,7 +159,7 @@ function washTub(p) {
 }
 
 function buildPeel(s, p) {
-  bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.45, 0.98, 1.0, p); // skålen för skalen
+  s.peelScrap = bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.45, 0.98, 1.0, p); // skålen för skalen
   // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
   const g = new THREE.Group();
   box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
@@ -266,17 +274,26 @@ const drumFlavor = (s) => { const h = s.data.tubs && s.data.tubs[s.data.sel]; re
 export function animateTools(s, dt) {
   if (!s.mp.visible) return;
   const has = !!(s.data.tool && !s.data.tier); // köpt handverktyg på bänken
+  const peelFocus = s.peelerModels && !G.lines[s.line.i].belt;
+  const peeler = peelFocus && s.peelerModels[s.data.tool?.lv ? 1 : 0];
+  if (s.peelerModels) {
+    for (const m of s.peelerModels) m.g.visible = has && m === peeler;
+    s.peelerBench.g.visible = peelFocus && !has;
+    s.peelerBench.catcher.visible = !s.data.sout;
+    s.peelScrap.visible = !peelFocus || !has;
+  }
   const handTool = s.leverModels ? s.leverModels[s.data.tool?.lv ? 1 : 0] : s.ht;
   if (s.leverModels) for (const model of s.leverModels) model.g.visible = has && model === handTool;
-  else if (handTool) handTool.g.visible = has;
+  else if (handTool) handTool.g.visible = has && !peeler;
   if (s.handG) for (const o of s.handG) o.visible = !has;
   s.wt = Math.max(0, (s.wt || 0) - dt);
   if (s.insG) animateInspect(s, dt); // kontrollbordet
+  if (has && peeler) { animateCrankPeeler(s, peeler, dt); return; }
   if (has && handTool) { animateHandTool(s, handTool, dt); return; }
   const T = s.tool;
   if (!T) return;
   const on = s.wt > 0 && !!s.busy;
-  if (T.kind === 'skal') peel(s, T, on, dt);
+  if (T.kind === 'skal') peel(s, T, on, dt, peelFocus);
   else if (T.kind === 'skiv') slice(s, T, on, dt);
   else if (T.kind === 'fry') fry(s, T, dt);
   else if (T.kind === 'krydd') season(s, T, on, dt);
@@ -285,8 +302,8 @@ export function animateTools(s, dt) {
 
 const tgt = new THREE.Vector3();
 
-function peel(s, T, on, dt) {
-  const [bx, by] = BENCH_POS.skal, cy = by + 0.09, cz = 1.05;
+function peel(s, T, on, dt, peelFocus) {
+  const [bx, by] = BENCH_POS.skal, cy = by + (peelFocus ? 0.117 : 0.09), cz = 1.05;
   let rot = 0;
   if (on) {
     const before = T.ph;
@@ -302,7 +319,8 @@ function peel(s, T, on, dt) {
       emit(w.x, w.y, w.z, pm.peel, 3, { s: 0.03, v: 0.5, vy: 0.9, g: 9, life: 0.45, size: 0.035 });
       T.turn = (T.turn || 0) + 0.85;
     }
-  } else tgt.copy(T.rest);
+  } else if (peelFocus) tgt.set(0.14, 0.949, 1.285);
+  else tgt.copy(T.rest);
   // potatisen vrids mjukt mot nästa läge
   const m = s.busy && s.busy.g.children[0];
   if (m && T.turn) { const d = Math.min(T.turn, dt * 4); m.rotation.x += d; T.turn -= d; }

@@ -7,6 +7,8 @@ import { bagMesh } from './bags.js';
 import { RECIPES } from './config.js';
 import { POT, potatoMat, potatoMesh } from './models.js';
 import { productMesh } from './productfx.js';
+import { G } from './state.js';
+import { peelerBoard, peelerInputSlot } from './peelerfx.js';
 
 // Storlekar i meter. Lite större än i verkligheten så att de syns, men små bredvid spelaren.
 const potGeo = new THREE.SphereGeometry(0.11, 12, 8);
@@ -105,6 +107,7 @@ export function placeOnBelt(it, line) {
 // i = plats i ordningen när flera varor ligger på bänken (Next 21: handverktyg tar flera åt gången)
 // Var vara nummer i ligger på bänken, [x, y, z]. Används också för den gula placeringsringen.
 export function benchSpot(s, i = 0) {
+  if (s.d.id === 'skal' && !s.data.tier && !G.lines[s.line.i].belt) return s.data.tool ? peelerInputSlot(s, i) : peelerBoard(s);
   const b = BENCH_POS[s.d.id] || [0, 0.92];
   const ts = s.data.tool && !s.data.tier ? toolSlot(s.d.id, i, s.data.tool.lv) : null;
   return ts ? [s.x + ts[0], ts[1], s.z + ts[2]] : [s.x + b[0] + i * 0.16, b[1], s.z + (s.d.id === 'fry' ? 1.0 : 1.05)];

@@ -156,6 +156,9 @@ function rackQ() {
 }
 // Fritösens olja: kvaliteten sjunker när slitaget går över oilBad, ner till oilWorst när oljan är helt slut.
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
+// Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
+export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
+export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0);
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
 export function serviceKind(s) {
   if (!s || s.k === undefined || s.frying) return null;
@@ -929,7 +932,7 @@ function finish(s, manualQ) {
     if (auto) it.q *= TIERS[s.data.tier].q;
     setStage(it, 3);
   } else if (k === 3) {
-    const q = (auto ? TIERS[s.data.tier].q : manualQ) * oilQ(s.data.oil || 0); // sliten olja ger sämre chips
+    const q = auto ? TIERS[s.data.tier].q * oilQ(s.data.oil || 0) : manualQ; // sliten olja: sämre chips i maskinen, mindre grönt fält för hand
     it.q *= q;
     s.data.oil = Math.min(1, (s.data.oil || 0) + CONSUME.oilWear);
     if (s.data.oil >= 0.8 && !s.oilWarned) { s.oilWarned = true; toast(`The oil in the fryer on line ${line.i + 1} is nearly spent. Change or filter it.`); }
@@ -1109,13 +1112,13 @@ export function updateLine(line, dt) {
 
 
 const it_q = (s) => s.ready || s.busy;
-function fryMsg(it, tt, ideal) {
+function fryMsg(it, tt, ideal, z = FRY_ZONE) {
   const pct = it ? ` · ${itemPct(it)} %` : '';
-  return (tt < ideal - FRY_ZONE ? 'Pale and soggy…' : tt > ideal + FRY_ZONE ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
+  return (tt < ideal - z ? 'Pale and soggy…' : tt > ideal + z ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
 }
 function liftBasket(s) {
   const tt = s.t, ideal = fryIdeal(s.busy && s.busy.r), first = s.busy, rest = s.more || [];
-  const q = fryQuality(tt, ideal) * toolQ(s);
+  const z = fryZone(s), q = fryQuality(tt, ideal, z) * toolQ(s);
   if (!finish(s, q)) { if (!s.full) { s.full = true; toast('No room after the fryer'); } return; }
   s.full = false;
   // de andra korgarna kom upp samtidigt, med samma tid (Otto)
@@ -1123,7 +1126,7 @@ function liftBasket(s) {
   for (const it of rest) { s.busy = it; s.t = tt; if (!finish(s, q)) { s.more.push(it); } }
   if (s.more.length) { s.busy = s.more.shift(); s.t = tt; }
   if (rest.length) wearTool(s, 1 + rest.length);
-  toast(fryMsg(first, tt, ideal) + (rest.length ? ` (${1 + rest.length} baskets)` : ''));
+  toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : ''));
 }
 
 // Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)

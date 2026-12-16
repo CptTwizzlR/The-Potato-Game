@@ -503,6 +503,7 @@ export const CONSUME = {
   oilWear: 1 / 120, // så mycket slits oljan per friterad omgång (1 = helt slut)
   oilBad: 0.5, oilWorst: 0.4, // över 0,5 sjunker kvaliteten, vid helt slut olja är den 40 %
   oilPrice: 25, filterPrice: 6, // en dunk ny olja eller ett filter
+  zoneMin: 0.35, // Otto: gammal olja krymper fritösens gröna fält, helt sliten olja ger 35 % av fältet kvar
   filterCut: 0.35, maxFilters: 2, // ett filter tar bort 35 % av slitaget, högst två gånger per oljebyte
   serviceHold: 2.5, // sekunder för att byta eller filtrera oljan
   startOil: 1, // dunkar i lagret från start

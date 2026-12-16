@@ -5,6 +5,7 @@ import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ } from './config.js';
 import { setTier } from './machines.js';
+import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable } from './benchfx.js';
 import { buildSpiceDisplay } from './spicedisplay.js';
 import { buildCutBoard } from './cutboard.js';
@@ -376,6 +377,7 @@ function makeStation(line, k) {
   s.mp = new THREE.Group(); g.add(s.mp);
   buildBench(s);
   buildSurf(s);
+  if (k === 3) buildOilDisplay(s); // Otto: oljans kvalitet i procent
   setTier(s, s.data.tier);
   return s;
 }

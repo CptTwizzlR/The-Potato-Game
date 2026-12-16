@@ -20,6 +20,8 @@ import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
 import { updateWeather } from './weather.js';
 import * as THREE from 'three';
+import { updateOilDisplay } from './oildisplay.js';
+import { productOf } from './products.js';
 const OIL_DARK = new THREE.Color(0x2a1606);
 import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
 import { myClass } from './logic.js';
@@ -60,6 +62,7 @@ function tick(now) {
       updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pouring ? s.svc || 0 : null, pouring ? j.f : 0, pouring ? pourTub(s, j.f) : 0, now, dt);
     }
     if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);
+    if (s.k === 3) updateOilDisplay(s, isAuto(s), productOf(l.i) !== 'vodka', now);
     if (s.oil) { // oljan mörknar när den slits (Next 15)
       const m = s.oil.material, w = s.data.oil || 0;
       if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex();

@@ -5,7 +5,7 @@ import { emit, pm } from './particles.js';
 import { TOOLS } from './config.js';
 
 const DRUM = { x: -0.075, z: 0.99, y: 1.035, rim: 1.175 };
-const CATCH = { x: 0.54, y: 0.946, z: 1.14 };
+const CATCH = { x: 0.54, y: 0.946, z: DRUM.z };
 const BOARD = { x: 0, y: 0.947, z: 1.05, w: 0.55, d: 0.41 };
 const HAND_CATCH = { x: 0.515, y: 0.945, z: 1.04, w: 0.47, d: 0.48 };
 const HAND_RESULTS = [[0, 0.115], [-0.112, -0.112], [0.112, -0.112]];
@@ -54,7 +54,7 @@ function catchModel(p, a, w, d, wall = 0.055, inletZ = null) {
   if (inletZ === null) box(0.026, wall, d, metal, a.x - w / 2, a.y + wall / 2, a.z, g);
   else {
     // Lämna öppet där rännan mynnar i tråget.
-    for (const [lo, hi] of [[a.z - d / 2, inletZ - 0.14], [inletZ + 0.14, a.z + d / 2]]) {
+    for (const [lo, hi] of [[a.z - d / 2, inletZ - 0.158], [inletZ + 0.158, a.z + d / 2]]) {
       if (hi > lo) box(0.026, wall, hi - lo, metal, a.x - w / 2, a.y + wall / 2, (lo + hi) / 2, g);
     }
     box(w, wall, 0.026, metal, a.x, a.y + wall / 2, a.z - d / 2, g);
@@ -75,20 +75,21 @@ export function buildPeelingBoard(p) {
   return { g, catcher };
 }
 
-const OPEN = 0.49, EXIT = Math.PI * 0.40;
+const OPEN = 0.49, EXIT = Math.PI / 2;
 const aroundDrum = (r, y, theta = EXIT) => [DRUM.x + Math.sin(theta) * r, y, DRUM.z + Math.cos(theta) * r];
 const channel = ({ r, w }) => ({
   gate: aroundDrum(r - 0.016, DRUM.y + 0.014),
-  pan: [CATCH.x - w / 2 + 0.06, CATCH.y + 0.014, CATCH.z - 0.015],
-  tray: [0.825, 0.949, CATCH.z - 0.015],
+  pan: [CATCH.x - w / 2 + 0.10, CATCH.y + 0.014, CATCH.z],
+  tray: [0.825, 0.949, CATCH.z],
 });
 function chute(p, a, b, w) {
-  const dir = new THREE.Vector3(...b).sub(new THREE.Vector3(...a));
-  const g = new THREE.Group();
-  g.position.set(...a);
-  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
-  box(w, 0.028, dir.length() + 0.03, trayMetal, 0, -0.014, dir.length() / 2, g);
-  for (const x of [-w / 2, w / 2]) box(0.022, 0.07, dir.length(), metal, x, 0.023, dir.length() / 2, g);
+  const run = b[0] - a[0], drop = a[1] - b[1], length = Math.hypot(run, drop);
+  // Rakt åt höger i plan. En egen lutningsaxel håller båda sidokanterna på samma höjd.
+  const g = new THREE.Group(), slope = new THREE.Group();
+  g.position.set(...a); g.rotation.y = EXIT; g.add(slope);
+  slope.rotation.x = Math.atan2(drop, run);
+  box(w, 0.028, length + 0.03, trayMetal, 0, -0.014, length / 2, slope);
+  for (const x of [-w / 2, w / 2]) box(0.022, 0.07, length, metal, x, 0.023, length / 2, slope);
   p.add(g);
   return g;
 }
@@ -98,8 +99,7 @@ function buildCrankPeeler(p, spec) {
   const { x, z, y, rim } = DRUM, { r, w, d } = spec;
   box(2 * r + 0.09, 0.047, 0.59, frame, x, 0.947, z, g);
   for (const xx of [-r * 0.78, r * 0.78]) for (const zz of [-0.23, 0.23]) {
-    const foot = box(0.065, 0.095, 0.067, frame, x + xx, 0.969, z + zz, g);
-    foot.rotation.z = xx * 0.43;
+    box(0.065, 0.095, 0.067, frame, x + xx, 0.969, z + zz, g);
     box(0.10, 0.018, 0.09, mat.dark, x + xx, 0.93, z + zz, g);
   }
   cyl(r - 0.02, r - 0.045, 0.042, metal, x, y - 0.021, z, g);
@@ -134,8 +134,7 @@ function buildCrankPeeler(p, spec) {
 
   const chuteWidth = Math.min(0.29, 1.7 * Math.sin(OPEN) * r);
   const catcher = catchModel(g, CATCH, w, d, 0.055, route.pan[2]);
-  const supportZ = CATCH.z - 0.045;
-  for (const xx of [-w * 0.33, w * 0.33]) box(0.042, 0.046, 0.50, frame, CATCH.x + xx, CATCH.y - 0.047, supportZ, catcher);
+  for (const xx of [-w * 0.33, w * 0.33]) box(0.042, 0.046, 0.50, frame, CATCH.x + xx, CATCH.y - 0.047, CATCH.z, catcher);
   chute(catcher, route.gate, route.pan, chuteWidth);
   const transfer = chute(g, route.gate, route.tray, chuteWidth);
   p.add(g);

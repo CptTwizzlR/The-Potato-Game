@@ -358,18 +358,24 @@ Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verk
 - [ ] Prestanda: många potatisar på flera linjer får inte göra spelet segt (samma mesh delas, bara läget ändras).
 - **Klart när:** man kan välja en potatis i lagret, följa den med kameran över bandet och genom varje maskin, och se att det är samma potatis (samma form) hela vägen till påsen.
 
-### Next 29 – Skill tree med en flik per färdighet
-Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptlinjerna korsar allt. Dela upp det så att man ser ett träd i taget, ett per färdighet i den ordning potatisen går genom fabriken. Inspiration (Otto): hur Skyrim visar sina skills, ett träd per färdighet som man bläddrar mellan i sidled. Bara upplägget lånas, stilen är spelets egen (Potatozons gröna terminal).
-- [ ] Färdigheterna ligger i en rad i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1), och grannträden syns svagt i kanterna så man ser att det finns mer åt båda håll.
-- [ ] Det valda trädet visas stort i mitten, uppifrån och ned från roten, och får plats utan zoom. Noderna är små ikoner/punkter förbundna med linjer, som en ritning eller ett kretskort, inte rutor med text.
-- [ ] Under trädet: färdighetens namn, nivå och XP-stapel mot nästa nivå, och en siffra för hur många noder som kan låsas upp nu.
-- [ ] Vald nod visar namn, vad den gör och vad den kostar i en panel bredvid trädet. Första klicket väljer, andra låser upp, som i dag.
-- [ ] Potatissorterna ligger under Washing (där potatisen kommer in), produkterna under sin färdighet (Frozen fries under Slicing, Potato vodka under Frying).
-- [ ] Varje station får egna noder (Otto: man ska bli bättre på de stationer man jobbar vid). Washing har inga i dag och Peeling, Bagging, Selling, Repairing och Farming bara en var, så de fylls på. Vilka noderna blir bestäms med Otto innan steget byggs.
-- [ ] Noderna är dolda tills man når dem (Otto: man ska inte kunna läsa på och räkna ut bästa vägen, utan lära sig under spelets gång). Bara roten och noderna direkt under det man redan låst upp syns, och de visar bara ??? tills man har nivån som krävs. Resten av trädet syns inte alls.
-- [ ] Recept är ingen färdighet (Otto) och ligger inte i trädet: de streckade receptnoderna tas bort ur R&D, och upptäckterna (??? för okända) visas i receptboken, som flyttar från R&D (där den ligger under trädet i dag) till en egen del under Production.
-- [ ] Ordningen och nodernas placering i `config.js` (TREE_MAP per färdighet).
-- **Klart när:** R&D visar ett träd i taget, man bläddrar i sidled mellan färdigheterna i linjens ordning, varje träd syns utan receptlinjer och utan zoom, och recepten finns bara i receptboken under Production.
+### Next 29 – Skills och Research
+Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptlinjerna korsar allt. Dela på det som *du kan* (Skills, lärs genom att göra) och det som *företaget vet* (Research, kostar pengar och tid). Att bli bra på något öppnar nya möjligheter: dolda Research-projekt dyker upp först när en färdighet når en viss nivå. Man ska lära sig under spelets gång, inte kunna läsa på bästa vägen.
+
+**Skills (personliga)**
+- [ ] Ett träd i taget, ett per station i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1) och grannträden syns svagt i kanterna. Inspiration (Otto): hur Skyrim visar sina skills, men i spelets egen stil (Potatozons gröna terminal, noder som ritning/kretskort), ingen kopia.
+- [ ] Det valda trädet visas uppifrån och ned och får plats utan zoom. Under trädet: namn, nivå, XP-stapel och hur många noder som kan låsas upp. Vald nod förklaras i en panel bredvid; första klicket väljer, andra låser upp.
+- [ ] Poängen från en färdighet går bara till dess eget träd. Noderna gör en bättre på hantverket (fart, svinn, kvalitet, haverier), t.ex. Clean peel, Haggler, Tinkerer, Green thumb. Varje station får egna noder; vilka bestäms med Otto innan steget byggs (förslag finns i tråden 2026-12-16).
+- [ ] Noderna är dolda tills man når dem: bara roten och noderna direkt under det man låst upp syns, och de visar ??? tills man har nivån. Resten syns inte alls.
+- [ ] Skills hör till spelaren (vid co-op, Next 11, har varje spelare sina egna).
+
+**Research (företagets kunskap)**
+- [ ] En egen Research-sida på datorn med projekt: nya produkter, smaker, snitt, fritering och påsar. Thin/Crinkle cut, Deep frying, smakerna, Maxi bags, Frozen fries och Potato vodka flyttar hit från trädet.
+- [ ] Ett projekt kostar pengar och tar några speldagar; sedan kan hela fabriken använda det (delas vid co-op).
+- [ ] Projekten är dolda tills en färdighet når rätt nivå. Då kommer en idé som notis och projektet syns i Research. Förslag: Farming 6 → Potato vodka (kräver fortfarande licensen), Slicing 5 → Frozen fries, Frying 4 → Deep frying, Seasoning-nivåer → nya smaker (Truffle kräver hög nivå), Repairing 8 → egna reservdelar, Selling 6 → exportkontakter, Washing 5 → vattenåtervinning.
+- [ ] Recept är ingen färdighet: receptnoderna tas bort ur trädet, och receptboken flyttar från R&D (där den ligger under trädet i dag) till Production.
+- [ ] Nivåkrav, priser, tider och placering i `config.js`.
+
+- **Klart när:** Datorn har en Skills-vy med ett träd per station som man bläddrar mellan, med dolda noder och utan receptlinjer, och en Research-sida där projekt dyker upp när färdigheterna når sina nivåer, kostar pengar och tar tid. Gamla sparningar behåller det de redan låst upp.
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.

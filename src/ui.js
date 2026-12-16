@@ -954,6 +954,7 @@ function promptText() {
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
   const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
   if (lk) return lkTxt; // Q och L2 tar det man tittar på först
+  if (!s && session.lookAway) return `Look at the ${session.lookAway.bagShelf ? 'shelf' : 'table'} to work here`; // Otto: man måste titta mot bordet
   return stationPrompt(s);
 }
 // Otto 2026-12-15: burken man tittar på (gul ring). Ingen kvalitet, bara smak och portioner.

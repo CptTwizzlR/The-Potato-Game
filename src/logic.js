@@ -1,7 +1,7 @@
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
-import { scene, rnd } from './engine.js';
-import { G, save, clearSave, newLine, newLedger, session, autosave } from './state.js';
+import { scene, rnd, M } from './engine.js';
+import { G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
 import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
@@ -11,6 +11,7 @@ import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
 import { buildSpiceRacks, buildAnnex, markJarTaken } from './storeroom.js';
 import { showSale } from './shop.js';
+import { POT, potatoesLoaded } from './models.js';
 import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
@@ -272,7 +273,7 @@ function addToCrate(line, it) {
   if (line.crate.length >= CRATE_SIZE) return false;
   const k = line.crate.length;
   const g = qualityPct(line.i, it.r, it.q); // Next 19: kvalitet i procent
-  line.crate.push({ p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g)), q: it.q, g, rid: it.r ? it.r.id : 'classic' });
+  line.crate.push({ p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl }); // fl: påsens smak, för att kunna ritas om efter laddning
   it.g.visible = true;
   line.pile.push(it.g);
   placeInCrate(line, it.g, k);
@@ -427,6 +428,92 @@ function dropNear(it, x, z) {
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
   it.g.position.set(x, 0.12, z);
   loose.push(it);
+}
+// ---------- sparningen minns golvet, inventoryt och var man står (Otto 2026-12-15) ----------
+// Föremålen sparas som { st, q, fl, rid, ... }: G.floor för golvet (gemensamt), G.players[pid].carry och .at för spelaren.
+// at.prem = lokalen; efter en flytt gäller inte den gamla positionen.
+function itemRec(it) {
+  const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
+  if (it.bad) o.bad = 1;
+  if (it.ok) o.ok = 1;
+  if (it.w) o.w = it.w;
+  if (it.mat && it.stage >= 2 && it.stage < 5) o.c = it.mat.color.getHex(); // friteringens färg
+  return o;
+}
+function itemFrom(o) {
+  const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
+  if (o.w) it.w = o.w;
+  if (o.c !== undefined) { it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.setHex(o.c); }
+  scene.add(it.g); setStage(it, o.st);
+  return it;
+}
+let restored = false; // innan restoreWorld har körts finns inget i scenen att spara
+beforeSave.push(() => {
+  if (!restored) return;
+  const p = G.players[session.pid] || (G.players[session.pid] = { cls: null });
+  if (session.started) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
+  p.carry = session.carry.map(itemRec);
+  G.floor = loose.map((it) => ({ ...itemRec(it), x: +it.g.position.x.toFixed(3), z: +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
+  G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
+});
+// Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
+// bandet (med läge) och påsarna på säljbordet. Det som är inne i en maskin ligger i busy och sparas där, inte på bandet.
+const BENCH_LISTS = ['back', 'insp', 'pin', 'inQ', 'out', 'more', 'rdy'];
+const BENCH_ONE = ['busy', 'ready', 'cur'];
+function lineRec(line) {
+  return {
+    i: line.i,
+    st: line.st.map((s) => {
+      const o = {};
+      for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
+      for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+      if (s.busy || s.cur) { o.t = +(s.t || 0).toFixed(3); o.prog = +(s.prog || 0).toFixed(4); }
+      return o;
+    }),
+    belt: line.items.filter((it) => !it.inside && !it.done).map((it) => ({ ...itemRec(it), x: +it.x.toFixed(3) })),
+    crate: line.crate.map((c) => ({ ...c })),
+  };
+}
+const INSIDE = { back: true, insp: true, pin: true, more: true, busy: true, cur: true };
+function restoreLine(rec, made) {
+  const line = lines[rec.i];
+  if (!line) return;
+  rec.st.forEach((o, k) => {
+    const s = line.st[k];
+    if (!s) return;
+    const mk = (r, key) => { const it = itemFrom(r); it.inside = !!INSIDE[key]; made.push(it); return it; };
+    for (const key of BENCH_LISTS) if (o[key]) { if (!s[key]) s[key] = []; s[key].push(...o[key].map((r) => mk(r, key))); }
+    for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
+    if (s.busy || s.cur) { s.t = o.t || 0; s.prog = o.prog || 0; s.frying = false; }
+    if (s.busy && isAuto(s)) for (const it of [s.busy, ...s.more]) it.g.visible = false; // inne i maskinen
+    if (s.cur) { s.cur.g.visible = true; s.cur.g.position.set(s.x, 0.975, s.z + 1.05); } // på vågen
+    layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
+    if (!(s.busy && isAuto(s))) layoutBench(s); else if (s.ready) { const b = s.busy; s.busy = null; layoutBench(s); s.busy = b; }
+  });
+  for (const r of rec.belt || []) { const it = itemFrom(r); it.x = r.x; placeOnBelt(it, line); line.items.push(it); made.push(it); }
+  for (const c of rec.crate || []) { // påsarna på säljbordet
+    const it = makeBag({ rid: c.rid, q: c.q, fl: c.fl });
+    line.crate.push(c); line.pile.push(it.g); placeInCrate(line, it.g, line.crate.length - 1);
+  }
+}
+
+// Körs en gång när scenen är byggd: lägger tillbaka det som sparades.
+export function restoreWorld() {
+  if (restored) return;
+  restored = true;
+  const p = G.players[session.pid] || {}, here = !p.at || p.at.prem === G.premises;
+  if (p.at && here) Object.assign(P, { x: p.at.x, z: p.at.z, yaw: p.at.yaw, pitch: p.at.pitch });
+  const made = [];
+  for (const o of p.carry || []) { const it = itemFrom(o); it.g.visible = false; session.carry.push(it); made.push(it); }
+  (G.floor || []).forEach((o, i) => {
+    const it = itemFrom(o);
+    if (here) { it.g.visible = true; it.g.position.set(o.x, 0.12, o.z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it); }
+    else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
+    made.push(it);
+  });
+  if (here) for (const rec of G.benches || []) restoreLine(rec, made);
+  // Blender-potatisarna laddas efter scenen: byt klotet mot rätt form när de finns.
+  if (!POT.ready) potatoesLoaded.then(() => { if (POT.ready) for (const it of made) if (it.stage < 2) { const v = it.g.visible, pos = it.g.position.clone(); setStage(it, it.stage); it.g.visible = v; it.g.position.copy(pos); } });
 }
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 // mode: 'station' (L2) sköter stationerna som förut, 'look' (L1) plockar upp eller lägger ned exakt där man tittar.
@@ -1489,7 +1576,10 @@ export function act(type, a = {}) {
       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
       if (!nx || G.money < cost) return;
       spend('building', cost);
-      let back = session.carry.length;
+      let back = session.carry.length + loose.filter((it) => it.stage === 0).length; // obearbetade potatisar på golvet går också tillbaka
+      for (const it of [...session.carry, ...loose]) scene.remove(it.g);
+      session.carry.length = 0; loose.length = 0; restored = false; // annars sparas de en gång till (bänkarna och bandet räknades in ovan)
+      G.floor = []; G.benches = []; G.players[session.pid].carry = [];
       for (const l of lines) if (l) {
         back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + onBench(st), 0);
         if (l.crate.length) sellCrate(l);

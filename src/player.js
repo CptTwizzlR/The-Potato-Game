@@ -6,7 +6,7 @@ import { session, G } from './state.js';
 import { OFFICE, PLACE, JUMP, LOOK_AT } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot } from './logic.js';
+import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedSlicing, sliceAreas, sliceMarker } from './logic.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
@@ -140,6 +140,9 @@ lookRing.rotation.x = -Math.PI / 2; lookRing.renderOrder = 5; lookRing.visible =
 const putRing = new THREE.Group(), prMat = (o) => new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: o, side: THREE.DoubleSide });
 const prCore = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 32), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.17, 32), prMat(0.6));
 for (const m of [prFill, prCore, prWave]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 5; putRing.add(m); }
+const sliceOutline = new THREE.Mesh(new THREE.RingGeometry(0.096, 0.156, 36), new THREE.MeshBasicMaterial({ color: 0x28170b, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+sliceOutline.rotation.x = -Math.PI / 2; sliceOutline.renderOrder = 4;
+putRing.add(sliceOutline);
 putRing.visible = false; scene.add(putRing);
 // punkten man ska titta på för att använda en station: bordet, packbordet eller lasthyllan
 const workPoint = (s) => s.bagShelf ? [s.x, s.sz + 0.85] : s.pack ? [s.x, s.sz - 1.4] : [s.x, s.z + 1.05];
@@ -204,6 +207,38 @@ function aimPoint() {
   return d < 0.45 || d > 2.2 ? ahead : { x, z };
 }
 
+// Sikta på en yta i stället för att välja stationens Q baserat på vad som råkar ligga där.
+function aimSlicing(s) {
+  const fp = session.mode === 'fp';
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  if (fp) cam.getWorldDirection(cdir);
+  let best = null, score = Infinity;
+  for (const a of sliceAreas(s)) {
+    const [x, y, z] = a.xyz, dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
+    if (d > 1.95 || d < 0.1) continue;
+    let off;
+    if (fp) {
+      if (cdir.y >= -0.07) continue;
+      const t = (y - cam.position.y) / cdir.y;
+      if (t <= 0) continue;
+      const ex = cam.position.x + t * cdir.x - x, ez = cam.position.z + t * cdir.z - z;
+      if (Math.abs(ex) > a.w / 2 + 0.12 || Math.abs(ez) > a.d / 2 + 0.11) continue;
+      off = Math.hypot(ex, ez);
+    } else {
+      const along = dx * fx + dz * fz;
+      if (along <= 0) continue;
+      off = Math.abs(dx * fz - dz * fx);
+      if (off > Math.min(0.4, a.w / 2 + 0.11)) continue;
+      // Brickan under pressen ligger nästan på samma siktlinje i tredjeperson.
+      // Luta blicken ned för brickan; annars väljs pressen.
+      if (a.part === 'out' && Math.abs(x - s.x) < 0.1) off += P.pitch < -0.50 ? -0.04 : 0.17;
+    }
+    const value = off + d * 0.035;
+    if (value < score) { score = value; best = { part: a.part, d }; }
+  }
+  return best;
+}
+
 const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
 
 export function updatePlayer(dt) {
@@ -255,16 +290,22 @@ export function updatePlayer(dt) {
   });
 
   // närmaste station eller kontoret
-  let target = null, bd = 2, near = null, nd = 2;
+  let target = null, bd = 2, near = null, nd = 2, slicePick = null;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) {
     const d = Math.hypot(P.x - s.sx, P.z - s.sz);
     if (d < nd) { nd = d; near = s; }
-    if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
+    if (aimedSlicing(s)) {
+      const hit = aimSlicing(s);
+      // En träff på själva ytan går före det breda stationssiktet när två bord står nära varandra.
+      if (hit && (!slicePick || hit.d < slicePick.d)) slicePick = { s, ...hit };
+    } else if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
   }
   for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
   for (const u of storeTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // lagret längs väggen
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
+  if (slicePick) target = slicePick.s;
+  session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
   const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
   if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
   session.place = place; session.target = target;
@@ -275,7 +316,12 @@ export function updatePlayer(dt) {
   lookRing.visible = !!lk;
   if (lk && lk.jar) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.09, lk.g.position.z); lookRing.lookAt(cam.position); lookRing.scale.setScalar(0.75); } // ring runt burken, vänd mot kameran
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
-  const ps = can && session.started && target && target !== 'office' ? putSpot(target, lk) : null;
+  const sliceFocus = !!(session.sliceAim && !lk);
+  const ps = can && session.started && target && target !== 'office'
+    ? (sliceFocus ? sliceMarker(target, session.sliceAim) : putSpot(target, lk)) : null;
+  sliceOutline.visible = sliceFocus;
+  putRing.scale.setScalar(sliceFocus ? 1.27 : 1);
+  for (const m of [prCore, prFill, prWave]) m.material.color.setHex(sliceFocus ? 0xff8a30 : 0xffd23a);
   session.put = ps; putRing.visible = !!ps;
   if (ps) {
     const t = performance.now() / 1000, w = (t * 1.2) % 1;
@@ -287,7 +333,7 @@ export function updatePlayer(dt) {
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
   else if (target && (target.store || target.spiceRack || target.bagShelf)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
-  else if (target && target !== 'office' && keys.KeyE && can) {
+  else if (target && target !== 'office' && keys.KeyE && can && (!aimedSlicing(target) || session.sliceAim === 'cutter')) {
     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
     else if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }
     else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)

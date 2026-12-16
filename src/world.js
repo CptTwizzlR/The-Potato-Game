@@ -400,7 +400,7 @@ export function buildSurf(s) {
   s.surfG = new THREE.Group(); s.mp.add(s.surfG);
   for (const c of s.surfCol || []) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
   s.surfCol = [];
-  if (s.d.id === 'salj') return;
+  if (s.d.id === 'salj' || (s.d.id === 'skiv' && s.data.tier)) return;
   for (const [side, key, col] of [[-1, 'in', 0x3f8ee8], [1, 'out', 0x3fbf6a]]) {
     const lv = (s.data && s.data[key === 'in' ? 'sin' : 'sout']) || 0;
     if (!lv) continue;

@@ -4,7 +4,7 @@ import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, beltTex, showCartons, showParcels } from './world.js';
-import { updateLine, works, isAuto, act, updateClock, breakPart, growth } from './logic.js';
+import { updateLine, works, isAuto, act, updateClock, breakPart, growth, restoreWorld } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
@@ -93,6 +93,7 @@ function init() {
   buildSpiceRacks();
   buildFarm();
   G.lines.forEach((_, i) => buildLine(i));
+  restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
   initInput();
   initUI();
   // Startmenyn (Otto): Continue, New game och Load game. Nytt företag väljer klass (kan ändras tills Start) och kamera.

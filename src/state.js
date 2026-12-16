@@ -100,7 +100,11 @@ export const G = load();
 for (const l of G.lines) consumables(l);
 export const withConsumables = consumables;
 
+// Körs precis före varje sparning: lägger in sådant som bara finns i scenen (position, golvet, det man bär) i G.
+export const beforeSave = [];
+const snap = () => { for (const f of beforeSave) try { f(); } catch (e) { /* sparningen ska aldrig stoppas */ } };
 export function save() {
+  snap();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* lagring saknas */ }
 }
 
@@ -116,6 +120,7 @@ export function autosaves(n) {
 // Körs när en ny speldag börjar, efter hyran: sparar dagens startläge.
 export function autosave() {
   const day = Math.floor(G.time / DAY_LENGTH) + 1;
+  snap();
   let list = [{ day, money: G.money, at: Date.now(), s: JSON.parse(JSON.stringify(G)) }, ...autosaves(SLOT).filter((a) => a.day < day)].slice(0, AUTOSAVES);
   while (list.length) { // blir lagringen full sparas färre dagar hellre än inga
     try { localStorage.setItem(autoKey(SLOT), JSON.stringify(list)); return; } catch (e) { list = list.slice(0, -1); }

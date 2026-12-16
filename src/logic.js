@@ -247,7 +247,7 @@ function placeInCrate(line, g, k) {
   const S = SHOP.shelf, per = S.cols * S.rows, lv = Math.min(S.ys.length - 1, Math.floor(k / per)), j = k % per;
   const col = j % S.cols, row = Math.floor(j / S.cols), cw = (S.w - 0.2) / S.cols;
   g.position.set(CRATE_X + S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[lv] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), line.z + S.dz + (row ? 0.15 : -0.15));
-  g.rotation.set(-0.1, ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04); // lutar lite bakåt mot hyllan
+  g.rotation.set(0.1, Math.PI + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04); // Otto: framsidan mot kunderna, lutar mot hyllans rygg
 }
 
 // ---------- kartonger ----------

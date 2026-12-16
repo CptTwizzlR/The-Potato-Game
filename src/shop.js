@@ -79,12 +79,15 @@ function counter(line, g) {
   cyl(0.095, 0.095, 0.03, brass, x - 0.3, h + 0.255, z - 0.1, g, 18);
 }
 
-// Chipshyllan bredvid disken: öppen åt båda hållen så att spelaren fyller på framifrån och kunderna plockar bakifrån.
+// Chipshyllan bredvid disken: öppen mot kunderna, ryggen mot spelaren (som ställer in påsar med Q).
 function shelf(line, g) {
   const S = SHOP.shelf, x = CRATE_X + S.dx, z = S.dz;
   for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
   for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, S.top + 0.02, 0.06, dark, x + a * (S.w / 2 - 0.03), (S.top + 0.02) / 2, z + b * (S.d / 2 - 0.03), g);
-  for (const y of S.ys) for (const b of [-1, 1]) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z + b * (S.d / 2 - 0.008), g); // kanter som håller påsarna
+  // Otto 2026-12-16: hyllan vänd mot kunderna. Ryggen (fyllningar) mot spelarens sida, kanter som håller påsarna mot kundsidan.
+  box(S.w, S.top, 0.03, dark, x, S.top / 2, z + S.d / 2 - 0.015, g);
+  for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, S.top - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, S.top / 2, z + S.d / 2 + 0.005, g);
+  for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
   // skylt på toppen, läsbar från båda håll
   const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
   for (const r of [0, Math.PI]) {

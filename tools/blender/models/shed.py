@@ -21,22 +21,22 @@ from lib import box, cyl, empty, material, merge, sphere, torus
 NAME = "shed"
 
 # från PREMISES.shed
-W, D, WALL_H, ROOF_H = 40.0, 9.0, 4.5, 7.5
+W, D, WALL_H, ROOF_H = 34.0, 9.0, 4.5, 7.5
 HW, HD = W / 2, D / 2
 DOOR_X = -HW + 7                     # dörrens mitt, 2 m bred och 3 m hög
-BAY = (14.9 - 1.8, 14.9 + 3.2)       # lastporten i bakväggen, 3,2 m hög
-STATION_X = [-14, -9.5, -5, 0.2, 5.4, 9.9, 14.9]
+BAY = (11.5 - 1.8, 11.5 + 3.2)       # lastporten i bakväggen, 3,2 m hög
+STATION_X = [-12.8, -9, -5.2, -0.65, 3.9, 7.7, 11.5]
 # fönstren sitter mellan stationerna så att skyltarna på bakväggen (y 3,35) får plats
 WINDOWS = [(STATION_X[i] + STATION_X[i + 1]) / 2 for i in (0, 2, 4)]
 WIN_Z, WIN_W, WIN_H = 2.8, 1.6, 1.0
 # lampor (x, z i Three.js): en över varje station, en vid kontoret och två över gången.
 # Glödlampan hänger på y 3,8 (wallH - 0,7). Ordningen är Lamp0..Lamp9.
-LAMPS = [(x, -1.65) for x in STATION_X] + [(-17.5, 3.1), (-4, 2.9), (6, 2.9)]
+LAMPS = [(x, -1.65) for x in STATION_X] + [(-14.5, 3.1), (-4, 2.9), (6, 2.9)]
 LAMP_H = WALL_H - 0.7
 BOARD = 0.24
 T = 0.08                             # brädornas tjocklek
 
-PREVIEW = {"target": (-8, 1.5, 2.2), "cam": (-17.5, -3.6, 2.4), "lens": 22, "floor": False, "lights": False, "world": 0.05}
+PREVIEW = {"target": (-8, 1.5, 2.2), "cam": (-14.5, -3.6, 2.4), "lens": 22, "floor": False, "lights": False, "world": 0.05}
 EXTRA_PREVIEWS = {
     "outside": {"target": (0, 0, 3), "cam": (-30, -26, 14), "lens": 35, "floor": True, "lights": False, "world": 0.9},
 }

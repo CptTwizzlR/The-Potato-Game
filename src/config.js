@@ -444,7 +444,9 @@ export const CLASSES = {
 };
 
 // Next 13: handkontroll. deadzone = spakens döda zon, lookSpeed = radianer per sekund vid fullt utslag.
-export const PAD = { deadzone: 0.15, lookSpeed: 2.6, invertY: false };
+// repeatDelay/repeatRate = paus innan ett hållet styrkors/spak börjar upprepa i menyer, och takten sedan (sekunder).
+// rowSlack = px: knappar inom så mycket från närmaste raden räknas som samma rad när man stegar.
+export const PAD = { deadzone: 0.15, lookSpeed: 2.6, invertY: false, repeatDelay: 0.32, repeatRate: 0.11, rowSlack: 10 };
 // Otto 2026-12-16: man måste titta mot bordet för att använda en station, inte bara stå i ringen på golvet.
 // angle = största vinkeln (grader) i sidled mellan blicken och bordet, down = hur mycket kameran minst måste luta nedåt i förstaperson.
 export const LOOK_AT = { angle: 45, down: 0.12 };

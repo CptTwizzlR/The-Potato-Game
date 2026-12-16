@@ -140,7 +140,7 @@ lookRing.rotation.x = -Math.PI / 2; lookRing.renderOrder = 5; lookRing.visible =
 const putRing = new THREE.Group(), prMat = (o) => new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: o, side: THREE.DoubleSide });
 const prCore = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 32), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.17, 32), prMat(0.6));
 for (const m of [prFill, prCore, prWave]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 5; putRing.add(m); }
-const sliceOutline = new THREE.Mesh(new THREE.RingGeometry(0.096, 0.156, 36), new THREE.MeshBasicMaterial({ color: 0x28170b, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+const sliceOutline = new THREE.Mesh(new THREE.RingGeometry(0.096, 0.156, 36), new THREE.MeshBasicMaterial({ color: 0xb9470b, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
 sliceOutline.rotation.x = -Math.PI / 2; sliceOutline.renderOrder = 4;
 putRing.add(sliceOutline);
 putRing.visible = false; scene.add(putRing);

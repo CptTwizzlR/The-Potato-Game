@@ -982,6 +982,16 @@ export function walkinPct(line) {
   return recentPct() || 30;
 }
 // Sekunder till nästa kund: färre sekunder med bättre kvalitet.
+// Klockan i speltimmar (0–24). Dagen börjar 06:00, som klockan i HUD:en.
+export const clockHour = () => (6 + ((G.time % DAY_LENGTH) / DAY_LENGTH) * 24) % 24;
+// Hur stor del av dagflödet som kommer just nu: 1 på dagen, WALKIN.night på natten, linjärt däremellan.
+export function walkinRush(h = clockHour()) {
+  const W = WALKIN, n = W.night;
+  if (h >= W.dayFrom && h < W.dayTo) return 1;
+  if (h >= W.nightTo && h < W.dayFrom) return n + ((1 - n) * (h - W.nightTo)) / (W.dayFrom - W.nightTo); // morgon
+  if (h >= W.dayTo && h < W.nightFrom) return 1 - ((1 - n) * (h - W.dayTo)) / (W.nightFrom - W.dayTo); // kväll
+  return n;
+}
 export const walkinGap = (line) => WALKIN.every / (WALKIN.qLo + ((WALKIN.qHi - WALKIN.qLo) * walkinPct(line)) / 100);
 // Kunderna kommer bara när bordet säljer påsar (inte "Keep for cartons") och ingen kartong håller på att packas.
 export const walkinOpen = (line) => G.lines[line.i] && G.lines[line.i].crateMode !== 'pack';

@@ -81,6 +81,9 @@ export const WALKIN = {
   patience: 55, // sekunder en kund väntar på påsar innan den går
   serve: 1.5, // sekunder vid disken per kund
   walk: 1.3, // gånghastighet, m/s
+  // Otto 2026-12-16: mycket färre kunder på natten. Flödet följer klockan: fullt 08–20,
+  // night (andel av dagflödet) 23–05, och mjuka övergångar 05–08 och 20–23.
+  night: 0.12, dayFrom: 8, dayTo: 20, nightFrom: 23, nightTo: 5,
 };
 export const TEST_KITCHEN = { unlockSold: 60, cost: 50 }; // egna recept efter 60 sålda påsar, varje test kostar $50
 

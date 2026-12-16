@@ -1,12 +1,12 @@
 // Kunder vid skjulet (Otto 2026-12-15): folk kommer in genom lastporten, köar bakom säljbordet och köper
-// påsar direkt. Bättre kvalitet ger tätare kunder (walkinGap). Kön är bara körtid (line.cust), inte sparad;
+// påsar direkt. Bättre kvalitet ger tätare kunder (walkinGap), och nattetid kommer färre (walkinRush). Kön är bara körtid (line.cust), inte sparad;
 // själva köpet går via act('walkin') så att spelstatusen bara ändras i logic.js.
 import * as THREE from 'three';
 import { scene, M, box, mesh } from './engine.js';
 import { G, session } from './state.js';
 import { CRATE_X, PLACE, WALKIN, FLAVORS } from './config.js';
 import { lineRecipe } from './recipes.js';
-import { act, walkinGap, walkinOpen, walkinCanBuy } from './logic.js';
+import { act, walkinGap, walkinOpen, walkinCanBuy, walkinRush } from './logic.js';
 
 // Platser i förhållande till säljbordets mitt (CRATE_X, linjens z). Plats 0 står vid disken.
 const SPOTS = [[-0.3, -1.45], [-1.4, -1.8], [-1.4, -2.7], [-1.4, -3.6], [-1.4, -4.5], [-1.4, -5.4]];
@@ -81,7 +81,7 @@ export function updateCustomers(line, dt) {
   const S = state(line);
   const spots = spotsOf(line);
   if (session.started && walkinOpen(line) && (line.crate.length || G.sold > 0)) {
-    S.next -= dt;
+    S.next -= dt * walkinRush(); // färre kunder på natten (nedräkningen går långsammare)
     const queued = S.list.filter((c) => c.mode !== 'out').length;
     if (S.next <= 0) {
       S.next = walkinGap(line) * (0.6 + Math.random() * 0.8);

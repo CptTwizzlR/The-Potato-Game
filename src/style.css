@@ -1,0 +1,314 @@
+:root{--y:#f6c418;--k:#14161a;--p:rgba(18,20,24,.85);--r:#ff4a3d;--g:#43d17a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--k);color:#f3f1ea;font:15px/1.45 Barlow,system-ui,sans-serif}
+#c{position:fixed;inset:0}
+canvas{display:block;touch-action:none}
+.hud{position:fixed;pointer-events:none;z-index:2}
+.box{background:var(--p);border-left:4px solid var(--y);border-radius:4px;padding:10px 14px}
+h1,h2,h3,.big{font-family:'Barlow Condensed',system-ui,sans-serif;font-weight:700;margin:0;line-height:1.05}
+#stats{top:12px;left:12px;display:flex;gap:18px}
+#stats div span{display:block;font-size:13px;color:#b9b6ac}
+.big{font-size:28px}
+#rcol{top:12px;right:12px;width:300px;display:flex;flex-direction:column;gap:8px}
+#side{display:flex;flex-direction:column;gap:8px}
+.side small{color:#b9b6ac;font-size:13px}
+.side .cnt{display:flex;align-items:baseline;gap:6px}.side .cnt span{color:#b9b6ac;font-size:18px}
+.side .cells{display:flex;flex-wrap:wrap;gap:3px;margin:6px 0 4px}
+.side .cells i{width:12px;height:12px;border-radius:3px;background:#3a3d42}
+.side .cells i.on{background:var(--y)}
+.side .cells i.bp{margin-left:6px}
+.side .pb{height:6px;background:#3a3d42;border-radius:3px;margin-top:4px;overflow:hidden}
+.side .pb i{display:block;height:100%;background:var(--y)}
+.side .ord{margin-top:6px;font-size:14px}
+.side .ord>div:first-child{display:flex;justify-content:space-between;gap:8px}
+.side .ord em{font-style:normal;color:#b9b6ac;white-space:nowrap}
+.side .ord.here .pb i{background:#43d17a}.side .ord.here em{color:#6fdc8f}
+#goal small,.dim{color:#b9b6ac;font-size:13px}
+#alerts{top:86px;left:12px;display:grid;gap:6px;max-width:340px}
+#alerts div{background:rgba(80,10,8,.88);border-left:4px solid var(--r);padding:6px 10px;border-radius:4px;font-weight:600}
+#prompt{left:50%;bottom:84px;transform:translateX(-50%);font:700 20px 'Barlow Condensed',sans-serif;background:var(--p);padding:8px 16px;border-radius:4px;display:none;transition:opacity .25s;text-align:center;max-width:calc(100vw - 24px)}
+#prompt b{color:var(--y)}
+#prompt .pb{height:6px;background:#3a3d42;border-radius:3px;margin-top:6px;overflow:hidden}
+#prompt .pb i{display:block;height:100%;background:var(--y)}
+#prompt .rhy{position:relative;height:8px;background:#3a3d42;border-radius:4px;margin-top:6px}
+#prompt .rhy b{position:absolute;top:0;bottom:0;background:rgba(67,209,122,.55);border-radius:4px}
+#prompt .rhy.fryb{background:linear-gradient(90deg,#f0dc98,#e2a646 50%,#4a2810)}
+#prompt .rhy.fryb b{background:rgba(67,209,122,.75)}
+#side .qi{display:flex;justify-content:space-between;gap:10px;font-size:12px;line-height:1.35}
+#side .qi b{font-weight:600}
+#side .qi b.ok{color:#43d17a}#side .qi b.bad{color:#ff6b5b}
+#prompt .rhy i{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:#fff;border-radius:2px}
+#keys{left:12px;bottom:12px;font-size:13px;color:#d6d3c8;background:var(--p);padding:6px 10px;border-radius:4px}
+#keys b{color:var(--y)}
+#cross{left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;opacity:.7;display:none}
+#cap{left:0;right:0;bottom:0;padding:28px max(16px,6vw) 48px;background:linear-gradient(transparent,rgba(0,0,0,.85));display:none}
+#cap h2{font-size:clamp(32px,5vw,52px);color:var(--y)}
+#cap p{font-size:18px;max-width:62ch;margin:.4em 0 0}
+#toast{left:50%;top:70px;transform:translateX(-50%);background:var(--y);color:var(--k);font:700 20px 'Barlow Condensed',sans-serif;padding:8px 18px;border-radius:4px;opacity:0;transition:opacity .3s;max-width:calc(100vw - 24px);text-align:center}
+#panel{position:fixed;z-index:3;right:12px;top:50%;transform:translateY(-50%);width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;display:none}
+#panel h2{font-size:30px;color:var(--y)}
+#panel h3{font-size:20px;margin-top:14px}
+#panel p{margin:.5em 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0;flex-wrap:wrap}
+.row b{font:700 22px 'Barlow Condensed',sans-serif}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.tier{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 0;border-top:1px solid #3a3d42}
+.tier small{grid-column:1;color:#b9b6ac}
+.tier button{grid-row:1/3;grid-column:2}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:4px;border:2px solid #555a61;background:#2a2d32;color:#f3f1ea;cursor:pointer}
+button:hover{border-color:var(--y)}
+button:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+button.on{background:var(--y);color:var(--k);border-color:var(--y)}
+button:disabled{opacity:.45;cursor:default;border-color:#555a61}
+button.wide{width:100%;margin-top:8px}
+.bad{color:#ffb3ab;font-weight:600}
+.ok{color:var(--g);font-weight:600}
+#x{position:absolute;right:8px;top:8px;min-height:36px;padding:0 10px}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:radial-gradient(circle at 70% 30%,#3a2a0c,#14161a 70%);padding:16px;overflow:auto}
+#start .card{max-width:660px}
+/* Startmenyn med svävande 3D-potatis (Otto 2026-12-15): potatisen till vänster, menyn till höger. */
+#start{grid-template-columns:1fr minmax(0,500px);justify-items:start;padding:24px 2.5vw 24px 16px;background:radial-gradient(ellipse at 27% 50%,#0d3a46 0%,#0b1a22 32%,#14161a 62%),radial-gradient(circle at 80% 20%,#3a2a0c,#14161a 60%)}
+#start .card{grid-column:2;position:relative;z-index:1;width:100%;background:rgba(20,22,26,.72);border:1px solid #2c3a40;border-radius:10px;padding:22px 26px;backdrop-filter:blur(3px)}
+#menu3d{position:fixed;left:0;top:0;width:calc(100vw - min(500px,44vw) - 4vw);height:100vh;pointer-events:none;z-index:0}
+#start:has(#menu3d) #chip{display:none}
+@media(max-width:860px){#start{grid-template-columns:1fr;justify-items:center;padding-top:34vh}#start .card{grid-column:1}#menu3d{width:100vw;height:38vh}}
+#start h1{font-size:clamp(44px,9vw,84px);color:var(--y)}
+#start p{font-size:17px;max-width:58ch}
+#start ul{padding-left:1.1em;color:#d6d3c8}
+#start .seg{margin:18px 0}
+#start button{font-size:17px;min-height:52px;padding:0 22px}
+#chip{width:120px;height:80px;margin-bottom:8px}
+@media(max-width:640px){#rcol{top:auto;bottom:52px;right:12px;left:12px;width:auto}#keys{display:none}#stats{gap:10px}.big{font-size:22px}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+#over{position:fixed;inset:0;z-index:6;display:none;place-items:center;background:rgba(10,8,6,.9);padding:16px}
+#over h1{font-size:clamp(44px,8vw,72px);color:var(--r)}
+#over p{font-size:18px;max-width:52ch}
+#over button{font-size:17px;min-height:52px;padding:0 22px}
+.neg{color:var(--r)}
+table.fin{width:100%;border-collapse:collapse;font-size:14px}
+table.fin td{padding:4px 0;border-top:1px solid #3a3d42}
+table.fin td:last-child{text-align:right;font-weight:600}
+/* Kontorsdatorn (Next 3) */
+#panel.pc{left:50%;right:auto;transform:translate(-50%,-50%);width:min(820px,calc(100vw - 24px));background:#0f1a14;border:3px solid #3c4a40;box-shadow:0 0 0 10px #2a2c30,0 20px 60px rgba(0,0,0,.6);font-family:ui-monospace,Menlo,Consolas,monospace}
+#panel.pc h3{color:#9fe0a8}
+.pcHead{display:flex;justify-content:space-between;gap:10px;color:#9fe0a8;border-bottom:1px solid #2f4a37;padding:0 90px 8px 0;margin-bottom:8px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.tabs button.on{background:#9fe0a8;color:#0f1a14}
+.mrow{display:grid;grid-template-columns:minmax(0,190px) 1fr;gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid #2f4a37}
+.mrow small{display:block;color:#b9b6ac}
+.mrow .seg button{font-size:13px;padding:5px 8px}
+/* Klassval på startskärmen */
+.classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:8px 0}
+#start .classes button{min-height:0;padding:12px;text-align:left;display:flex;flex-direction:column;gap:4px;font-size:18px}
+.classes small{font-size:13px;font-weight:400;color:#c9c6bc;line-height:1.35}
+/* Reservdelar (Next 4) */
+table.parts td{vertical-align:middle}
+table.parts small{display:block;font-weight:400}
+table.parts button{font-size:13px;min-height:34px;white-space:nowrap}
+/* Testkök (Next 6) */
+#pBody input{width:100%;font:inherit;padding:8px 10px;border-radius:4px;border:2px solid #555a61;background:#1c1f23;color:#f3f1ea}
+/* Sparplatser */
+.slots .slot{display:flex;flex-direction:column;gap:4px}
+.slots .slot button.on{background:#3a3220;color:#f3f1ea;border-color:var(--y)}
+#start .slots .del{min-height:30px;font-size:13px;padding:0 8px;align-self:flex-start}
+
+/* Next 13: handkontroll. DualSense-symboler och fokusram i menyer. */
+.ps{display:inline-block;min-width:1.25em;padding:0 .25em;border-radius:999px;background:#14161a;border:1px solid #555;font-style:normal;font-weight:700;text-align:center;line-height:1.2}
+.ps.x{color:#7fa7ff}.ps.o{color:#ff6b6b}.ps.s{color:#ff8ad8}.ps.t{color:#4fd6a4}.ps.r3,.ps.cr,.ps.l2,.ps.l1,.ps.r2{color:#d6d3c8;font-size:.8em;border-radius:4px}
+#padKeys{left:12px;bottom:12px;font-size:13px;color:#d6d3c8;background:var(--p);padding:6px 10px;border-radius:4px;display:none}
+#padKeys b{color:var(--y)}
+body.pad #padKeys{display:block}body.pad #keys{display:none}
+.padfocus{outline:3px solid #7fa7ff !important;outline-offset:2px;box-shadow:0 0 0 7px rgba(127,167,255,.25) !important;transform:scale(1.03);transition:transform .08s}
+.padonly{display:none}body.pad .padonly{display:block}
+#padHint{margin-top:10px;font-size:14px;color:#d6d3c8}
+@media(max-width:640px){body.pad #padKeys{display:none}}
+
+/* Next 14: erfarenhetsmätare */
+.xpbar{height:8px;background:#2a2d31;border-radius:4px;overflow:hidden;margin:4px 0 2px}.xpbar i{display:block;height:100%;background:linear-gradient(90deg,#4fd6a4,#f6c418)}
+/* Next 16: marknadsgrafer */
+svg.chart{display:block;width:100%;height:auto;margin:4px 0 10px}
+svg.chart .ax{stroke:#5a5d62;stroke-width:1}
+svg.chart .tk{fill:#a9a69c;font-size:11px}
+svg.chart .lb{fill:#d6d3c8;font-size:12px;font-weight:600}
+svg.chart .bar{fill:var(--y)}
+svg.chart .bar.now{fill:var(--y);opacity:.55}
+svg.chart .dem{stroke:#d6d3c8;stroke-width:2;stroke-dasharray:6 4}
+svg.chart .pl{fill:none;stroke:var(--y);stroke-width:2}
+svg.chart .pt{fill:var(--y);stroke:var(--k);stroke-width:2}
+svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
+.grade{color:var(--y);letter-spacing:1px;font-size:13px}
+/* Startskärmen: tydligt flöde och stor startknapp */
+#start h3{margin:16px 0 4px}
+#start .classes button.on{background:#3a3220;color:#f3f1ea;border-color:var(--y);box-shadow:inset 0 0 0 1px var(--y)}
+#start #goBtn{width:100%;min-height:60px;font-size:22px;background:var(--y);color:var(--k);border-color:var(--y);font-weight:700;margin:6px 0 10px}
+#start #goBtn:disabled{background:#3a3d42;color:#a9a69c;border-color:#3a3d42}
+#start details.ctrl{margin:6px 0 10px;color:#d6d3c8}
+#start details.ctrl summary{cursor:pointer;font-weight:600}
+/* Startmeny: Continue / New game / Load game */
+#start .menu{display:flex;flex-direction:column;gap:10px;margin:18px 0}
+#start .menu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:64px;padding:10px 18px;text-align:left;font-size:22px}
+#start .menu button small{font-size:14px;font-weight:400;color:#c9c6bc}
+#start .menu button.main{background:var(--y);color:var(--k);border-color:var(--y)}
+#start .menu button.main small{color:#3a3220}
+#start .menu button:disabled{opacity:.5}
+#start button.back{min-height:34px;font-size:14px;padding:0 12px;margin-top:10px}
+#start .slots button.warn{border-color:var(--r);background:#3a1a16}
+/* Potatozon.com (Otto 2026-12-13): enkel och trevlig, med känslan av en grön CRT-skärm. */
+#panel.pc{--crt:#8dfcb0;--crt2:#5fc98a;--crtd:#3f8a5f;--crtbg:#04100a;
+  background:repeating-linear-gradient(180deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,#0b2416 0%,#061409 65%,#020805 100%);
+  color:var(--crt);border:3px solid #1d2a22;border-radius:18px;box-shadow:0 0 0 12px #26282c,0 0 0 14px #111,inset 0 0 60px rgba(0,0,0,.75),0 0 40px rgba(80,255,150,.08),0 20px 60px rgba(0,0,0,.6);
+  text-shadow:0 0 4px rgba(120,255,170,.45);font-family:ui-monospace,'Cascadia Mono',Menlo,Consolas,monospace;scrollbar-color:var(--crtd) transparent}
+#panel.pc h2,#panel.pc h3,#panel.pc h4{color:var(--crt);font-family:inherit;letter-spacing:.5px}
+#panel.pc h3{font-size:17px;text-transform:uppercase;border-bottom:1px dashed var(--crtd);padding-bottom:3px}
+#panel.pc h4{font-size:15px;margin:12px 0 4px}
+#panel.pc .dim,#panel.pc small,#panel.pc .mrow small{color:var(--crt2)}
+#panel.pc .ok{color:#c8ffd9}
+#panel.pc .bad,#panel.pc .neg{color:#ffc26b;text-shadow:0 0 4px rgba(255,190,90,.45)}
+#panel.pc table.fin td,#panel.pc .mrow{border-top:1px solid #163a26}
+#panel.pc button{background:transparent;color:var(--crt);border:1px solid var(--crtd);border-radius:3px;font-family:inherit;text-shadow:inherit}
+#panel.pc button:hover:not(:disabled){background:rgba(141,252,176,.12);border-color:var(--crt)}
+#panel.pc button:disabled{opacity:.4}
+#panel.pc button.on,#panel.pc .tabs button.on{background:var(--crt);color:var(--crtbg);border-color:var(--crt);text-shadow:none}
+#panel.pc button.go{background:var(--crt);color:var(--crtbg);font-weight:700;text-shadow:none;animation:crtPulse 1.2s ease-in-out infinite}
+#panel.pc #x{color:var(--crt)}
+#panel.pc .pb{background:#0d2a19;border:1px solid #1d4a30}
+#panel.pc .pb i{background:var(--crt);box-shadow:0 0 6px rgba(141,252,176,.6)}
+.pcHead{color:var(--crt,#9fe0a8);border-bottom:1px solid #1d4a30}
+.pcHead b{font-size:22px;letter-spacing:1px}
+.pcHead b::after{content:'_';animation:crtBlink 1s steps(1) infinite}
+.pcSeason{font-size:13px;color:var(--crt2,#b9b6ac);margin:-4px 0 8px}
+.tabs.sub{margin:10px 0 4px;padding-top:6px;border-top:1px dashed #1d4a30}
+.tabs.sub button{font-size:13px;padding:4px 10px}
+.intro{margin:6px 0 10px!important;padding:6px 10px;border-left:3px solid var(--crt,#9fe0a8);background:rgba(141,252,176,.06)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0}
+.kpis>div{border:1px solid #1d4a30;padding:6px 10px;border-radius:3px}
+.kpis small{display:block;font-size:12px}
+.kpis b{font-size:19px}
+.badge{display:inline-block;min-width:16px;padding:0 4px;border-radius:8px;background:#ffc26b;color:#1a1000;font-style:normal;font-size:11px;text-shadow:none;margin-left:2px}
+.order{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:8px 10px;margin:6px 0;border:1px solid #1d4a30;border-radius:3px}
+.order small{display:block;margin:2px 0 5px}
+.order.warn{border-color:#ffc26b;box-shadow:0 0 8px rgba(255,194,107,.3)}
+.order.ready{border-color:var(--crt,#9fe0a8);box-shadow:0 0 8px rgba(141,252,176,.3)}
+#panel.pc svg.chart .ax{stroke:#2a6a44}
+#panel.pc svg.chart .tk{fill:var(--crt2)}
+#panel.pc svg.chart .lb{fill:var(--crt)}
+#panel.pc svg.chart .bar,#panel.pc svg.chart .bar.now{fill:var(--crt)}
+#panel.pc svg.chart .bar.now{opacity:.5}
+#panel.pc svg.chart .bar.neg{fill:#ffc26b}
+#panel.pc svg.chart .dem{stroke:#ffc26b}
+#panel.pc svg.chart .pl{stroke:var(--crt);filter:drop-shadow(0 0 3px rgba(141,252,176,.6))}
+#panel.pc svg.chart .pt{fill:var(--crt);stroke:var(--crtbg)}
+#panel.pc svg.chart .pt.now{animation:crtBlink 1s steps(1) infinite}
+#panel.pc svg.chart .hit:hover .bar,#panel.pc svg.chart .hit:hover .pt{fill:#e4ffee}
+.side .ord.warn{color:#ffd08a}.side .ord.warn em{color:#ffc26b}.side .ord.warn .pb i{background:#ff9d3d}
+@keyframes crtBlink{50%{opacity:0}}
+@keyframes crtPulse{50%{box-shadow:0 0 10px rgba(141,252,176,.7)}}
+@media (prefers-reduced-motion:reduce){.pcHead b::after,#panel.pc button.go,#panel.pc svg.chart .pt.now{animation:none}}
+/* R&D: forskningsträdet som grenar */
+/* Next 23: forskningsträdet som graf (tree.js) */
+.tview{position:relative;height:430px;overflow:hidden;overflow:clip;border:1px solid var(--crtd,#3f8a5f);background:radial-gradient(circle at 50% 30%,rgba(141,252,176,.05),transparent 70%),var(--crtbg,#04100a);cursor:grab;user-select:none;margin:8px 0}
+.tview:active{cursor:grabbing}
+.tworld{position:absolute;left:0;top:0;transform-origin:0 0}
+.tlines{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.tlines .tl{fill:none;stroke:#1d4a30;stroke-width:2}
+.tlines .tl.own{stroke:var(--crtd,#3f8a5f)}
+.tlines .tl.disc{stroke-dasharray:4 4;stroke-width:1.2;opacity:.55}
+.tlines .tl.hi{stroke:#ffc26b;opacity:1;stroke-width:2.5}
+.tlines .thead{fill:var(--crt2,#5fc98a);font:bold 14px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px}
+.tn{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 8px;margin:0;text-align:left;border:1px solid #1d4a30;border-radius:4px;background:#061a10;color:var(--crt2,#5fc98a);font:12px ui-monospace,Menlo,Consolas,monospace;cursor:pointer;overflow:hidden;transition:opacity .15s}
+.tn b{font-size:13px;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn small{font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tn.root{border-color:var(--crt,#8dfcb0);background:rgba(141,252,176,.14);color:var(--crt,#8dfcb0)}
+.tn.own{border-color:var(--crt,#8dfcb0);background:rgba(141,252,176,.12);color:var(--crt,#8dfcb0)}
+.tn.base{border-style:dashed}
+.tn.open{border-color:#ffc26b;color:#ffd99a;box-shadow:0 0 10px rgba(255,194,107,.45);animation:tglow 1.6s ease-in-out infinite}
+.tn.locked{color:#6f7f74;border-color:#2a3a30;background:#0a120d}
+.tn.disc{border-radius:14px}
+.tn.disc.found{border-color:#9fd3ff;color:#bfe3ff;background:rgba(120,190,255,.1)}
+.tn.disc.unknown{border-style:dashed;border-color:#4a5a66;color:#8a9aa6;background:#0a0f14}
+.tn.sel{outline:2px solid #fff;outline-offset:2px}
+.tn.dimmed{opacity:.45}
+.tn:hover{filter:brightness(1.25)}
+@keyframes tglow{50%{box-shadow:0 0 18px rgba(255,194,107,.8)}}
+.tzoom{position:absolute;right:6px;top:6px;display:flex;gap:4px}
+.tzoom button{padding:2px 9px;font-size:14px}
+.tinfo{border:1px dashed var(--crtd,#3f8a5f);padding:6px 10px;min-height:64px;margin-bottom:10px}
+.tinfo h4{margin:2px 0 4px}
+.tinfo .lock{color:var(--crt2,#b9b6ac)}
+/* Flikar som i Chrome (Otto): en rad, aktiv flik hänger ihop med innehållet nedanför */
+#panel.pc .tabs.top{flex-wrap:nowrap;gap:2px;margin:6px 0 0;padding:0 4px;border-bottom:1px solid var(--crt);overflow:hidden}
+#panel.pc .tabs.top button{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;padding:7px 4px 6px;border-radius:8px 8px 0 0;border:1px solid #1d4a30;border-bottom:none;background:rgba(141,252,176,.04);color:var(--crt2);margin-bottom:0}
+#panel.pc .tabs.top button:hover:not(.on){background:rgba(141,252,176,.1);color:var(--crt)}
+#panel.pc .tabs.top button.on{background:#0b2416;color:var(--crt);border-color:var(--crt);font-weight:700;text-shadow:0 0 4px rgba(120,255,170,.45);position:relative;margin-bottom:-1px;padding-bottom:7px}
+#panel.pc .tabs.top .badge{margin-left:4px}
+/* Underflikarna i samma Chrome-stil (Otto), men bara så breda som texten */
+#panel.pc .tabs.sub{flex-wrap:nowrap;gap:2px;margin:12px 0 10px;padding:0 4px;border-top:none;border-bottom:1px solid var(--crt);overflow:hidden}
+#panel.pc .tabs.sub button{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;padding:6px 14px 5px;border-radius:8px 8px 0 0;border:1px solid #1d4a30;border-bottom:none;background:rgba(141,252,176,.04);color:var(--crt2)}
+#panel.pc .tabs.sub button:hover:not(.on){background:rgba(141,252,176,.1);color:var(--crt)}
+#panel.pc .tabs.sub button.on{background:#0b2416;color:var(--crt);border-color:var(--crt);font-weight:700;text-shadow:0 0 4px rgba(120,255,170,.45);margin-bottom:-1px;padding-bottom:6px}
+/* Fast skärmstorlek (Otto): ramen är alltid lika stor, innehållet scrollar inuti */
+#panel.pc{width:min(860px,calc(100vw - 24px));height:min(700px,calc(100vh - 40px));max-height:none;overflow:hidden}
+#panel.pc #pBody{display:flex;flex-direction:column;height:100%}
+#panel.pc .pcHead,#panel.pc .pcSeason,#panel.pc .tabs.top,#panel.pc .pcFoot{flex:none}
+#panel.pc .pcTop{display:contents}
+#panel.pc .pcBody{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 6px 8px 2px;scrollbar-width:thin;scrollbar-color:var(--crtd) transparent}
+#panel.pc .pcFoot{margin:6px 0 0;border-top:1px solid #1d4a30;padding-top:6px}
+/* Potatozon-shoppen: produktkort i ett rutnät */
+.shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:8px 0 14px}
+.pcard{position:relative;display:flex;flex-direction:column;gap:3px;border:1px solid #1d4a30;border-radius:6px;padding:8px;background:rgba(141,252,176,.03);transition:border-color .15s,box-shadow .15s}
+.pcard:hover{border-color:var(--crt,#9fe0a8);box-shadow:0 0 10px rgba(141,252,176,.18)}
+.pcard .pimg{aspect-ratio:4/3;border-radius:4px;background:radial-gradient(ellipse at center,#0f3220 0%,#061409 80%);display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:4px}
+.pcard .pimg img{width:100%;height:100%;object-fit:contain;image-rendering:auto}
+.pcard .pimg .noimg{width:40%;height:40%;border:1px dashed #1d4a30;border-radius:50%;animation:crtBlink 1.2s steps(1) infinite}
+.pcard b{font-size:14px;line-height:1.2}
+.pcard small{font-size:12px;line-height:1.3}
+.pcard small.note{color:var(--crt,#9fe0a8)!important;opacity:.85}
+.pcard .pfoot{margin-top:auto;padding-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pcard .pfoot button{flex:1 1 auto;font-size:12.5px;padding:6px 6px;font-weight:700}
+.pcard .pfoot button:not(:disabled){border-color:var(--crt,#9fe0a8)}
+.pcard .tag{position:absolute;top:12px;left:12px;z-index:1;font-style:normal;font-size:11px;font-weight:700;background:#ffc26b;color:#1a1000;padding:1px 6px;border-radius:3px;text-shadow:none}
+.pcard.hot{border-color:#ffc26b}
+.pcard.own{opacity:.75}
+.pcard.own .pimg{filter:saturate(.6)}
+
+/* Next 22: råvaruindex i Potatozon-huvudet och listorna. Upp = varm gul, ned = kall blå (bra eller dåligt beror på om man köper eller säljer). */
+.pcIndex{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--crt2,#b9b6ac);margin:-4px 0 8px}
+.pcIndex .up,.idx.up{color:#ffcf6b}
+.pcIndex .dn,.idx.dn{color:#8fd0ff}
+#panel.pc .pcIndex{flex:none}
+/* Next 25: Spud News */
+.news{border:1px solid #1d4a30;border-radius:6px;padding:10px 12px;margin:8px 0;background:rgba(141,252,176,.03)}
+.news .mast{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px double #2f8a55;padding-bottom:6px;margin-bottom:8px}
+.news .mast b{font-size:22px;letter-spacing:4px}
+.news article{border-bottom:1px dashed #1d4a30;padding:6px 0 8px}
+.news article:last-child{border-bottom:0}
+.news article h4{margin:2px 0 4px;font-size:16px}
+.news article p{margin:0 0 6px}
+.news article.over{opacity:.5}
+.news article.soon h4::before{content:'⚠ ';}
+.news .fx{display:flex;flex-wrap:wrap;gap:4px}
+.news .nt{font-style:normal;font-size:12px;padding:1px 6px;border-radius:3px;border:1px solid #2f8a55}
+.news .nt.up{color:#ffb070;border-color:#a8652a}
+.news .nt.down{color:#8dfcb0}
+.news .nt.warn{color:#ffd76a;border-color:#a88a2a}
+/* daglig autosparning i Load game */
+#start .slots .autos{display:flex;flex-direction:column;gap:3px;margin:2px 0 2px 10px}
+#start .slots .autos button.auto{min-height:28px;font-size:13px;padding:2px 8px;text-align:left;align-self:stretch}
+#start .slots .auto-none{margin-left:10px;font-size:12px}
+#start .slots .autos button.auto span{display:inline;font-weight:400}
+/* Otto 2026-12-15: väljaren vid skär- och kryddstationen (pick.js), egen panel med gul ram ovanför instruktionsrutan */
+#prompt.off{opacity:0}
+#pick{position:fixed;left:50%;bottom:190px;transform:translateX(-50%);padding:4px 12px;border:2px solid #f6c418;border-radius:8px;background:var(--p,rgba(20,22,26,.82));pointer-events:none;transition:opacity .25s,padding .25s;z-index:30;font:700 18px 'Barlow Condensed',sans-serif;text-align:center}
+#pick.off{opacity:0}
+#pick .cards{display:flex;gap:10px;align-items:flex-end;justify-content:center;max-height:0;opacity:0;overflow:hidden;transition:max-height .25s,opacity .25s}
+#pick.open{padding-top:22px}
+#pick.open .cards{max-height:160px;opacity:1;overflow:visible}
+#pick .cp{width:70px;padding:6px 6px 5px;border-radius:8px;background:rgba(255,255,255,.04);border:2px solid #444;text-align:center;color:#b9b6ac;transform:scale(.85);transform-origin:bottom center;transition:transform .2s,border-color .2s}
+#pick .cp.on{transform:scale(1.2);border-color:#f6c418;color:#f3f1ea}
+#pick .cp svg{width:100%;display:block}
+#pick .cp b{display:block;font-size:13px;margin-top:1px}
+#pick .stp{display:flex;align-items:center;justify-content:center;gap:2px;margin-top:0;transition:margin .25s;color:#f3f1ea}
+#pick.open .stp{margin-top:6px}
+#pick .stp b{display:inline-block;min-width:18px;padding:0 4px;border:1px solid #6b6f76;border-radius:4px;background:#26292e;margin:0 3px;color:var(--y,#f6c418)}
+#pick .stp span{margin:0 5px}
+#pick .stp .dim{opacity:.6;font-size:.85em}

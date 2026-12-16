@@ -1,0 +1,676 @@
+// Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
+
+// Kryddor. v = värdefaktor på påspriset.
+export const FLAVORS = [
+  { id: 'salt', n: 'Salted', c: '#2a6fdb', v: 1 },
+  { id: 'sourcream', n: 'Sour cream & onion', c: '#2b9a55', v: 1.1 },
+  { id: 'paprika', n: 'Paprika', c: '#d8342c', v: 1.1 },
+  { id: 'dill', n: 'Dill', c: '#7d45c0', v: 1.15 },
+  { id: 'bbq', n: 'BBQ', c: '#7a3b1c', v: 1.2 },
+  { id: 'vinegar', n: 'Salt & vinegar', c: '#1aa3a3', v: 1.2 },
+  { id: 'chili', n: 'Chili lime', c: '#5fae1e', v: 1.3 },
+  { id: 'truffle', n: 'Truffle', c: '#2b2b2b', v: 1.6 },
+  // Otto 2026-12-14: tom kryddtrumma ger osaltade chips. De går alltid att sälja, men billigare.
+  { id: 'unsalted', n: 'Unsalted', c: '#9c9384', v: 0.75, none: true },
+  // Next 22: ostchips. Ligger sist så att Unsalted behåller sitt index (8) i gamla sparningar.
+  { id: 'cheese', n: 'Cheese', c: '#e8b923', v: 1.2 },
+];
+export const UNSALTED = FLAVORS.findIndex((f) => f.none);
+export const flavorById = (id) => FLAVORS.findIndex((f) => f.id === id);
+
+// ---------- chipssorter och recept (Next 6) ----------
+// Varje del i ett recept påverkar priset (v), tiden på sin station (t) och potatisens inköpspris (cost).
+export const VARIETIES = {
+  russet: { n: 'Russet', d: 'Floury all-rounder', cost: 1, v: 1, c: 0xc9a46a },
+  yukon: { n: 'Yukon Gold', d: 'Firm and buttery, fries golden', cost: 1.4, v: 1.25, c: 0xe0c060 },
+  sweet: { n: 'Sweet potato', d: 'Sweet and orange', cost: 2, v: 1.6, c: 0xd9782e },
+};
+export const CUTS = {
+  regular: { n: 'Regular', v: 1, t: 1 },
+  thin: { n: 'Thin', v: 1.15, t: 1.25 },
+  crinkle: { n: 'Crinkle', v: 1.2, t: 1.35 },
+};
+export const FRIES = {
+  regular: { n: 'Regular', v: 1, t: 1 },
+  kettle: { n: 'Deep fried', v: 1.35, t: 8 / 3.5 }, // längre i oljan, krispigare. Otto 2026-12-16: 8 s till gröna fältet vid handfritering (FRY_IDEAL × t)
+};
+export const BAGS = {
+  regular: { n: 'Regular bag', v: 1, t: 1 },
+  maxi: { n: 'Maxi bag', v: 1.9, t: 1.6 }, // dubbel portion
+};
+// Namngivna recept (Otto 2026-12-14): de upptäcks när man gör kombinationen på en linje, köps inte.
+// Andra kombinationer får ett namn av sina delar (t.ex. "Crinkle Cut Paprika"). price används inte längre.
+export const RECIPES = [
+  { id: 'classic', n: 'Classic Salted', variety: 'russet', cut: 'regular', fry: 'regular', flavor: 0, bag: 'regular', price: 0 },
+  { id: 'thinsco', n: 'Thin Sour Cream', variety: 'russet', cut: 'thin', fry: 'regular', flavor: 1, bag: 'regular', price: 80 },
+  { id: 'crinkpap', n: 'Crinkle Paprika', variety: 'russet', cut: 'crinkle', fry: 'regular', flavor: 2, bag: 'regular', price: 120 },
+  { id: 'kettledill', n: 'Golden Kettle Dill', variety: 'yukon', cut: 'regular', fry: 'kettle', flavor: 3, bag: 'regular', price: 220 },
+  { id: 'maxibbq', n: 'Maxi BBQ Crinkle', variety: 'russet', cut: 'crinkle', fry: 'regular', flavor: 4, bag: 'maxi', price: 260 },
+  { id: 'vinegar', n: 'Sharp Salt & Vinegar', variety: 'yukon', cut: 'thin', fry: 'regular', flavor: 5, bag: 'regular', price: 300 },
+  { id: 'sweetchili', n: 'Sweet Potato Chili Lime', variety: 'sweet', cut: 'thin', fry: 'kettle', flavor: 6, bag: 'regular', price: 420 },
+  { id: 'truffle', n: 'Truffle Kettle Deluxe', variety: 'yukon', cut: 'thin', fry: 'kettle', flavor: 7, bag: 'regular', price: 700 },
+];
+// ---------- kartonger och grossister (Next 7) ----------
+export const CARTON = {
+  size: 12, // påsar per kartong, samma recept
+  packHold: 4, // sekunder man håller E för att packa en kartong för hand (15 steg: vika, 12 påsar, stänga, tejpa). Trycker man E går det fortare.
+  packerCost: 3500, // kartongmaskin per linje (Otto: maskiner ska vara dyra)
+  packerTime: 6, // sekunder per kartong för maskinen
+};
+export const WHOLESALE = {
+  every: 200, // sekunder mellan nya erbjudanden
+  maxOffers: 3, maxAccepted: 3,
+  premium: 1.25, // grossisten betalar mer per påse än butikerna (plus upp till +25 % med bra rykte)
+  repStart: 50, repWin: 4, repLoss: 12,
+  buyers: ['Northside Grocers', 'Big Bite Wholesale', 'Corner Shop Co-op', 'Harbor Foods', 'Snack Depot', 'Valley Markets'],
+};
+// Kartonger utan order (Otto 2026-12-15): bensinmackar och restauranger tar dem till ett lägre pris än en order.
+export const LOOSE_CARTON = {
+  pay: 0.95, // mot grossistorderns 1,25–1,5 (WHOLESALE.premium + rykte)
+  perDay: 6, // så många kartonger tar de per speldag
+  buyers: ['FuelStop petrol stations', 'Local restaurants', 'Roadside cafés', 'Highway diners'],
+};
+// Kunder vid skjulet (Otto 2026-12-15): säljbordet är en disk där folk köar och köper påsar direkt.
+// Bättre kvalitet ger fler kunder.
+export const WALKIN = {
+  every: 32, // sekunder mellan kunder vid 50 % kvalitet
+  qLo: 0.5, qHi: 1.6, // kundflödet vid 0 % och 100 % kvalitet
+  want: [1, 3], // påsar per kund
+  pay: 1.1, // pris per påse jämfört med hörnbutiken (ingen mellanhand)
+  queue: 6, // max antal i kön
+  patience: 55, // sekunder en kund väntar på påsar innan den går
+  serve: 1.5, // sekunder vid disken per kund
+  walk: 1.3, // gånghastighet, m/s
+  // Otto 2026-12-16: mycket färre kunder på natten. Flödet följer klockan: fullt 08–20,
+  // night (andel av dagflödet) 23–05, och mjuka övergångar 05–08 och 20–23.
+  night: 0.12, dayFrom: 8, dayTo: 20, nightFrom: 23, nightTo: 5,
+  // Otto 2026-12-16: en gammal lanthandel. Kunden plockar själv påsar ur chipshyllan och går till disken,
+  // där spelaren håller in E vid kassaapparaten för att ta betalt.
+  take: 0.7, // sekunder per påse som kunden plockar ur hyllan
+  ring: 0.7, // sekunder man håller E vid kassan
+  payPatience: 90, // sekunder kunden väntar vid disken innan den lägger tillbaka påsarna och går
+};
+// Säljdisken och chipshyllan vid linjens slut, i förhållande till (CRATE_X, linjens z). Spelaren står på +z-sidan,
+// kunderna på -z-sidan. Hyllan har 3 plan med 2 rader om 5 påsar = CRATE_SIZE.
+export const SHOP = {
+  counter: { dx: 0, dz: 0.95, w: 2.0, d: 0.62, h: 1.0 },
+  shelf: { dx: 2.1, dz: 0.55, w: 1.7, d: 0.62, ys: [0.08, 0.68, 1.28], top: 1.9, cols: 5, rows: 2 },
+};
+export const TEST_KITCHEN = { unlockSold: 60, cost: 50 }; // egna recept efter 60 sålda påsar, varje test kostar $50
+
+
+// Produktionsstegen i ordning. hold = sekunder man håller in E för handarbete, base = maskinens grundtid i sekunder.
+export const STATIONS = [
+  { id: 'in', parts: ['filter', 'gear', 'belt'], hold: 0.6, name: 'Inspection', verb: 'Take a potato from the sack', n: 1, base: 2.4, cost: 15, info: 'Potatoes come in from storage. By hand you weigh and check each one and throw rotten, green or damaged ones in the rejects bin. The machine washes them in a water flume instead.' },
+  { id: 'skal', parts: ['roller', 'gear', 'belt'], hold: 1.8, name: 'Peeling', verb: 'Peel', n: 3, base: 2.0, cost: 25, info: 'In the peeling drum the potatoes tumble against rough rollers that scrub the skin off in a few seconds.' },
+  { id: 'skiv', parts: ['blade', 'gear', 'belt'], hold: 1.5, name: 'Slicing', verb: 'Slice', n: 3, base: 1.6, cost: 35, info: 'A centrifuge flings the potatoes against fixed blades. The slices end up about one and a half millimetres thin.' },
+  { id: 'fry', parts: ['heater', 'pump'], hold: 0, name: 'Frying', verb: 'Fry', n: 0, base: 3.0, cost: 60, info: 'The slices float through hot oil for a couple of minutes. The water boils off and a crispy chip is left. Too short turns pale, too long turns burnt.' },
+  { id: 'krydd', parts: ['nozzle', 'gear', 'belt'], hold: 1.2, name: 'Seasoning', verb: 'Season', n: 2, base: 2.0, cost: 30, info: 'A rotating drum tumbles the chips while the seasoning is dusted over, so every slice gets its share.' },
+  { id: 'pase', parts: ['jaw', 'gear', 'belt'], hold: 1.6, name: 'Bagging', verb: 'Bag', n: 3, base: 2.4, cost: 45, info: 'A scale portions the chips and the machine forms, fills and seals the bag. The air is swapped for nitrogen so the chips stay crisp.' },
+  { id: 'salj', parts: ['tyre', 'belt'], hold: 0.8, name: 'Sales', verb: 'Sell the bags', n: 1, base: 12, cost: 75, info: 'Full crates are loaded onto the truck and driven out to the shops.' },
+];
+
+// Maskinnivåer. Index 0 = handarbete. mul = prisfaktor, brk = chans att gå sönder per behandlad vara, spd = tidsfaktor, q = kvalitetsfaktor.
+// brk = chans att gå sönder per potatis maskinen behandlar (Otto: Used 1 på 30)
+export const TIERS = [
+  { n: 'Manual' },
+  { n: 'Used', mul: 1, brk: 1 / 30, spd: 1, q: 0.95, d: 'Cheap but breaks down often' },
+  { n: 'New', mul: 4, brk: 1 / 100, spd: 0.8, q: 0.98, d: 'Breaks down sometimes, a bit faster' },
+  { n: 'Industrial', mul: 12, brk: 1 / 300, spd: 0.6, q: 1, d: 'Almost never breaks down, fastest' },
+];
+
+// Reservdelar. Varje station har 2–3 delar (parts i STATIONS) som kan gå sönder.
+// Delarna köps på kontorsdatorn och ligger i lagret tills de behövs.
+export const PARTS = {
+  filter: { n: 'Flume filter', price: 4 },
+  gear: { n: 'Gear', price: 6 },
+  belt: { n: 'Drive belt', price: 5 },
+  roller: { n: 'Peeling roller', price: 8 },
+  blade: { n: 'Blade set', price: 7 },
+  heater: { n: 'Heating element', price: 12 },
+  pump: { n: 'Oil pump', price: 10 },
+  nozzle: { n: 'Seasoning nozzle', price: 4 },
+  jaw: { n: 'Sealing jaw', price: 9 },
+  tyre: { n: 'Tyre', price: 8 },
+};
+export const REPAIR = { open: 1.0, replace: 2.0 }; // sekunder man håller E för att öppna luckan och byta delen
+
+// Lokaler. Spelet börjar i träskjulet och byggs ut i steg (Next 5): skjul → verkstad → fabrikshall.
+// Flytten sker via kontorsdatorn och maskinerna följer med. Mått i meter.
+const evenX = (n, step, x0) => Array.from({ length: n }, (_, i) => x0 + i * step);
+export const PREMISES = {
+  shed: {
+    name: 'Wooden shed', style: 'wood', next: 'workshop',
+    // Ottos önskemål: ett trångt skjul där linjen står mot bakväggen och lagret mot framväggen.
+    w: 40, d: 9, wallH: 4.5, roofH: 7.5, // innermått och höjder
+    lineZ: [-2.0], // linjernas z-läge: nära bakväggen men med en gång bakom (Otto vill kunna gå runt stationerna)
+    lineCost: [0], // pris för att bygga varje linje
+    stationX: [-14, -9.5, -5, 0.2, 5.4, 9.9, 14.9], // stationernas x-läge längs linjen
+    office: { x: -17.8, z: 2.5 },
+    store: { x0: -11.3, front: true }, // lagret står längs framväggen, till höger om dörren
+    loadingBay: true, // lastport i bakväggen där skåpbilen står utanför
+    rent: 25, // hyra per speldag
+    slots: 6, // lagerplatser längs bakväggen (Next 7d)
+    spice: { x0: 6.8, slots: 2 }, // Next 24: kryddhyllor längs framväggen, till höger om potatislagret
+    annexDoor: -1.9, // Next 24: dörren till förrådsrummet i högra gaveln (z-läge för dörrens mitt)
+    price: 0,
+  },
+  workshop: {
+    name: 'Workshop', style: 'metal', next: 'hall',
+    w: 56, d: 22, wallH: 6, roofH: 9.5,
+    lineZ: [-6, 3],
+    lineCost: [0, 300],
+    stationX: [-20, -13.5, -7, 0, 7, 13.5, 21],
+    office: { x: -25.5, z: 8.9 },
+    rent: 70, slots: 10,
+    spice: { x0: -4, slots: 4 }, annexDoor: -1.5,
+    price: 600, d1: 'Two lines and room for 10 storage units. Rent $70 per day.',
+  },
+  hall: {
+    name: 'Factory hall', style: 'factory', next: null,
+    w: 72, d: 34, wallH: 9, roofH: 13,
+    lineZ: [-11, -2, 7],
+    lineCost: [0, 300, 700],
+    stationX: evenX(7, 8.5, -26).map((x, i) => (i === 6 ? x + 1 : x)),
+    office: { x: -33.5, z: 14.9 },
+    rent: 160, slots: 16,
+    spice: { x0: -6, slots: 6 }, annexDoor: 2.5,
+    price: 3000, d1: 'Three long lines and room for 16 storage units. Rent $160 per day.',
+  },
+};
+// Sparplatser: tre separata sparningar. Plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar där.
+export const SLOTS = 3;
+export const slotKey = (n) => (n === 1 ? 'potatogame-v4' : 'potatogame-v4-s' + n);
+function activeSlot() {
+  try { const n = +localStorage.getItem('potatogame-slot'); return n >= 1 && n <= SLOTS ? n : 1; } catch (e) { return 1; }
+}
+export const SLOT = activeSlot(); // vald sparplats för den här sidladdningen; byte av plats laddar om sidan
+export const SAVE_KEY = slotKey(SLOT);
+// Daglig autosparning (Otto 2026-12-15): varje ny speldag sparas en kopia per sparplats. De AUTOSAVES senaste finns kvar,
+// så att man kan gå tillbaka 1, 2 eller 3 dagar från Load game.
+export const AUTOSAVES = 3;
+export const autoKey = (n) => slotKey(n) + '-auto';
+
+// Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
+function savedPremises() {
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && PREMISES[s.premises] && s.premises) || 'shed'; } catch (e) { return 'shed'; }
+}
+export const PREMISES_ID = savedPremises();
+export const PLACE = PREMISES[PREMISES_ID];
+PLACE.start = { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
+PLACE.beltStart = PLACE.stationX[0] - 3.5;
+
+export const STATION_X = PLACE.stationX;
+export const LINE_Z = PLACE.lineZ;
+export const LINE_COST = PLACE.lineCost;
+export const BELT_START = PLACE.beltStart;
+export const CRATE_X = STATION_X[6];
+export const BELT_END = CRATE_X - 1.8;
+export const OFFICE = PLACE.office;
+export const CRATE_SIZE = 30;
+export const BELT_SPEED = 3;
+export const BELT_Y = 0.75; // bandets och hyllornas höjd (spelaren är ca 1,9 m)
+export const MAX_LEVEL = 4;
+export const FRY_ZONE = 0.6; // sekunder åt varje håll från det perfekta som är det gröna fältet (Otto: matcha strecket)
+export const POTATO_SPREAD = 0.08; // varje potatis får en egen kvalitet, ± så här mycket runt lagrets snitt
+export const FRY_IDEAL = 3.5; // sekunder i oljan för perfekt gyllene chips vid handfritering
+
+// Ekonomi
+export const DAY_LENGTH = 600; // sekunder verklig tid per speldag (Otto: ungefär 10 minuter)
+export const START = { money: 60, potatoes: 20 };
+export const POTATO_PACKS = [ // bulk ger lägre styckpris
+  { n: 10, price: 10 },
+  { n: 50, price: 40 },
+  { n: 200, price: 120 },
+];
+// Next 7d: fysiskt lager. Potatisen ligger synligt i förvaring längs bakväggen.
+// Kapaciteten är summan av förvaringen man har köpt. Lokalen bestämmer hur många platser det finns.
+export const STORAGE_UNITS = {
+  sack: { n: 'Sack', d: 'A jute sack on the floor.', cap: 25, price: 20, w: 1.1 },
+  pallet: { n: 'Pallet', d: 'A pallet with crates of potatoes.', cap: 60, price: 60, w: 1.5 },
+  shelf: { n: 'Shelf rack', d: 'A tall rack with three shelves.', cap: 150, price: 160, w: 2.2 },
+};
+export const START_STORAGE = ['sack', 'sack', 'sack']; // förvaringen man börjar med i skjulet
+
+// Next 24: kryddlager och förråd (Otto 2026-12-14).
+// Kryddan står som burkar i smakens färg på kryddhyllor. En burk rymmer SPICE_JAR portioner.
+// jars = så många burkar hyllan rymmer, w = bredd i meter. Hyllorna ställs automatiskt på fasta platser (PLACE.spice).
+export const SPICE_JAR = 10;
+// Otto 2026-12-15: kryddstationen har flera kryddkar framme på bänken. Man stegar mellan dem med 1/2/3 eller styrkorset,
+// och det valda karet är det som kryddar. Varje kar rymmer CONSUME.hopper portioner av en smak.
+export const SPICE_TUBS = 3;
+export const SPICE_RACKS = {
+  small: { n: 'Spice shelf', d: 'A small wall shelf for seasoning jars.', jars: 10, price: 30, w: 1.0 },
+  rack: { n: 'Spice rack', d: 'A tall rack with four shelves of jars.', jars: 24, price: 110, w: 1.4 },
+};
+export const START_SPICE_RACKS = ['small'];
+// Förrådsrummet: ett extra rum bakom en dörr i högra gaveln. Kostar att bygga och sedan hyra per dag.
+// w, d = rummets mått i meter, slots = extra platser för potatisförvaring, spiceSlots = extra platser för kryddhyllor,
+// build = sekunder innan rummet är klart.
+export const ANNEX = { n: 'Store room', price: 450, rent: 20, w: 10, d: 9, slots: 3, spiceSlots: 4, build: 60, doorW: 2 };
+export const DELIVERY = { potatoes: 45, machine: 60, parts: 30, equipment: 30 };
+
+// Next 9: leverantörer, kontorsuppgradering och supply chain
+// price = faktor på potatispriset, q = kvalitet på potatisen (påverkar påsens kvalitet), eta = leveranstid i sekunder
+export const SUPPLIERS = {
+  local: { n: 'Local farm', d: 'Normal potatoes, normal delivery time.', price: 1, q: 1, eta: 45 },
+  budget: { n: 'Budget wholesale', d: 'Cheap, but some potatoes are bruised and the trucks are slow.', price: 0.8, q: 0.9, eta: 90 },
+  premium: { n: 'Premium grower', d: 'Hand-picked potatoes and a fast courier.', price: 1.25, q: 1.08, eta: 30, need: { sold: 250, rep: 60 } },
+  // Otto 2026-12-14: specialister på vissa sorter, låses upp med total försäljning och rykte. best = prisfaktor för de sorterna.
+  golden: { n: 'Golden Valley Farms', d: 'Yukon Gold specialists: cheaper and better Yukon, normal price for the rest.', price: 1, q: 1.05, eta: 50, best: { yukon: 0.8 }, need: { sold: 500, rep: 65 } },
+  sunbelt: { n: 'Sunbelt Imports', d: 'Ships sweet potatoes from the south: cheaper sweet potatoes, slow trucks.', price: 1.1, q: 1.02, eta: 80, best: { sweet: 0.75 }, need: { sold: 900, rep: 75 } },
+};
+export const OFFICE_LEVELS = [ // wage = lön per speldag
+  { n: 'Desk', d: 'One screen. You order everything yourself.', price: 0, wage: 0 },
+  { n: 'Planning desk', d: 'A second screen with demand forecast, stock planning and supplier contracts.', price: 350, wage: 0 },
+  { n: 'Purchasing clerk', d: 'A hired buyer who follows your auto-buy rules, so storage never runs dry.', price: 900, wage: 30 },
+];
+export const CONTRACT = { discount: 0.12, sizes: [20, 50, 100], max: 3 }; // daglig leverans till rabatterat pris
+// Next 12: export med lastbilar. Marknaderna vill ha olika recept och betalar mer ju längre bort de ligger.
+// trip = sekunder enkel resa (betalning vid framkomst, lastbilen är tillbaka efter dubbla tiden), fee = transportkostnad per resa.
+export const EXPORT = {
+  price: 800, // exportavtal, ger första lastbilen
+  truckPrice: 900, maxTrucks: 3, truckCap: 10, // kartonger per lastbil
+  hotBonus: 0.3, // dagens favoritrecept på en marknad betalar 30 % extra
+  markets: {
+    nordic: { n: 'Nordic countries', trip: 240, fee: 60, mult: 1.45, likes: ['kettledill', 'thinsco', 'classic'] },
+    germany: { n: 'Germany', trip: 300, fee: 80, mult: 1.55, likes: ['crinkpap', 'maxibbq', 'classic'] },
+    uk: { n: 'United Kingdom', trip: 360, fee: 110, mult: 1.6, likes: ['vinegar', 'thinsco', 'classic'] },
+    usa: { n: 'United States', trip: 600, fee: 240, mult: 1.9, likes: ['maxibbq', 'sweetchili', 'crinkpap'] },
+    japan: { n: 'Japan', trip: 780, fee: 320, mult: 2.2, likes: ['truffle', 'sweetchili', 'kettledill'] },
+  },
+};
+
+// Next 16: utbud och efterfrågan. Varje recept har en efterfrågan i påsar per dag på hemmamarknaden.
+// Säljer man mer än så faller priset, men bara vid industriella mängder (Otto: efterfrågan ska vara STOR).
+// Dyrare recept har mindre efterfrågan: demand / recipeMult^demandPow.
+export const MARKET = {
+  demand: 1500, // påsar per dag för Classic Salted på hemmamarknaden
+  demandPow: 0.8,
+  memory: 1, // dagar: hur länge marknaden minns det man sålt (utjämning med exponentiellt avtagande)
+  slope: 0.9, // hur snabbt priset faller när utbudet är större än efterfrågan
+  floor: 0.45, // lägsta prisfaktor
+  shelf: 1, // köparnas lager: så många dagars efterfrågan tar de emot innan priset börjar falla (Otto: marknaden ska inte glömma efter en dag)
+  noise: 0.08, // dagligt brus i priset, ±8 %
+  exportShare: 0.5, // varje exportmarknad tål hälften så mycket som hemmamarknaden
+  history: 10, // dagar som visas i grafen
+};
+// Efterfrågetabell (Otto 2026-12-14): alla kombinationer ska inte vara lika säljbara. Vanliga saltchips och
+// vanliga paprika säljer mest. Varje finare del (snitt, kettle, sort, maxi) ger bättre pris per påse (v i
+// tabellerna ovan) men färre köpare. Efterfrågan = MARKET.demand × smak × snitt × fritering × sort × påse,
+// och de kända recepten (RECIPES med pris) har en bonus eftersom folk känner igen dem.
+// Nya potatissorter (Otto 2026-12-14): låses upp av sålda påsar, rykte (0–100, under Sales → Orders) och
+// kontrollerade potatisar. Varje sort har ett huvudkrav (main) och två mindre krav. Alla tre måste nås.
+export const VARIETY_UNLOCK = {
+  yukon: { main: 'checked', checked: 400, sold: 150, rep: 55 }, // Yukon: man lär sig potatisen vid vågen
+  sweet: { main: 'rep', rep: 80, sold: 400, checked: 250 }, // söt potatis: köparna måste lita på en
+};
+export const DEMAND = {
+  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08, 0.65], // samma ordning som FLAVORS (Unsalted på plats 8, Cheese på 9)
+  cut: { regular: 1, thin: 0.6, crinkle: 0.5 },
+  fry: { regular: 1, kettle: 0.45 },
+  variety: { russet: 1, yukon: 0.55, sweet: 0.3 },
+  bag: { regular: 1, maxi: 0.4 },
+  famous: 1.5, // kända recept, t.ex. Crinkle Paprika och Sharp Salt & Vinegar
+  // Korsningar (Otto: "korspollinera" alla sätt att skära, fritera och krydda): vissa delar passar ihop och
+  // lockar fler köpare, andra passar dåligt. Alla villkor i en rad måste stämma, x multipliceras in.
+  pairs: [
+    { cut: 'crinkle', flavor: 2, x: 1.3, n: 'Crinkle cut holds paprika well' },
+    { cut: 'crinkle', flavor: 4, x: 1.25, n: 'Crinkle cut holds BBQ well' },
+    { cut: 'thin', fry: 'kettle', x: 1.3, n: 'Thin kettle chips are a favourite' },
+    { cut: 'thin', flavor: 5, x: 1.2, n: 'Thin chips and vinegar go together' },
+    { fry: 'kettle', flavor: 7, x: 1.4, n: 'Truffle belongs on kettle chips' },
+    { cut: 'crinkle', flavor: 9, x: 1.25, n: 'Crinkle cut holds cheese well' },
+    { variety: 'sweet', flavor: 6, x: 1.3, n: 'Sweet potato and chili lime' },
+    { variety: 'sweet', flavor: 0, x: 0.7, n: 'Sweet potato with only salt is odd' },
+    { bag: 'maxi', flavor: 7, x: 0.5, n: 'Nobody buys a maxi bag of truffle' },
+    { fry: 'kettle', flavor: 8, x: 0.6, n: 'Unsalted kettle chips taste of nothing' },
+  ],
+};
+
+// Next 19: kvalitetsnivåer. Varje påse får en kvalitet i procent (1–100) och en nivå per 10 % (1–10).
+// Kvaliteten byggs av fyra delar (0–1 var), viktade med w:
+// proc = hur väl varan behandlats (potatisens kvalitet, maskinernas noggrannhet, fritering, olja),
+// equip = maskinernas nivå längs linjen, craft = färdigheterna i fabrikens steg, recipe = hur fint receptet är.
+export const QUALITY = {
+  w: { proc: 0.2, equip: 0.35, craft: 0.25, recipe: 0.2 }, // start för hand ger runt 10 % (Otto)
+  procLo: 0.75, procHi: 1.1, // varans kvalitetsfaktor som ger 0 respektive full poäng
+  craftLevel: 8, // genomsnittlig nivå i fabrikens färdigheter som ger full poäng
+  recipeTop: 2, // receptets värde (utan påsstorlek) över 1 som ger full poäng
+  priceLo: 0.8, priceHi: 1.35, // prisfaktor vid 0 % och 100 % kvalitet
+};
+
+// Next 17: köpare och säljavtal. Skåpbilen säljer till den köpare man valt.
+// minG = lägsta kvalitetsnivå (Next 19), pay = prisfaktor, vol = påsar per dag de tar emot, likes = recept de tar (null = alla).
+export const BUYERS = {
+  corner: { n: 'Corner Shop', kind: 'Small shop', minG: 1, pay: 1, vol: 300, likes: null },
+  kiosk: { n: 'Kiosk & Co', kind: 'Kiosks', minG: 2, pay: 1.08, vol: 300, likes: null },
+  fuel: { n: 'FuelStop', kind: 'Petrol stations', minG: 3, pay: 1.15, vol: 600, likes: null },
+  grocer: { n: 'Northside Grocers', kind: 'Supermarket chain', minG: 4, pay: 1.22, vol: 1500, likes: null },
+  cinema: { n: 'Silver Screen', kind: 'Cinemas', minG: 5, pay: 1.3, vol: 500, likes: ['classic', 'maxibbq', 'sweetchili', 'crinkpap'] },
+  deli: { n: 'Gourmet Deli', kind: 'Delicatessen', minG: 7, pay: 1.5, vol: 250, likes: ['kettledill', 'truffle', 'sweetchili', 'thinsco', 'vinegar'] },
+  resto: { n: 'Bellman Restaurant Group', kind: 'Restaurant group', minG: 8, pay: 1.7, vol: 400, likes: ['truffle', 'kettledill', 'sweetchili'] },
+};
+export const SALES = {
+  fallback: 'corner', // påsar som den valda köparen inte tar säljs här
+  repPerBags: 100, // +1 rykte per så många påsar till en köpare
+  contractRep: 10, // rykte som krävs för ett avtal
+  contractDays: 7, contractShare: 0.3, // avtalets volym per dag = vol × share × (1 + rykte/100)
+  contractBonus: 0.1, // avtalspris: köparens pris +10 % och marknadens prisfall gäller inte
+  exclusiveBonus: 0.15, // extra med exklusivitet; då säljer skåpbilen bara till den köparen
+  penalty: 1.5, // straff i kronor per påse man inte levererat en dag
+  repLoss: 8, maxContracts: 3,
+  agentPrice: 1200, agentWage: 40, commission: 0.06, // säljagent: väljer bästa köpare per påse och skriver avtal själv
+};
+
+// Next 18: säsonger och väder. Ett år = 4 säsonger × days speldagar. Spelet börjar på våren.
+// potato = faktor på potatispriset, demand = faktor på chipsens efterfrågan, grow = växtfart på fältet, plant = går att sätta potatis.
+export const SEASON = {
+  days: 3,
+  list: [
+    { id: 'spring', n: 'Spring', potato: 1.25, demand: 1, grow: 1.1, plant: true, w: { sun: 0.35, cloud: 0.3, rain: 0.35 } },
+    { id: 'summer', n: 'Summer', potato: 1.1, demand: 1.25, grow: 1.2, plant: true, w: { sun: 0.5, cloud: 0.2, rain: 0.15, heat: 0.15 } },
+    { id: 'autumn', n: 'Autumn', potato: 0.8, demand: 0.95, grow: 0.9, plant: true, w: { sun: 0.2, cloud: 0.4, rain: 0.4 } },
+    { id: 'winter', n: 'Winter', potato: 1, demand: 0.85, grow: 0.5, plant: false, w: { cloud: 0.3, snow: 0.45, frost: 0.25 } },
+  ],
+  weekend: 1.15, // dag 6 och 7 i varje vecka säljer mer
+  badHarvest: 0.3, badHarvestPrice: 1.2, // chans per år för dålig skörd, då är potatisen dyrare från hösten och ett år framåt
+  // grow = växtfart, light = dagsljus genom fönstren
+  weather: {
+    sun: { n: 'Sunny', grow: 1.15, light: 1.1 }, cloud: { n: 'Cloudy', grow: 1, light: 0.75 }, rain: { n: 'Rain', grow: 1.3, light: 0.55 },
+    heat: { n: 'Heatwave', grow: 0.7, light: 1.2 }, snow: { n: 'Snow', grow: 0.3, light: 0.7 }, frost: { n: 'Frost', grow: 0.4, light: 0.85 },
+  },
+};
+
+// Next 8: egen potatisodling på ett fält utanför ytterdörren.
+export const FARM = {
+  price: 500, // låser upp fältet (dörren öppnas)
+  plots: 6, expandPlots: 6, expandPrice: 400, // rutor från start och utbyggnad
+  seedPack: 5, seedPrice: 10, // 5 sättpotatisar, en per ruta
+  yield: 12, quality: 1.05, // potatisar per skördad ruta och deras kvalitet (färsk egen potatis)
+  grow: 240, // sekunder från sättning till skörd (Farmer: 10 % snabbare)
+  plantHold: 1.5, harvestHold: 2.5, // sekunder man håller E
+  planter: { price: 450, every: 5 }, harvester: { price: 650, every: 5 }, // maskiner som sätter och skördar själva
+  plot: 2, gap: 0.7, // rutans storlek och mellanrum i meter
+};
+export const AUTO_BUY = { maxRules: 4, every: 10 }; // inköparen tittar på lagret var 10:e sekund
+
+// Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.
+export const CARRY = [
+  { n: 'Bare hands', cap: 1, price: 0 },
+  { n: 'Basket', cap: 5, price: 15 },
+  { n: 'Wooden crate', cap: 12, price: 45 },
+];
+// Ryggsäckar (Otto): en egen plats som går att kombinera med korg eller trälåda. cap = extra potatisar.
+export const BACKPACKS = [
+  { n: 'No backpack', cap: 0, price: 0 },
+  { n: 'Small backpack', cap: 5, price: 25 },
+  { n: 'Hiking backpack', cap: 10, price: 60 },
+  { n: 'Expedition pack', cap: 20, price: 140 },
+];
+export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
+// Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
+export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
+// Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
+export const bagShelfZ = (i) => (i === LINE_Z.length - 1 ? PLACE.d / 2 - 0.3 - LINE_Z[i] : BAG_SHELF.z);
+export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
+export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
+export const BILLS = {
+  electricityPerMachine: 4, // per maskin och dag
+  waterBase: 2, // per dag
+  waterPerMachine: 1, // per maskin och dag
+  upkeepRate: 0.05, // maskinunderhåll per dag, andel av maskinens pris
+};
+
+export const entryOffset = (k) => (STATIONS[k].id === 'fry' ? 2.5 : 1.6);
+// Otto 2026-12-13: maskinerna ska vara DYRA, tusentals dollar, så att handverktygen blir mellansteget.
+export const MACHINE_PRICE = 40;
+export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul * MACHINE_PRICE;
+export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * MACHINE_PRICE * 0.3 * (l + 1));
+export const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(v);
+export const bagPrice = (q, mult = 1) => Math.round((4 + 6 * q) * mult); // mult kommer från receptet
+
+// Spelarklasser. Bonusarna är multiplikatorer: work och farm < 1 betyder kortare tid.
+// I multiplayer har varje spelare sin klass. Worker och Farmer gäller den som gör jobbet,
+// Managerns pris-bonus gäller hela företaget så länge en Manager är med.
+export const CLASSES = {
+  worker: { n: 'Worker', d: 'Does all factory work 15% faster: hand work at the stations and repairs.', work: 1 / 1.15 },
+  manager: { n: 'Manager', d: 'Gets 10% better prices: everything you buy is 10% cheaper and every sale pays 10% more.', buy: 0.9, sell: 1.1 },
+  farmer: { n: 'Farmer', d: 'Works 10% faster with everything on the farm and pays 10% less for seeds. ', farm: 1 / 1.1, seeds: 0.9 },
+};
+
+// Next 13: handkontroll. deadzone = spakens döda zon, lookSpeed = radianer per sekund vid fullt utslag.
+export const PAD = { deadzone: 0.15, lookSpeed: 2.6, invertY: false };
+
+// ---------- färdigheter och research tree (Next 14) ----------
+// Learn by doing: varje steg man gör ger erfarenhet (XP) i den färdigheten.
+// Nivå l kräver base * growth^(l-1) XP mer än nivån före. Varje nivå ger en poäng till trädet.
+export const SKILLS = {
+  wash: { n: 'Washing', k: 0, d: 'Taking potatoes in and washing them' },
+  peel: { n: 'Peeling', k: 1, d: 'Peeling potatoes' },
+  slice: { n: 'Slicing', k: 2, d: 'Slicing potatoes' },
+  fry: { n: 'Frying', k: 3, d: 'Frying the slices' },
+  season: { n: 'Seasoning', k: 4, d: 'Seasoning the chips' },
+  bag: { n: 'Bagging', k: 5, d: 'Bagging and packing cartons' },
+  sell: { n: 'Selling', k: 6, d: 'Selling crates' },
+  repair: { n: 'Repairing', d: 'Fixing broken machines' },
+  farm: { n: 'Farming', d: 'Planting and harvesting on the field' },
+};
+export const SKILL = {
+  base: 40, growth: 1.4, maxLevel: 20,
+  xpHand: 10, // per vara man gör för hand
+  xpMachine: 1, // per vara en maskin gör (mindre än handarbete, men inte noll)
+  xpRepair: 25, xpFarm: 8, xpPack: 5,
+  speed: 0.03, // varje nivå gör handarbetet i färdigheten 3 % snabbare
+  sellBonus: 0.01, sellCap: 0.2, // Selling: +1 % på försäljningen per nivå, högst +20 %
+  classXp: 1.1, // Worker får 10 % mer XP i fabriken, Farmer 10 % mer på fältet
+};
+// Noderna i trädet. part = receptdel som låses upp, eff = en fördel. lvl = nivå som krävs i färdigheten,
+// pts = poäng, price = pengar. Recept man har alla delar till blir tillgängliga av sig själva.
+export const SKILL_TREE = [
+  // Potatissorterna ligger inte i trädet längre (Otto 2026-12-14), de låses upp med VARIETY_UNLOCK.
+  { id: 'cleanpeel', skill: 'peel', lvl: 3, pts: 1, price: 0, eff: 'cleanpeel', n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
+  { id: 'thin', skill: 'slice', lvl: 2, pts: 1, price: 40, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
+  { id: 'crinkle', skill: 'slice', lvl: 4, pts: 1, price: 80, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
+  { id: 'kettle', skill: 'fry', lvl: 3, pts: 2, price: 150, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+  { id: 'f1', skill: 'season', lvl: 1, pts: 1, price: 30, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
+  { id: 'f2', skill: 'season', lvl: 2, pts: 1, price: 40, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
+  { id: 'f3', skill: 'season', lvl: 3, pts: 1, price: 60, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
+  { id: 'f4', skill: 'season', lvl: 4, pts: 1, price: 80, part: ['flavor', 4], n: 'BBQ', d: 'A new flavour.' },
+  { id: 'f5', skill: 'season', lvl: 5, pts: 1, price: 100, part: ['flavor', 5], n: 'Salt & vinegar', d: 'A new flavour.' },
+  { id: 'f6', skill: 'season', lvl: 6, pts: 2, price: 140, part: ['flavor', 6], n: 'Chili lime', d: 'A new flavour.' },
+  { id: 'f9', skill: 'season', lvl: 4, pts: 1, price: 70, part: ['flavor', 9], n: 'Cheese', d: 'Cheese chips. The cheese index moves more than the others.' },
+  { id: 'f7', skill: 'season', lvl: 8, pts: 3, price: 300, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
+  { id: 'maxi', skill: 'bag', lvl: 3, pts: 1, price: 120, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
+  { id: 'haggle', skill: 'sell', lvl: 3, pts: 1, price: 0, eff: 'haggle', n: 'Haggler', d: 'Every sale pays 5% more.' },
+  { id: 'tinker', skill: 'repair', lvl: 3, pts: 1, price: 0, eff: 'tinker', n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
+  { id: 'greenthumb', skill: 'farm', lvl: 3, pts: 1, price: 0, eff: 'greenthumb', n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
+  // Next 26: nya produkter. eff låser upp produkten, som sedan väljs per linje under Production.
+  { id: 'fries', skill: 'slice', lvl: 3, pts: 2, price: 300, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
+  { id: 'vodka', skill: 'fry', lvl: 4, pts: 3, price: 800, eff: 'vodka', n: 'Potato vodka', d: 'A new product: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
+];
+// Next 23: trädet ritas som en graf (Otto 2026-12-14). pos = [kolumn, rad, föräldernod] i rutnätet,
+// noder som saknas här placeras automatiskt under sin färdighet. Id: 's:<färdighet>' = rot,
+// 'b:<del>:<värde>' = grunddel man har från början, 'v:<sort>' = potatissort, övriga = noderna i SKILL_TREE.
+// Upptäckterna (recept) ligger under delarna: kända recept på raden discRow, övriga fylls på i rader under.
+export const TREE_MAP = {
+  w: 150, h: 56, dx: 172, dy: 96, // nodens storlek och rutnätets steg i pixlar
+  discRow: 7, perRow: 11, // rad för de kända recepten, upptäckter per rad under dem
+  zoom: [0.3, 1.6], start: 0.8, // minsta och största zoom, zoom när trädet öppnas första gången
+  padPan: 520, padZoom: 1.6, // handkontroll: pixlar per sekund med höger spak, zoom per sekund med L2/R2
+  pos: {
+    's:peel': [0, 0], cleanpeel: [0, 1, 's:peel'],
+    's:pot': [1.25, 0], 'b:variety:russet': [1.25, 1, 's:pot'], 'v:yukon': [0.7, 2, 'b:variety:russet'], 'v:sweet': [1.65, 2, 'b:variety:russet'],
+    's:slice': [2.6, 0], 'b:cut:regular': [2.6, 1, 's:slice'], thin: [2.6, 2, 'b:cut:regular'], crinkle: [2.6, 3, 'thin'],
+    's:season': [4.5, 0], 'b:flavor:0': [4, 1, 's:season'], unsalted: [5.5, 1, 's:season'],
+    f1: [3.5, 2, 'b:flavor:0'], f3: [3.5, 3, 'f1'], f5: [3.5, 4, 'f3'], f7: [3.5, 5, 'f5'],
+    f2: [4.5, 2, 'b:flavor:0'], f4: [4.5, 3, 'f2'], f6: [4.5, 4, 'f4'], f9: [5.5, 2, 'b:flavor:0'],
+    's:fry': [6.5, 0], 'b:fry:regular': [6.5, 1, 's:fry'], kettle: [6.5, 2, 'b:fry:regular'],
+    's:bag': [7.5, 0], 'b:bag:regular': [7.5, 1, 's:bag'], maxi: [7.5, 2, 'b:bag:regular'],
+    's:sell': [8.5, 0], haggle: [8.5, 1, 's:sell'],
+    's:repair': [9.5, 0], tinker: [9.5, 1, 's:repair'],
+    's:farm': [10.5, 0], greenthumb: [10.5, 1, 's:farm'],
+    // kända recept, okända visas som ???
+    'd:classic': [1, 7], 'd:thinsco': [2, 7], 'd:crinkpap': [3, 7], 'd:kettledill': [4, 7], 'd:maxibbq': [5, 7], 'd:vinegar': [6, 7], 'd:sweetchili': [7, 7], 'd:truffle': [8, 7],
+  },
+};
+// Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng till trädet, money = pengar,
+// price = receptet säljs för så mycket mer (1,1 = +10 %). every = en poäng per så många upptäckta recept.
+export const DISCOVERY = {
+  bonus: {
+    thinsco: { pts: 1 }, crinkpap: { money: 150 }, kettledill: { pts: 1, price: 1.05 }, maxibbq: { money: 300 },
+    vinegar: { pts: 1 }, sweetchili: { price: 1.1 }, truffle: { pts: 2, price: 1.1 },
+  },
+  every: 5, // var femte upptäckt (oavsett vilken) ger en poäng
+};
+// Delar som alla har från början (Classic Salted).
+export const BASE_PARTS = { variety: 'russet', cut: 'regular', fry: 'regular', flavor: 0, bag: 'regular' };
+
+// ---------- förbrukning: krydda och frityrolja (Next 15) ----------
+export const CONSUME = {
+  hopper: 30, // portioner krydda i kryddtrummans behållare, en portion per påse
+  spicePack: 50, spicePrice: 10, // en säck med 50 portioner, priset gånger smakens värdefaktor
+  startSpice: 40, // saltportioner i lagret från start (behållaren är full från start)
+  refillHold: 1.5, // sekunder man håller E för att fylla på
+  oilWear: 1 / 120, // så mycket slits oljan per friterad omgång (1 = helt slut)
+  oilBad: 0.5, oilWorst: 0.4, // över 0,5 sjunker kvaliteten, vid helt slut olja är den 40 %
+  oilPrice: 25, filterPrice: 6, // en dunk ny olja eller ett filter
+  zoneMin: 0.35, // Otto: gammal olja krymper fritösens gröna fält, helt sliten olja ger 35 % av fältet kvar
+  filterCut: 0.35, maxFilters: 2, // ett filter tar bort 35 % av slitaget, högst två gånger per oljebyte
+  serviceHold: 2.5, // sekunder för att byta eller filtrera oljan
+  startOil: 1, // dunkar i lagret från start
+};
+
+// Next 21: handverktyg, ett steg mellan händerna och maskinen. Valfria, krävs inte för att köpa maskin.
+// batch = varor på bänken samtidigt, time = tid per vara mot handarbete (0,5 = dubbelt så snabbt),
+// q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
+export const TOOLS = {
+  // up = bättre varianter (Otto 2026-12-13): handverktygen är mellansteget mellan händerna och de dyra maskinerna.
+  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Wash each potato while you check it: +2 % quality.',
+    up: [{ n: 'Rinse trough', price: 60, q: 1.05, d: 'Running water: +5 % quality on every potato you check.' }] },
+  skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank when the line is in the green: about twice as fast as by hand.',
+    up: [{ n: 'Big crank peeler', price: 70, batch: 6, time: 0.4, d: 'Up to 6 potatoes in a bigger drum, and a bit faster.' }] },
+  skiv: { n: 'Lever slicer', price: 18, batch: 2, time: 0.6, q: 1.05, wear: 1 / 150, d: 'Two potatoes at a time, one pull per press. Even slices, +5 % quality.',
+    up: [{ n: 'Multi-blade slicer', price: 90, batch: 5, time: 0.45, q: 1.06, d: 'Slices 5 potatoes at a time with a row of blades.' }] },
+  fry: { n: 'Double fry basket', price: 15, batch: 2, q: 1, wear: 1 / 300, d: 'Two baskets that go down together: twice as much in one frying.',
+    up: [{ n: 'Triple fry basket', price: 80, batch: 3, d: 'Three baskets on one handle, three times as much per frying.' }] },
+  krydd: { n: 'Crank seasoner', price: 14, batch: 3, time: 0.5, q: 1.03, wear: 1 / 150, d: '3 batches at a time, evenly seasoned.',
+    up: [{ n: 'Big seasoning drum', price: 75, batch: 6, time: 0.4, q: 1.04, d: 'A bigger drum: 6 batches at a time.' }] },
+  pase: { n: 'Scale and heat sealer', price: 20, batch: 2, time: 0.6, q: 1, wear: 1 / 150, d: '2 bags per round. Press E on the green to weigh and seal.',
+    up: [{ n: 'Double heat sealer', price: 95, batch: 4, time: 0.45, d: '4 bags per round with two sealing jaws.' }] },
+};
+// Veva i takt: beat = sekunder mellan trycken som ger full fart, tol = tillåten avvikelse (andel),
+// slow = farten när man är helt ur takt. Slitet verktyg: wornSpeed och wornQ vid 100 % slitage. fix = andel av priset för att byta delar.
+export const CRANK = { sweep: 0.75, zone: 0.3, slow: 0.35, hitQ: 1.04, missQ: 0.88, wornSpeed: 0.5, wornQ: 0.9, fix: 0.35 };
+// Taktmätaren (Otto): strecket pendlar fram och tillbaka, sweep = sekunder för en väg över mätaren, zone = gröna fältets bredd (andel).
+// Varje tryck mäter hur nära mitten strecket var. Snittet över satsen ger kvaliteten: hitQ vid perfekt, missQ om alla missar.
+
+// Hopp (□ eller mellanslag): fart uppåt i m/s och tyngdkraft i m/s².
+export const JUMP = { v: 4.2, g: 14 };
+
+// Kontrollstationen (första bordet, Otto): håll E för att väga och kontrollera en potatis i taget.
+// bad = andel dåliga potatisar (ruttna, gröna, skadade), badQ = kvalitet om en dålig följer med okontrollerad,
+// bonus = kvalitet för en kontrollerad potatis, hold = sekunder per potatis, tray = plats för kontrollerade på bordet.
+// Ytor vid varje station (Otto 2026-12-13): IN till vänster (läggs in innan man börjar), OUT till höger (de färdiga).
+// cap = så många varor som får plats. OUT rymmer alltid minst en hel sats från handverktyget.
+// w, d = ytans mått i meter (modellen växer med nivån).
+export const SURFACES = {
+  in: [{ n: 'No IN tray', cap: 0, price: 0 }, { n: 'Small IN tray', cap: 3, price: 45, w: 0.5, d: 0.4 }, { n: 'IN table', cap: 8, price: 160, w: 0.8, d: 0.55 }, { n: 'Big IN table', cap: 20, price: 480, w: 1.05, d: 0.65 }],
+  out: [{ n: 'Bench corner', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
+};
+export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
+
+// ---------- Next 22: råvaruindex ----------
+// Potatisen och varje krydda har ett eget index runt 100 som ändras från dag till dag. Kurvan räknas fram ur
+// speldagen (samma för alla spelare samma dag): en mjuk kurva med slump (två lager brus) gånger säsongen.
+// knot = dagar mellan kurvans knutpunkter (längre = lugnare kurva), swing = största svängning (0,2 = ±20 %),
+// slow = andel av svängningen som kommer från en långsam våg (knot × 3 dagar), jitter = lite brus varje dag.
+// season (potatis) = hur mycket SEASON.potato och dålig skörd slår in (1 = fullt). Kryddor: season = faktor per säsong.
+// buy = hur mycket indexet slår igenom på inköpspriset (1 = fullt: index 120 ger 20 % dyrare).
+// sellPotato / sellSpice = hur mycket indexen slår igenom på chipsens säljpris (0,5 = index 120 ger 10 % mer).
+// Unsalted följer bara potatisen. history = dagar bakåt i graferna under Sales.
+export const RAW_INDEX = {
+  potato: { start: 100, knot: 4, swing: 0.15, slow: 0.4, jitter: 0.02, season: 1 },
+  spice: { start: 100, knot: 5, swing: 0.2, slow: 0.4, jitter: 0.03 }, // standard för alla kryddor
+  spices: { // egna värden per krydda (id i FLAVORS), resten tar standarden ovan
+    cheese: { swing: 0.32, knot: 3 }, // ost-indexet svänger mest (Otto: först ett ost-index)
+    truffle: { swing: 0.3, knot: 6 },
+    salt: { swing: 0.08 }, // salt är billigt och stabilt
+    dill: { season: { spring: 1, summer: 0.85, autumn: 1, winter: 1.2 } },
+    chili: { season: { spring: 1, summer: 0.9, autumn: 1.05, winter: 1.1 } },
+  },
+  buy: 1,
+  sellPotato: 0.5, sellSpice: 0.35,
+  min: 40, max: 220,
+  history: 14,
+};
+
+// ---------- Next 25: världshändelser och Spud News ----------
+// Händelser börjar då och då (chance per dag, högst max samtidigt) och flyttar råvaruindex (idx, Next 22) och efterfrågan (dem)
+// under len dagar: de byggs upp under första delen (rise), ligger på topp till peak och klingar sedan av.
+// idx: 'potato', 'spice' (alla kryddor) eller kryddans id. dem: 'all', 'trend' (en slumpad smak) eller smakens id.
+// delay = extra leveranstid i sekunder (potato, spice). seasons = bara under de säsongerna. w = vikt när händelsen lottas.
+export const EVENTS = {
+  chance: 0.3, max: 2, firstDay: 3,
+  cooldown: 8, // samma sorts händelse kommer inte tillbaka förrän efter så här många dagar
+  rise: 0.3, peak: 0.6,
+  keepDays: 2, // avslutade nyheter ligger kvar på sidan så här länge
+  noTrend: ['truffle'],
+  // Prenumeration på kontoret: förvarning i dagar. wage = kostnad per dag. exact = man ser hur mycket priserna rör sig.
+  sub: [
+    { n: 'Free headlines', d: 'You read about things when they happen.', price: 0, wage: 0, warn: 0 },
+    { n: 'Spud News Insider', d: 'A paid subscription with tips one day before things happen.', price: 250, wage: 12, warn: 1 },
+    { n: 'Market analyst', d: 'A hired analyst who reads the world for you: warnings three days ahead, with how much prices will move.', price: 900, wage: 35, warn: 3, exact: true },
+  ],
+  list: [
+    { id: 'drought', seasons: ['summer'], len: 4, idx: { potato: 1.4 }, n: 'Drought dries out the potato fields', t: 'No rain for weeks. Farmers expect a small harvest and potato prices are climbing.' },
+    { id: 'wet', seasons: ['spring', 'summer'], len: 3, idx: { potato: 1.2 }, n: 'Weeks of heavy rain', t: 'Flooded fields and potatoes rotting in the ground. Buy before the price goes up.' },
+    { id: 'harvest', seasons: ['autumn'], len: 4, w: 1.5, idx: { potato: 0.75 }, n: 'Record potato harvest', t: 'The barns are full and farmers are selling cheap. A good time to fill your storage.' },
+    { id: 'ship', len: 4, idx: { spice: 1.35 }, delay: { spice: 40 }, n: 'Cargo ship stuck in the canal', t: 'A giant container ship is wedged sideways. Seasoning from abroad is late and expensive.' },
+    { id: 'strike', len: 2, idx: { spice: 1.2 }, delay: { spice: 30, potato: 30 }, n: 'Dock workers on strike', t: 'Nothing leaves the harbour. Deliveries are slow and seasoning costs more.' },
+    { id: 'paprika', len: 3, idx: { paprika: 1.5 }, needs: 'paprika', n: 'Paprika crop fails', t: 'Hail flattened the pepper fields. Paprika seasoning is suddenly hard to find.' },
+    { id: 'cheesefest', len: 3, idx: { cheese: 1.15 }, dem: { cheese: 1.7 }, needs: 'cheese', n: 'Cheese festival in town', t: 'Thousands of visitors and everyone wants something cheesy. Cheese chips sell like never before.' },
+    { id: 'viral', len: 3, w: 1.5, trend: true, dem: { trend: 1.6 }, n: 'Everyone is talking about {f} chips', t: 'A video of someone tasting {f} chips went viral. Shops want more of them.' },
+    { id: 'heat', seasons: ['summer'], len: 3, dem: { all: 1.15, bbq: 1.4 }, n: 'Heatwave: barbecue season is here', t: 'Garden parties everywhere. People buy more chips, and BBQ most of all.' },
+    { id: 'chef', len: 3, idx: { truffle: 1.25 }, dem: { truffle: 1.5 }, needs: 'truffle', n: 'Celebrity chef loves truffle chips', t: 'A TV chef called truffle chips "the snack of the year". Fancy shops want more, and truffle costs more.' },
+    { id: 'health', len: 3, dem: { all: 0.85, unsalted: 1.4 }, n: 'New study: too much salt is bad for you', t: 'People are cutting down on salty snacks for a while. Unsalted chips do better.' },
+  ],
+};
+
+// ---------- Next 26: fler produkter av potatisen ----------
+// Varje linje gör en produkt (G.lines[].product, standard chips). Stationerna står på samma platser,
+// men får nya namn och nya steg. Produkterna har egen marknad (demand = enheter per dag) och egna köpare.
+// v = värdefaktor mot en vanlig påse chips, pay = köparnas prisfaktor, t = tidsfaktor per station (0–6),
+// stations = namn, verb och info per station som skiljer sig från chipsen, stages = varans namn i varje steg.
+export const PRODUCTS = {
+  chips: { n: 'Potato chips', unit: 'bag', units: 'bags', d: 'Sliced, fried, seasoned and bagged. Sold to shops.' },
+  fries: {
+    n: 'Frozen fries', unit: 'bag', units: 'bags', node: 'fries', v: 1.7, pay: 1, demand: 600, buyer: 'Restaurants and wholesalers',
+    d: 'Cut into strips, pre-fried, frozen and packed in big bags for restaurants and wholesalers.',
+    fryIdeal: 2.4, // förfritering: kortare tid i oljan än chips, de ska bara bli ljust gula
+    t: [1, 1, 0.8, 0.7, 1.4, 1.2, 1],
+    stations: [null, null,
+      { name: 'Strip cutting', verb: 'Cut into strips', info: 'A push cutter presses each potato through a grid of blades, so it falls apart in long, even strips.' },
+      { name: 'Pre-frying', verb: 'Pre-fry', info: 'The strips get a short first fry. They come out pale yellow and soft inside, and the restaurant finishes them later.' },
+      { name: 'Freezing', verb: 'Freeze', info: 'Cold air blows through the strips so each one freezes on its own and they do not stick together.' },
+      { name: 'Bagging', verb: 'Bag the fries', info: 'Frozen fries are weighed into big 2.5 kg bags for restaurant kitchens.' },
+      null],
+    stages: ['potato', 'peeled potato', 'handful of fry strips', 'basket of pre-fried fries', 'tray of frozen fries', 'bag of fries'],
+    plural: ['potatoes', 'peeled potatoes', 'handfuls of fry strips', 'baskets of pre-fried fries', 'trays of frozen fries', 'bags of fries'],
+  },
+  vodka: {
+    n: 'Potato vodka', unit: 'bottle', units: 'bottles', node: 'vodka', license: 2500, v: 5, pay: 1, demand: 120, buyer: 'Bars and liquor shops',
+    d: 'Cooked and mashed, fermented in a tank for a couple of days, distilled and bottled. Slow but valuable.',
+    ferment: 2, // speldagar i jäskaret (Otto: "under några speldagar")
+    tank: 12, // så mycket mos som ryms i jäskaret åt gången
+    t: [1, 1, 1.3, 12, 2, 1.5, 1], // maskinen för jäsning är ett kontinuerligt jäskar: 36 s per mos
+    stations: [null, null,
+      { name: 'Cooking & mashing', verb: 'Cook and mash', info: 'The potatoes are boiled soft and mashed with water and enzymes, which turn the starch into sugar.' },
+      { name: 'Fermenting', verb: 'Seal the tank', info: 'Yeast eats the sugar in the mash and makes alcohol. It takes a couple of game days in the tank. Fill the tank, then hold E to seal it.' },
+      { name: 'Distilling', verb: 'Distil', info: 'The fermented mash is heated in a still. Alcohol boils before water, so the vapour is caught and cooled into a strong, clear spirit.' },
+      { name: 'Bottling', verb: 'Bottle', info: 'The spirit is watered down to 40 %, filtered through charcoal and poured into bottles.' },
+      null],
+    stages: ['potato', 'peeled potato', 'bucket of mash', 'bucket of fermented mash', 'jar of raw spirit', 'bottle of vodka'],
+    plural: ['potatoes', 'peeled potatoes', 'buckets of mash', 'buckets of fermented mash', 'jars of raw spirit', 'bottles of vodka'],
+  },
+};

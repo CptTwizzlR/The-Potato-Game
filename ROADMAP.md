@@ -1,81 +1,469 @@
 # The Potato Game – roadmap
 
-**The Potato Game** är ett 3D-spel i webbläsaren där man driver en chipsfabrik, från potatis till färdig påse, med "How it's made"-känsla.
-Man börjar med att göra allt för hand, säljer chipsen och köper maskiner som automatiserar ett steg i taget. Sedan bygger man ut med fler linjer, och längre fram kommer multiplayer och exportkedjor (management/tycoon).
+**The Potato Game** är ett 3D-spel i webbläsaren där du driver en chipsfabrik, från potatis till färdig påse, med "How it's made"-känsla.
+Du börjar i ett litet träskjul och gör allt för hand. Du säljer chipsen, betalar hyra och räkningar och köper maskiner som tar över ett steg i taget. Med tiden växer skjulet till en fabrik med fler linjer, fler sorters chips, egen potatisodling och en hel försörjningskedja som du styr från kontorsdatorn. Längre fram kommer multiplayer och export.
 
 Den här filen är arbetsordningen för Claude Code. Ta **ett Next-steg i taget**, i nummerordning. Ett steg är klart först när alla punkter under *Klart när* stämmer och spelet går att spela i webbläsaren utan fel i konsolen. Bocka av stegen här när de är klara och skriv en rad under *Logg* längst ned.
 
+## Arbetssätt (token-snålt)
+
+Se *Token-snålt arbete* i `CLAUDE.md`: utgå från `main`, läs bara relevanta delar av filerna, bygg artifacten med `npm run artifact` och publicera från disk med `publish_files`, och ta skärmbilder bara när något visuellt ska bedömas.
+
 ## Spelets grundregler
 
-- **Produktionssteg (7):** Intag → Skalning → Skivning → Fritering → Kryddning → Påsning → Försäljning.
-- **Handarbete först:** varje steg utan maskin görs av spelaren vid stationen med en interaktionsknapp (E). Fritering har timing: sänk ned med E och lyft med E. För kort tid ger blekt chips och för lång tid bränt.
-- **Pengar:** kommer bara från sålda påsar. Priset beror på kvaliteten.
-- **Maskiner:** varje steg kan automatiseras genom att man köper en maskin. Det finns tre nivåer: *Begagnad* (billig, går ofta sönder), *Ny* och *Industri* (dyr, går nästan aldrig sönder). Maskinens hastighet uppgraderas sedan med pengar.
-- **Haverier:** en trasig maskin stoppar linjen. Spelaren måste gå dit och laga den (håll E).
-- **Utbyggnad:** fler produktionslinjer köps via kontoret i fabriken.
-- **Kamera:** första- och tredjeperson går att växla mellan (V). Otto har inte bestämt sig än, så båda behålls tills vidare.
-- **Senare:** multiplayer (flera spelare hjälps åt i samma fabrik) och exportkedjor.
+- **Produktionssteg:** Intag → Skalning → Skivning → Fritering → Kryddning → Påsning → (Kartong) → Försäljning.
+- **Handarbete först:** varje steg utan maskin gör spelaren själv vid stationen genom att **hålla in** en knapp (E) tills en mätare är full. Att bara klicka räcker inte.
+- **Liten start:** spelet börjar i ett träskjul med plats för en kort linje. Man jobbar sig upp till en riktig fabrikshall.
+- **Ekonomi:** potatis kostar pengar (billigare per styck i bulk) och måste få plats i ett lager. Hyra, el och vatten dras per speldag. Maskiner kostar underhåll och reservdelar kostar pengar.
+- **Pengar in:** sålda påsar, och senare kartonger till grossister. Priset beror på kvalitet och vilken sorts chips det är.
+- **Maskiner:** varje steg kan automatiseras. Det finns tre nivåer (Begagnad, Ny, Industri) och hastighetsuppgraderingar. Billiga maskiner går oftare sönder.
+- **Reparation med reservdelar:** när en maskin går sönder är en bestämd del trasig (till exempel ett kugghjul, en kniv eller en drivrem). Du öppnar luckan, tar ut den trasiga delen och sätter i en ny från lagret.
+- **Kontorsdatorn** är navet för management: inköp, lager, ekonomi, recept, maskinbutik och senare supply chain.
+- **Recept:** fler sorters chips låses upp med tiden (potatissorter, kryddor, snitt, friteringssätt, påsstorlekar). Recept köps på datorn eller tas fram själv.
+- **Tid:** en löpande klocka där en speldag är ungefär 10 minuter i verkligheten. Spelet stannar aldrig vid dagsskiftet, räknaren går bara över till "Day 2" och så vidare. Hyra och räkningar dras vid varje dagsskifte.
+- **Konkurs:** man kan inte förlora av sig själv. Men om kassan är helt slut och man inte har råd med mer potatis kan man *välja* att gå i konkurs. Då är spelet slut, man ser sin statistik och kan börja om.
+- **Språk:** spelet (alla texter i spelet) är på engelska. Dokumentation, kommentarer och commit-meddelanden får vara på svenska.
+- **Kamera:** första- och tredjeperson går att växla mellan (V). Otto har inte bestämt sig än.
 
 ## Teknik och arkitektur
 
-- Three.js, vanlig webbläsare. Prototypen ligger i `index.html` (en fil). När repot finns flyttas koden till moduler (Vite + ES-moduler).
-- **Spelstatus skiljs från grafik:** all status ligger i ett serialiserbart objekt (`G`: pengar, linjer, maskinnivåer och så vidare). Status ändras bara via `act(typ, data)`. Det gör det enkelt att senare skicka samma handlingar över nätet för multiplayer och att spara spelet.
-- Balansvärden (priser, tider, haverisannolikheter) ligger samlade i en konfigtabell och inte utspridda i koden.
+- Three.js och Vite, ES-moduler under `src/`. `prototype/` innehåller fristående referensversioner.
+- **Spelstatus skiljs från grafik:** all status ligger i `G` och ändras bara via `act(typ, data)`. Det gör sparning enkel och öppnar för multiplayer.
+- Balansvärden (priser, tider, haverichans, kostnader) ligger i `src/config.js`.
+- Nytt i `G` ska vara bakåtkompatibelt med gamla sparningar, eller höja versionsnumret och börja om på ett tydligt sätt.
 
 ## Steg
 
-### Next 0 – Repo och struktur
-- [ ] Repo: `CptTwizzlR/the-potato-game` (privat, skapas av Otto), Vite-projekt, Three.js som beroende.
-- [ ] Dela upp prototypen i moduler: `state` (G + act), `world` (hall, linjer), `stations`, `player` (rörelse + kamera), `ui` (HUD + paneler), `config`.
+### Next 0 – Repo och struktur ✅
+- [x] Repo: `CptTwizzlR/The-Potato-Game`, Vite-projekt, Three.js som beroende.
+- [x] Prototyp 2 uppdelad i moduler: `config`, `state`, `logic`, `world`, `machines`, `items`, `player`, `input`, `ui`, `particles`, `engine`, `main`.
 - **Klart när:** `npm run dev` startar spelet och det beter sig som prototyp 2.
 
-### Next 1 – Handarbete i alla steg
-- [ ] Spelaren börjar utan maskiner och med 0 kr.
-- [ ] E vid station: häll potatis, skala (3 tryck), skiva (3 tryck), fritera (timing), krydda (2 tryck), påsa (3 tryck), sälj lådan.
-- [ ] Synlig återkoppling vid varje tryck: animation på gubben, partiklar och föremålet ändrar utseende.
-- **Klart när:** man kan tillverka och sälja en påse helt för hand och få pengar.
+### Next 1 – Träskjulet och håll-in-interaktion ✅
+- [x] Spelet startar i ett litet träskjul (trägolv, plankväggar, en glödlampa, en kort linje). Den stora hallen syns inte än.
+- [x] Alla handarbetssteg kräver att man **håller in E** tills en mätare är full. Släpper man avbryts eller pausas momentet. Varje steg har en egen tid i `config.js`.
+- [x] Fritering: håll E för att sänka ned korgen, släpp för att lyfta. Timingen avgör färgen som i dag.
+- [x] Tydlig återkoppling medan man håller: mätare, animation och ljud-/partikeleffekt.
+- **Klart när:** man kan göra en påse i skjulet bara med håll-in och det känns som arbete, inte som klickande.
 
-### Next 2 – Maskiner och uppgraderingar
-- [ ] Köppanel per station (F): Begagnad, Ny, Industri, med pris och hur ofta maskinen går sönder.
-- [ ] När en maskin köps byggs den i 3D där handarbetsbänken stod.
-- [ ] Hastighetsuppgradering i fyra nivåer per maskin.
-- [ ] Mål-ruta som guidar: sälj första påsen → köp första maskinen → automatisera alla steg.
-- **Klart när:** en helt automatiserad linje går att köpa ihop och producerar utan att spelaren gör något, så länge inget går sönder.
+### Next 2 – Ekonomi: inköp, lager och räkningar ✅
+- [x] Löpande klocka i HUD: 1 speldag ≈ 10 minuter i verkligheten (värdet i `config.js`). Inget avbrott vid dagsskiftet, bara "Day N" och dagens räkningar.
+- [x] Potatis har ett inköpspris. Bulkköp ger lägre styckpris (till exempel 10, 50 och 200 st).
+- [x] Lager med begränsad plats. Intaget hämtar från lagret, och tomt lager betyder att linjen står still.
+- [x] Hyra, el och vatten dras per speldag. El och vatten beror på hur många maskiner som går.
+- [x] Maskiner har underhållskostnad per dag.
+- [x] Ekonomiöversikt: intäkter och kostnader per dag. Varning när kassan blir negativ.
+- [x] Konkurs: när kassan är slut och man inte har råd med potatis får man välja "Declare bankruptcy". Då visas en slutskärm med statistik och knapp för att börja om. Spelet tar aldrig slut av sig självt.
+- **Klart när:** man måste tänka på kassaflödet, och det går att gå med vinst genom att jobba effektivt.
 
-### Next 3 – Haverier och reparation
-- [ ] Haverisannolikhet per nivå. Blinkande lampa, varning i HUD och stoppad linje.
-- [ ] Håll E för att laga och se en förloppsindikator.
-- **Klart när:** billiga maskiner märkbart oftare kräver att man springer dit.
+### Next 3 – Kontorsdatorn ✅
+- [x] Ett kontorshörn med en dator (i skjulet: ett enkelt skrivbord).
+- [x] Datorn får en egen skärm-UI med flikar: Inköp, Lager, Ekonomi, Maskinbutik.
+- [x] Inköp av potatis och reservdelar sker här, med leveranstid. (Reservdelar får en plats i Inköp men säljs först i Next 4.)
+- [x] Köp av maskiner flyttar från stationspanelen till datorns Maskinbutik. Maskinen levereras och installeras vid stationen.
+- **Klart när:** all management sköts från datorn och stationerna används bara till själva arbetet.
 
-### Next 4 – Fler produktionslinjer
-- [ ] Kontor med terminal: köp linje 2 och 3 (markerade platser på golvet).
-- [ ] Varje linje har egna maskiner och en egen försäljningslåda. Pengarna är gemensamma.
-- [ ] Spara framsteg i webbläsaren (localStorage) och lägg till en knapp för att börja om.
-- **Klart när:** tre linjer kan gå samtidigt och framsteget finns kvar när sidan laddas om.
+### Next 3b – Spelarklasser ✅
+- [x] Spelaren väljer klass när ett nytt spel startar: **Worker**, **Manager** eller **Farmer**. Klassen går inte att byta i samma spel och visas i HUD:en.
+- [x] Worker gör allt arbete i fabriken 15 % snabbare (handarbete vid stationerna och reparationer).
+- [x] Manager får 10 % bättre priser: allt man köper är 10 % billigare och försäljning ger 10 % mer.
+- [x] Farmer jobbar 10 % snabbare med allt som har med odling att göra och betalar 10 % mindre för frön. Bonusen finns i koden (`farmSpeed`, `seedPrice`) och börjar användas i Next 8.
+- [x] Värdena ligger i `CLASSES` i `config.js`. Klassen sparas per spelare i `G.players`, så att varje spelare kan ha sin egen klass i multiplayer.
+- **Klart när:** man väljer klass vid start och märker skillnaden: snabbare händer som Worker, billigare inköp och bättre försäljning som Manager.
 
-### Next 5 – Känsla och "How it's made"
-- [ ] Ljud: band, maskiner, fritös och kassaljud. Musik av/på.
+### Next 4 – Reservdelar och reparation ✅
+- [x] Varje maskin har 2–3 delar som kan gå sönder (till exempel skalmaskinen: kugghjul, slipvals, drivrem). Billiga maskiner går oftare sönder.
+- [x] Haveri visar vilken del som är trasig. Spelaren går dit, **öppnar luckan** (håll E), plockar ut den trasiga delen och sätter i en ny.
+- [x] Reservdelar köps på datorn och ligger i lagret. Saknas delen står maskinen still tills den levereras.
+- [x] Maskinmodellerna får synliga luckor och delar inuti, till exempel en skalmaskin med ett band där potatisen åker igenom. (Nu: en servicelucka med delarna synliga på varje maskin, den trasiga lyser rött.)
+- **Klart när:** ett haveri är ett litet uppdrag (hämta del, öppna, byt) som kostar tid och pengar.
+
+### Next 4b – Skala, band och bärstart ✅
+Ottos feedback 2026-12-12: potatisen ska vara mindre bredvid spelaren, bandet lägre, varje stopp på bandet ska ha en station, och i början finns inget band.
+- [x] Potatis, skivor och påsar krympta till ungefär verklig storlek (lite större så att de syns). Bandet sänkt från 1,0 till 0,75 m och smalare.
+- [x] Med band: en gul spärr före varje station visar var varorna stannar och väntar.
+- [x] Utan band: en hylla före och efter varje station. Stationen tar varor från hyllan före sig och lägger färdiga på hyllan efter sig.
+- [x] Spelet börjar utan band. Spelaren bär varorna (Q plockar upp och ställer ned): först en i taget, sedan med korg (5) och trälåda (12) som köps på datorn.
+- [x] Transportband köps per linje i maskinbutiken och monteras som en maskin. Hyllorna finns kvar som buffert.
+- [x] Mått: 1 enhet = 1 meter, spelaren cirka 1,9 m. Samma mått gäller för Blender-modellerna i `public/models`.
+- **Klart när:** man börjar med att bära potatis mellan borden, och känner att korg och band är riktiga uppgraderingar.
+
+### Next 5 – Utbyggnad: från skjul till fabrik ✅
+- [x] Köp större lokaler i steg: träskjul → verkstad → fabrikshall.
+- [x] Större lokal ger plats för längre linjer, fler linjer och större lager, men högre hyra.
+- [x] Flytt eller ombyggnad sker via datorn. Maskinerna följer med.
+- **Klart när:** man känner att man har jobbat sig upp från skjulet, och det finns ett tydligt nästa mål.
+
+### Next 6 – Fler sorters chips och recept ✅
+- [x] **Potatissorter** med olika inköpspris och egenskaper (till exempel mjölig, fast, söt).
+- [x] **Snitt:** tunna, vanliga, räfflade. Kräver rätt kniv eller maskin.
+- [x] **Friteringssätt:** vanlig och deep fried/kettle med annan tid och textur.
+- [x] **Kryddor:** fler smaker (8 st). Kryddorna låses upp med recepten; att köpa in och lagra dem kommer med supply chain i Next 9.
+- [x] **Påsstorlekar:** vanlig och maxipåse.
+- [x] **Recept** kombinerar sort, snitt, fritering, krydda och påse. Varje recept har ett försäljningspris.
+- [x] Recept köps på datorn. Efter ett tag kan man ta fram egna recept i ett testkök och se vad marknaden tycker.
+- **Klart när:** man väljer vad linjen ska tillverka, och olika recept lönar sig olika mycket.
+
+### Next 7 – Kartonger och grossister ✅
+- [x] Nytt steg efter påsning: packa påsar i kartonger (för hand först, sedan maskin). Packningen sker vid ett packbord bredvid lådan, inte som en åttonde station på bandet.
+- [x] Grossister köper hela kartonger till bättre pris och betalar mot order.
+- [x] Ordrar med recept, antal och leveransdag. Missad leverans ger sämre rykte.
+- **Klart när:** det lönar sig att producera mot grossistordrar i stället för att bara sälja lådan.
+
+### Next 7b – Sparplatser ✅
+Otto 2026-12-12: man ska kunna ha tre olika sparningar.
+- [x] Tre sparplatser. Startskärmen visar varje plats med dag, kassa, lokal, klass och sålda påsar, eller "Empty".
+- [x] Byte av plats laddar om spelet med den platsens sparning. En plats kan raderas (klicka två gånger).
+- [x] Spelet sparar automatiskt i vald plats. I Esc-menyn finns "Save" (manuell sparning) och "Save and exit to menu". Konkurs och "Start over" rensar bara den egna platsen.
+- [x] Daglig autosparning (Otto 2026-12-15): varje ny speldag sparas en kopia per plats (`autoKey`, `AUTOSAVES = 3`). Under Load game kan man gå tillbaka till början av någon av de tre senaste dagarna (klicka två gånger). Dagar efter den laddade tas bort.
+- [x] Tidigare sparningar hamnar i plats 1.
+- **Klart när:** man kan ha tre företag igång och växla mellan dem utan att något skrivs över.
+
+### Next 7c – Fria föremål och Q/E-loopen ✅
+Otto 2026-12-12: varje potatis ska vara ett eget föremål. Q = plocka upp och lägg ned, E = interagera. Samma loop vid varje station.
+- [x] Inventory för varor (senare även reservdelar): 1 i händerna från start, korg (5), trälåda (12). HUD visar "Hands 1/1".
+- [x] Q vid säcken på golvet vid intaget tar en potatis ur lagret.
+- [x] Q vid en station lägger varan på bänken, håll E bearbetar den, Q tar upp den färdiga varan. Fritösen: Q i korgen, håll E i oljan, släpp för att lyfta, Q tar upp.
+- [x] Q vid försäljningen lägger påsarna i lådan, håll E säljer lådan.
+- [x] Q någon annanstans plockar upp det närmaste på golvet, eller lägger ned det man håller.
+- [x] IN- och OUT-borden (blå och grön skylt) finns bara vid maskiner utan band.
+- [x] Spelarens armar pekar framåt när man bär något.
+- **Klart när:** man kan ta en potatis ur säcken och föra den genom alla stationer med bara Q och E, och sälja påsen.
+
+### Next 7d – Fysiskt lager ✅
+Otto 2026-12-12: potatisen i lagret ska synas. Har man 10 potatisar i lager ska 10 potatisar ligga där.
+- [x] Varje potatis i lagret syns på en lagerplats längs bakväggen (säck, pall eller hylla), i sortens färg (`src/storage.js`).
+- [x] Lagerkapaciteten är summan av förvaringen: säck 25 ($20), pall 60 ($60), hyllställ 150 ($160), köps under Storage på datorn och levereras efter 30 s. De placeras automatiskt på fasta platser. Skjulet har 6 platser, verkstaden 10 och hallen 16. När platserna är fulla ersätter ny förvaring den minsta.
+- [x] Man börjar med tre säckar (75 potatisar). Gamla sparningar får förvaring som motsvarar det gamla lagret.
+- [x] Leveranser och skörd fyller på synligt, och potatisen försvinner ur lagret när man tar ur säcken vid intaget.
+- **Klart när:** man ser hur mycket potatis man har genom att titta i lagret, och måste köpa förvaring för att kunna lagra mer.
+
+### Next 7e – Ett trängre, levande skjul ✅
+Otto 2026-12-12: skjulet ska kännas trängre, stationerna ska stå mot väggen och inte mitt i rummet, och det ska finnas saker som gör det levande.
+- [x] Skjulet är 40 × 9 m (tidigare 42 × 13). Linjen står tätt mot bakväggen och stationsskyltarna sitter på väggen, så att de inte skymmer kameran.
+- [x] Lagret står längs framväggen till höger om dörren. Kontoret står i främre vänstra hörnet.
+- [x] Lastport i bakväggen bakom försäljningen, där skåpbilen står utanför.
+- [x] Rekvisita: skurhink med mopp och kvast i hörnet, pall med termos, jacka på krok vid dörren, potatisaffisch, vägghylla med burkar och staplade lådor.
+- [x] Ljuset: dämpat dagsljus och varma glödlampor med skärm över varje station, vid kontoret och över gången, plus blått ljus vid fönstren. Ute på fältet tonar ljuset över till dagsljus.
+- **Klart när:** skjulet känns trångt och bebott, och allt går fortfarande att nå.
+
+### Next 8 – Egen potatisodling ✅
+- [x] Fältet köps på datorn (Supply chain, $500) och ytterdörren öppnas ut mot ett inhägnat fält med 6 rutor. Utbyggnad till 12 rutor.
+- [x] Håll E vid en tom ruta för att sätta en sättpotatis, vänta (4 min) och håll E för att skörda 12 potatisar till lagret. Sättmaskin och skördemaskin gör det själva.
+- [x] Egen potatis kostar runt $0,17 styck mot $0,60–1 för inköpt, men tar tid, plats och lagerutrymme. Egen potatis har lite bättre kvalitet (105 %).
+- [x] Farmer-bonusen är inkopplad: allt växer 10 % snabbare, handarbetet på fältet går 10 % snabbare (`farmSpeed`) och sättpotatis är 10 % billigare (`seedPrice`).
+- **Klart när:** odlingen sänker styckpriset märkbart men kräver planering.
+
+### Next 9 – Kontorsuppgradering och supply chain ✅
+- [x] Uppgradera kontoret (fliken Supply chain): Desk → Planning desk (andra skärm, prognos och kontrakt) → Purchasing clerk (anställd inköpare med lön per dag). Uppgraderingarna syns vid skrivbordet.
+- [x] Automatiska inköp med regler (till exempel köp 200 potatis när lager + på väg är under 50). Inköparen tittar var 10:e sekund.
+- [x] Tre leverantörer med olika pris, kvalitet och leveranstid (`SUPPLIERS` i config.js). Potatisens kvalitet följer med i lagret per sort och påverkar påsens kvalitet. Kontrakt ger daglig leverans varje morgon med rabatt.
+- [x] Prognos: potatisåtgång per dag, vad kontrakten levererar och hur länge lagret räcker.
+- **Klart när:** man kan driva en stor fabrik mest från kontoret, som i ett tycoon-spel.
+
+### Next 10 – Känsla och "How it's made"
+- [ ] Ljud: band, maskiner, fritös, kassaljud. Musik av/på.
 - [ ] Dokumentärläge (T) med kameraåkning och texter per steg. Eventuellt berättarröst.
-- [ ] Bättre modeller eller texturer för maskiner och potatis.
+- [ ] Bättre modeller och texturer för maskiner, potatis och lokaler.
 - **Klart när:** Otto tycker att det känns som ett riktigt avsnitt av How it's made.
 
-### Next 6 – Multiplayer (första version)
+### Next 11 – Multiplayer (första version)
 - [ ] Välj teknik (till exempel en WebSocket-server som Colyseus) och var den ska köras.
 - [ ] Servern äger `G`. Klienterna skickar `act(...)` och visar andra spelares gubbar.
-- [ ] Rum med kod eller länk så att vänner kan gå med.
+- [ ] Rum med kod eller länk så att vänner kan gå med och hjälpas åt.
+- [ ] Varje spelare väljer klass när den går med. Worker- och Farmer-bonusen gäller den som gör jobbet, Managerns prisbonus gäller hela företaget när minst en Manager är med.
 - **Klart när:** två spelare i olika webbläsare kan jobba i samma fabrik samtidigt.
 
-### Next 7 – Marknad och exportkedjor
-- [ ] Kunder och ordrar (butiker, kiosker), varierande pris per smak.
-- [ ] Lastbilar och export till andra marknader, med transporttid och kostnad.
-- [ ] Inköp av potatis (råvarupris och kvalitet) i stället för gratis intag.
-- **Klart när:** man måste planera produktionen mot efterfrågan för att tjäna mest.
+### Next 12 – Export ✅
+- [x] Exportavtal på datorn (fliken Export, $800, första lastbilen ingår). Upp till tre lastbilar, 10 kartonger per lastbil.
+- [x] Fem marknader (Norden, Tyskland, Storbritannien, USA, Japan) med restid, transportkostnad och prisnivå. Betalning när lastbilen kommer fram, lastbilen är tillbaka efter dubbla tiden.
+- [x] Varje marknad vill ha egna recept och har ett favoritrecept per dag som ger 30 % extra. Lastningen sker automatiskt med de mest värda kartongerna.
+- **Klart när:** export är ett eget lönsamt spår som kräver planering.
+
+### Next 13 – Handkontroll (PS5 DualSense) ✅
+Otto 2026-12-12: spelet ska gå att spela med handkontroll, i första hand PS5 DualSense.
+- [x] Gamepad API i webbläsaren: vänster spak går, höger spak tittar, knappar för E (håll), Q, G, F, V och T. Datorn och menyer går att styra med kontrollen.
+- [x] Knappikoner i prompter och hjälptext byts till DualSense-symboler (kryss, cirkel, fyrkant, triangel) när en kontroll används.
+- [x] Vibration vid till exempel haveri och färdig påse, om webbläsaren stöder det.
+- **Klart när:** man kan spela en hel dag med bara en DualSense ansluten (USB eller Bluetooth).
+
+### Next 14 – Färdigheter och research tree ✅
+Otto 2026-12-12: recepten och liknande ska bli ett skill/research tree. Otto 2026-12-13: erfarenheten kommer från att man gör saker många gånger, "learn by doing" (som färdigheterna i Skyrim). Byggt 2026-12-13.
+- [x] Varje steg i fabriken är en färdighet: tvätt, skalning, skivning, fritering, kryddning, paketering, försäljning, reparation och odling. Man får erfarenhet (XP) i en färdighet varje gång man gör det steget för hand, till exempel när man skalar en potatis.
+- [x] Färdigheterna går upp i nivå. Varje nivå kräver lite mer XP än den förra, så de första nivåerna kommer snabbt och de sista tar tid.
+- [x] Nivåerna ger små fördelar i den färdigheten, till exempel att man skalar snabbare, får jämnare skivor (bättre kvalitet) eller lagar maskiner snabbare.
+- [x] Varje nivå ger också en poäng att lägga i trädet på kontorsdatorn (egen flik). Noderna sitter i grenar per färdighet: skivningens gren låser upp tunna och räfflade snitt, friteringens gren kettle-chips, kryddningens gren nya kryddor, paketeringens gren maxipåsar och så vidare. Vissa noder kräver en viss nivå i färdigheten.
+- [x] Maskiner ger mindre XP än handarbete men inte noll, så att man kan fortsätta utvecklas när fabriken är automatiserad. Exakta tal i `config.js`.
+- [x] Erfarenheten är per spelare (G.players), så att varje spelare i multiplayer har sina egna färdigheter. Worker-klassens bonus kan ge lite mer XP i fabriken och Farmer mer i odlingen.
+- [x] Dagens receptköp och testköket flyttas in i trädet. Gamla sparningar får de noder som motsvarar det man redan äger.
+- **Klart när:** man blir märkbart bättre på det man gör ofta, och val i trädet styr vad fabriken kan tillverka.
+
+### Next 15 – Förbrukning: krydda och frityrolja ✅
+Otto 2026-12-12: krydda ska köpas och fyllas på, och frityroljan ska bytas eller rengöras. Byggt 2026-12-13.
+- [x] Kryddor köps på datorn och ligger i lagret. Kryddtrumman har en behållare som töms för varje påse, och en tom behållare stoppar stationen.
+- [x] Påfyllning: håll E vid trumman så fylls den från lagret (förenklat, ingen säck att bära). Behållarens nivå syns i prompten och i stationens info (F).
+- [x] Frityroljan slits för varje omgång och blir synligt mörkare. Gammal olja sänker kvaliteten och ger till slut brända chips.
+- [x] Ny olja köps på datorn. Vid fritösen kan man byta oljan eller filtrera den (billigare, men räcker kortare) med håll E.
+- [ ] Senare: automatisk påfyllning och oljefilter som uppgradering i större lokaler. Förbrukningstal och priser i `config.js`.
+- **Klart när:** kryddtrumman och fritösen måste skötas regelbundet, och det märks i ekonomin och kvaliteten om man slarvar.
+
+### Next 16 – Marknad: utbud och efterfrågan ✅
+Otto 2026-12-13: en utbuds- och efterfrågegraf ska styra säljpriset. Vissa chips är dyrare redan från början, men säljer man industriella mängder sjunker priset.
+- [x] Varje recept har ett grundpris från början, som i dag (sort, snitt, fritering, krydda och påse ger receptets värde och marknadsbetyg).
+- [x] Varje recept har en efterfrågan per dag, men den är STOR (Otto 2026-12-13): skjulet och verkstaden märker inget, det är först med industriella volymer senare i spelet som priset börjar falla. Ju mer över efterfrågan, desto lägre pris, men aldrig under ett golvpris.
+- [x] Mättnaden klingar av över tid, så priset hämtar sig om man säljer mindre eller byter recept. Lite slumpmässig variation per dag så att marknaden lever.
+- [x] Ett diagram på kontorsdatorn (flik Market) per recept: pris och efterfrågan de senaste dagarna, och hur mycket man har sålt. Det visar var gränsen går innan priset faller.
+- [x] Gäller både försäljning i skåpbilen, grossister och export. Varje exportmarknad har en egen efterfrågan, så att det lönar sig att sprida försäljningen.
+- [x] Alla tal (efterfrågan per recept, hur snabbt priset faller, hur snabbt det hämtar sig, golvpris) i `config.js`.
+- **Klart när:** man ser i diagrammet hur priset faller när man säljer stora mängder av samma chips, och det lönar sig att ha flera recept och marknader.
+
+### Next 17 – Köpare och säljavtal ✅
+Otto 2026-12-13: man ska kunna välja vilka företag man säljer chipsen till och knyta sig till olika säljare.
+- [x] Namngivna köpare med egen profil: butikskedjor, grossister, bensinstationer, kiosker, restauranger och biografer. De betalar olika, vill ha olika recept och volymer och ställer olika krav på kvalitet och leveranstid.
+- [x] Man väljer själv vilka köpare man säljer till. Skåpbilens försäljning går till den köpare man har valt, i stället för till en anonym butik.
+- [x] Säljavtal: man knyter sig till en köpare eller säljare under en period (till exempel 7 dagar) med fast pris och daglig volym. Bättre pris och säker försäljning, men straff eller sämre rykte om man inte levererar.
+- [x] Exklusivitet: vissa köpare betalar extra om man bara säljer till dem, vilket stänger andra köpare under avtalet.
+- [x] Ryktet per köpare växer med leveranser i tid och låser upp större avtal och bättre villkor.
+- [x] Säljare/agenter man kan anlita (mot provision) som hittar nya köpare och sköter avtal automatiskt, som inköparen gör för potatis.
+- [x] Köparna köper på samma marknad som i Next 16: deras volymer räknas in i utbud och efterfrågan.
+- [x] Köparna kräver en lägsta kvalitetsnivå (Next 19): små butiker i början, restaurangkoncerner för lyxchips.
+- [x] Alla tal (köpare, priser, volymer, provision, straff) i `config.js`.
+- **Klart när:** man kan välja och byta köpare på datorn, skriva ett avtal med en köpare och leverera mot det, och det spelar roll vem man knyter sig till.
+
+### Next 18 – Säsonger och väder ✅
+Otto 2026-12-13: säsonger och väder, absolut.
+- [x] Året har fyra säsonger med ett bestämt antal speldagar var. Säsong och väder syns på HUD:en och på datorn.
+- [x] Potatispriset svänger med skördarna: billigt efter skörden på hösten, dyrt på våren när lagren tar slut. Dålig skörd (torka, regn) ger högre priser ett tag.
+- [x] Efterfrågan på chips toppar på sommaren och på helger och högtider, och är lägre mitt i veckan och på vintern. Påverkar efterfrågan från Next 16.
+- [x] Vädret påverkar det egna fältet (Next 8): regn och sol ger snabbare växt, frost och torka ger sämre skörd. Man kan bara sätta potatis under vissa säsonger.
+- [x] Synligt väder utanför fönstren och vid fältet (regn, snö, sol), och en enkel prognos på datorn så att man kan planera inköp.
+- [x] Alla tal (säsongslängd, prissvängningar, väderchanser) i `config.js`.
+- **Klart när:** man märker skillnad mellan säsongerna i både potatispris och försäljning, och det lönar sig att planera inköp och odling efter dem.
+
+### Next 19 – Kvalitetsnivåer ✅
+Otto 2026-12-13: ju bättre chipsen är, desto högre kvalitet i procent, med en nivå per 10 %. Högre kvalitet ger mer betalt och bättre köpare. Byggdes före Next 17 eftersom köparnas krav bygger på nivåerna.
+- [x] Chipsens kvalitet anges i procent och delas in i nivåer, en per 10 % (nivå 1–10), som syns som streck eller stjärnor på påsen, i HUD:en och på datorn.
+- [x] Man börjar lågt, runt 10 %. Kvaliteten byggs av allt i kedjan: potatissort och potatisens kvalitet, maskinernas nivå, frityroljans skick, rätt fritering, kryddning, färdigheter (Next 14) och receptet. I dag ligger kvaliteten ofta nära 100 %, så skalan räknas om.
+- [x] Högre kvalitet ger högre pris per påse.
+- [x] Köparna i Next 17 har ett lägsta krav: små butiker tar allt, kedjor kräver en viss nivå, lyxchips kan säljas till restaurangkoncerner och delikatessbutiker som betalar mest.
+- [x] Kartonger och lager håller isär kvalitetsnivåer, så att man kan välja vilken nivå som går till vilken köpare.
+- [x] Alla gränser och prisfaktorer i `config.js`.
+- **Klart när:** man börjar på en låg nivå, ser kvaliteten stiga när man förbättrar fabriken, och en högre nivå låser upp bättre köpare och märkbart bättre betalt.
+
+### Next 20 – Köra ut och sälja
+Otto 2026-12-13: ett segment där man själv kör från fabriken med en bil till en försäljningsplats i närheten och säljer där. Byggs när Otto säger kör.
+- [ ] Man lastar påsar och kartonger i skåpbilen vid lastporten (Q, eller automatiskt från lådan) och sätter sig i den (E).
+- [ ] En kort tur (Otto: inte så långt bort): fabriken ligger i ett industriområde, och man kör ut därifrån längs en liten väg med några svängar förbi andra fabriker och lager, till försäljningsplatsen strax utanför. Man styr själv (WASD eller spakarna på handkontrollen), och kamera och fart känns som att köra.
+- [ ] Några försäljningsplatser i närheten: torget, en bensinmack, en kiosk och senare en köpgata. Varje plats hör ihop med en köpare från Next 17 och har samma kvalitetskrav och recept.
+- [ ] På platsen säljer man själv (håll E vid ståndet eller disken). Kunder kommer fram, och man får bättre betalt än när skåpbilen åker själv, eftersom man säljer direkt.
+- [ ] Dagstid och väder (Next 18) påverkar: fler kunder på torget på helger och sommar, färre när det regnar.
+- [ ] Att köra själv är valfritt. Skåpbilen kan fortfarande sälja automatiskt, men till ett lägre pris än när man säljer på plats själv.
+- [ ] Alla tal (avstånd, kundtakt, prisbonus för egen försäljning) i `config.js`.
+- **Klart när:** man kan lasta bilen, köra till en försäljningsplats, sälja där och köra tillbaka, och det lönar sig ibland att göra det själv.
+
+### Next 21 – Handverktyg före maskinerna
+Otto 2026-12-13: bättre verktyg innan man kan köpa maskinerna. Arbetet är fortfarande manuellt, men man hinner mer. Ottos beslut: man ska interagera med verktyget (veva i takt, inte bara hålla E), verktygen slits och byts, och de är valfria (inget krav för att köpa maskin).
+- [x] Tre steg per station: händer → handverktyg → maskin. Verktyget köps i Machine shop (ungefär halva priset av en Used-maskin), syns på bänken och kan hoppas över.
+- [x] Intag: tvättbalja med galler (~$8). Häll i 3 potatisar från säcken i stället för 1 och tvätta dem.
+- [x] Skalning: vevad skalslunga (~$12). Upp till 3 potatisar, man vevar. Ungefär dubbelt så mycket per minut som för hand.
+- [x] Skivning: skärmaskin med spak (~$18). Två potatisar i taget, varje tryck drar ner spaken. Jämnare skivor, +5 % kvalitet mot kniv.
+- [x] Fritering: extra frityrkorgar (~$15 st, max 3 korgar totalt, alltså 2 extra). Varje korg har egen tid och lyfts för sig med Q. Lätt att bränna en.
+- [x] Kryddning: vevad kryddslunga (~$14). 3 satser i taget, jämn kryddning.
+- [x] Påsning: våg och handsvets (~$20). 2 påsar per gång.
+- [x] Veva i takt: man trycker E i en jämn rytm (en mätare visar takten). Rätt takt ger full fart, för snabbt eller för långsamt går trögare. Vev och spak rör sig på bänken, med ljud per varv. På handkontrollen kan man även snurra höger spak. *(Byggt: takt, mätare och rörelse. Ljud och höger spak väntar, spelet har inget ljud än.)*
+- [x] Slitage: verktyget slits med användning (till exempel att bladet blir slött), går långsammare och ger sämre kvalitet när det är slitet, och byts billigt på datorn. Det går inte sönder som en maskin.
+- [x] När man köper en maskin flyttas verktyget till lagret. Säljer man maskinen kommer verktyget tillbaka. *(Verktyget ligger kvar i stationens data och används igen om maskinen försvinner. Maskiner går inte att sälja än.)*
+- [x] Samma erfarenhet per potatis som för hand (Next 14), så man levlar snabbare med verktyg.
+- [x] Alla tal (pris, antal per sats, takt, slitage) i `config.js`.
+- **Klart när:** man kan köpa ett verktyg för varje station, veva eller dra i takt för att använda det, märkbart hinna mer än med händerna och byta det när det är slitet, utan att verktygen krävs för att köpa maskiner.
+
+### Next 22 – Råvaruindex (potatis, ost och kryddor)
+Otto 2026-12-14: först ett "ost-index", sedan utökat: potatisen och varje krydda har ett eget index. När en råvara blir dyr blir chipsen gjorda av den också värda mer, och tvärtom. Klart 2026-12-14 (Otto: kör).
+- [x] Ny krydda Cheese (ostchips), upplåst i R&D som de andra smakerna. Ostchips upptäcks som andra recept (t.ex. "Crinkle Cut Cheese").
+- [x] Ett potatisindex och ett eget index per krydda (Salt, Paprika, Cheese och så vidare). Varje index är ett tal runt 100 som ändras från dag till dag (en mjuk kurva med slump, påverkad av säsong). Indexen rör sig var för sig.
+- [x] Inköpspriset följer indexet: potatis och varje krydda kostar index/100 × grundpris (bulkrabatt och leverantör räknas som i dag ovanpå).
+- [x] Chipsens säljpris följer råvarorna: potatisindexet påverkar alla chips, kryddans index påverkar chipsen med den kryddan (Unsalted följer bara potatisen). Råvaran som köptes billigt kan alltså säljas som chips när indexet är högt.
+- [x] Indexen visas i Potatozon-huvudet (pil upp/ned per råvara) och som grafer under Sales, och dagens pris syns vid köpknapparna under Ordering → Supplies.
+- [x] Alla tal (startvärden, svängning, hur mycket varje index påverkar inköps- och säljpris) i `config.js`.
+- **Klart när:** potatis och varje krydda har ett eget index som ändras, inköpspriset och chipsens säljpris följer dem, och man kan tjäna på att köpa råvaror när indexet är lågt och sälja chipsen när det är högt.
+
+### Next 23 – Riktigt skill tree med noder
+Otto 2026-12-14: ett riktigt skill tree med noder, för upptäckter. Bygger vidare på Next 14 (forskningsträdet) och de upptäckta recepten (recept-upptack). Byggs när Otto säger kör.
+- [x] Trädet ritas som en graf på datorn (R&D): noder som rutor, linjer mellan dem som visar vad som leder till vad, och man kan panorera och zooma (mus, styrkors, spakar).
+- [x] Noderna har tre lägen: låst (grå), kan låsas upp (lyser), upplåst (fylld). Man låser upp med poäng från färdigheterna som i dag.
+- [x] Upptäckter är egna noder: när man gör en ny kombination (t.ex. "Crinkle Cut Paprika") dyker den upp i trädet, kopplad till delarna den består av (snitt, krydda, sort).
+- [x] Okända upptäckter syns som ??? på sin plats i trädet, så man ser att det finns något att hitta och vilka delar som leder dit.
+- [x] Vissa upptäckter ger en bonus när de hittas (t.ex. extra poäng eller ett nytt recept med bättre pris).
+- [x] Alla tal och nodernas placering i `config.js`.
+- **Klart när:** R&D visar ett träd med noder och linjer, man kan låsa upp noder i det och nya upptäckter dyker upp som noder kopplade till sina delar.
+
+### Next 24 – Kryddlager och förråd
+Otto 2026-12-14: kryddor ska kunna lagras på hyllor, och fabriken ska kunna få ett extra rum som förråd/lager. Hänger ihop med Next 22: man vill kunna köpa på sig råvaror när indexet är lågt. Byggs när Otto säger kör.
+- [x] Kryddhyllor: kryddor lagras som synliga burkar eller säckar på hyllor, i kryddans färg, på samma sätt som potatisen i lagret (Next 7d). Kapaciteten köps som hyllor som placeras på fasta platser.
+- [x] Kryddan hämtas med Q från hyllan och fylls i kryddtrumman som i dag.
+- [x] Förrådsrum: ett extra rum som köps eller hyrs till (dörr från fabriken). Där får fler potatissäckar, pallar och kryddhyllor plats än i själva fabriken. Kostar hyra per dag.
+- [x] Lagret har en gräns: man kan inte köpa mer än det finns plats för, och Inventory på datorn visar vad som ligger var.
+- [x] Alla tal (hyllornas kapacitet, rummets pris och hyra) i `config.js`.
+- **Klart när:** kryddor står synligt på hyllor och hämtas därifrån, och man kan skaffa ett förrådsrum som rymmer mer potatis och krydda.
+
+### Next 25 – Världshändelser och nyheter
+Otto 2026-12-14: det ska "hända" saker i världen som påverkar priserna, till exempel torka som ger dåliga skördar eller ett lastskepp som fastnat. Man läser om dem på en nyhetssida på datorn. Bygger på Next 22 (råvaruindex). Byggs när Otto säger kör.
+- [x] Händelser dyker upp då och då och påverkar ett eller flera index (Next 22) och efterfrågan under några dagar: torka eller regnig sommar (potatis dyrare), fast lastskepp eller strejk i hamnen (kryddor dyrare, leveranser försenade), en ostfestival eller en viral trend (efterfrågan på en smak ökar), en bra skörd (potatis billigare).
+- [x] Nyhetssida på kontorsdatorn (t.ex. "Spud News") med rubrik, kort text och vilka råvaror eller smaker som påverkas. Ny händelse visas som en notis i HUD.
+- [x] Kontorsuppgradering: från början ser man nyheten först när den händer. Med ett bättre kontor (prenumeration eller marknadsanalytiker) får man varningar några dagar innan, så man hinner köpa på sig råvaror eller bygga lager (Next 24).
+- [x] Händelserna har en början, en topp och ett slut, så indexet går tillbaka mot det normala efteråt.
+- [x] Alla händelser (text, sannolikhet, längd, vilka index och hur mycket) i `config.js`.
+- **Klart när:** händelser dyker upp i spelet, syns på nyhetssidan, flyttar index och efterfrågan märkbart under några dagar, och ett uppgraderat kontor ger förvarning.
+
+### Next 26 – Fler produkter av potatisen
+Otto 2026-12-14: potatisen ska kunna bli mer än chips, till exempel pommes frites och destillerad alkohol. Varje produkt är en egen linje med egna stationer och egen marknad. Byggs när Otto säger kör.
+- [x] Pommes frites: tvätt och skalning som i dag, sedan stavskärare i stället för skivning, förfritering, frysning och påsar eller kartonger till restauranger och grossister.
+- [x] Destilleri (potatisvodka): potatisen kokas och mosas, jäser i kar under några speldagar, destilleras och buteljeras. Långsam men värdefull, och kräver en egen lokal eller licens som köps på datorn.
+- [ ] (Byggs inte nu) Fler idéer att välja bland senare: potatismjöl/stärkelse, rösti eller klyftpotatis, och att sälja skal och spill som djurfoder eller kompost till odlingen (Next 8).
+- [x] Varje produkt låses upp i R&D och har egna recept, egen efterfrågan (Next 16) och följer potatisindexet (Next 22).
+- [x] Linjer kan ställas om mellan produkter, eller byggas som egna linjer i större lokaler (Next 5).
+- [x] Alla tal (stationstider, värde, jästid, licenspris) i `config.js`.
+- **Klart när:** man kan låsa upp och köra minst pommes frites och potatisvodka som egna linjer och sälja dem på egna marknader.
+
+### Next 27 – Framtidsmaskiner (high-tech)
+Otto 2026-12-15: mer avancerade maskiner som känns futuristiska och tar fler potatisar åt gången, till exempel en laserskärare. Det ska finnas en motsvarighet för alla stationer. Byggs när Otto säger kör.
+- [ ] Ny maskinnivå efter Industrial (i spelet t.ex. "Hi-Tech"): händer → handverktyg → Used → New → Industrial → Hi-Tech. Den tar flera gånger fler potatisar per sats än Industrial, går fortare och ger lite bättre kvalitet.
+- [ ] Mycket dyr, låses upp i R&D (en egen nod per station i skill tree, Next 23) och kräver fabrikshallen (Next 5). Drar mer el per dag än andra maskiner.
+- [ ] Egen look: blankt stål och glas, blått eller cyan sken, skärmar med siffror och synliga strålar eller ånga, så att man ser skillnaden direkt.
+- [ ] Inspektion: optisk sorterare. Kameror och AI scannar varje potatis och luftdysor blåser bort ruttna och gröna, med ultraljudstvätt.
+- [ ] Skalning: laserskalare. Potatisarna snurrar i en laserstråle som bränner bort skalet, nästan inget spill.
+- [ ] Skivning: laserskärare (Ottos exempel). Laserstrålar skär hela potatisar i perfekt lika tjocka skivor, flera i taget, och snittet (tunt, räfflat) ställs in på skärmen.
+- [ ] Fritering: vakuumfritös med induktion. Lägre temperatur och sensorer som lyfter i exakt rätt ögonblick, så chipsen aldrig bränns. Oljan filtreras automatiskt (Next 15).
+- [ ] Kryddning: elektrostatisk kryddare. Kryddan laddas så att den fastnar jämnt på varje chip, går åt mindre krydda per påse. Fylls på automatiskt från kryddhyllan (Next 24).
+- [ ] Påsning: robotarmar som fyller, svetsar och kontrollerar flera påsar samtidigt, med kamera som sorterar bort dåliga påsar.
+- [ ] Kartong: robotarm som packar kartonger och lastar pall.
+- [ ] Försäljning: självkörande skåpbil som kör ut och säljer själv (Next 20), eller drönarleverans.
+- [ ] Transportband: magnetband (svävande lameller) som går snabbare än vanligt band.
+- [ ] Pommes frites (Next 26): vattenstråleskärare för stavarna och kryotunnel med flytande kväve för frysningen.
+- [ ] Vodka (Next 26): tryckkokare med automatisk enzymdosering, bioreaktor som jäser på 1 speldag i stället för 2, vakuumkolonn för destilleringen och robotlinje för buteljeringen.
+- [ ] Haverier är sällsynta men dyra: egna reservdelar som laserdiod, lins, sensor och kretskort (Next 4). Efter bytet måste maskinen kalibreras med ett kort moment vid stationen.
+- [ ] Alla tal (sats, fart, kvalitet, pris, el, delar) i `config.js`.
+- **Klart när:** varje station, även pommes frites- och vodkastationerna, har en Hi-Tech-maskin som går att låsa upp och köpa, tar märkbart fler potatisar åt gången än Industrial och ser och låter futuristisk.
+
+### Next 28 – Spårbara potatisar på bandet
+Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verkligen är just den potatisen som åker vidare genom linjen. I dag räknas lagret som ett antal, och potatisen som hamnar på bandet skapas ny med slumpad form, vrids om vid varje steg och försvinner in i maskinen. Byggs när Otto säger kör.
+- [ ] Varje potatis är ett eget föremål med id från det att den levereras (eller skördas på fältet, Next 8) tills den ligger i en påse. Lagret räknar inte längre bara antal, utan håller de faktiska potatisarna.
+- [ ] Potatisen man ser i säcken, på pallen eller i hyllan (Next 7d) är samma som läggs på bandet: samma form av de tio, samma storlek, sort och kvalitet. Den som tas ur lagret försvinner därifrån.
+- [ ] Potatisen behåller sin form och sitt läge när den byter steg. Skalad potatis är samma potatis med skalet borta, och skivorna kommer från just den potatisen (antal och storlek efter dess storlek).
+- [ ] Maskinerna döljer den inte: man ser den gå in i tratten, genom maskinen (genom fönster eller lucka där det går) och ut på andra sidan, i samma ordning som den kom in.
+- [ ] Ruttna och gröna potatisar (inspektionen) är också egna föremål som syns hela vägen tills de sorteras bort.
+- [ ] Följ en potatis: titta på en potatis (eller välj den på bandet) och tryck en knapp, så följer kameran den genom hela linjen. En liten etikett visar sort, kvalitet och vilket steg den är på. Passar ihop med dokumentärläget (Next 10).
+- [ ] Påsen minns vilka potatisar den gjordes av, och påsens kvalitet (Next 19) räknas från just dem.
+- [ ] Sparning: potatisarna sparas med id, form, sort, kvalitet och steg. Gamla sparningar får potatisar skapade ur sitt lagersaldo.
+- [ ] Prestanda: många potatisar på flera linjer får inte göra spelet segt (samma mesh delas, bara läget ändras).
+- **Klart när:** man kan välja en potatis i lagret, följa den med kameran över bandet och genom varje maskin, och se att det är samma potatis (samma form) hela vägen till påsen.
+
+## Idéer (inte Next-steg)
+Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
+- **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
+
+## Inte med (förslag, Otto bekräftar)
+- Riktiga varumärken, butiker eller logotyper.
+- Köp med riktiga pengar.
+- Mobilstyrning, tills Next 12 är klar.
 
 ## Öppna frågor till Otto
 - Vilken kamera ska vara standard: första- eller tredjeperson?
 - Ska ljud och berättarröst med i dokumentärläget?
-- Balans: priser, tider och hur ofta maskiner går sönder (värdena i prototyp 2 är gissningar).
+- Ska multiplayer komma före export, eller tidigare än Next 11?
 
 ## Logg
 - 2026-12-12: Prototyp 1 (automatisk linje, kameraväxling, dokumentärläge) publicerad som privat artifact.
-- 2026-12-12: Prototyp 2 publicerad: täcker Next 1–4 i en fil (handarbete, maskiner i tre nivåer, haverier, tre linjer, sparning). Spelet heter nu The Potato Game. `prototyp1.html` är den gamla versionen.
+- 2026-12-12: Prototyp 2 publicerad: handarbete, maskiner i tre nivåer, haverier, tre linjer, sparning. Spelet heter nu The Potato Game.
+- 2026-12-12: Next 0 klar: Vite-projekt med koden uppdelad i moduler under `src/`, plus CLAUDE.md för Claude Code.
+- 2026-12-12: Roadmap v2 efter Ottos nya önskemål: träskjulsstart, håll-in-interaktion, ekonomi med inköp, lager och räkningar, kontorsdator, reservdelar, utbyggnad, recept, kartonger och grossister, egen odling och supply chain. Det som fanns i prototyp 2 (maskinnivåer, haverier, fler linjer) byggs vidare inom de nya stegen.
+- 2026-12-12: Otto bestämde: spelet ska vara på engelska, en speldag är ungefär 10 minuter med löpande klocka, och konkurs är ett frivilligt val som avslutar spelet. Spelets texter översatta till engelska.
+- 2026-12-12: Next 1 klar: spelet startar i ett träskjul (plankgolv, sadeltak, glödlampor, skrivbord som kontor) med en kortare linje, och allt handarbete görs genom att hålla in E med en mätare. Fritering: håll för att sänka ned, släpp för att lyfta. Sparningar från prototyp 2 börjar om (sparversion 3).
+- 2026-12-12: Next 2 klar: löpande klocka (Day N, 10 min per dag), potatis köps i paket med bulkrabatt och ligger i ett lager på 100 st, hyra, el, vatten och maskinunderhåll dras vid varje dagsskifte, dagens ekonomi visas på kontoret, och frivillig konkurs med slutskärm. Inköp görs tills vidare direkt vid skrivbordet; Next 3 flyttar det till datorn med leveranstid. Startkassa $60 och 20 potatisar, påspris $4–10 beroende på kvalitet, maskinpriserna halverade.
+- 2026-12-12: Next 3 klar: E vid skrivbordet öppnar kontorsdatorn (SpudOS) med flikarna Purchasing, Storage, Finances, Machine shop och Production. Potatis levereras cirka 45 s efter beställning och maskiner installeras vid stationen cirka 60 s efter köp. Stationspanelen (F) visar bara information. Leveranstider ligger i `DELIVERY` i config.js.
+- 2026-12-12: Next 3b klar: Otto ville ha tre spelarklasser. Worker jobbar 15 % snabbare i fabriken, Manager får 10 % bättre inköps- och försäljningspriser och Farmer får 10 % snabbare odling och billigare frön (förberett till Next 8). Fritering räknas inte som arbete som går snabbare, eftersom det handlar om rätt timing.
+- 2026-12-12: Next 4 klar: varje maskin har 2–3 delar (`parts` i STATIONS, priser i `PARTS`). Vid haveri går en slumpad del sönder och sparas i `G.lines[].st[].broken`. Reparation: håll E för att öppna luckan, håll sedan E för att byta delen, om den finns i lagret. Delar beställs under Purchasing på datorn och levereras efter cirka 30 s.
+- 2026-12-12: Next 4b klar (Ottos feedback): mindre potatis, lägre band, spärr före varje station, start utan band med hyllor och bärande (Q), korg och trälåda som bärredskap, transportband att köpa per linje. Äldre sparningar behåller sitt band.
+- 2026-12-12: Next 5 klar: tre lokaler i `PREMISES` (Wooden shed, Workshop $600 med 2 linjer och plåtväggar, Factory hall $3000 med 3 långa linjer och betonggolv). Flytten görs i Machine shop på datorn; spelet sparar och laddar om i den nya lokalen. Maskiner, band och linjer följer med, och varor i produktion blir potatis igen. Nästa mål visas i målrutan.
+- 2026-12-12: Next 6 klar: recept = potatissort (Russet, Yukon Gold, Sweet potato) + snitt (regular, thin, crinkle) + fritering (regular, kettle) + krydda (8) + påse (regular, maxi). Varje del ger en värdefaktor och påverkar tiden på sin station. Varje linje väljer recept i Production-fliken, recept köps i receptbutiken, och efter 60 sålda påsar öppnar testköket där man kombinerar kända delar och får marknadens betyg. Potatis köps per sort. Krydd-lager skjuts till Next 9.
+- 2026-12-12: Next 7 klar: packbord bredvid lådan (håll E för att packa 12 påsar av samma recept), kartongmaskin per linje ($250), lådan kan sättas i läge "Keep for cartons" så att lastbilen låter den vara. Ny flik Wholesale: grossister ger erbjudanden med recept, antal och sista dag; man accepterar, packar och levererar via datorn och får betalt vid leverans. Rykte 0–100: +4 per leverans i tid, −12 per missad, och bättre rykte ger bättre pris och större ordrar. Värden i `CARTON` och `WHOLESALE`.
+- 2026-12-12: Next 7b klar: tre sparplatser på startskärmen (`SLOTS`, `slotKey` i config.js). Aktiv plats sparas i `potatogame-slot`, och plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar.
+- 2026-12-12: Next 7c klar: varor är fria föremål. Q plockar upp, G lägger ned (bord eller golv), handarbete tar varan ur handen. Lösa föremål på golvet sparas inte än, de försvinner vid omladdning.
+- 2026-12-12: Next 7c: Otto valde att behålla borden men göra dem tydligare (blå IN- och grön OUT-skylt, tydligare prompter).
+- 2026-12-12: Next 9 klar: fliken Supply chain med kontorsnivåer, leverantörer, kontrakt, prognos och inköpsregler. Kryddlager är fortfarande inte byggt.
+- 2026-12-12: Next 8 klar: fält utanför ytterdörren (farm.js), sätt och skörda med håll E, sätt- och skördemaskin, sättpotatis per sort och Farmer-bonus.
+- 2026-12-12: Next 7c ändrad efter Ottos önskemål: Q plockar upp och lägger ned, E bearbetar det som ligger på bänken. G-tangenten är borttagen.
+- 2026-12-12: Next 12 klar: fliken Export med lastbilar, fem marknader, dagens favoritrecept och betalning vid framkomst (`EXPORT` i config.js).
+- 2026-12-12: Next 7d klar: fysiskt lager med säckar, pallar och hyllställ längs bakväggen. `PLACE.storage` är ersatt av `storageCap()` och lokalerna har `slots`.
+- 2026-12-12: Next 7e klar: trängre skjul med linjen mot bakväggen, lastport, lager vid framväggen och rekvisita (`buildShedProps` i world.js).
+- 2026-12-12: Next 7e: nytt ljus i skjulet (`lights` i engine.js tonar mellan inne och ute). Next 14 research tree inlagt i roadmapen på Ottos begäran, inte byggt.
+- 2026-12-12: Next 7f: skjulet och rekvisitan är nu Blender-modeller (`public/models/shed.glb`, `shed_props.glb`) som laddas i `src/models.js`. De procedurella delarna finns kvar som reserv och krockrutorna är oförändrade.
+- 2026-12-12: Next 7f: alla sju stationsmaskiner (washer, peeler, slicer, fryer, seasoner, bagger, van) är Blender-modeller. Luckan styrs av klippet HatchOpen, Run går i maskinens takt och trasig del lyser via materialet Part_<id>.
+- 2026-12-12: Next 15 förbrukning (krydda och frityrolja) inlagt i roadmapen på Ottos begäran, inte byggt.
+- 2026-12-12: Next 7f: potatisarna har tio Blender-former (`potatoes.glb`, slumpas per potatis, även i lagret) och spelaren är klassfiguren från `players.glb` (Worker, Manager, Farmer). Trattarna i tvätt, skalare och skärare är ihåliga.
+- 2026-12-12: Ljuset i skjulet omgjort för Blender-modellerna: varmt miljöljus (PMREM i engine.js), glödlampor som spotlights med mjuka skuggor och snett dagsljus genom bakväggens fönster.
+- 2026-12-12: Next 13 klar: handkontroll i `src/gamepad.js`. Knapparna skickar samma tangenthändelser som tangentbordet (✕ = E, □ = Q, △ = F, ○ = Esc, R3/pekplatta = V, Create = T), spakarna ger analog gång och kamera, styrkorset styr menyerna och L1/R1 byter flik. Prompter visar DualSense-symboler när kontrollen används. Vibration vid haveri och såld påse. Inställningar i `PAD` i config.js.
+- 2026-12-13: Next 16 marknad med utbud och efterfrågan inlagt i roadmapen på Ottos begäran, inte byggt.
+- 2026-12-13: Next 14 omskriven på Ottos begäran: erfarenhet per färdighet från att göra saker (learn by doing), nivåer ger poäng till trädet på datorn. Inte byggt.
+- 2026-12-13: Next 14 klar: färdigheter med XP per steg (`src/skills.js`, `SKILLS`, `SKILL` och `SKILL_TREE` i config.js). Ny flik Skills på datorn. Receptbutiken är ersatt av trädet: ett recept är ditt när alla delar är upplåsta. Gamla sparningar får noder för de recept de redan äger.
+- 2026-12-13: Next 15 klar: kryddbehållare per kryddtrumma (en portion per påse, fylls med håll E), frityrolja som slits och sänker kvaliteten, byts eller filtreras med håll E. Krydda, olja och filter köps under Purchasing. Värden i `CONSUME` i config.js. Automatisk påfyllning är kvar till senare.
+- 2026-12-13: Next 16 klar: marknaden i `src/market.js` och `MARKET` i config.js. Efterfrågan 1 500 påsar om dagen för Classic (mindre för dyrare recept), priset faller först när man säljer mer än så och hämtar sig på ungefär en dag. Gäller skåpbilen, grossister och export (egen efterfrågan per land). Ny flik Market med diagram över sålda påsar mot efterfrågan och priset per dag.
+- 2026-12-13: Next 17 köpare och säljavtal inlagt i roadmapen på Ottos begäran, inte byggt.
+- 2026-12-13: Next 18 säsonger och väder och Next 19 kvalitetsnivåer inlagda i roadmapen på Ottos begäran, inte byggda.
+- 2026-12-13: Next 19 klar (byggd före 17 och 18, eftersom köparna behöver nivåerna): kvalitet i procent per påse i `src/quality.js` och `QUALITY` i config.js. Fyra delar: hantering, maskiner, färdigheter och recept. Start för hand ger runt 10 %. Nivå 1–10 syns på HUD:en, i fliken Production och på kartongerna, och priset går från 80 % till 135 %. Kartonger sparas per nivå. Köparnas krav kommer i Next 17.
+- 2026-12-13: Next 17 klar: sju köpare i `BUYERS` (från hörnbutik till restaurangkoncern) med kvalitetskrav, pris, volym och recept. Ny flik Buyers där man väljer vem skåpbilen säljer till, skriver 7-dagarsavtal (vanliga eller exklusiva) och anlitar en säljagent. Logik i `src/sales.js`, värden i `SALES`. Grossisternas kartongordrar finns kvar som förut.
+- 2026-12-13: Next 18 klar: fyra säsonger à 3 speldagar i `src/season.js` och `SEASON` i config.js. Potatispriset följer skörden (−20 % på hösten, +25 % på våren, dålig skörd vissa år), efterfrågan på chips toppar på sommaren och helger, vädret styr växtfarten på fältet och på vintern går det inte att sätta potatis. Regn och snö syns utomhus (`src/weather.js`) och dagsljuset genom fönstren följer vädret. HUD:en visar säsong och väder, prognosen ligger under Supply chain.
+- 2026-12-13: Next 20 köra ut och sälja inlagt i roadmapen på Ottos begäran, inte byggt.
+- 2026-12-13: Fix efter Ottos test: spelet laggade av 15 skuggkastande ljus och 26 ljus totalt. Lamporna vid stationerna kastar inte längre egna skuggor och punktljusen är borta, skuggorna ritas varannan bildruta med billigare filter, upplösningen är högst 1,5× och sänks automatiskt om bildfrekvensen är under 40. Startskärmen är omgjord i tre steg (sparplats, klass, kamera) med en tydlig startknapp, och klassen kan ändras tills man trycker Start.
+- 2026-12-13: Startmenyn har nu Continue, New game och Load game (Ottos önskemål). New game väljer sparplats (en använd plats ersätts efter en extra bekräftelse) och sedan klass och kamera. Load game listar sparade företag och kan ta bort dem.
+- 2026-12-13: Next 21 handverktyg (skärmaskin, vevad skalare, flera frityrkorgar, vevad kryddslunga) inlagt i roadmapen på Ottos begäran.
+- 2026-12-13: Next 21 utvecklad med Otto: verktyg per station med priser och satsstorlek, vevning i takt, slitage och byte, och verktygen är valfria.
+- 2026-12-13: Bära (Ottos önskemål): korgen och trälådan syns i händerna med potatisarna i. Nya ryggsäckar (`BACKPACKS` i config.js: +5, +10, +20) köps under Purchasing och går att kombinera med korg eller låda. Det som inte får plats i händerna ligger i ryggsäcken.
+- 2026-12-13: Kamera och handarbete (Ottos önskemål): first person-kameran skakar inte längre när man arbetar. Bänkarna har synliga verktyg (`src/benchfx.js`): skalaren drar längs potatisen som vrids, kniven hackar och skivorna läggs upp, ny detaljerad fritös med trådkorg som sänks i oljan, rattar, termometer och lampa, och kryddströaren skakas över en öppen skål där chipsen vänds.
+- 2026-12-13: Next 21 klart (Otto: "Kör next 21"). Handverktyg per station (`TOOLS`, `CRANK` i config.js) köps under Machine shop: tvättbalja (3 potatisar per Q), vevad skalslunga och kryddslunga (3 åt gången), skärmaskin med spak (2, +5 % kvalitet), våg och handsvets (2 påsar) och upp till två extra frityrkorgar som lyfts var för sig med Q. Man trycker E i takt med en mätare, verktygen slits och får nya delar på datorn. Logik i logic.js (crank, finishBatch, fryQ), modeller och animering i benchfx.js.
+- 2026-12-13: Ottos önskemål efter Next 21:
+  - Packbordet steg för steg: vik kartongen, en påse i taget, stäng flikarna och tejpa (håll eller tryck E).
+  - Kamerasväng i tredjeperson: L1 + höger spak, eller C + mus.
+  - Uppe till höger finns nu en räknare för vad man bär och laddningsstaplar för beställningar.
+  - Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) levereras som paket till kontoret och plockas upp med Q.
+  - Ny layout för handkontrollen: R2 plockar upp, L2 utför, ✕ interagerar, ◯ backar och □ hoppar (mellanslag på tangentbordet).
+- 2026-12-13: Startmenyn går att styra med DualSense. Vänster spak och styrkorset flyttar markeringen, som syns tydligt. ✕ väljer, ◯ backar och Options startar, och knapptips visas.
+- 2026-12-13: L2 och R2 har bytt plats (Otto): L2 plockar upp och lägger ned, R2 utför.
+- 2026-12-13: Första bordet är nu kontrollstationen (Otto). Håll E så vägs och kontrolleras en potatis i taget, och dåliga potatisar (`INSPECT.bad` 10 %) kastas i hinken REJECTS (`G.stock.rejects`, kan bli djurfoder senare). Bra potatisar läggs på brickan med +4 % kvalitet. Q tar de kontrollerade. En okontrollerad potatis ur lagret kan vara dålig och ger då sämre kvalitet.
+- 2026-12-13: Bärutrustningen går att köpa nivå för nivå (Otto): korg och trälåda och alla tre ryggsäckar har egna rader i inköpsfliken (Owned / On its way / At the office / Buy). Tidigare stoppades nästa nivå så länge en beställning väntade vid kontoret.
+- 2026-12-13: Påsbordet för hand är interaktivt (Otto). Håll E i fyra steg: ta en påse från högen och veckla ut den på vågen, skopa i chipsen (tre skopor), väg påsen och vik och svetsa toppen. Prompten visar steget (1/4–4/4), och allt står still där man släpper E.
+- 2026-12-13: Taktmätaren är omgjord (Otto). Strecket pendlar fram och tillbaka (`CRANK.sweep` 0,75 s per väg) och man trycker E när det är i det gröna fältet, med en träff per väg. Takten är lugnare men lika mycket arbete blir gjort per träff. Hur nära mitten man träffar ger satsen kvalitet, från `CRANK.missQ` till `hitQ`.
+- 2026-12-13: Fritösen har en mätare från rått till bränt med ett grönt fält (`FRY_ZONE` ±0,6 s). Den som släpper E i det gröna får bäst chips.
+- 2026-12-13: Varje potatis har en egen kvalitet, 0–100 % (`itemPct`, `POTATO_SPREAD` ±8 %). Den visas när man tar upp något, i prompten och per vara i bärrutan uppe till höger. Man sorterar själv: Q på en bänk lägger den bästa först, och Q på golvet släpper den sämsta först.
+- 2026-12-13: Det syns tydligare att kartongerna säljs via kontorsdatorn: en skylt vid kartongstapeln, en rad vid packbordet och ett tips när en kartong är packad.
+- 2026-12-13: Okontrollerade potatisar kan kontrolleras i efterhand (Otto): Q (L1) vid kontrollbordet lägger tillbaka dem på bänken (`s.back`), och håll E för att kontrollera dem först.
+- 2026-12-13: Upplockning och nedläggning är uppdelade på handkontrollen (Otto). L2 tar bara upp och L1 lägger bara ned. Håll L1 och rör höger spak för att svänga kameran i tredjeperson. Släpps L1 utan att spaken rörts räknas det som lägg ned. Q på tangentbordet gör båda.
+- 2026-12-13: Man plockar upp exakt det man tittar på: en gul ring visar föremålet (`session.look`), och prompten visar vad det är och dess kvalitet. Vid stationer med "ta alla" gäller det som förut.
+- 2026-12-13: I förstaperson syns händerna och korgen/lådan nere till höger i bild, med varorna i. Kameravalet i startmenyn är borttaget: spelet startar i förstaperson, och V eller R3 byter.
+- 2026-12-13: Ny knappdelning att testa (Otto). L2 sköter stationerna som förut: ta upp, lägga ned och ta alla. L1 plockar upp det man tittar på, och om man inte tittar på något lägger den ned den sämsta varan där man tittar på golvet (`session.aim`). Vid kontrollbordet lägger L1 tillbaka okontrollerade potatisar. L2 och Q gör det också, men bara med potatisar som inte nyss tagits ur säcken (`it.fresh`), så att man fortfarande kan ta flera i rad.
+- 2026-12-13: Kamerasvängen i tredjeperson ligger nu på R1 + höger spak (Otto). L1 plockar bara upp eller lägger ned det man tittar på.
+- 2026-12-13: Chipsen byter utseende vid varje station (Otto). Skivorna är blanka och platta. Efter fritösen blir de gyllene, böjda chips i en hög (fritösfärgen räknas nu om från sRGB och blir djupare). Efter kryddningen syns kryddkorn i smakens färg. På kryddbänken hoppar och vänds varje chips för sig. På påsbordet tas chipsen ett i taget och läggs synligt i påsen i stället för att högen krymper och ser mosad ut.
+- 2026-12-13: Potatozon.com (gren potatozon): kontorsdatorn omgjord efter Ottos genomgång flik för flik. Flikar Ordering (Supplies/Equipment/Deliveries), Inventory, Factory, Production, R&D (färdigheter, forskningsträd som grenar, recept, testkök), Sales (Daily Sales/Orders/Export), Supply chain, Farm, Finances. Grön CRT-stil. Esc/Options-meny för sparning. Marknaden: köparnas lager säljs av över några dagar (MARKET.shelf), prisdiagram i realtid. Aktiva ordrar i HUD med nedräkning och varning.
+- 2026-12-13: lager-hamtning (Otto): potatisarna hämtas med Q från lagret längs väggen och läggs på vågbänken (ingen säck vid intaget, bänken rymmer INSPECT.bench = 12), ingen osynlig vägg längs linjerna (kollision bara på bord, maskiner, låda och band). Maskinerna kostar tusentals dollar (MACHINE_PRICE 40, band 4 000, packare 3 500). Handverktygen har en bättre variant var (TOOLS.up). Fritösens korgar går ned tillsammans med samma tid.
+- 2026-12-13: arbetsytor (Otto): IN-yta till vänster och OUT-yta till höger om varje handarbetsbänk, köps i nivåer under Ordering → Equipment (SURFACES i config). IN matar bänken själv när den är ledig, de färdiga hamnar på OUT-plåten. Kontrollbordet: bänken och brickan växer med samma ytor. Låtsaspotatisarna på kontrollbordet är borttagna.
+- 2026-12-14: skrivbord (Otto): kontorsdatorn är en Blender-modell (tools/blender/models/desk.py → public/models/desk.glb): träskrivbord med lådor, beige CRT-dator med grön Potatozon-skärm, tangentbord, mus, lampa, mugg och papper, stolen ställd åt sidan. Recepttips: när man låser upp en receptdel säger spelet vilka delar som saknas för standardreceptet (t.ex. Sharp Salt & Vinegar = Yukon Gold + Thin cut + Salt & vinegar), Production visar upplåsta smaker som inte ingår i något recept än, och R&D-noderna visar "Part of".
+- 2026-12-14: gång bakom linjen (Otto): i träskjulet står linjen nu på z -2,0 i stället för -2,95, så det blir en ca 1,5 m bred gång mellan stationerna och bakväggen.
+- 2026-12-14: recept-upptack (Otto): recepten upptäcks i stället för att låsas upp. Varje linje ställs in del för del under Production (potatis, snitt, fritering, krydda, påse). Smaken kommer från det som ligger i kryddtrumman: är den valda kryddan slut fylls trumman med den man har mest av, och en tom trumma ger osaltade chips (Unsalted, säljs alltid men billigare). En ny kombination blir ett upptäckt recept med namn av delarna (t.ex. "Crinkle Cut Paprika"), de kända recepten i RECIPES visas som ??? i receptboken (R&D) tills man gör dem. Demand-grafen under Sales visas först när man sålt en påse av receptet. Testköket är borttaget.
+- 2026-12-14: lasthylla (Otto): en hylla för färdiga påsar framför linjen, mellan påsningen och lådan (BAG_SHELF i config, 24 påsar). Q ställer påsarna man bär på hyllan, Q med tomma händer tar dem igen. Påsarna sparas (G.lines[].shelf) och syns på hyllplanen, så man kan vänta med att sälja. Roadmapen har fått Next 22 Ost-index och Next 23 Riktigt skill tree med noder (Ottos idéer).
+- 2026-12-14: efterfragan (Otto): efterfrågan räknas fram ur en tabell (DEMAND i config) i stället för ur priset. Varje del har en andel köpare (smak, snitt, fritering, sort, påse) som multipliceras, kända recept får +50 %, och korsningar i DEMAND.pairs (t.ex. crinkle + paprika, thin + kettle, sweet + bara salt) gör kombinationer bättre eller sämre. Receptboken visar tabellen "What people want" och efterfrågan per recept, Production visar den för linjens recept.
+- 2026-12-14: sorter-leverantorer (Otto): potatissorterna ligger inte i trädet längre. De låses upp med sålda påsar, rykte och kontrollerade potatisar, där varje sort har ett huvudkrav och två mindre (VARIETY_UNLOCK: Yukon främst kontrollerade, Sweet främst rykte). Framstegen visas under R&D → New potatoes. Leverantörerna låses upp med total försäljning och rykte (SUPPLIERS[].need). Två nya specialister: Golden Valley Farms (billigare Yukon) och Sunbelt Imports (billigare sweet potato).
+- 2026-12-14: pase-design (Otto): chipspåsen är en riktig kuddpåse med svetsade kanter (src/bags.js) i stället för en låda. Varje recept får ett eget tryck: smaken ger färgen, snittet ger mönstret (prickar, ränder, sicksack), och påsen säger smak och snitt (t.ex. PAPRIKA / CRINKLE CUT). Kettle, sort och maxi syns som märken, baksidan har namnet och en innehållsruta.
+- 2026-12-14: lager-hylla-saljbord (Otto): potatisarna i lagret har samma storlek som de man bär (säcken är högre och pallbacken djupare så att högarna får plats). Påshyllan står mot framväggen på den främsta linjen (bagShelfZ i config). Säljlådan är nu ett öppet säljbord med låg kant så att man ser påsarna, och texterna säger sales table.
+- 2026-12-14: Roadmap (Otto): Next 22 utökat från Ost-index till Råvaruindex, med eget index för potatis och för varje krydda som styr både inköpspris och chipsens säljpris. Nytt Next 24 Kryddlager och förråd (kryddhyllor och ett extra förrådsrum).
+- 2026-12-14: Roadmap (Otto): nytt Next 25 Världshändelser och nyheter (torka, fast lastskepp m.m. som flyttar index och efterfrågan, nyhetssida på datorn, förvarning med uppgraderat kontor).
+
+- 2026-12-14: Roadmap (Otto): nytt Next 26 Fler produkter av potatisen (pommes frites, destilleri, fler idéer).
+- 2026-12-14: Next 22 klar: råvaruindex. Potatisen och varje krydda har ett eget index runt 100 (src/rawindex.js, värden i `RAW_INDEX`), räknat ur speldagen med mjuk slumpkurva och säsong, så det sparas inte och är lika för alla spelare. Potatisindexet ersätter säsongsfaktorn i potatispriset. Inköpspriset följer indexet, och chipsens säljpris följer potatisindexet (alla chips) och kryddans index (chipsen med den kryddan). Index syns i Potatozon-huvudet, under Sales → Index som grafer och vid köpknapparna. Ny krydda Cheese (FLAVORS index 9, R&D-nod f9), ost-indexet svänger mest. FLAVORS har nu id-fält.
+- 2026-12-14: Next 25 klar: världshändelser (src/events.js, EVENTS i config) räknas fram ur speldagen, byggs upp, toppar och klingar av, och flyttar råvaruindexen (Next 22), efterfrågan och leveranstider. Nyhetssidan Spud News är en egen flik på datorn, nya nyheter visas som notis och i en ruta i HUD. Nyhetsabonnemang under Ordering → Equipment: Spud News Insider (1 dags förvarning) och Market analyst (3 dagar, med hur mycket priserna rör sig).
+- 2026-12-14: Next 24 klar: kryddan står som burkar i smakens färg (en burk = 10 portioner) på kryddhyllor längs framväggen (src/storeroom.js, SPICE_RACKS/SPICE_JAR i config). Man börjar med en liten hylla (10 burkar) och köper fler under Ordering → Equipment; kryddbeställningar spärras när hyllorna är fulla. Q vid hyllan tar en burk (Q igen byter smak, efter sista ställs den tillbaka), håll E vid kryddtrumman häller i den; burken sparas på spelaren. Förrådsrummet (ANNEX: $450, hyra $20/dag) byggs bakom en dörr i högra gaveln och ger 3 platser till för potatisförvaring och 4 för kryddhyllor; det följer med vid flytt. Inventory visar vad som ligger var. Dörrhålet skärs ur skjulets väggar med clipping-plan (clipShell i world.js).
+- 2026-12-14: Next 23 klar: forskningsträdet i R&D är en graf (src/tree.js) med noder som rutor och böjda linjer mellan dem. Panorera genom att dra, zooma med hjulet eller +/−/Fit; handkontrollen flyttar mellan noderna med styrkorset, panorerar med höger spak och zoomar med L2/R2. Noderna är låsta (grå), kan låsas upp (lyser) eller upplåsta (fyllda); första klicket väljer, andra låser upp. Grenarna kräver föräldern (t.ex. Crinkle cut efter Thin cut). Upptäckta recept är egna noder under delarna, kopplade med streckade linjer till snitt, krydda, sort, fritering och påse; okända kända recept syns som ??? med sin bonus. Bonusar i DISCOVERY (extra poäng i G.bonusPts, pengar, högre pris) och en poäng var femte upptäckt. Placeringen i TREE_MAP.
+- 2026-12-14: Next 26 klar: varje linje gör en produkt (`G.lines[].product`): chips, Frozen fries eller Potato vodka. Produkten väljs under Production när linjen är tom, och stationerna får nya namn och steg (`PRODUCTS` i config, src/products.js). Pommes frites: stavskärning, förfritering (kortare ideal), frysning, 2,5 kg-påsar till restauranger. Vodka: kokning och mos, jäskar på fritösens plats (fyll med upp till 12 hinkar, håll E för att försegla, jäser 2 speldagar och sparas i `st[3].tank`), destillering, buteljering. Fries låses upp i R&D (Slicing 3), vodka i R&D (Frying 4) plus bränneritillstånd för $2 500 under Production. Båda har egen marknad (600 påsar och 120 flaskor per dag), egna köpare utanför chipsköparna, följer potatisindexet men inte chipsnyheterna. Egna 3D-föremål i src/productfx.js. Stationerna använder ännu chipsens maskinmodeller.
+- 2026-12-15: Roadmap (Otto): nytt Next 27 Framtidsmaskiner (Hi-Tech-nivå efter Industrial för alla stationer, t.ex. laserskärare, som tar fler potatisar åt gången).
+- 2026-12-15: Försäljning vid skjulet (Otto): säljbordet är en disk där kunder kommer in genom lastporten, köar bakom bordet och köper 1–3 påsar själva (src/customers.js, WALKIN i config). Bättre kvalitet på påsarna ger tätare kunder; inga kunder när bordet är satt till Keep for cartons. Skåpbilen står längre åt höger i porten så att kön får plats. Kartonger utan order kan säljas under Sales → Orders till bensinmackar och restauranger (LOOSE_CARTON: lägre pris än en order, 6 kartonger per speldag, sämsta först). Den grå lådan ovanför säljbordet är borttagen.
+- 2026-12-15: Daglig autosparning: vid varje ny speldag (efter hyran) sparas en kopia under `potatogame-…-auto`. Load game visar de tre senaste dagarna under varje plats med dag, kassa och hur många dagar bakåt. Blir lagringen full sparas färre dagar. Radering, ny start och konkurs rensar platsens autosparningar.
+- 2026-12-15: Roadmap (Otto): nytt Next 28 Spårbara potatisar på bandet (varje potatis är samma föremål från lagret, genom maskinerna och till påsen, och kameran kan följa den).

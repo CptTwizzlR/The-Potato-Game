@@ -1,0 +1,220 @@
+// Next 13: handkontroll via Gamepad API, i första hand PS5 DualSense (standardmappning).
+// Knapparna översätts till samma tangenthändelser som tangentbordet, så att spelet bara har en väg
+// in (input.js och act()). Spakarna ger analog gång och kameravy. I menyer flyttar styrkorset fokus.
+import { session, G } from './state.js';
+import { P, orbit } from './player.js';
+import { lines } from './world.js';
+import { clamp } from './engine.js';
+import { PAD } from './config.js';
+import { treePad, treeFocus } from './tree.js';
+
+// Standardmappning (W3C): 0 kryss, 1 cirkel, 2 fyrkant, 3 triangel, 4 L1, 5 R1, 6 L2, 7 R2,
+// 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
+const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
+// knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
+// ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L1 tar eller lägger det man tittar på.
+const GAME_KEYS = { r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+
+export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
+const prev = [];
+let focusEl = null, lastBroken = 0, lastSold = null;
+
+const dz = (v) => (Math.abs(v) < PAD.deadzone ? 0 : (v - Math.sign(v) * PAD.deadzone) / (1 - PAD.deadzone));
+const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
+
+addEventListener('gamepadconnected', (e) => { pad.index = e.gamepad.index; });
+addEventListener('gamepaddisconnected', (e) => { if (pad.index === e.gamepad.index) { pad.index = null; setActive(false); } });
+// tangentbord eller mus tar tillbaka tangentikonerna
+addEventListener('keydown', (e) => { if (e.isTrusted) setActive(false); });
+addEventListener('mousemove', (e) => { if (e.isTrusted && (Math.abs(e.movementX) + Math.abs(e.movementY) > 4)) setActive(false); });
+
+function setActive(on) {
+  if (pad.active === on) return;
+  pad.active = on;
+  document.body.classList.toggle('pad', on);
+  if (!on) setFocus(null);
+}
+
+function getPad() {
+  const list = navigator.getGamepads ? navigator.getGamepads() : [];
+  if (pad.index !== null && list[pad.index]) return list[pad.index];
+  for (const g of list) if (g && g.mapping === 'standard') { pad.index = g.index; return g; }
+  for (const g of list) if (g) { pad.index = g.index; return g; }
+  return null;
+}
+
+// ---------- menyer: styrkorset flyttar fokus mellan knappar, kryss klickar ----------
+const menuOpen = () => !session.started || !!session.panel;
+function menuRoot() {
+  if (!session.started) return document.getElementById('start');
+  return document.getElementById('panel');
+}
+function focusables() {
+  const root = menuRoot();
+  if (!root) return [];
+  return [...root.querySelectorAll('button, input, select, [data-a]')].filter((el) => !el.disabled && el.offsetParent !== null);
+}
+// panelerna ritas om med innerHTML, så fokus sparas som en signatur och letas upp igen
+const sigOf = (el) => [el.id, el.dataset.a, el.dataset.t, el.dataset.v, el.dataset.l, el.dataset.k, el.dataset.c, el.textContent.trim().slice(0, 24)].join('|');
+let focusSig = null;
+function refocus() {
+  if (!focusEl || focusEl.isConnected || !focusSig) return;
+  const el = focusables().find((e) => sigOf(e) === focusSig);
+  focusEl = null; if (el) setFocus(el);
+}
+function setFocus(el) {
+  if (focusEl) focusEl.classList.remove('padfocus');
+  focusEl = el; focusSig = el ? sigOf(el) : null;
+  if (!el) return;
+  el.classList.add('padfocus'); el.focus({ preventScroll: true });
+  if (el.dataset.a === 'tnode') { el.closest('.tview').scrollIntoView({ block: 'nearest' }); treeFocus(el); } // Next 23: trädet panoreras i stället för att scrollas
+  else el.scrollIntoView({ block: 'nearest' });
+}
+// närmaste knapp i en riktning, mätt från mitten av den som har fokus
+function moveFocus(dx, dy) {
+  const els = focusables();
+  if (!els.length) return;
+  if (!focusEl || !els.includes(focusEl)) { setFocus(els.find((el) => el.id !== 'x') || els[0]); return; } // börja i innehållet, inte på Close
+  const r = focusEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let best = null, bd = Infinity;
+  for (const el of els) {
+    if (el === focusEl) continue;
+    const q = el.getBoundingClientRect(), x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy;
+    const along = x * dx + y * dy, across = Math.abs(x * dy - y * dx);
+    if (along <= 2) continue;
+    const d = along + across * 2.5;
+    if (d < bd) { bd = d; best = el; }
+  }
+  if (best) setFocus(best);
+}
+// Vänster spak flyttar också fokus, med en kort paus innan det upprepas (som styrkorset hållet).
+let stickDir = null, stickT = 0;
+function stickNav(gp, dt) {
+  const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
+  const dir = Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
+  if (dir !== stickDir) { stickDir = dir; stickT = 0.38; return dir; }
+  if (!dir) return null;
+  stickT -= dt;
+  if (stickT <= 0) { stickT = 0.16; return dir; }
+  return null;
+}
+// Det som får fokus först: huvudknappen i startmenyn, annars första knappen som inte är Back eller Close.
+function defaultFocus() {
+  const els = focusables(), go = document.getElementById('goBtn');
+  const main = els.find((el) => el.classList.contains('main'));
+  if (main) return main;
+  const cls = document.getElementById('classPick');
+  if (!session.started && els.includes(go) && !(cls && cls.offsetParent && cls.querySelector('button'))) return go; // Fortsätt: rakt på Start
+  return els.find((el) => el.id !== 'x' && !el.classList.contains('back') && el.tagName !== 'SUMMARY') || els[0];
+}
+function menuButtons(down, gp, dt) {
+  refocus();
+  const sd = stickNav(gp, dt);
+  if (sd) down[sd] = true;
+  // startskärmen byter innehåll när man väljer: ge fokus till något direkt så att markeringen alltid syns
+  if (pad.active && (!focusEl || !focusEl.isConnected || !focusables().includes(focusEl))) { const d = defaultFocus(); if (d) setFocus(d); }
+  if (down.up) moveFocus(0, -1);
+  if (down.down) moveFocus(0, 1);
+  if (down.left) moveFocus(-1, 0);
+  if (down.right) moveFocus(1, 0);
+  if (down.cross) { if (!focusEl || !focusables().includes(focusEl)) moveFocus(0, 1); else focusEl.click(); }
+  if (down.circle && session.panel) key('keydown', 'Escape');
+  if (session.started && down.options && !session.panel) key('keydown', 'Escape'); // Options i spelet öppnar menyn
+  if (!session.started) {
+    // ◯ backar ett steg i startmenyn, Options startar direkt när Start-knappen syns
+    if (down.circle) { const bk = document.querySelector('#slotPick .back'); if (bk) { bk.click(); setFocus(null); } }
+    const go = document.getElementById('goBtn');
+    if (down.options && go && go.offsetParent && !go.disabled) go.click();
+  }
+  // L1/R1 byter flik på kontorsdatorn
+  if (down.l1 || down.r1) {
+    const tabs = [...document.querySelectorAll('#pBody .tabs button')];
+    const i = tabs.findIndex((t) => t.classList.contains('on'));
+    if (tabs.length) { const n = tabs[(i + (down.r1 ? 1 : tabs.length - 1)) % tabs.length]; n.click(); setFocus(null); }
+  }
+  // höger spak scrollar panelen
+  const sy = dz(gp.axes[3] || 0);
+  // Next 23: står fokus i trädet panorerar höger spak trädet och L2/R2 zoomar
+  const inTree = !!(focusEl && focusEl.isConnected && focusEl.closest('.tview'));
+  const tr = (i) => (gp.buttons[i] ? gp.buttons[i].value || 0 : 0);
+  if (treePad(dz(gp.axes[2] || 0), sy, tr(B.r2), tr(B.l2), dt, inTree)) return;
+  // på datorn är det .pcBody som skrollar, panelen själv har overflow hidden
+  if (sy && session.panel) (document.querySelector('#pBody .pcBody') || document.getElementById('panel')).scrollBy(0, sy * 14);
+}
+
+// ---------- vibration vid haveri och såld påse ----------
+export function rumble(strong, weak, ms) {
+  const gp = getPad();
+  const act = gp && gp.vibrationActuator;
+  if (!pad.active || !act || !act.playEffect) return;
+  act.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }).catch(() => {});
+}
+function watchEvents() {
+  let broken = 0;
+  for (const l of lines) if (l) for (const s of l.st) if (s.broken) broken++;
+  if (broken > lastBroken) rumble(0.8, 0.4, 350);
+  lastBroken = broken;
+  if (lastSold !== null && G.sold > lastSold) rumble(0, 0.35, 120);
+  lastSold = G.sold;
+}
+
+// Anropas varje bildruta från main.js.
+export function pollGamepad(dt) {
+  const gp = getPad();
+  pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
+  if (!gp) return;
+  const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const now = {}, down = {}, up = {};
+  for (const [n, i] of Object.entries(B)) {
+    now[n] = bt(i); down[n] = now[n] && !prev[i]; up[n] = !now[n] && prev[i];
+  }
+  const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+  if (Object.values(now).some(Boolean) || lx || ly || rx || ry) setActive(true);
+
+  if (menuOpen()) {
+    // släpp en hållen E om en meny öppnas mitt i
+    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && code === 'KeyE') key('keyup', code);
+    menuButtons(down, gp, dt);
+  } else {
+    setFocus(null);
+    for (const [n, code] of Object.entries(GAME_KEYS)) {
+      if (down[n]) key('keydown', code);
+      if (up[n]) key('keyup', code);
+    }
+    if (session.mode !== 'tour') {
+      pad.mx = lx; pad.mz = -ly;
+      pad.run = now.l3; // L3 springer
+      const inv = PAD.invertY ? -1 : 1;
+      // L1 plockar upp eller lägger ned det man tittar på (Otto). Håll R1 och rör höger spak för att svänga kameran i tredjeperson.
+      if (down.l1) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); }
+      if (down.left || down.right) { const c = down.right ? 'PadNext' : 'PadPrev'; key('keydown', c); key('keyup', c); } // d-paden ◀ ▶ stegar mellan valen vid stationen (snitt, krydda), Otto
+      orbit.pad = now.r1 && session.mode === 'tp';
+      if (orbit.pad) { // R1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
+        orbit.yaw -= rx * PAD.lookSpeed * dt;
+        orbit.pitch = clamp(orbit.pitch - ry * PAD.lookSpeed * 0.7 * dt * inv, -0.9, 0.8);
+      } else {
+        P.yaw -= rx * PAD.lookSpeed * dt;
+        P.pitch = clamp(P.pitch - ry * PAD.lookSpeed * 0.7 * dt * inv, -1.3, 1.2);
+      }
+    }
+  }
+  for (const i of Object.values(B)) prev[i] = bt(i);
+  if (session.started) watchEvents();
+}
+
+// Knappsymboler: DualSense när kontrollen används, annars tangenter.
+const GLYPH = {
+  D: '<i class="ps l1">L1</i>',
+  E: '<i class="ps r2">R2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps l2">L2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
+};
+export function glyphs(html) {
+  if (!pad.active || !html) return html;
+  return html
+    .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
+    .replace(/<b>Q<\/b> (pick up the|put the [^<]* on the floor)/g, (m, v) => `<b>${GLYPH.D}</b> ${v}`) // golvet, det man tittar på, är L1
+    .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
+    .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>') // stegningen vid stationerna
+    .replace(/<b>1<\/b> and <b>2<\/b>/g, '<i class="ps">◀</i> and <i class="ps">▶</i>')
+    .replace(/\bF info\b/g, `${GLYPH.F} info`)
+    .replace(/\bE or Esc closes\b/g, `${GLYPH.Esc} closes`);
+}

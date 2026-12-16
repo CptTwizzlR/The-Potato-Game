@@ -1,0 +1,154 @@
+// Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
+// G får bara ändras via act() i logic.js.
+import { STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
+
+// crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
+export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
+// Next 15: kryddbehållaren (hop) i kryddtrumman och oljans slitage (oil 0–1) i fritösen
+const consumables = (l) => {
+  const k = l.st[4], f = l.st[3];
+  // Otto 2026-12-15: flera kryddkar (tubs), sel = det valda. Gamla sparningar: trummans innehåll blir kar 1.
+  if (!k.tubs) { k.tubs = [k.hop || { f: 0, n: CONSUME.hopper }]; k.sel = 0; delete k.hop; }
+  while (k.tubs.length < SPICE_TUBS) k.tubs.push({ f: null, n: 0 });
+  if (!(k.sel >= 0 && k.sel < k.tubs.length)) k.sel = 0;
+  if (f.oil === undefined) { f.oil = 0; f.filters = 0; }
+  return l;
+}; // belt: har linjen transportband
+export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // used = potatis som gått in i produktionen // dagens intäkter och utgifter per kategori
+export const fresh = () => ({
+  v: 4, premises: 'shed', money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+  time: 0, // spelade sekunder, ger dag och klocka
+  stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
+  today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
+  earned: 0, bankrupt: false,
+  orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
+  equip: { carry: 0 },
+  recipes: ['classic'], custom: [], found: ['classic'], soldR: {}, checked: 0, varieties: [], // upptäckta recept och sålda påsar per recept (Otto 2026-12-14)
+  cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
+  offers: [], deals: [], rep: 50, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
+  players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
+  ...supplyChain(), ...farm(), export: null,
+  storage: [...START_STORAGE], // köpt förvaring i platsordning (Next 7d)
+  spiceRacks: [...START_SPICE_RACKS], annex: false, // kryddhyllor i platsordning och förrådsrummet (Next 24)
+  tree: [], // upplåsta noder i trädet (Next 14), gäller hela företaget
+  market: { sat: {}, stk: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
+  sales: { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }, // köpare och avtal (Next 17), se sales.js
+  news: { sub: 0, seen: [] }, // Next 25: nyhetsabonnemang och lästa nyheter, se events.js
+});
+// Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
+const supplyChain = () => ({ office: 0, supplier: 'local', rules: [], contracts: [], pq: {}, nextAuto: 0 });
+// Next 8: fältet (null tills det köps) och sättpotatis per sort i lagret
+const farm = () => ({ field: null, seeds: {} });
+// Gamla sparningar får förvaring som motsvarar lokalens gamla lager (100, 400 eller 1 500 potatisar).
+const oldStorage = (p) => (p === 'hall' ? Array(10).fill('shelf') : p === 'workshop' ? ['shelf', 'shelf', 'pallet', 'pallet'] : ['pallet', 'sack', 'sack']);
+// Next 12: export (null tills exportavtalet köps): { trucks, trips: [{ id, m, load, pay, arrive, back, paid }] }
+
+// Gamla sparningar får de noder som motsvarar delarna i recepten man redan äger.
+function oldTree(s) {
+  const own = RECIPES.filter((r) => s.recipes.includes(r.id)).concat(s.custom || []);
+  return SKILL_TREE.filter((n) => n.part && own.some((r) => r[n.part[0]] === n.part[1])).map((n) => n.id);
+}
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) {
+      s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
+      s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
+      s.premises = s.premises || 'shed';
+      s.stock.pv = s.stock.pv || {};
+      for (const l of s.lines) { l.crateMode = l.crateMode || 'shop'; l.packer = !!l.packer; }
+      if (!s.cartons) Object.assign(s, { cartons: {}, offers: [], deals: [], rep: 50, nextOffer: s.time + 60 });
+      if (!s.recipes) { // före Next 6 fanns bara en smak per fabrik
+        s.recipes = ['classic']; s.custom = [];
+        for (const l of s.lines) l.recipe = 'classic';
+      }
+      s.equip = s.equip || { carry: 0 };
+      for (const l of s.lines) if (l.belt === undefined) l.belt = true; // äldre sparningar hade alltid band
+      if (s.field === undefined) Object.assign(s, farm());
+      if (s.export === undefined) s.export = null;
+      if (!s.storage) s.storage = oldStorage(s.premises); // före Next 7d hade lokalen ett fast lager
+      if (s.office === undefined) Object.assign(s, supplyChain(), { nextAuto: s.time });
+      s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
+      if (!s.tree) s.tree = oldTree(s); // före Next 14 köptes recept för pengar
+      if (!s.stock.spice) Object.assign(s.stock, { spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }); // före Next 15
+      if (!s.found) { // före upptäckta recept: det man har gjort eller sålt räknas som upptäckt
+        const hist = (s.market && s.market.hist) || {};
+        s.found = [...new Set(['classic', ...s.lines.map((l) => l.recipe), ...(s.custom || []).map((r) => r.id), ...Object.keys(hist).filter((k) => !k.startsWith('m:'))])];
+        s.soldR = {};
+        for (const [rid, h] of Object.entries(hist)) s.soldR[rid] = h.reduce((a, e) => a + (e.n || 0), 0);
+      }
+      if (s.checked === undefined) { // före VARIETY_UNLOCK: sorter från trädet behålls, kontrollerade räknas grovt från sålda
+        s.checked = s.sold || 0;
+        s.varieties = ['yukon', 'sweet'].filter((v) => (s.tree || []).includes(v));
+      }
+      if (s.qs.some((q) => q <= 2)) s.qs = []; // före Next 19 var kvaliteten en faktor runt 1
+      for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå
+      if (!s.sales) s.sales = { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }; // före Next 17
+      if (!s.market) s.market = { sat: {}, today: {}, hist: {} }; // före Next 16
+      if (!s.news) s.news = { sub: 0, seen: [] }; // före Next 25
+      if (!s.market.stk) s.market.stk = {}; // köparnas lager (Potatozon, 2026-12-13)
+      if (!s.spiceRacks) { // före Next 24: kryddan låg osynligt i lagret. Ge så många hyllor att den får plats.
+        const have = Object.values(s.stock.spice || {}).reduce((a, n) => a + n, 0);
+        s.spiceRacks = [...START_SPICE_RACKS]; s.annex = false;
+        while (s.spiceRacks.length < 2 && s.spiceRacks.reduce((a, id) => a + SPICE_RACKS[id].jars * SPICE_JAR, 0) < have) s.spiceRacks.push('rack');
+      }
+      return s;
+    }
+  } catch (e) { /* ingen sparning */ }
+  return fresh();
+}
+
+export const G = load();
+for (const l of G.lines) consumables(l);
+export const withConsumables = consumables;
+
+// Körs precis före varje sparning: lägger in sådant som bara finns i scenen (position, golvet, det man bär) i G.
+export const beforeSave = [];
+const snap = () => { for (const f of beforeSave) try { f(); } catch (e) { /* sparningen ska aldrig stoppas */ } };
+export function save() {
+  snap();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* lagring saknas */ }
+}
+
+export function clearSave() {
+  try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(autoKey(SLOT)); } catch (e) { /* lagring saknas */ }
+}
+
+// ---------- daglig autosparning ----------
+// Listan ligger under en egen nyckel per sparplats, nyast först: [{ day, money, at, s }].
+export function autosaves(n) {
+  try { const a = JSON.parse(localStorage.getItem(autoKey(n))); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+// Körs när en ny speldag börjar, efter hyran: sparar dagens startläge.
+export function autosave() {
+  const day = Math.floor(G.time / DAY_LENGTH) + 1;
+  snap();
+  let list = [{ day, money: G.money, at: Date.now(), s: JSON.parse(JSON.stringify(G)) }, ...autosaves(SLOT).filter((a) => a.day < day)].slice(0, AUTOSAVES);
+  while (list.length) { // blir lagringen full sparas färre dagar hellre än inga
+    try { localStorage.setItem(autoKey(SLOT), JSON.stringify(list)); return; } catch (e) { list = list.slice(0, -1); }
+  }
+}
+// Lägger en autosparning som sparplatsens vanliga sparning. Dagar efter den tas bort, så att listan stämmer med tiden.
+export function restoreAutosave(n, day) {
+  const all = autosaves(n), a = all.find((x) => x.day === day);
+  if (!a) return false;
+  try {
+    localStorage.setItem(slotKey(n), JSON.stringify(a.s));
+    localStorage.setItem(autoKey(n), JSON.stringify(all.filter((x) => x.day <= day)));
+    return true;
+  } catch (e) { return false; }
+}
+
+// Lokal sessionsstatus som inte sparas (kamera, öppen panel, vald station).
+export const session = {
+  started: false,
+  mode: 'fp', // 'fp' förstaperson, 'tp' tredjeperson, 'tour' dokumentärläge
+  prevMode: 'fp',
+  panel: null, // null, 'office' eller en station
+  target: null, // närmaste station eller 'office'
+  tour: { i: 0, t: 0 },
+  locked: false,
+  carry: [], // varor som spelaren bär just nu
+  pid: 'p1', // vilken spelare i G.players som spelar på den här datorn
+};

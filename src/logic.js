@@ -1,0 +1,1840 @@
+// Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
+import * as THREE from 'three';
+import { scene, rnd, M } from './engine.js';
+import { G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
+import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL_TREE, SKILL, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP } from './config.js';
+import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
+import { SKILL_OF_STATION, level, skillSpeed, hasEff, nodeById, nodeBlock, me, partOpen } from './skills.js';
+import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
+import { setTier } from './machines.js';
+import { buildFarm, plots } from './farm.js';
+import { buildStorage } from './storage.js';
+import { buildSpiceRacks, buildAnnex, markJarTaken } from './storeroom.js';
+import { showSale } from './shop.js';
+import { POT, potatoesLoaded } from './models.js';
+import { setStage, placeOnBelt, placeOnBench, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
+import { emit, pm } from './particles.js';
+import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
+import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
+import { routeCrate, contractOf, contractOffer } from './sales.js';
+import { rawBuyMult, rawSellMult } from './rawindex.js';
+import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
+import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
+import { toast } from './ui.js';
+import { PRODUCT_RECIPES, productOf, productOpen, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
+import { P } from './player.js';
+
+export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
+export const isAuto = (s) => s.data.tier > 0;
+export const works = (s) => isAuto(s) && !s.broken;
+
+// Haveri: en slumpad del i maskinen går sönder. Delen sparas i s.data.broken så att haveriet finns kvar efter omladdning.
+function maybeBreak(s) {
+  if (s.done > 5 && Math.random() < TIERS[s.data.tier].brk) {
+    const ps = s.d.parts, part = ps[Math.floor(Math.random() * ps.length)];
+    breakPart(s, part);
+    toast(`${s.d.name} (line ${s.line.i + 1}): broken ${PARTS[part].n.toLowerCase()}`);
+  }
+}
+// ---------- färdigheter (Next 14) ----------
+// Erfarenhet till den lokala spelaren. Worker får mer i fabriken, Farmer mer på fältet.
+function gainXp(sk, n) {
+  const p = G.players[session.pid];
+  if (!p || !SKILLS[sk] || !n) return;
+  p.xp = p.xp || {};
+  const cls = p.cls, factory = sk !== 'farm';
+  if ((cls === 'worker' && factory) || (cls === 'farmer' && !factory)) n *= SKILL.classXp;
+  const before = level(sk, p);
+  p.xp[sk] = (p.xp[sk] || 0) + n;
+  const after = level(sk, p);
+  if (after > before) toast(`${SKILLS[sk].n} reached level ${after}! +1 skill point (office computer, R&D)`);
+}
+const stationSkill = (s) => SKILL_OF_STATION[s.k];
+
+// ---------- förbrukning (Next 15) ----------
+// Kryddtrumman tar en portion ur behållaren per påse. Behållaren har en smak åt gången.
+export const spiceOf = (f) => (G.stock.spice && G.stock.spice[f]) || 0;
+// Otto 2026-12-14: smaken kommer från det som ligger i trumman. Tom trumma ger osaltade chips, linjen stannar inte.
+// Otto 2026-12-15: flera kryddkar på bänken, det valda (s.data.sel) är det som kryddar.
+// Bara kryddstationen har kar. Andra stationer (t.ex. skalaren) får ett tomt kar i stället för ett fel.
+export const tubOf = (s) => (s.data.tubs && s.data.tubs[s.data.sel]) || { f: null, n: 0 };
+export const spiceOk = (s) => tubOf(s).n > 0;
+// Karet som en burk hälls i: ett kar med samma smak, annars det valda om det är tomt, annars första tomma.
+// Är alla fulla av andra smaker byts det valda karets krydda (den gamla går tillbaka till hyllan).
+export function pourTub(s, f) {
+  const T = s.data.tubs;
+  let i = T.findIndex((x) => x.f === f && x.n > 0);
+  if (i < 0) i = tubOf(s).n <= 0 ? s.data.sel : T.findIndex((x) => x.n <= 0);
+  return i < 0 ? s.data.sel : i;
+}
+// Stega mellan karen (1/2/3 eller styrkorset). Bara vid chipslinjens kryddstation.
+export function pickTub(s, i) {
+  if (!s || s.k !== 4 || productOf(s.line.i) !== 'chips') return;
+  const n = s.data.tubs.length;
+  s.data.sel = ((i % n) + n) % n;
+  save();
+}
+// Next 24: kryddan hämtas som en burk från kryddhyllan (Q) och hälls i trumman (håll E).
+// Burken man bär sparas på spelaren, så att den finns kvar efter omladdning.
+export const jarOf = () => me().jar || null;
+// Vilken krydda påfyllningen tar: den i burken man bär, om trumman inte redan är full av den.
+export function refillFlavor(s) {
+  const j = jarOf();
+  if (!j || j.n <= 0) return null;
+  const h = s.data.tubs[pourTub(s, j.f)];
+  return h.f !== j.f || h.n < CONSUME.hopper ? j.f : null;
+}
+// Den krydda man borde hämta till en linje: linjens valda smak om den finns på hyllan, annars den man har mest av.
+export function wantedSpice(i = 0) {
+  const want = planOf(i).flavor;
+  if (!FLAVORS[want].none && spiceOf(want) > 0) return want;
+  const alt = FLAVORS.map((f, k) => k).filter((k) => !FLAVORS[k].none && spiceOf(k) > 0).sort((a, b) => spiceOf(b) - spiceOf(a))[0];
+  return alt === undefined ? null : alt;
+}
+// ---------- kryddlager och förråd (Next 24) ----------
+export const spiceTotal = () => Object.values(G.stock.spice || {}).reduce((a, n) => a + n, 0);
+export const spiceCap = () => G.spiceRacks.reduce((a, id) => a + SPICE_RACKS[id].jars * SPICE_JAR, 0);
+export const incomingSpice = () => G.orders.filter((o) => o.kind === 'supply' && o.item === 'spice').reduce((a, o) => a + o.n, 0);
+export const spiceRoom = () => spiceCap() - spiceTotal() - incomingSpice();
+// Antal platser för potatisförvaring och kryddhyllor: lokalens egna plus förrådsrummets.
+export const storeSlots = () => PLACE.slots + (G.annex ? ANNEX.slots : 0);
+export const rackSlots = () => PLACE.spice.slots + (G.annex ? ANNEX.spiceSlots : 0);
+export const pendingRack = () => G.orders.filter((o) => o.kind === 'srack');
+export const annexPending = () => G.orders.find((o) => o.kind === 'annex');
+// Är alla platser upptagna ersätter en ny hylla den minsta som är mindre (som potatisförvaringen).
+export function canBuySpiceRack(id) {
+  const r = SPICE_RACKS[id];
+  if (!r || G.money < price(r.price) || pendingRack().length) return false;
+  if (G.spiceRacks.length < rackSlots()) return true;
+  return G.spiceRacks.some((x) => SPICE_RACKS[x].jars < r.jars);
+}
+function installSpiceRack(id) {
+  if (G.spiceRacks.length < rackSlots()) G.spiceRacks.push(id);
+  else {
+    let k = -1;
+    G.spiceRacks.forEach((x, i) => { if (SPICE_RACKS[x].jars < SPICE_RACKS[id].jars && (k < 0 || SPICE_RACKS[x].jars < SPICE_RACKS[G.spiceRacks[k]].jars)) k = i; });
+    if (k < 0) return;
+    G.spiceRacks[k] = id;
+  }
+  buildSpiceRacks();
+}
+// Q vid kryddhyllan: ta en burk. Med en burk i handen byter Q till nästa krydda på hyllan, och efter den sista ställs burken tillbaka.
+// Otto 2026-12-15: tittar man på en burk (gul ring) tas just den. Burken tar en plats i inventoryt men har ingen kvalitet.
+function jarBack() {
+  const p = me(), j = p.jar;
+  if (!j) return;
+  G.stock.spice[j.f] = spiceOf(j.f) + j.n; p.jar = null;
+}
+function takeJar(f, spot) {
+  const p = me(), n = Math.min(SPICE_JAR, spiceOf(f));
+  if (n <= 0) return;
+  if (spot !== undefined) markJarTaken(spot);
+  G.stock.spice[f] -= n; p.jar = { f, n };
+  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). Hold E at the seasoning drum to fill it.`);
+  save();
+}
+function lookJarQ(look) {
+  const j = jarOf();
+  if (j && j.f === look.f) { jarBack(); toast(`Put the ${FLAVORS[look.f].n} jar back on the shelf`); save(); return; }
+  if (!j && invFull()) return fullMsg();
+  jarBack(); // byter burk: den man bär ställs tillbaka
+  takeJar(look.f, look.i);
+}
+function rackQ() {
+  const p = me(), j = p.jar;
+  const kinds = FLAVORS.map((f, k) => k).filter((k) => !FLAVORS[k].none && (spiceOf(k) > 0 || (j && j.f === k)));
+  let f;
+  if (j) {
+    jarBack();
+    const next = kinds.filter((k) => k > j.f && spiceOf(k) > 0)[0];
+    if (next === undefined) { toast(`Put the ${FLAVORS[j.f].n} jar back on the shelf`); save(); return; }
+    f = next;
+  } else {
+    if (invFull()) return fullMsg();
+    f = wantedSpice(0);
+    if (f === null) return toast('The spice shelves are empty. Order seasoning at the office computer (Ordering → Supplies).');
+  }
+  takeJar(f);
+}
+// Fritösens olja: kvaliteten sjunker när slitaget går över oilBad, ner till oilWorst när oljan är helt slut.
+export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
+// Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
+export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
+export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0);
+// Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
+export function serviceKind(s) {
+  if (!s || s.k === undefined || s.frying) return null;
+  if (s.busy && !isAuto(s)) return null; // handarbete pågår
+  if (s.k === 4 && productOf(s.line.i) !== 'chips') return null; // Next 26: frysen och pannan har ingen krydda
+  if (s.k === 3 && productOf(s.line.i) === 'vodka') return null; // jäskaret har ingen olja
+  if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
+  if (s.k === 3 && s.data.oil > 0.15) {
+    if (G.stock.oil > 0) return 'oil';
+    if (G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters) return 'filter';
+  }
+  return null;
+}
+function service(s, dt) {
+  const kind = serviceKind(s);
+  if (!kind) { s.svc = 0; return; }
+  s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
+  P.stamp = P.stamp || 0.25;
+  s.svc = (s.svc || 0) + (dt * workSpeed()) / (kind === 'refill' ? CONSUME.refillHold : CONSUME.serviceHold);
+  if (s.svc < 1) return;
+  s.svc = 0;
+  if (kind === 'refill') {
+    const j = jarOf(), f = j.f, i = pourTub(s, f), h = s.data.tubs[i];
+    const back = h.f !== f && h.n ? h.n : 0, old = h.f;
+    if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka på hyllan
+    const n = Math.min(CONSUME.hopper - h.n, j.n);
+    j.n -= n; h.n += n;
+    s.data.sel = i; // karet man fyllde blir det valda
+    if (j.n <= 0) me().jar = null;
+    const left = j.n > 0 ? ` ${j.n} servings left in the jar.` : ' The jar is empty.';
+    toast(`Filled tub ${i + 1} with ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper}).${left}${back ? ` The ${FLAVORS[old].n} that was in it went back on the shelf.` : ''}`);
+  } else if (kind === 'oil') {
+    G.stock.oil--; s.data.oil = 0; s.data.filters = 0; toast('Fresh oil in the fryer');
+  } else {
+    G.stock.filters--; s.data.filters = (s.data.filters || 0) + 1; s.data.oil = Math.max(0, s.data.oil - CONSUME.filterCut);
+    toast(`Oil filtered (${s.data.filters}/${CONSUME.maxFilters} before it must be changed)`);
+  }
+  save();
+}
+
+export function breakPart(s, part) {
+  s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
+}
+export const partsInStock = (id) => G.stock.parts[id] || 0;
+export const incomingParts = (id) => G.orders.filter((o) => o.kind === 'part' && o.part === id).reduce((a, o) => a + o.n, 0);
+
+// Reparation i två steg medan spelaren håller E: öppna luckan, byt sedan den trasiga delen.
+// Saknas delen i lagret stannar det vid öppen lucka tills en ny del har levererats.
+function repairStep(s, dt) {
+  if (!s.broken) return;
+  const step = dt * workSpeed() * skillSpeed('repair');
+  if (!s.open) {
+    s.repair += step / REPAIR.open;
+    if (s.repair >= 1) { s.open = true; s.repair = 0; toast(`Hatch open: the ${PARTS[s.part].n.toLowerCase()} is broken`); }
+    return;
+  }
+  if (partsInStock(s.part) <= 0) return;
+  s.repair += step / REPAIR.replace;
+  if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
+  if (s.repair >= 1) {
+    const mended = hasEff('tinker') && Math.random() < 0.25; // Tinkerer: ibland lagas den gamla delen
+    if (!mended) G.stock.parts[s.part]--;
+    toast(mended ? `${s.d.name} repaired: you mended the old ${PARTS[s.part].n.toLowerCase()}` : `${s.d.name} repaired: new ${PARTS[s.part].n.toLowerCase()} fitted`);
+    gainXp('repair', SKILL.xpRepair);
+    s.broken = false; s.open = false; s.repair = 0; s.part = null; s.data.broken = null;
+    save();
+  }
+}
+
+const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < ITEM_GAP + 0.05);
+export const hasBelt = (line) => !!G.lines[line.i].belt;
+export const handCap = () => CARRY[G.equip.carry].cap; // det som syns i händerna (korg eller låda)
+export const carryCap = () => handCap() + BACKPACKS[G.equip.pack || 0].cap; // plus ryggsäcken
+
+// ---------- IN- och OUT-ytor vid stationerna (Otto) ----------
+export const surfLv = (s, side) => (s.data && s.data[side === 'in' ? 'sin' : 'sout']) || 0;
+export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap) : SURFACES.in[surfLv(s, 'in')].cap);
+export const outCap = (s) => (s.k === 0 ? Math.max(INSPECT.tray, SURFACES.out[surfLv(s, 'out')].cap) : Math.max(SURFACES.out[surfLv(s, 'out')].cap, toolBatch(s)));
+export const outCount = (s) => (s.ready ? 1 : 0) + (s.rdy ? s.rdy.length : 0);
+export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' && o.line === s.line.i && o.k === s.k && o.side === side);
+// Var en vara ligger på en uppgraderad yta: ett rutnät på plåten till vänster (side -1) eller höger (+1).
+export function surfSpot(s, side, i) {
+  const S = SURFACES[side < 0 ? 'in' : 'out'][surfLv(s, side < 0 ? 'in' : 'out')], w = S.w || 0.5, d = S.d || 0.4;
+  const cols = Math.max(1, Math.floor((w - 0.04) / 0.15)), cx = side * (0.78 + w / 2);
+  return [s.x + cx - w / 2 + 0.09 + (i % cols) * 0.15, 0.93 + Math.floor(i / (cols * Math.max(1, Math.floor((d - 0.04) / 0.15)))) * 0.1, s.z + 1.05 - d / 2 + 0.09 + (Math.floor(i / cols) % Math.max(1, Math.floor((d - 0.04) / 0.15))) * 0.15];
+}
+function layoutPin(s) { (s.pin || []).forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, i * 1.3, 0); const p = surfSpot(s, -1, i); it.g.position.set(p[0], p[1], p[2]); }); }
+
+// ---------- hyllor och bärande ----------
+// Varorna på en hylla läggs i ett litet rutnät.
+function layoutTray(arr, x, z) {
+  arr.forEach((it, i) => {
+    it.g.visible = true; it.g.rotation.set(0, 0, 0);
+    it.g.position.set(x - 0.28 + (i % 3) * 0.28, BELT_Y + 0.03, z - 0.15 + Math.floor(i / 3) * 0.3);
+  });
+}
+const layoutIn = (s) => layoutTray(s.inQ, s.inX, s.z);
+const layoutOut = (s) => layoutTray(s.out, s.outX, s.z);
+
+// En färdig vara lämnas vidare: på bandet om det finns plats, annars på hyllan efter stationen.
+function release(s, it) {
+  const line = s.line;
+  if (hasBelt(line) && !s.out.length && spotFree(line, s.outX)) { it.x = s.outX; placeOnBelt(it, line); line.items.push(it); return true; }
+  if (s.out.length >= TRAY_CAP) return false;
+  it.x = s.outX; s.out.push(it); layoutOut(s);
+  return true;
+}
+
+function addToCrate(line, it) {
+  if (line.crate.length >= CRATE_SIZE) return false;
+  const k = line.crate.length;
+  const g = qualityPct(line.i, it.r, it.q); // Next 19: kvalitet i procent
+  line.crate.push({ p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl }); // fl: påsens smak, för att kunna ritas om efter laddning
+  it.g.visible = true;
+  line.pile.push(it.g);
+  placeInCrate(line, it.g, k);
+  return true;
+}
+// Otto 2026-12-16: påsarna står upprätt i chipshyllan bredvid disken, 2 rader om 5 på varje plan.
+function placeInCrate(line, g, k) {
+  const S = SHOP.shelf, per = S.cols * S.rows, lv = Math.min(S.ys.length - 1, Math.floor(k / per)), j = k % per;
+  const col = j % S.cols, row = Math.floor(j / S.cols), cw = (S.w - 0.2) / S.cols;
+  g.position.set(CRATE_X + S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[lv] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), line.z + S.dz + (row ? 0.15 : -0.15));
+  g.rotation.set(0.1, Math.PI + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04); // Otto: framsidan mot kunderna, lutar mot hyllans rygg
+}
+
+// ---------- kartonger ----------
+// Receptet med flest påsar i lådan, om det räcker till en kartong.
+export function packable(line) {
+  const cnt = {};
+  for (const c of line.crate) if (!PRODUCT_RECIPES[c.rid]) cnt[c.rid] = (cnt[c.rid] || 0) + 1; // kartonger bara för chips
+  const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] >= CARTON.size ? best[0] : null;
+}
+// Next 19: kartongerna håller isär kvalitetsnivåerna, c.gs = { nivå: antal }. minG = lägsta nivå som räknas.
+export const cartonsOf = (rid, minG = 1) => { const c = G.cartons[rid]; if (!c) return 0; if (minG <= 1) return c.n; return Object.entries(c.gs || {}).reduce((a, [g, n]) => a + (+g >= minG ? n : 0), 0); };
+export const cartonGrades = (rid) => (G.cartons[rid] ? G.cartons[rid].gs || {} : {});
+// Ta n kartonger, de sämsta nivåerna som räcker först (de finaste sparas). Ger snittkvaliteten i procent.
+function takeCartons(rid, n, minG = 1) {
+  const c = G.cartons[rid];
+  let left = n, sum = 0;
+  for (const g of Object.keys(c.gs).map(Number).sort((a, b) => a - b)) {
+    if (g < minG || !left) continue;
+    const k = Math.min(left, c.gs[g]);
+    c.gs[g] -= k; if (!c.gs[g]) delete c.gs[g];
+    left -= k; sum += k * (g * 10 - 5);
+  }
+  c.n -= n - left; if (c.n <= 0) delete G.cartons[rid];
+  return n - left ? sum / (n - left) : 0;
+}
+// Snittkvaliteten i procent för ett recepts kartonger.
+export const cartonPct = (rid) => { const gs = cartonGrades(rid), n = Object.values(gs).reduce((a, b) => a + b, 0); return n ? Object.entries(gs).reduce((a, [g, k]) => a + k * (g * 10 - 5), 0) / n : 50; };
+export const cartonTotal = () => Object.values(G.cartons).reduce((a, c) => a + c.n, 0);
+// Packbordet steg för steg: 1 = vik kartongen, 2–13 = en påse i taget, 14 = stäng flikarna, 15 = tejpa och klart.
+// Bara stegräknaren ligger i linjen (inte i G); påsarna tas ur lådan först när kartongen är klar.
+const packState = (line) => line.pk || (line.pk = { step: 0, rid: null, acc: 0, done: 0 });
+function resetPack(line) {
+  const pk = line.pk;
+  if (!pk || !pk.step) return;
+  pk.step = 0; pk.rid = null; pk.acc = 0;
+  line.pile.forEach((m) => { m.visible = true; });
+}
+export const packSteps = () => CARTON.size + 3;
+function packStep(line) {
+  const rid = packable(line), pk = packState(line), N = CARTON.size;
+  if (!rid || (pk.rid && pk.rid !== rid)) { resetPack(line); if (!rid) return; }
+  if (pk.done > 0.45) return; // förra kartongen glider fortfarande bort
+  pk.rid = rid; pk.acc = 0; pk.step++;
+  const x = line.pv ? line.pv.x : CRATE_X + 2.3, z = line.z + 2.0;
+  if (pk.step >= 2 && pk.step <= N + 1) { // en påse från lådan ned i kartongen
+    for (let i = line.crate.length - 1; i >= 0; i--) if (line.crate[i].rid === rid && line.pile[i] && line.pile[i].visible) { line.pile[i].visible = false; break; }
+  }
+  if (pk.step === 1 || pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // vikt eller stängd
+  if (pk.step >= N + 3) {
+    pk.lastRid = rid; pk.step = 0; pk.rid = null; pk.done = 0.9;
+    if (packCarton(line)) gainXp('bag', SKILL.xpPack);
+    line.pile.forEach((m) => { m.visible = true; });
+  }
+}
+
+// Packa en kartong: tolv påsar av samma recept tas ur lådan.
+function packCarton(line) {
+  const rid = packable(line);
+  if (!rid) return false;
+  let n = 0, q = 0, pct = 0;
+  for (let i = line.crate.length - 1; i >= 0 && n < CARTON.size; i--) {
+    if (line.crate[i].rid !== rid) continue;
+    q += line.crate[i].q; pct += line.crate[i].g || 10; n++;
+    line.crate.splice(i, 1);
+    scene.remove(line.pile[i]); line.pile.splice(i, 1);
+  }
+  line.pile.forEach((g, k) => placeInCrate(line, g, k));
+  const c = G.cartons[rid] || (G.cartons[rid] = { n: 0, q: 0, gs: {} });
+  c.q = (c.q * c.n + q / n) / (c.n + 1); c.n++; // medelkvalitet för kartongerna
+  const g = gradeOf(Math.floor(pct / n)); c.gs = c.gs || {}; c.gs[g] = (c.gs[g] || 0) + 1; // kartongens nivå = påsarnas snitt
+  G.sold += 0; // påsarna räknas som sålda först när grossisten betalar
+  toast(`Packed a grade ${gradeOf(Math.floor(pct / n))} carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage). Sell cartons on the office computer: Sales → Orders or Export.`);
+  save();
+  return true;
+}
+
+// ---------- grossister ----------
+export const repBonus = () => (G.rep / 100) * 0.25;
+function newOffer() {
+  const own = ownedRecipes(), r = own[Math.floor(Math.random() * own.length)];
+  const big = Math.min(4, 1 + Math.floor(G.rep / 30) + (PLACE.next ? 0 : 1));
+  const n = 1 + Math.floor(Math.random() * big);
+  const ppc = Math.round(CARTON.size * bagPrice(0.9, recipeMult(r)) * (WHOLESALE.premium + repBonus()) * marketMult(r.id) * rawSellMult(r)); // Next 16: dagens marknadspris, Next 22: råvaruindex
+  G.offers.push({ id: Math.floor(G.time * 10) + G.offers.length, buyer: WHOLESALE.buyers[Math.floor(Math.random() * WHOLESALE.buyers.length)], rid: r.id, n, ppc, due: gameDay() + 1 + (n > 2 ? 1 : 0), expires: G.time + DAY_LENGTH });
+}
+function updateWholesale() {
+  G.offers = G.offers.filter((o) => o.expires > G.time);
+  if (G.time >= G.nextOffer) {
+    G.nextOffer = G.time + WHOLESALE.every;
+    if (G.offers.length < WHOLESALE.maxOffers) { newOffer(); toast('New carton order offer on the office computer (Sales → Orders)'); }
+  }
+  for (const d of G.deals) if (gameDay() > d.due && !d.missed) {
+    d.missed = true;
+    G.rep = Math.max(0, G.rep - WHOLESALE.repLoss);
+    toast(`Missed delivery to ${d.buyer}. Your reputation drops to ${G.rep}.`);
+  }
+  G.deals = G.deals.filter((d) => !d.missed);
+}
+
+// ---------- inventory och lösa föremål (Next 7c) ----------
+// Varje vara är ett eget föremål. Spelaren bär dem i sin inventory (hand, korg, trälåda),
+// kan lägga dem var som helst (G) och plocka upp dem igen (Q).
+export const STAGE_NAMES = ['potato', 'peeled potato', 'slices', 'fried chips', 'seasoned chips', 'bag of chips'];
+export const loose = []; // föremål som ligger fritt på golvet
+// Next 26: varor efter steg 1 hör till sin produkt. li = linjen man lägger på (potatis passar alla linjer).
+const fitsLine = (it, li) => li === undefined || it.stage <= 1 || itemProduct(it) === productOf(li);
+const handHas = (stage, li) => session.carry.findIndex((it) => it.stage === stage && fitsLine(it, li));
+// Otto 2026-12-15: chips som kom ut osaltade (tom trumma) kan läggas tillbaka i kryddstationen och kryddas igen.
+export const reseason = (it, s) => s.k === 4 && it.stage === 4 && it.fl === UNSALTED && !(it.r && it.r.product) && productOf(s.line.i) === 'chips';
+// Passar varan på den här stationen: föregående steg på rätt linje, eller osaltade chips vid kryddstationen.
+export const fitsStation = (it, s) => (it.stage === s.k - 1 && fitsLine(it, s.line.i)) || reseason(it, s);
+const handFor = (s) => session.carry.findIndex((it) => fitsStation(it, s));
+// Receptet en vara får när den läggs på en linje: linjens produkt, eller chips med linjens plan.
+const itemRecipe = (li, v) => PRODUCT_RECIPES[productOf(li)] || recipeFor({ ...planOf(li), variety: v || planOf(li).variety });
+// Otto 2026-12-15: kryddburken man bär räknas mot inventoryt (en plats).
+export const carried = () => session.carry.length + (me().jar ? 1 : 0);
+const invFull = () => carried() >= carryCap();
+function toHand(it) { session.carry.push(it); }
+// Sortera själv (Otto): på bänken läggs den bästa först, på golvet släpps den sämsta först.
+function takeFor(s) {
+  let i = -1;
+  session.carry.forEach((it, k) => { if (fitsStation(it, s) && (i < 0 || it.q > session.carry[i].q)) i = k; });
+  return i < 0 ? null : session.carry.splice(i, 1)[0];
+}
+function takeFromHand(stage, li) {
+  let i = -1;
+  session.carry.forEach((it, k) => { if (it.stage === stage && fitsLine(it, li) && (i < 0 || it.q > session.carry[i].q)) i = k; });
+  return i < 0 ? null : session.carry.splice(i, 1)[0];
+}
+const pctList = (its) => its.map((it) => `${itemPct(it)} %`).join(', ');
+
+// Q gör allt med föremål (Ottos loop): plocka upp och lägg ned. E är att arbeta med det som ligger på bänken.
+// Handarbete utan band: Q vid säcken tar en potatis, Q vid en station lägger varan på bänken,
+// håll E för att bearbeta den, Q tar upp den färdiga varan. Vid maskiner används IN- och OUT-borden.
+const unchecked = (it) => it.stage === 0 && !it.ok;
+// Okontrollerade potatisar som lagts tillbaka ligger till vänster på kontrollbordet.
+function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, 0, 0); if (i >= INSPECT.bench && surfLv(s, 'in')) { const p = surfSpot(s, -1, i - INSPECT.bench); it.g.position.set(p[0], p[1], p[2]); return; } it.g.position.set(s.x - 0.62 + (i % 3) * 0.13, 0.93, s.z + 0.95 + Math.floor(i / 3) * 0.14); }); }
+const manualStation = (s) => s && s.k !== undefined && !isAuto(s) && !hasBelt(s.line);
+function dropNear(it, x, z) {
+  it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
+  it.g.position.set(x, 0.12, z);
+  loose.push(it);
+}
+// ---------- sparningen minns golvet, inventoryt och var man står (Otto 2026-12-15) ----------
+// Föremålen sparas som { st, q, fl, rid, ... }: G.floor för golvet (gemensamt), G.players[pid].carry och .at för spelaren.
+// at.prem = lokalen; efter en flytt gäller inte den gamla positionen.
+function itemRec(it) {
+  const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
+  if (it.bad) o.bad = 1;
+  if (it.ok) o.ok = 1;
+  if (it.w) o.w = it.w;
+  if (it.mat && it.stage >= 2 && it.stage < 5) o.c = it.mat.color.getHex(); // friteringens färg
+  return o;
+}
+function itemFrom(o) {
+  const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
+  if (o.w) it.w = o.w;
+  if (o.c !== undefined) { it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.setHex(o.c); }
+  scene.add(it.g); setStage(it, o.st);
+  return it;
+}
+let restored = false; // innan restoreWorld har körts finns inget i scenen att spara
+beforeSave.push(() => {
+  if (!restored) return;
+  const p = G.players[session.pid] || (G.players[session.pid] = { cls: null });
+  if (session.started) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
+  p.carry = session.carry.map(itemRec);
+  G.floor = loose.map((it) => ({ ...itemRec(it), x: +it.g.position.x.toFixed(3), z: +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
+  G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
+});
+// Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
+// bandet (med läge) och påsarna på säljbordet. Det som är inne i en maskin ligger i busy och sparas där, inte på bandet.
+const BENCH_LISTS = ['back', 'insp', 'pin', 'inQ', 'out', 'more', 'rdy'];
+const BENCH_ONE = ['busy', 'ready', 'cur'];
+function lineRec(line) {
+  return {
+    i: line.i,
+    st: line.st.map((s) => {
+      const o = {};
+      for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
+      for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+      if (s.busy || s.cur) { o.t = +(s.t || 0).toFixed(3); o.prog = +(s.prog || 0).toFixed(4); }
+      return o;
+    }),
+    belt: line.items.filter((it) => !it.inside && !it.done).map((it) => ({ ...itemRec(it), x: +it.x.toFixed(3) })),
+    crate: line.crate.map((c) => ({ ...c })),
+  };
+}
+const INSIDE = { back: true, insp: true, pin: true, more: true, busy: true, cur: true };
+function restoreLine(rec, made) {
+  const line = lines[rec.i];
+  if (!line) return;
+  rec.st.forEach((o, k) => {
+    const s = line.st[k];
+    if (!s) return;
+    const mk = (r, key) => { const it = itemFrom(r); it.inside = !!INSIDE[key]; made.push(it); return it; };
+    for (const key of BENCH_LISTS) if (o[key]) { if (!s[key]) s[key] = []; s[key].push(...o[key].map((r) => mk(r, key))); }
+    for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
+    if (s.busy || s.cur) { s.t = o.t || 0; s.prog = o.prog || 0; s.frying = false; }
+    if (s.busy && isAuto(s)) for (const it of [s.busy, ...s.more]) it.g.visible = false; // inne i maskinen
+    if (s.cur) { s.cur.g.visible = true; s.cur.g.position.set(s.x, 0.975, s.z + 1.05); } // på vågen
+    layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
+    if (!(s.busy && isAuto(s))) layoutBench(s); else if (s.ready) { const b = s.busy; s.busy = null; layoutBench(s); s.busy = b; }
+  });
+  for (const r of rec.belt || []) { const it = itemFrom(r); it.x = r.x; placeOnBelt(it, line); line.items.push(it); made.push(it); }
+  for (const c of rec.crate || []) { // påsarna på säljbordet
+    const it = makeBag({ rid: c.rid, q: c.q, fl: c.fl });
+    line.crate.push(c); line.pile.push(it.g); placeInCrate(line, it.g, line.crate.length - 1);
+  }
+}
+
+// Körs en gång när scenen är byggd: lägger tillbaka det som sparades.
+export function restoreWorld() {
+  if (restored) return;
+  restored = true;
+  const p = G.players[session.pid] || {}, here = !p.at || p.at.prem === G.premises;
+  if (p.at && here) Object.assign(P, { x: p.at.x, z: p.at.z, yaw: p.at.yaw, pitch: p.at.pitch });
+  const made = [];
+  for (const o of p.carry || []) { const it = itemFrom(o); it.g.visible = false; session.carry.push(it); made.push(it); }
+  (G.floor || []).forEach((o, i) => {
+    const it = itemFrom(o);
+    if (here) { it.g.visible = true; it.g.position.set(o.x, 0.12, o.z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it); }
+    else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
+    made.push(it);
+  });
+  if (here) for (const rec of G.benches || []) restoreLine(rec, made);
+  // Blender-potatisarna laddas efter scenen: byt klotet mot rätt form när de finns.
+  if (!POT.ready) potatoesLoaded.then(() => { if (POT.ready) for (const it of made) if (it.stage < 2) { const v = it.g.visible, pos = it.g.position.clone(); setStage(it, it.stage); it.g.visible = v; it.g.position.copy(pos); } });
+}
+const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
+// mode: 'station' (L2) sköter stationerna som förut, 'look' (L1) plockar upp eller lägger ned exakt där man tittar.
+// Utan mode (Q) gör det som passar. look = föremålet på golvet som spelaren tittar på, aim = punkten på golvet (player.js).
+// ---------- lasthyllan (Otto 2026-12-14) ----------
+// Påsarna på hyllan sparas i G.lines[i].shelf som { rid, q, fl } och syns som påsar på hyllplanen.
+export const shelfOf = (li) => G.lines[li].shelf || (G.lines[li].shelf = []);
+function makeBag(rec) {
+  const it = { g: new THREE.Group(), x: 0, inside: false, q: rec.q, fl: rec.fl, r: recipeById(rec.rid), ok: true, bad: false };
+  scene.add(it.g); setStage(it, 5);
+  return it;
+}
+function layoutShelf(line) {
+  const x0 = CRATE_X + BAG_SHELF.dx;
+  line.shelfItems.forEach((it, i) => {
+    const t = Math.floor(i / 12), j = i % 12;
+    it.g.visible = true; it.g.rotation.set(0, Math.PI, 0);
+    it.g.position.set(x0 - 0.65 + (j % 6) * 0.26, [0.94, 0.38][t] ?? 0.38, line.z + bagShelfZ(line.i) - 0.1 + Math.floor(j / 6) * 0.18);
+  });
+}
+function ensureShelf(line) {
+  if (line.shelfItems) return;
+  line.shelfItems = shelfOf(line.i).map(makeBag);
+  layoutShelf(line);
+}
+function shelfQ(line) {
+  ensureShelf(line);
+  const c = session.carry, rec = shelfOf(line.i), room = BAG_SHELF.cap - rec.length;
+  if (handHas(5) >= 0) {
+    if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them on the chips shelf.`);
+    let n = 0;
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5) {
+      const it = c.splice(i, 1)[0];
+      rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl }); line.shelfItems.push(it); n++;
+    }
+    layoutShelf(line); save();
+    return toast(`Put ${n} bag${n > 1 ? 's' : ''} on the shelf (${rec.length}/${BAG_SHELF.cap}). They keep until you put them on the chips shelf to sell.`);
+  }
+  if (!rec.length) return toast('The bag shelf is empty. Put finished bags here with Q to sell them later.');
+  if (invFull()) return fullMsg();
+  let n = 0;
+  while (rec.length && !invFull()) { rec.pop(); toHand(line.shelfItems.pop()); n++; }
+  layoutShelf(line); save();
+  toast(`Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them on the chips shelf to sell them.`);
+}
+
+function qAction(s, mode, look, aim) {
+  const c = session.carry, pick = true, put = true;
+  if (mode === 'station') look = null;
+  if (look && look.jar) return lookJarQ(look); // en burk på kryddhyllan som man tittar på
+  if (s && s.bagShelf && mode !== 'look' && !(look && loose.includes(look))) return shelfQ(s.line);
+  if (mode === 'look' && !look && s && s.k === 0 && manualStation(s) && c.some(unchecked)) c.forEach((it) => { it.fresh = false; }); // L1 vid kontrollbordet: tillbaka på bänken
+  else if (mode === 'look') {
+    if (look && loose.includes(look)) { if (invFull()) return fullMsg(); loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${stageName(look)} · ${itemPct(look)} %`); return; }
+    if (!c.length) return;
+    let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; });
+    const it = c.splice(w, 1)[0], p = aim || { x: P.x - Math.sin(P.yaw) * 0.9, z: P.z - Math.cos(P.yaw) * 0.9 };
+    toast(`Put down a ${stageName(it)} · ${itemPct(it)} %`); dropNear(it, p.x, p.z); return;
+  }
+  if (pick && look && loose.includes(look)) { // exakt det man tittar på
+    if (invFull()) return fullMsg();
+    loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${stageName(look)} · ${itemPct(look)} %`); return;
+  }
+  if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
+  if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
+    if (invFull()) return fullMsg();
+    const want = lineRecipe(0).variety, v = potStock(want) > 0 ? want : Object.keys(VARIETIES).find((x) => potStock(x) > 0);
+    if (!v) return toast('No potatoes in storage. Order more at the office computer.');
+    const got = [];
+    while (!invFull() && potStock(v) > 0) { const it = newPotato(lines[0], v); if (!it) break; it.bad && (it.q *= INSPECT.badQ); toHand(it); got.push(it); }
+    toast(`Took ${got.length} unchecked ${got.length > 1 ? 'potatoes' : 'potato'} from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check them at the scale.`);
+    return;
+  }
+  const benchRoom = (st) => Math.max(0, inCap(st) - st.back.length);
+  if (put && s && s.k === 0 && manualStation(s) && c.some((it) => unchecked(it) && !it.fresh) && (benchRoom(s) || !s.insp.length || invFull())) { // okontrollerade potatisar på bänken vid vågen (Otto)
+    const room = benchRoom(s);
+    if (!room) return toast(s.insp.length >= outCap(s) ? 'The bench and the tray are full. Take the checked potatoes first: put some down, or check them later.' : 'The bench is full. Hold E to check the potatoes on it first.');
+    let n = 0;
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (unchecked(c[i]) && !c[i].fresh) { const it = c.splice(i, 1)[0]; it.inside = true; it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; s.back.push(it); n++; }
+    layoutBack(s); toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} on the bench. Hold E to check ${n > 1 ? 'them' : 'it'}.`); return;
+  }
+  if (pick && s && s.k === 0 && s.insp.length) { // kontrollerade potatisar på brickan
+    if (invFull()) return fullMsg();
+    const got = [];
+    while (s.insp.length && !invFull()) { const it = s.insp.shift(); it.inside = false; toHand(it); got.push(it); }
+    toast(`Took ${got.length} checked ${got.length > 1 ? 'potatoes' : 'potato'}: ${pctList(got)}`);
+    layoutInsp(s); return;
+  }
+  if (pick && s && s.k === 0 && manualStation(s)) { // ingen säck längre (Otto): potatisarna hämtas från lagret
+    return toast('Fetch potatoes from the storage by the wall and put them here with Q.');
+  }
+  if (s && s.k > 0 && s.k < 6 && manualStation(s)) {
+    if (pick && s.ready) { // ta upp de färdiga varorna från bänken
+      if (invFull()) return fullMsg();
+      const got = [];
+      while (s.ready && !invFull()) { toHand(s.ready); got.push(s.ready); s.ready = s.rdy.shift() || null; }
+      toast(`Took ${got.length > 1 ? `${got.length} × ` : 'the '}${stageName(got[0])}: ${pctList(got)}`);
+      layoutBench(s); return;
+    }
+    // lägg varan på bänken. Med handverktyg får flera plats innan man börjar veva.
+    if (put && s.k === 4 && handFor(s) >= 0 && !spiceOk(s) && session.carry.every((it) => !fitsStation(it, s) || reseason(it, s))) return toast('Those chips are unsalted because the drum was empty. Fill the drum first: take a jar from the spice shelf with Q and hold E here.');
+    if (put && handFor(s) >= 0 && (!s.busy || (s.prog === 0 && !s.frying && 1 + s.more.length < toolBatch(s)))) {
+      while (handFor(s) >= 0) {
+        const it = takeFor(s);
+        it.inside = true; if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; }
+        if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+        if (1 + s.more.length >= toolBatch(s)) break;
+      }
+      layoutBench(s); return;
+    }
+    // bänken är upptagen: lägg på IN-ytan till vänster om den finns (Otto)
+    const pin = s.pin || (s.pin = []);
+    if (put && handFor(s) >= 0 && pin.length < inCap(s)) {
+      let n = 0;
+      while (handFor(s) >= 0 && pin.length < inCap(s)) { const it = takeFor(s); it.inside = true; if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; } pin.push(it); n++; }
+      layoutPin(s); toast(`Put ${n} on the IN table (${pin.length}/${inCap(s)}). They go in when the bench is free.`); return;
+    }
+    if (put && handFor(s) < 0 && handHas(s.k - 1) >= 0) return toast(`That belongs on a ${PRODUCTS[itemProduct(c[handHas(s.k - 1)])].n.toLowerCase()} line. This line makes ${PRODUCTS[productOf(s.line.i)].n.toLowerCase()}.`);
+    if (put && handFor(s) >= 0 && s.busy) return toast(inCap(s) ? 'The IN table is full.' : 'The bench is busy. Buy an IN table under Ordering to queue more.');
+  }
+  if (put && s && s.k === 6 && handHas(5) >= 0) { // påsar i lådan
+    let n = 0;
+    for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
+    if (n) { toast(`Put ${n} on the chips shelf`); return; }
+  }
+  if (s && s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) { // maskin utan band: IN- och OUT-borden
+    if (pick && s.out.length && !invFull()) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return; }
+    let n = 0;
+    if (put) for (let i = c.length - 1; i >= 0; i--) { if (!fitsStation(c[i], s) || (reseason(c[i], s) && !spiceOk(s)) || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; }
+    if (n) { layoutIn(s); toast(`Put ${n} on the IN table`); return; }
+  }
+  if (pick && s && s.k === 0 && isAuto(s) && !hasBelt(s.line) && s.out.length) { // intagsmaskinens OUT-bord
+    if (invFull()) return fullMsg();
+    while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return;
+  }
+  // golvet: lägg ned den sämsta (man plockar upp genom att titta på ett föremål, se ovan)
+  if (put && c.length) { let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; }); const it = c.splice(w, 1)[0]; toast(`Put down a ${stageName(it)} · ${itemPct(it)} %`); dropNear(it, P.x - Math.sin(P.yaw) * 0.9, P.z - Math.cos(P.yaw) * 0.9); }
+}
+
+// ---------- pengar ----------
+function spend(cat, v) {
+  G.money -= v;
+  G.today.out[cat] = (G.today.out[cat] || 0) + v;
+}
+function earn(v) {
+  G.money += v; G.earned += v; G.today.income += v;
+}
+export const machineCount = () => G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
+export function dailyBills() {
+  const n = machineCount();
+  let upkeep = 0;
+  for (const l of G.lines) l.st.forEach((s, k) => { if (s.tier) upkeep += buyCost(k, s.tier) * BILLS.upkeepRate; });
+  return {
+    rent: PLACE.rent + (G.annex ? ANNEX.rent : 0), // Next 24: förrådsrummet hyrs per dag
+    electricity: n * BILLS.electricityPerMachine,
+    water: BILLS.waterBase + n * BILLS.waterPerMachine,
+    upkeep: Math.round(upkeep),
+    wages: OFFICE_LEVELS[G.office].wage + (G.sales.agent ? SALES.agentWage : 0) + EVENTS.sub[G.news.sub].wage, // + nyhetsabonnemang (Next 25) // anställd inköpare (Next 9) och säljagent (Next 17)
+  };
+}
+export const gameDay = () => Math.floor(G.time / DAY_LENGTH) + 1;
+
+// Klockan går hela tiden. Vid varje dagsskifte dras hyra och räkningar.
+// Nya potatissorter (Otto): hur långt man har kommit mot varje krav, 0–1.
+export const varietyStat = (k) => (k === 'sold' ? G.sold : k === 'rep' ? G.rep : G.checked || 0);
+export function varietyProgress(v) {
+  const u = VARIETY_UNLOCK[v], keys = [u.main, ...['sold', 'rep', 'checked'].filter((k) => k !== u.main)];
+  return keys.map((k, i) => ({ k, main: i === 0, need: u[k], have: varietyStat(k) }));
+}
+export const varietyReady = (v) => varietyProgress(v).every((r) => r.have >= r.need);
+export function updateClock(dt) {
+  if (Object.keys(VARIETY_UNLOCK).some((v) => !(G.varieties || []).includes(v) && varietyReady(v))) act('varieties');
+  const before = gameDay();
+  G.time += dt;
+  if (gameDay() > before) act('newDay');
+  if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
+  if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
+  if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
+  if (unseen().length) act('news'); // Next 25: ny nyhet på Spud News
+  if (G.time >= G.nextOffer || G.deals.some((d) => gameDay() > d.due) || G.offers.some((o) => o.expires <= G.time)) act('wholesale');
+}
+
+// ---------- klasser ----------
+export const myClass = () => G.players[session.pid] && G.players[session.pid].cls;
+const bonus = (key) => (CLASSES[myClass()] || {})[key] || 1; // den lokala spelarens bonus
+const hasClass = (c) => Object.values(G.players).some((p) => p.cls === c);
+// Inköpspris och försäljning med Managerns bonus (gäller hela företaget).
+export const price = (c) => Math.round(c * (hasClass('manager') ? CLASSES.manager.buy : 1));
+// Försäljning: Manager-bonus, Selling-nivån (+1 % per nivå) och Haggler (+5 %).
+export const sellMult = () => (hasClass('manager') ? CLASSES.manager.sell : 1) * (1 + Math.min(SKILL.sellCap, level('sell') * SKILL.sellBonus)) * (hasEff('haggle') ? 1.05 : 1);
+export const salePrice = (v) => Math.round(v * sellMult());
+export const workSpeed = () => 1 / bonus('work'); // Worker: snabbare handarbete och reparationer
+export const farmSpeed = () => 1 / bonus('farm'); // Farmer: används när odlingen byggs
+export const seedPrice = (c) => Math.round(c * bonus('seeds'));
+
+// ---------- beställningar ----------
+// ---------- lager (Next 7d) ----------
+// Kapaciteten är summan av den förvaring man har köpt.
+export const storageCap = () => G.storage.reduce((a, id) => a + STORAGE_UNITS[id].cap, 0);
+export const pendingStorage = () => G.orders.filter((o) => o.kind === 'storage');
+// Är alla platser upptagna ersätter ny förvaring den minsta som är mindre.
+export function canBuyStorage(id) {
+  const u = STORAGE_UNITS[id];
+  if (!u || G.money < price(u.price) || pendingStorage().length) return false;
+  if (G.storage.length < storeSlots()) return true;
+  return G.storage.some((x) => STORAGE_UNITS[x].cap < u.cap);
+}
+function installStorage(id) {
+  if (G.storage.length < storeSlots()) G.storage.push(id);
+  else {
+    let k = -1;
+    G.storage.forEach((x, i) => { if (STORAGE_UNITS[x].cap < STORAGE_UNITS[id].cap && (k < 0 || STORAGE_UNITS[x].cap < STORAGE_UNITS[G.storage[k]].cap)) k = i; });
+    if (k < 0) return;
+    G.storage[k] = id;
+  }
+  buildStorage();
+}
+
+export const incomingPotatoes = () => G.orders.filter((o) => o.kind === 'potatoes').reduce((a, o) => a + o.n, 0);
+export const incomingOf = (v) => G.orders.filter((o) => o.kind === 'potatoes' && (o.variety || 'russet') === v).reduce((a, o) => a + o.n, 0);
+
+// ---------- supply chain (Next 9) ----------
+// Pris för en potatispack från en leverantör. disc = kontraktsrabatt.
+// Next 22: en kryddsäck kostar grundpriset × smakens värde × kryddans index.
+export const spicePackCost = (f) => (FLAVORS[f] && !FLAVORS[f].none ? price(Math.round(CONSUME.spicePrice * FLAVORS[f].v * rawBuyMult(FLAVORS[f].id))) : 0);
+export const packCost = (base, v, sup, disc = 0) => price(Math.round(base * VARIETIES[v].cost * SUPPLIERS[sup].price * ((SUPPLIERS[sup].best && SUPPLIERS[sup].best[v]) || 1) * (1 - disc) * rawBuyMult('potato'))); // Next 22: potatisindexet (säsongen ingår i det)
+// Otto: leverantörerna låses upp med total försäljning och rykte (SUPPLIERS[].need).
+export const supplierOpen = (sup) => { const n = SUPPLIERS[sup] && SUPPLIERS[sup].need; return !!SUPPLIERS[sup] && (!n || (G.sold >= (n.sold || 0) && G.rep >= (n.rep || 0))); }; // Next 18: säsongens potatispris
+// Kontrakt: styckpriset från närmaste större pack, minus kontraktsrabatten.
+export function contractCost(c) {
+  const p = POTATO_PACKS.find((x) => x.n >= c.n) || POTATO_PACKS[POTATO_PACKS.length - 1];
+  return packCost((p.price / p.n) * c.n, c.v, c.sup, CONTRACT.discount);
+}
+// Beställ potatis. Returnerar ett felmeddelande eller null.
+function orderPotatoes(v, n, cost, sup, label) {
+  if (G.money < cost) return 'Not enough money';
+  if (potTotal() + incomingPotatoes() + n > storageCap()) return 'Not enough room in storage';
+  spend('potatoes', cost);
+  G.orders.push({ kind: 'potatoes', variety: v, n, sup, eta: G.time + SUPPLIERS[sup].eta + eventDelay('potato') }); // Next 25: strejk försenar
+  if (label) toast(`${label}: ${n} ${VARIETIES[v].n} potatoes from ${SUPPLIERS[sup].n} for ${money(cost)}`);
+  return null;
+}
+// Inköparen följer reglerna: köp en pack när lager + på väg understiger gränsen.
+function autoBuy() {
+  G.nextAuto = G.time + AUTO_BUY.every;
+  for (const r of G.rules) {
+    if (potStock(r.v) + incomingOf(r.v) >= r.below) continue;
+    const p = POTATO_PACKS[r.i];
+    const err = orderPotatoes(r.v, p.n, packCost(p.price, r.v, G.supplier), G.supplier, 'Clerk ordered');
+    if (err && !r.warned) { toast(`Clerk could not order ${VARIETIES[r.v].n}: ${err.toLowerCase()}`); r.warned = true; }
+    if (!err) r.warned = false;
+  }
+}
+// Prognos: potatisåtgång per dag (snitt av de senaste dagarna och dagens takt) och hur länge lagret räcker.
+export function forecast() {
+  const past = G.days.slice(-3).map((d) => d.used || 0);
+  const frac = Math.max(0.1, (G.time % DAY_LENGTH) / DAY_LENGTH);
+  const todayRate = (G.today.used || 0) / frac;
+  const all = past.length ? [...past, todayRate] : [todayRate];
+  const perDay = Math.round(all.reduce((a, b) => a + b, 0) / all.length);
+  const daily = G.contracts.reduce((a, c) => a + c.n, 0);
+  const daysLeft = perDay > 0 ? (potTotal() + incomingPotatoes()) / perDay : Infinity;
+  return { perDay, daily, daysLeft, past };
+}
+export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
+// Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) kommer som paket till kontoret
+// och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
+// Potatis, maskiner, band och lagerplatser levereras och ställs på plats som förut.
+export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool'];
+export const parcels = () => G.orders.filter((o) => o.arrived);
+export function orderName(o) {
+  switch (o.kind) {
+    case 'potatoes': return `${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes`;
+    case 'machine': return `${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine`;
+    case 'part': return `${o.n} × ${PARTS[o.part].n.toLowerCase()}`;
+    case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
+    case 'seeds': return `${o.n} ${VARIETIES[o.v].n} seed potatoes`;
+    case 'carry': return CARRY[o.lv].n;
+    case 'pack': return BACKPACKS[o.lv].n;
+    case 'belt': return `Conveyor belt, line ${o.line + 1}`;
+    case 'storage': return STORAGE_UNITS[o.id].n;
+    case 'srack': return SPICE_RACKS[o.id].n;
+    case 'annex': return `${ANNEX.n} (builders)`;
+    case 'surf': return SURFACES[o.side][o.lv].n;
+    case 'tool': { const T = TOOLS[STATIONS[o.k].id]; return o.lv ? T.up[o.lv - 1].n : T.n; }
+    default: return 'Delivery';
+  }
+}
+function deliver() {
+  const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
+  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) { o.arrived = true; toast(`Delivered to the office: ${orderName(o)}. Pick it up with Q at the computer.`); }
+  G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
+  applyOrders(due.filter((o) => !o.arrived));
+}
+// Paketen vid kontoret: Q tar dem och de hamnar i lagret eller används direkt.
+function pickParcels() {
+  const ps = parcels();
+  if (!ps.length) return;
+  G.orders = G.orders.filter((o) => !o.arrived);
+  applyOrders(ps);
+  save();
+}
+function applyOrders(due) {
+  for (const o of due) {
+    if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
+    if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
+    if (o.kind === 'srack') { installSpiceRack(o.id); toast(`Delivery: ${SPICE_RACKS[o.id].n.toLowerCase()} installed. The shelves hold ${spiceCap()} servings of seasoning.`); }
+    if (o.kind === 'annex') { G.annex = true; buildAnnex(); buildStorage(); buildSpiceRacks(); toast(`The ${ANNEX.n.toLowerCase()} is ready! The door is in the end wall by the sales counter. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks.`); }
+    if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
+    if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
+    if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
+    if (o.kind === 'belt' && lines[o.line]) { G.lines[o.line].belt = true; setBelt(lines[o.line]); toast(`Conveyor belt installed on line ${o.line + 1}`); }
+    if (o.kind === 'supply') {
+      if (o.item === 'spice') { G.stock.spice[o.f] = spiceOf(o.f) + o.n; toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
+      else if (o.item === 'oil') { G.stock.oil++; toast('Delivery: a can of frying oil'); }
+      else { G.stock.filters++; toast('Delivery: an oil filter'); }
+    }
+    if (o.kind === 'surf') { // IN- eller OUT-yta installeras vid stationen
+      const s = lines[o.line] && lines[o.line].st[o.k];
+      if (s) { s.data[o.side === 'in' ? 'sin' : 'sout'] = o.lv; buildSurf(s); layoutBench(s); if (s.k === 0) { layoutBack(s); layoutInsp(s); } toast(`Installed: ${SURFACES[o.side][o.lv].n.toLowerCase()} at ${s.d.name}`); }
+    }
+    if (o.kind === 'tool') {
+      const s = lines[o.line] && lines[o.line].st[o.k];
+      if (s) {
+        const d = s.data;
+        d.tool = d.tool || { w: 0, lv: 0 };
+        d.tool.lv = o.lv || 0; d.tool.w = 0; // en bättre variant ersätter den gamla
+        layoutBench(s);
+        toast(`Delivery: ${toolDef(s).n.toLowerCase()} at ${s.d.name}${d.tier ? ' (in storage while the machine runs)' : ''}`);
+      }
+    }
+    if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
+    if (o.kind === 'machine') {
+      const s = lines[o.line] && lines[o.line].st[o.k];
+      if (!s || o.tier <= s.data.tier) continue;
+      s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
+      toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
+    }
+  }
+  save();
+}
+
+// ---------- export (Next 12) ----------
+// Dagens favoritrecept per marknad, samma för alla spelare samma dag.
+export const hotRecipe = (m) => { const L = EXPORT.markets[m].likes; let h = gameDay() * 31; for (const ch of m) h = (h * 7 + ch.charCodeAt(0)) % 9973; return L[h % L.length]; };
+// Vad en kartong ger på en marknad (före transportkostnaden).
+export function exportPrice(m, rid, q, pct = cartonPct(rid)) {
+  const mk = EXPORT.markets[m];
+  if (!mk.likes.includes(rid)) return 0;
+  const bonus = hotRecipe(m) === rid ? 1 + EXPORT.hotBonus : 1;
+  return salePrice(Math.round(CARTON.size * bagPrice(q, recipeMult(recipeById(rid)) * gradePrice(pct)) * mk.mult * bonus * marketMult(rid, m) * rawSellMult(recipeById(rid))));
+}
+export const freeTrucks = () => (G.export ? G.export.trucks - G.export.trips.length : 0);
+// Lasta automatiskt: de kartonger marknaden vill ha, mest värda först, upp till en lastbil.
+export function planLoad(m) {
+  const opts = EXPORT.markets[m].likes.filter((rid) => cartonsOf(rid) > 0).map((rid) => ({ rid, n: cartonsOf(rid), v: exportPrice(m, rid, G.cartons[rid].q) })).sort((a, b) => b.v - a.v);
+  const load = []; let room = EXPORT.truckCap, pay = 0;
+  for (const o of opts) { const n = Math.min(o.n, room); if (!n) break; load.push({ rid: o.rid, n }); pay += n * o.v; room -= n; }
+  return { load, pay, n: EXPORT.truckCap - room };
+}
+function sendTruck(m) {
+  const mk = EXPORT.markets[m], e = G.export;
+  if (!e || !mk || freeTrucks() < 1) return;
+  const fee = price(mk.fee), pl = planLoad(m);
+  if (!pl.n || G.money < fee) return;
+  for (const l of pl.load) { takeCartons(l.rid, l.n); addSale(l.rid, l.n * CARTON.size, m); }
+  spend('export', fee);
+  e.trips.push({ id: Math.floor(G.time * 10), m, load: pl.load, pay: pl.pay, arrive: G.time + mk.trip, back: G.time + 2 * mk.trip, paid: false });
+  toast(`Truck to ${mk.n} with ${pl.n} cartons. Paid on arrival.`); save();
+}
+function updateExport() {
+  const e = G.export;
+  for (const t of e.trips) if (!t.paid && t.arrive <= G.time) {
+    t.paid = true; earn(t.pay); G.sold += t.load.reduce((a, l) => a + l.n, 0) * CARTON.size; G.exported = (G.exported || 0) + t.pay;
+    toast(`The truck reached ${EXPORT.markets[t.m].n}: +${money(t.pay)}`);
+  }
+  const back = e.trips.filter((t) => t.back <= G.time);
+  if (back.length) { e.trips = e.trips.filter((t) => t.back > G.time); toast('A truck is back at the factory'); }
+  save();
+}
+
+// ---------- odling (Next 8) ----------
+// Fältet ligger utanför ytterdörren. Sätt en sättpotatis per ruta (håll E), vänta, skörda (håll E).
+const growTime = () => FARM.grow * (hasClass('farmer') ? CLASSES.farmer.farm : 1); // Farmer på gården: allt växer 10 % snabbare
+// Next 18: växten räknas upp i farmAuto med säsongens och vädrets fart (d.g = 0–1). Äldre rutor räknas från planteringstiden.
+export const growth = (d) => (d && d.v ? (d.g !== undefined ? d.g : Math.min(1, (G.time - d.at) / growTime())) : 0);
+export const seedsOf = (v) => G.seeds[v] || 0;
+export const seedCost = (v) => price(seedPrice(Math.round(FARM.seedPrice * VARIETIES[v].cost)));
+export const growLeft = (d) => Math.max(0, Math.ceil((growTime() * (1 - growth(d))) / Math.max(0.05, growSeason())));
+const plantVariety = () => (seedsOf(G.field.v) > 0 ? G.field.v : Object.keys(G.seeds).find((v) => G.seeds[v] > 0) || null);
+function plant(i) {
+  const d = G.field.plots[i], v = plantVariety();
+  if (!d || d.v || !v || !canPlant()) return false; // Next 18: på vintern är marken frusen
+  G.seeds[v]--; d.v = v; d.at = G.time; d.g = 0;
+  return true;
+}
+const farmYield = () => FARM.yield + (hasEff('greenthumb') ? 2 : 0); // Green thumb
+function harvest(i) {
+  const d = G.field.plots[i];
+  if (!d || !d.v || growth(d) < 1) return false;
+  if (potTotal() + incomingPotatoes() + farmYield() > storageCap()) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
+  harvest.warned = false;
+  const n = farmYield(); addPotatoes(d.v, n, FARM.quality); d.v = null; G.grown = (G.grown || 0) + n;
+  return true;
+}
+// Handarbete på fältet (håll E vid en ruta).
+function farmWork(i, dt) {
+  const d = G.field && G.field.plots[i], p = plots[i];
+  if (!d || !p) return;
+  const hold = !d.v ? FARM.plantHold : growth(d) >= 1 ? FARM.harvestHold : 0;
+  if (!hold || (!d.v && !plantVariety())) { p.prog = 0; return; }
+  if (!d.v && !canPlant()) { p.prog = 0; if (!farmWork.warned) toast('The ground is frozen. Plant again in spring.'); farmWork.warned = true; return; }
+  farmWork.warned = false;
+  P.stamp = P.stamp || 0.25;
+  p.prog = (p.prog || 0) + (dt * farmSpeed() * skillSpeed('farm')) / hold;
+  if (p.prog < 1) return;
+  p.prog = 0;
+  if (!d.v) { if (plant(i)) { toast(`Planted ${VARIETIES[d.v].n} potatoes`); gainXp('farm', SKILL.xpFarm); } }
+  else if (harvest(i)) { toast(`Harvested ${farmYield()} potatoes into storage`); gainXp('farm', SKILL.xpFarm); }
+  save();
+}
+// Sättmaskin och skördemaskin tar en ruta i taget.
+function farmAuto(dt) {
+  const f = G.field;
+  if (!f) return;
+  const gs = (dt * growSeason()) / growTime();
+  for (const d of f.plots) if (d.v && growth(d) < 1) d.g = Math.min(1, growth(d) + gs);
+  for (const [key, m, fn, want] of [['planter', FARM.planter, plant, (d) => !d.v], ['harvester', FARM.harvester, harvest, (d) => d.v && growth(d) >= 1]]) {
+    if (!f[key]) continue;
+    session[key + 'T'] = (session[key + 'T'] || 0) + dt;
+    if (session[key + 'T'] < m.every) continue;
+    session[key + 'T'] = 0;
+    const i = f.plots.findIndex(want);
+    if (i >= 0 && fn(i)) { gainXp('farm', SKILL.xpMachine); save(); }
+  }
+}
+
+// Konkurs är ett frivilligt val när pengarna och potatisen är slut.
+export function canGoBankrupt() {
+  if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
+  return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !s.out.length)));
+}
+
+// q = leverantörens kvalitet. Lagret håller en medelkvalitet per sort.
+const addPotatoes = (v, n, q) => {
+  if (q !== undefined && n > 0) { const have = potStock(v); G.pq[v] = (potatoQ(v) * have + q * n) / (have + n); }
+  if (v === 'russet') G.stock.potatoes += n; else G.stock.pv[v] = potStock(v) + n;
+};
+export const potatoQ = (v) => G.pq[v] || 1;
+const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
+// hand = spelaren tar potatisen ur säcken (Q). Annars läggs den på bandet eller intagsmaskinens OUT-bord.
+const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
+// En potatis ur lagret. Okontrollerad kan den vara dålig (ruttnen, grön), vilket syns först i kvaliteten.
+function newPotato(line, v) {
+  const plan = planOf(line.i); // varan följer linjens plan, med den potatissort man faktiskt tog
+  v = v || plan.variety;
+  const r = itemRecipe(line.i, v);
+  if (potStock(v) <= 0) return null;
+  addPotatoes(v, -1); G.today.used = (G.today.used || 0) + 1;
+  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(v) * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD), fl: r.flavor, r, bad: Math.random() < INSPECT.bad };
+  scene.add(it.g);
+  setStage(it, 0);
+  return it;
+}
+function spawnPotato(line, hand) {
+  if (!canSpawn(line, hand)) return false;
+  const it = newPotato(line);
+  if (it.bad) it.q *= INSPECT.badQ; // ingen kontroll: den dåliga följer med
+  if (hand) { toHand(it); return true; }
+  return release(line.st[0], it);
+}
+
+// Kryddningen (Otto 2026-12-14): det som ligger i trumman bestämmer smaken. Är trumman tom blir chipsen osaltade.
+// En ny kombination är ett upptäckt recept.
+function seasonItem(s, it) {
+  const h = tubOf(s), f = h.n > 0 ? h.f : UNSALTED; // det valda karet
+  if (h.n > 0) h.n--;
+  const base = it.r ? partsOf(it.r) : planOf(s.line.i);
+  it.r = recipeFor({ ...base, flavor: f }); it.fl = f;
+  if (!owns(it.r.id)) discover(it.r);
+}
+// Next 23: en ny upptäckt hamnar i trädet på datorn. Vissa ger en bonus (DISCOVERY i config).
+function discover(r) {
+  G.found.push(r.id);
+  const b = DISCOVERY.bonus[r.id] || {}, got = [];
+  let pts = b.pts || 0;
+  const n = G.found.filter((id) => id !== 'classic').length;
+  if (DISCOVERY.every && n % DISCOVERY.every === 0) pts++;
+  if (pts) { G.bonusPts = (G.bonusPts || 0) + pts; got.push(`+${pts} skill point${pts > 1 ? 's' : ''}`); }
+  if (b.money) { earn(b.money); got.push(`+${money(b.money)}`); }
+  if (b.price) got.push(`sells for ${Math.round((b.price - 1) * 100)} % more`);
+  toast(`New recipe discovered: ${r.n}!${got.length ? ` Bonus: ${got.join(', ')}.` : ''} It is now in the tree under R&D. Sell a bag to see how much people want it.`);
+}
+
+// Otto 2026-12-15: snittet ställs in direkt på skärstationen (linjens plan.cut). Varan får stationens snitt
+// när den skivas, och skivningen tar den tid snittet kräver.
+// Otto 2026-12-16: friteringen (regular / deep fried) ställs in på samma sätt direkt på fritösen (plan.fry).
+const cutAt = (s, r) => (!r || r.product ? r : s.k === 2 ? recipeFor({ ...partsOf(r), cut: planOf(s.line.i).cut })
+  : s.k === 3 ? recipeFor({ ...partsOf(r), fry: planOf(s.line.i).fry }) : r);
+const busyR = (s) => cutAt(s, s.busy && s.busy.r);
+export const slicerCut = (s) => s.k === 2 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).cut : null;
+export const fryerFry = (s) => s.k === 3 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).fry : null;
+// sekunder i oljan för perfekt fritering av varan i just den här fritösen
+export const fryIdealAt = (s, r) => fryIdeal(cutAt(s, r));
+// Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
+function finish(s, manualQ) {
+  const line = s.line, it = s.busy;
+  const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
+  if (!bench && s.out.length >= TRAY_CAP && !(hasBelt(line) && spotFree(line, s.outX))) return false;
+  if (bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
+  if (k === 3 && itemProduct(it) === 'vodka') { // Next 26: jäst mos, ingen olja
+    if (auto) it.q *= TIERS[s.data.tier].q;
+    setStage(it, 3);
+  } else if (k === 3) {
+    const q = auto ? TIERS[s.data.tier].q * oilQ(s.data.oil || 0) : manualQ; // sliten olja: sämre chips i maskinen, mindre grönt fält för hand
+    it.q *= q;
+    s.data.oil = Math.min(1, (s.data.oil || 0) + CONSUME.oilWear);
+    if (s.data.oil >= 0.8 && !s.oilWarned) { s.oilWarned = true; toast(`The oil in the fryer on line ${line.i + 1} is nearly spent. Change or filter it.`); }
+    if (s.data.oil < 0.8) s.oilWarned = false;
+    it.r = cutAt(s, it.r); // friteringen från fritösen
+    setStage(it, 3);
+    it.mat.color.copy(auto ? C_GOLD.clone().lerp(C_PALE, 1 - q) : fryColor(s.t, fryIdealAt(s, it.r))).convertSRGBToLinear(); // hex är sRGB
+  } else {
+    if (auto) it.q *= TIERS[s.data.tier].q;
+    if (k === 2) it.r = cutAt(s, it.r); // snittet från skärstationen
+    if (k === 4 && !(it.r && it.r.product)) seasonItem(s, it); // pommes frites och vodka kryddas inte // smaken från trumman, eller osaltat
+    setStage(it, k);
+  }
+  it.inside = false;
+  if (!auto && k === 1 && hasEff('cleanpeel')) it.q *= 1.05; // Clean peel
+  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
+  if (bench) { if (s.ready) s.rdy.push(it); else s.ready = it; placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length); } // färdig, ligger på bänken tills spelaren tar den med Q
+  else release(s, it);
+  s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
+  if (auto) maybeBreak(s);
+  return true;
+}
+
+// ---------- marknaden (Next 16) ----------
+// Lådans värde med dagens marknadspris per recept.
+// Next 17: påsarna går till köpare (routeCrate), med köparens pris eller avtalspris. Säljagenten tar provision.
+export function crateValue(crate) {
+  const r = routeCrate(crate);
+  const sum = crate.reduce((a, c, i) => a + c.p * r[i].f * (r[i].mk ? marketMult(c.rid) : 1) * rawSellMult(recipeById(c.rid)), 0); // Next 22: råvaruindex
+  return salePrice(sum * (G.sales.agent ? 1 - SALES.commission : 1));
+}
+// Registrera en försäljning: marknaden mättas (m = exportmarknad, annars hemmamarknaden).
+function addSale(rid, n, m, f) {
+  const key = marketKey(rid, m);
+  G.market.sat[key] = { s: satOf(key) + n, t: G.time };
+  G.market.stk[key] = { s: stockOf(key, demandOf(rid, m)) + n, t: G.time }; // köparnas lager säljs av över några dagar
+  if (!m) { const t = G.market.today[rid] || (G.market.today[rid] = { n: 0, v: 0 }); t.n += n; t.v += n * f; }
+  G.soldR = G.soldR || {}; G.soldR[rid] = (G.soldR[rid] || 0) + n;
+}
+// Next 17: avtalen stäms av varje morgon. För lite levererat ger straff och sämre rykte.
+function closeSalesDay() {
+  const S = G.sales;
+  for (const c of S.contracts) {
+    const miss = Math.max(0, c.perDay - c.got);
+    if (miss) {
+      spend('fines', Math.round(miss * SALES.penalty));
+      S.rep[c.b] = Math.max(0, (S.rep[c.b] || 0) - SALES.repLoss);
+      toast(`${BUYERS[c.b].n} got ${c.got} of ${c.perDay} bags. Penalty ${money(Math.round(miss * SALES.penalty))}.`);
+    }
+    c.got = 0;
+  }
+  const done = S.contracts.filter((c) => gameDay() > c.end);
+  for (const c of done) toast(`Your contract with ${BUYERS[c.b].n} has ended`);
+  S.contracts = S.contracts.filter((c) => gameDay() <= c.end);
+  S.today = {};
+  if (S.agent) for (const b of Object.keys(BUYERS).reverse()) { // agenten skriver de finaste avtalen först
+    const o = contractOffer(b);
+    if (o) { signContract(o, false); toast(`Your sales agent signed a contract with ${BUYERS[b].n}`); }
+  }
+}
+function signContract(o, excl) {
+  G.sales.contracts.push({ id: Math.floor(G.time * 10) + G.sales.contracts.length, b: o.b, perDay: o.perDay, end: gameDay() + o.days - 1, excl, got: 0 });
+  if (excl) G.sales.to = o.b;
+}
+function closeMarketDay(d) {
+  const ids = new Set(ownedRecipes().map((r) => r.id).concat(Object.keys(G.market.today), Object.keys(PRODUCT_RECIPES).filter((id) => G.soldR && G.soldR[id])));
+  for (const rid of ids) {
+    const t = G.market.today[rid], h = G.market.hist[rid] || (G.market.hist[rid] = []);
+    h.push({ d, n: t ? t.n : 0, f: +(t && t.n ? t.v / t.n : marketMult(rid)).toFixed(3) });
+    while (h.length > MARKET.history) h.shift();
+  }
+  G.market.today = {};
+}
+
+function sellCrate(line) {
+  const n = line.crate.length;
+  if (!n) return 0;
+  const sum = crateValue(line.crate);
+  const route = routeCrate(line.crate);
+  line.crate.forEach((c, i) => {
+    if (route[i].prod) { addSale(c.rid, 1, null, marketMult(c.rid)); return; } // Next 26: egen marknad, inga chipsköpare
+    const b = route[i].b, ct = contractOf(b);
+    addSale(c.rid, 1, null, marketMult(c.rid)); G.qs.push(c.g);
+    G.sales.today[b] = (G.sales.today[b] || 0) + 1;
+    G.sales.rep[b] = Math.min(100, (G.sales.rep[b] || 0) + 1 / SALES.repPerBags);
+    if (ct) ct.got++;
+  });
+  while (G.qs.length > 30) G.qs.shift(); // Next 19: kvalitet i procent
+  earn(sum); G.sold += n;
+  line.crate.length = 0;
+  for (const m of line.pile) scene.remove(m);
+  line.pile.length = 0;
+  emit(CRATE_X, 1.6, line.z, pm.coin, 12, { s: 0.6, v: 2, vy: 4, g: 10, life: 1, size: 0.09 });
+  toast(`+${money(sum)} for ${n} bags`);
+  save();
+  return sum;
+}
+
+// ---------- kunder vid skjulet (Otto 2026-12-15) ----------
+// Kvaliteten som styr kundflödet: påsarna på bordet, annars de senast sålda.
+export function walkinPct(line) {
+  const c = line.crate.filter((b) => !PRODUCT_RECIPES[b.rid]);
+  if (c.length) return c.reduce((a, b) => a + (b.g || 10), 0) / c.length;
+  return recentPct() || 30;
+}
+// Sekunder till nästa kund: färre sekunder med bättre kvalitet.
+// Klockan i speltimmar (0–24). Dagen börjar 06:00, som klockan i HUD:en.
+export const clockHour = () => (6 + ((G.time % DAY_LENGTH) / DAY_LENGTH) * 24) % 24;
+// Hur stor del av dagflödet som kommer just nu: 1 på dagen, WALKIN.night på natten, linjärt däremellan.
+export function walkinRush(h = clockHour()) {
+  const W = WALKIN, n = W.night;
+  if (h >= W.dayFrom && h < W.dayTo) return 1;
+  if (h >= W.nightTo && h < W.dayFrom) return n + ((1 - n) * (h - W.nightTo)) / (W.dayFrom - W.nightTo); // morgon
+  if (h >= W.dayTo && h < W.nightFrom) return 1 - ((1 - n) * (h - W.dayTo)) / (W.nightFrom - W.dayTo); // kväll
+  return n;
+}
+export const walkinGap = (line) => WALKIN.every / (WALKIN.qLo + ((WALKIN.qHi - WALKIN.qLo) * walkinPct(line)) / 100);
+// Kunderna kommer bara när bordet säljer påsar (inte "Keep for cartons") och ingen kartong håller på att packas.
+export const walkinOpen = (line) => G.lines[line.i] && G.lines[line.i].crateMode !== 'pack';
+export const walkinCanBuy = (line) => walkinOpen(line) && line.crate.length > 0 && !(line.pk && line.pk.step);
+// Otto 2026-12-16: kunden plockar en påse ur chipshyllan, den bästa först. Ger { c, m } (posten och påsens modell) eller null.
+function walkinTake(line) {
+  if (!walkinCanBuy(line)) return null;
+  let i = 0;
+  line.crate.forEach((c, k) => { if ((c.g || 10) > (line.crate[i].g || 10)) i = k; });
+  const c = line.crate.splice(i, 1)[0], m = line.pile.splice(i, 1)[0];
+  line.pile.forEach((g, k) => placeInCrate(line, g, k));
+  return { c, m };
+}
+// Kunden gick utan att betala: påsarna ställs tillbaka i hyllan.
+function walkinReturn(line, bags) {
+  for (const b of bags) { line.crate.push(b.c); if (b.m) { scene.attach(b.m); line.pile.push(b.m); } }
+  line.pile.forEach((g, k) => placeInCrate(line, g, k));
+}
+// Spelaren håller E vid kassaapparaten: kunden vid disken betalar för påsarna den har i händerna.
+const payer = (line) => (line.payer && line.payer.ready && !line.payer.paid ? line.payer : null);
+export const payerBags = (line) => { const c = payer(line); return c ? c.bags.length : 0; };
+export function payerSum(line) {
+  const c = payer(line);
+  if (!c) return 0;
+  return salePrice(c.bags.reduce((a, { c: b }) => { const pr = PRODUCT_RECIPES[b.rid]; return a + b.p * WALKIN.pay * (pr ? PRODUCTS[pr.product].pay || 1 : 1) * marketMult(b.rid) * rawSellMult(recipeById(b.rid)); }, 0));
+}
+function ringUp(s, dt) {
+  const line = s.line, c = payer(line);
+  if (!c) { s.prog = 0; return; }
+  P.stamp = P.stamp || 0.25;
+  s.prog = Math.min(1, s.prog + (dt * workSpeed()) / WALKIN.ring);
+  if (s.prog < 1) return;
+  s.prog = 0;
+  const pay = payerSum(line), n = c.bags.length;
+  for (const { c: b } of c.bags) { addSale(b.rid, 1, null, marketMult(b.rid)); if (!PRODUCT_RECIPES[b.rid]) G.qs.push(b.g); }
+  while (G.qs.length > 30) G.qs.shift();
+  c.paid = true;
+  earn(pay); G.sold += n;
+  gainXp('sell', SKILL.xpHand);
+  if (line.reg) { line.reg.t = 0; showSale(line, pay); } // kassalådan öppnas (shop.js)
+  emit(CRATE_X + SHOP.counter.dx, 1.35, line.z + SHOP.counter.dz, pm.coin, 8, { s: 0.25, v: 1.2, vy: 3, g: 10, life: 0.8, size: 0.07 });
+  toast(`Sold ${n} bag${n > 1 ? 's' : ''} over the counter: +${money(pay)}`);
+  save();
+}
+
+// ---------- kartonger utan order (Otto 2026-12-15) ----------
+const looseToday = () => (G.loose && G.loose.day === gameDay() ? G.loose.n : 0);
+export const looseLeft = () => Math.max(0, LOOSE_CARTON.perDay - looseToday());
+// Pris för en kartong utan order, med kartongernas snittkvalitet.
+export function loosePrice(rid) {
+  const r = recipeById(rid), c = G.cartons[rid];
+  return salePrice(CARTON.size * bagPrice(0.9, recipeMult(r)) * LOOSE_CARTON.pay * marketMult(rid) * rawSellMult(r) * (0.8 + 0.2 * (c ? c.q : 0.9)) * gradePrice(cartonPct(rid)));
+}
+
+export function updateLine(line, dt) {
+  const S = line.st;
+  ensureShelf(line);
+  if (line.shelves) line.shelves.forEach((g, k) => { g.visible = isAuto(S[k]); }); // IN- och OUT-bord finns bara vid maskiner
+  const s0 = S[0];
+  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
+  for (let k = 1; k < 6; k++) {
+    const s = S[k];
+    if (s.busy && works(s)) {
+      if (k === 4 && productOf(line.i) === 'chips' && !spiceOk(s) && !s.spiceWarned) { s.spiceWarned = true; toast(`The seasoning drum on line ${line.i + 1} is empty, so the chips come out unsalted. Refill it with E.`); }
+      if (k === 4 && spiceOk(s)) s.spiceWarned = false;
+      s.t += dt; if (s.t >= ptime(s)) finish(s);
+    }
+    else if (k === 3 && isTank(s)) { if (s.tankMsg && !s.data.tank) s.tankMsg = false; tankDone(s); }
+    else if (s.busy && !isAuto(s) && s.frying) {
+      // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
+      if (s.held) { s.t += dt; for (const it of [s.busy, ...s.more]) it.mat.color.copy(fryColor(s.t, fryIdealAt(s, it.r))).convertSRGBToLinear(); } // Otto: alla korgar har samma tid
+      else liftBasket(s);
+    }
+    s.held = false;
+  }
+  // handarbete: IN-ytan matar bänken när den är ledig (Otto)
+  for (let k = 1; k < 6; k++) {
+    const s = S[k];
+    if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
+    let moved = false;
+    while (s.pin.length && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+      const it = s.pin.shift();
+      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+      moved = true;
+    }
+    if (moved) layoutBench(s);
+  }
+  // stationer tar nästa vara från hyllan före sig
+  for (let k = 1; k < 6; k++) {
+    const s = S[k];
+    if (!s.busy && !s.ready && s.inQ.length && (!isAuto(s) || !s.broken)) {
+      const it = s.inQ.shift(); layoutIn(s);
+      it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
+      if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
+    }
+  }
+  // med band rullar varor från hyllan efter stationen ut på bandet när det finns plats
+  if (hasBelt(line)) for (const s of S) if (s.out.length && spotFree(line, s.outX)) {
+    const it = s.out.shift(); it.x = s.outX; placeOnBelt(it, line); line.items.push(it); layoutOut(s);
+  }
+  const s6 = S[6];
+  const mode = G.lines[line.i].crateMode;
+  if (works(s6)) { s6.t += dt; if (s6.t >= ptime(s6)) { s6.t = 0; if (line.crate.length && mode === 'shop') { sellCrate(line); s6.done++; gainXp('sell', SKILL.xpMachine); maybeBreak(s6); } } }
+  // kartongmaskinen packar automatiskt när tolv påsar av samma recept ligger i lådan
+  if (G.lines[line.i].packer) { line.packT = (line.packT || 0) + dt; if (line.packT >= CARTON.packerTime) { line.packT = 0; if (mode === 'pack') packCarton(line); } }
+
+  // bandet: varorna rör sig framåt, köar bakom varandra och väntar vid nästa station
+  const items = line.items;
+  items.sort((a, b) => b.x - a.x);
+  let ahead = 1e9;
+  for (const it of items) {
+    if (it.inside) continue;
+    let lim = ahead - ITEM_GAP;
+    if (it.stage < 5) {
+      const s = S[it.stage + 1], en = s.x - entryOffset(s.k);
+      if (it.x <= en + 0.001) {
+        lim = Math.min(lim, en);
+        if (it.x >= en - 0.01 && !s.busy && (!isAuto(s) || !s.broken)) {
+          it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
+          if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
+          continue;
+        }
+      }
+    } else {
+      lim = Math.min(lim, BELT_END);
+      if (it.x >= BELT_END - 0.01 && addToCrate(line, it)) { it.done = true; continue; }
+    }
+    it.x = Math.min(it.x + BELT_SPEED * dt, Math.max(it.x, lim));
+    it.g.position.x = it.x;
+    ahead = it.x;
+  }
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].done) items.splice(i, 1);
+}
+
+
+const it_q = (s) => s.ready || s.busy;
+function fryMsg(it, tt, ideal, z = FRY_ZONE) {
+  const pct = it ? ` · ${itemPct(it)} %` : '';
+  return (tt < ideal - z ? 'Pale and soggy…' : tt > ideal + z ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
+}
+function liftBasket(s) {
+  const tt = s.t, ideal = fryIdealAt(s, s.busy && s.busy.r), first = s.busy, rest = s.more || [];
+  const z = fryZone(s), q = fryQuality(tt, ideal, z) * toolQ(s);
+  if (!finish(s, q)) { if (!s.full) { s.full = true; toast('No room after the fryer'); } return; }
+  s.full = false;
+  // de andra korgarna kom upp samtidigt, med samma tid (Otto)
+  s.more = [];
+  for (const it of rest) { s.busy = it; s.t = tt; if (!finish(s, q)) { s.more.push(it); } }
+  if (s.more.length) { s.busy = s.more.shift(); s.t = tt; }
+  if (rest.length) wearTool(s, 1 + rest.length);
+  toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : ''));
+}
+
+// Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)
+export const lineBusy = (line) => line.items.some((it) => it.stage >= 2) || line.st.some((st) => st.k >= 2 && (onBench(st) || st.inQ.length || st.out.length || (st.pin && st.pin.length) || st.data.tank));
+// Kan stationen arbetas på för hand just nu?
+export function canWork(s) {
+  if (s.k === 6) return !!payer(s.line); // Otto 2026-12-16: kassaapparaten, även när skåpbilen finns
+  if (isAuto(s)) return false;
+  if (s.k === 0) return hasBelt(s.line) && canSpawn(s.line, false); // utan band tar man potatis ur säcken med Q
+  return !!s.busy;
+}
+
+// ---------- handverktyg (Next 21) ----------
+// Verktyget sparas i stationens data (s.data.tool = { w: slitage 0–1, n: extra frityrkorgar }).
+// Det används bara utan maskin: när en maskin står där ligger verktyget kvar i lagret.
+// Next 26: fritösen på en vodkalinje är ett jäskar. Man fyller det och förseglar med E,
+// sedan jäser moset i några speldagar (sparas i s.data.tank så att det klarar omladdning).
+export const isTank = (s) => !!s && s.k === 3 && !isAuto(s) && productOf(s.line.i) === 'vodka';
+export const tankLeft = (s) => (s.data.tank ? Math.max(0, s.data.tank.at + fermentTime() * DAY_LENGTH - G.time) : 0);
+function sealTank(s) {
+  if (s.data.tank) { if (!s.tankMsg) { s.tankMsg = true; toast('The tank is already fermenting. Wait until it is done.'); } return; }
+  if (!s.busy) return;
+  const all = [s.busy, ...s.more];
+  s.data.tank = { q: all.map((it) => it.q), at: G.time };
+  for (const it of all) scene.remove(it.g);
+  s.busy = null; s.more = []; s.prog = 0; s.t = 0;
+  toast(`Sealed the tank: ${all.length} buckets of mash ferment for ${fermentTime()} days`); save();
+}
+function tankDone(s) {
+  if (!s.data.tank || tankLeft(s) > 0) return;
+  const qs = s.data.tank.q; s.data.tank = null;
+  for (const q of qs) {
+    const it = { g: new THREE.Group(), x: s.x, inside: false, q, fl: UNSALTED, r: PRODUCT_RECIPES.vodka, ok: true, bad: false };
+    scene.add(it.g); setStage(it, 3); gainXp(stationSkill(s), SKILL.xpHand);
+    if (s.ready) s.rdy.push(it); else s.ready = it;
+  }
+  s.done += qs.length; layoutBench(s);
+  toast(`The fermenting tank on line ${s.line.i + 1} is done: ${qs.length} buckets of fermented mash`); save();
+}
+export const toolOf = (s) => (s && s.k !== undefined && s.data && s.data.tool && !isAuto(s) && TOOLS[s.d.id] ? s.data.tool : null);
+// Verktygets egenskaper på dess nivå (lv 0 = grundverktyget, sedan TOOLS[id].up).
+export const toolDef = (s) => { const T = TOOLS[s.d.id], t = s.data && s.data.tool, lv = (t && t.lv) || 0; return T && lv && T.up ? Object.assign({}, T, T.up[lv - 1]) : T; };
+export const nextTool = (s) => { const T = TOOLS[s.d.id], t = s.data && s.data.tool; if (!T) return null; if (!t) return T; return (T.up || [])[(t.lv || 0)] || null; };
+export const crankTool = (s) => !!toolOf(s) && s.d.id !== 'in' && s.d.id !== 'fry';
+export const fryTool = (s) => !!toolOf(s) && s.d.id === 'fry';
+export const toolBatch = (s) => (isTank(s) ? PRODUCTS.vodka.tank : (crankTool(s) || fryTool(s)) && !hasBelt(s.line) ? toolDef(s).batch : 1);
+export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.wornSpeed);
+export const toolQ = (s) => (toolOf(s) ? (toolDef(s).q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
+export const toolFixCost = (s) => price(Math.max(2, Math.round(toolDef(s).price * CRANK.fix)));
+export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
+const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
+function wearTool(s, n) {
+  const t = toolOf(s);
+  if (!t || !n) return;
+  const was = t.w;
+  t.w = Math.min(1, t.w + TOOLS[s.d.id].wear * n);
+  if (was < 0.8 && t.w >= 0.8) toast(`The ${toolDef(s).n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts on the office computer (Factory).`);
+}
+// Taktmätaren: strecket pendlar fram och tillbaka (0–1). pass = vilken väg det är på, så att man bara får en träff per väg.
+export function rhythmPos(s, now) {
+  const ph = (now + s.k * 0.37) / CRANK.sweep, u = ph % 1;
+  return { x: Math.floor(ph) % 2 ? 1 - u : u, pass: Math.floor(ph) };
+}
+// Träffsäkerhet för ett tryck: 1 mitt i, 0 i kanten. hit = inom det gröna fältet.
+export function rhythmHit(x) {
+  const d = Math.abs(x - 0.5);
+  return { acc: Math.max(0, 1 - d / 0.5), hit: d <= CRANK.zone / 2 };
+}
+// Varans egen kvalitet i procent (0–100), det som visas när man håller den. Samma skala som processdelen i Next 19.
+export const itemPct = (it) => Math.round(100 * Math.max(0, Math.min(1, (it.q - QUALITY.procLo) / (QUALITY.procHi - QUALITY.procLo))));
+export function fryBaskets(s) {
+  const n = 1 + (fryTool(s) ? toolOf(s).n || 0 : 0);
+  s.bk = s.bk || [];
+  while (s.bk.length < n) s.bk.push({ it: null, t: 0, down: false });
+  return s.bk.slice(0, n);
+}
+function layoutBench(s) {
+  if (s.busy) [s.busy, ...s.more].forEach((it, i) => placeOnBench(it, s, i));
+  // de färdiga: på bänken utan OUT-yta, annars på plåten till höger (Otto)
+  if (s.ready) [s.ready, ...s.rdy].forEach((it, i) => { if (!surfLv(s, 'out')) placeOnBench(it, s, i); else { const p = surfSpot(s, 1, i); it.g.visible = true; it.g.rotation.set(0, i * 1.1, 0); it.g.position.set(p[0], p[1], p[2]); } });
+  layoutPin(s);
+}
+// Ett tryck på E vid ett vevat verktyg. now = sekunder (lokal klocka).
+function crank(s, now) {
+  if (!crankTool(s) || !canWork(s)) return;
+  const { x, pass } = rhythmPos(s, now), { acc, hit } = rhythmHit(x);
+  if (s.rhy && s.rhy.pass === pass && s.rhy.hit) return; // en träff per väg, att hamra hjälper inte
+  s.lastCrank = now;
+  const eff = hit ? 1 : CRANK.slow;
+  s.rhy = { eff, hit, pass, early: x < 0.5 };
+  s.acc = (s.acc || 0) + acc; s.accN = (s.accN || 0) + 1;
+  s.cr = (s.cr || 0) + 1; s.crT = now; s.wt = 0.45;
+  const n = 1 + s.more.length, T = toolDef(s);
+  const dur = (s.d.hold * stepTime(s.k, busyR(s)) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s));
+  s.prog = Math.min(1, s.prog + (eff * CRANK.sweep) / dur);
+  if (s.prog >= 1) finishBatch(s);
+}
+function finishBatch(s) {
+  const mean = s.accN ? s.acc / s.accN : 0.5; // hur bra takten var över satsen
+  const all = [s.busy, ...s.more], qm = toolQ(s) * (CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * mean), left = [];
+  s.more = []; s.acc = 0; s.accN = 0;
+  for (const it of all) {
+    if (left.length) { left.push(it); continue; }
+    s.busy = it; it.q *= qm;
+    if (!finish(s)) { it.q /= qm; left.push(it); }
+  }
+  wearTool(s, all.length - left.length);
+  if (left.length) { s.busy = left.shift(); s.more = left; s.prog = 1; if (!s.full) { s.full = true; toast('No room after the station, carry the finished ones away'); } }
+  else s.full = false;
+  layoutBench(s);
+}
+// ---------- kontrollstationen (första bordet) ----------
+// Håll E: en potatis i taget läggs på vågen, vägs och kontrolleras. Dåliga kastas i hinken bredvid,
+// bra läggs på brickan med lite bättre kvalitet. Q tar de kontrollerade, eller en okontrollerad ur lagret.
+export function layoutInsp(s) {
+  s.insp.forEach((it, i) => {
+    it.g.visible = true; it.g.rotation.set(0, i * 1.7, 0);
+    if (i >= INSPECT.tray && surfLv(s, 'out')) { const p = surfSpot(s, 1, i - INSPECT.tray); it.g.position.set(p[0], p[1], p[2]); return; } // på OUT-plåten
+    it.g.position.set(s.x + 0.36 + (i % 3) * 0.1, 0.9, s.z + 0.97 + Math.floor(i / 3) * 0.13);
+  });
+}
+function inspect(s, dt) {
+  if (s.insp.length >= outCap(s)) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
+  s.full = false;
+  if (!s.cur) {
+    const back = s.back.length ? s.back.shift() : null; // först de som lagts tillbaka
+    if (back) layoutBack(s);
+    const it = back;
+    if (!it) { if (!s.emptyWarned) { s.emptyWarned = true; toast('Put potatoes on the bench first. Fetch them from the storage by the wall.'); } return; }
+    s.emptyWarned = false;
+    it.inside = true; it.w = it.w || Math.round(140 + Math.random() * 160); // gram, visas på vågen
+    it.g.position.set(s.x, 0.975, s.z + 1.05);
+    s.cur = it; s.prog = 0;
+  }
+  s.wt = 0.12;
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash')) / INSPECT.hold);
+  if (s.prog < 1) return;
+  const it = s.cur;
+  s.cur = null; s.prog = 0; s.done++;
+  gainXp('wash', SKILL.xpHand);
+  G.checked = (G.checked || 0) + 1; // räknas för nya potatissorter (VARIETY_UNLOCK)
+  if (it.bad) {
+    G.stock.rejects = (G.stock.rejects || 0) + 1; // sparas, kan bli djurfoder senare
+    s.toss.push({ it, t: 0 });
+    toast(`Sorted out a ${['rotten', 'green', 'damaged'][Math.floor(Math.random() * 3)]} potato`);
+  } else {
+    it.q *= INSPECT.bonus * toolQ(s); it.ok = true; // tvättbaljan ger lite extra
+    if (toolOf(s)) wearTool(s, 1);
+    s.insp.push(it); layoutInsp(s);
+  }
+}
+
+// Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
+function work(s, dt) {
+  if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
+  if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
+  if (s.k === 6) { ringUp(s, dt); return; } // kassaapparaten vid säljdisken
+  if (!canWork(s)) { service(s, dt); return; }
+  if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan
+  P.stamp = P.stamp || 0.25;
+  const bx = s.x, bz = s.z + 1.05;
+  if (s.k === 3) {
+    if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
+    s.held = true;
+    return;
+  }
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s))));
+  s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
+  s.fxT = (s.fxT || 0) + dt;
+  if (s.fxT > 0.15 && s.k === 5) { s.fxT = 0; emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 }); }
+  if (s.prog < 1) return;
+  if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
+  if (finish(s)) s.full = false;
+  else if (!s.full) { s.full = true; toast(hasBelt(s.line) ? 'No room after the station, carry the finished ones away' : 'The OUT side is full. Take the finished ones with Q, or buy a bigger OUT table.'); }
+}
+
+// Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
+export function act(type, a = {}) {
+  const s = a.s;
+  switch (type) {
+    case 'work': work(s, a.dt); break;
+    case 'crank': crank(s, a.now); break;
+    case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna
+      const side = a.side, lv = surfLv(s, side) + 1, S = SURFACES[side][lv];
+      if (!S || surfPending(s, side)) return;
+      const c = price(S.price);
+      if (G.money < c) return;
+      spend('equipment', c);
+      G.orders.push({ kind: 'surf', line: s.line.i, k: s.k, side, lv, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${S.n.toLowerCase()} for ${s.d.name}`); save(); break;
+    }
+    case 'buyTool': { // Next 21: handverktyg levereras som utrustning
+      const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
+      if (!T || toolPending(s)) return;
+      const c = price(T.price);
+      if (G.money < c) return;
+      spend('equipment', c);
+      G.orders.push({ kind: 'tool', line: s.line.i, k: s.k, lv: t ? (t.lv || 0) + 1 : 0, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${T.n.toLowerCase()}`); save(); break;
+    }
+    case 'fixTool': { // nya delar (blad, rem, lager): verktyget blir som nytt
+      const t = s.data.tool, T = TOOLS[s.d.id];
+      if (!t || !T || t.w <= 0) return;
+      const c = toolFixCost(s);
+      if (G.money < c) return;
+      spend('parts', c); t.w = 0;
+      toast(`New parts fitted on the ${T.n.toLowerCase()}`); save(); break;
+    }
+    case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
+      const c = price(buyCost(s.k, a.t));
+      if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
+      spend('machines', c);
+      G.orders.push({ kind: 'machine', line: s.line.i, k: s.k, tier: a.t, eta: G.time + DELIVERY.machine });
+      toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
+    }
+    case 'deliver': deliver(); break;
+    case 'pickParcels': pickParcels(); break;
+    case 'repair': repairStep(s, a.dt); break;
+    case 'service': service(s, a.dt); break;
+    case 'buySupply': { // krydda, olja och filter levereras som reservdelar
+      const it = a.item, f = +a.f || 0;
+      const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
+      if (!c || G.money < c || (it === 'spice' && !FLAVORS[f])) return;
+      if (it === 'spice' && spiceRoom() < CONSUME.spicePack) return toast(`No room on the spice shelves (${spiceTotal()} of ${spiceCap()} servings, ${incomingSpice()} on the way). Buy a spice rack under Ordering → Equipment.`); // Next 24
+      spend('supplies', c);
+      G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
+      toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
+    }
+    case 'q': qAction(s, a.mode, a.look, a.aim); break;
+    case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
+    case 'step': if (s && s.k === 4) pickTub(s, s.data.sel + a.d); break; // styrkorset vänster/höger
+    case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
+      const line = a.line;
+      if (!packable(line)) { resetPack(line); return; }
+      const pk = packState(line);
+      pk.acc += a.dt * workSpeed() * skillSpeed('bag');
+      if (pk.acc >= CARTON.packHold / (CARTON.size + 3)) packStep(line);
+      break;
+    }
+    case 'packStep': packStep(a.line); break; // ett tryck på E
+    case 'crateMode': if (G.lines[a.line]) { G.lines[a.line].crateMode = a.mode; save(); } break;
+    case 'buyPacker': {
+      const l = G.lines[a.line], c = price(CARTON.packerCost);
+      if (!l || l.packer || G.money < c) return;
+      spend('machines', c); l.packer = true; l.crateMode = 'pack';
+      toast(`Carton packer installed on line ${a.line + 1}`); save(); break;
+    }
+    case 'wholesale': updateWholesale(); break;
+    case 'acceptOffer': {
+      const i = G.offers.findIndex((o) => o.id === a.id);
+      if (i < 0 || G.deals.length >= WHOLESALE.maxAccepted) return;
+      G.deals.push(G.offers.splice(i, 1)[0]); save(); break;
+    }
+    case 'walkinTake': return lines[a.line] ? walkinTake(lines[a.line]) : null;
+    case 'walkinReturn': if (lines[a.line]) walkinReturn(lines[a.line], a.bags); break;
+    case 'sellLoose': { // kartonger utan order till bensinmackar och restauranger, sämsta nivån först
+      const c = G.cartons[a.rid], n = Math.min(a.n || 1, cartonsOf(a.rid), looseLeft());
+      if (!c || n < 1) return;
+      const q = c.q, r = recipeById(a.rid), pct = takeCartons(a.rid, n);
+      const pay = salePrice(n * CARTON.size * bagPrice(0.9, recipeMult(r)) * LOOSE_CARTON.pay * marketMult(a.rid) * rawSellMult(r) * (0.8 + 0.2 * q) * gradePrice(pct));
+      G.loose = { day: gameDay(), n: looseToday() + n };
+      earn(pay); G.sold += n * CARTON.size; addSale(a.rid, n * CARTON.size, null, marketMult(a.rid));
+      const who = LOOSE_CARTON.buyers[Math.floor(Math.random() * LOOSE_CARTON.buyers.length)];
+      toast(`${who} bought ${n} carton${n > 1 ? 's' : ''} of ${r.n} for ${money(pay)}`);
+      save(); break;
+    }
+    case 'deliverDeal': { // grossisten betalar när kartongerna levereras
+      const i = G.deals.findIndex((d) => d.id === a.id), d = G.deals[i];
+      if (!d || cartonsOf(d.rid) < d.n) return;
+      const q = G.cartons[d.rid].q, pct = takeCartons(d.rid, d.n), pay = salePrice(Math.round(d.ppc * d.n * (0.8 + 0.2 * q) * gradePrice(pct)));
+      G.deals.splice(i, 1);
+      earn(pay); G.sold += d.n * CARTON.size; addSale(d.rid, d.n * CARTON.size, null, marketMult(d.rid));
+      G.rep = Math.min(100, G.rep + WHOLESALE.repWin);
+      toast(`${d.buyer} paid ${money(pay)} for ${d.n} carton${d.n > 1 ? 's' : ''}. Reputation ${G.rep}.`);
+      save(); break;
+    }
+    case 'move': { // flytta till nästa lokal. Maskinerna följer med; varor i produktion blir potatis igen.
+      const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
+      if (!nx || G.money < cost) return;
+      spend('building', cost);
+      let back = session.carry.length + loose.filter((it) => it.stage === 0).length; // obearbetade potatisar på golvet går också tillbaka
+      for (const it of [...session.carry, ...loose]) scene.remove(it.g);
+      session.carry.length = 0; loose.length = 0; restored = false; // annars sparas de en gång till (bänkarna och bandet räknades in ovan)
+      G.floor = []; G.benches = []; G.players[session.pid].carry = [];
+      for (const l of lines) if (l) {
+        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + onBench(st), 0);
+        if (l.crate.length) sellCrate(l);
+      }
+      G.stock.potatoes += back;
+      G.premises = PLACE.next;
+      save();
+      session.moving = nx.name;
+      setTimeout(() => location.reload(), 900);
+      break;
+    }
+    case 'buyCarry': { // bärredskap: korg, trälåda
+      const lv = a.lv, c = CARRY[lv];
+      if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry' && o.lv === lv) || G.money < price(c.price)) return; // nivåerna kan beställas var för sig
+      spend('equipment', price(c.price));
+      G.orders.push({ kind: 'carry', lv, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
+    }
+    case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
+      const lv = a.lv, c = BACKPACKS[lv];
+      if (!c || lv <= (G.equip.pack || 0) || G.orders.some((o) => o.kind === 'pack' && o.lv === lv) || G.money < price(c.price)) return;
+      spend('equipment', price(c.price));
+      G.orders.push({ kind: 'pack', lv, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
+    }
+    case 'buyBelt': { // transportband för en linje, levereras och monteras som en maskin
+      const li = a.line, cost = price(BELT_COST);
+      if (G.lines[li].belt || G.orders.some((o) => o.kind === 'belt' && o.line === li) || G.money < cost) return;
+      spend('equipment', cost);
+      G.orders.push({ kind: 'belt', line: li, eta: G.time + DELIVERY.machine });
+      toast(`Ordered: conveyor belt for line ${li + 1}`); save(); break;
+    }
+    case 'buyPart': { // reservdelar beställs styckvis och levereras efter DELIVERY.parts sekunder
+      const p = PARTS[a.part], n = a.n || 1;
+      if (!p) return;
+      const cost = price(p.price) * n;
+      if (G.money < cost) return;
+      spend('parts', cost);
+      G.orders.push({ kind: 'part', part: a.part, n, eta: G.time + DELIVERY.parts });
+      toast(`Ordered ${n} × ${p.n.toLowerCase()} for ${money(cost)}`); save(); break;
+    }
+    case 'upgrade': {
+      const c = price(upgradeCost(s.k, s.data.tier, s.data.lvl));
+      if (!isAuto(s) || s.data.lvl >= MAX_LEVEL || G.money < c) return;
+      spend('machines', c); s.data.lvl++; drawSign(s);
+      toast(`${STATIONS[s.k].name} upgraded to level ${s.data.lvl + 1}`); save(); break;
+    }
+    case 'recipe': { // välj vad en linje tillverkar. Varor som redan är på väg behåller sitt recept.
+      const l = G.lines[a.line];
+      if (!l || !owns(a.id)) return;
+      l.recipe = a.id; l.plan = partsOf(recipeById(a.id));
+      toast(`Line ${a.line + 1} is set up for ${recipeById(a.id).n}`); save(); break;
+    }
+    case 'plan': { // Otto 2026-12-14: ställ in en del av linjens plan (potatis, snitt, fritering, krydda, påse)
+      const l = G.lines[a.line];
+      if (!l || !RPARTS.includes(a.k)) return;
+      const v = a.k === 'flavor' ? +a.v : a.v;
+      if (!partOpen(a.k, v) && !(a.k === 'flavor' && FLAVORS[v] && FLAVORS[v].none)) return;
+      l.plan = { ...planOf(a.line), [a.k]: v };
+      const r = recipeFor(l.plan);
+      if (a.k === 'cut') { toast(`The slicer on line ${a.line + 1} now makes ${CUTS[v].n.toLowerCase()} cut slices`); save(); break; }
+      if (a.k === 'fry') { toast(`The fryer on line ${a.line + 1} now makes ${FRIES[v].n.toLowerCase()} chips (${+fryIdeal(r).toFixed(1)} s in the oil)`); save(); break; }
+      toast(owns(r.id) ? `Line ${a.line + 1} is set up for ${r.n}` : `Line ${a.line + 1} is set up for something new. Make a bag to discover it!`); save(); break;
+    }
+    case 'product': { // Next 26: ställ om linjen till en annan produkt. Linjen måste vara tom.
+      const l = G.lines[a.line], line = lines[a.line], p = a.t;
+      if (!l || !line || !PRODUCTS[p] || productOf(a.line) === p) return;
+      const block = productBlock(p);
+      if (block) return toast(`${PRODUCTS[p].n}: ${block.toLowerCase()}`);
+      if (lineBusy(line)) return toast(`Empty line ${a.line + 1} first: nothing may be left on the benches, tables, belt or in the tank.`);
+      l.product = p;
+      for (const s of line.st) { s.d = stationDef(a.line, s.k); drawSign(s); }
+      toast(`Line ${a.line + 1} now makes ${PRODUCTS[p].n.toLowerCase()}`); save(); break;
+    }
+    case 'license': { // Next 26: licens för en produkt, t.ex. bränneri för vodka
+      const P = PRODUCTS[a.t], c = P && P.license ? price(P.license) : 0;
+      if (!c || (G.licenses || []).includes(a.t) || G.money < c) return;
+      spend('licences', c); G.licenses = (G.licenses || []).concat(a.t);
+      toast(`Bought a licence for ${P.n.toLowerCase()}. Pick it for a line under Production.`); save(); break;
+    }
+    case 'varieties': { // Otto: nya sorter när kraven är nådda
+      G.varieties = G.varieties || [];
+      for (const v of Object.keys(VARIETY_UNLOCK)) if (!G.varieties.includes(v) && varietyReady(v)) {
+        G.varieties.push(v);
+        toast(`New potato unlocked: ${VARIETIES[v].n}! Order it under Ordering and pick it for a line under Production.`);
+      }
+      save(); break;
+    }
+    case 'unlockNode': { // Next 14: lås upp en nod i trädet med poäng (och ibland pengar)
+      const n = nodeById(a.id), block = n && nodeBlock(n), c = n ? price(n.price) : 0;
+      if (!n || block) { if (block && block !== 'Unlocked') toast(block); return; }
+      if (G.money < c) { toast(`You need ${money(c)}`); return; }
+      if (c) spend('research', c);
+      G.tree.push(n.id); me().spent = (me().spent || 0) + n.pts;
+      // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
+      const next = !n.part ? '' : n.part[0] === 'flavor' ? '. Buy the seasoning under Ordering → Supplies and fill the drum: the chips get that flavour.'
+        : n.part[0] === 'variety' ? '. Order the potatoes and choose them for a line under Production.' : '. Choose it for a line under Production.';
+      toast(`Unlocked ${n.n}${next}`); save(); break;
+    }
+    case 'testRecipe': { // testköket: kombinera kända delar till ett eget recept och se vad marknaden tycker
+      const kp = knownParts(), r = a.r;
+      if (G.sold < TEST_KITCHEN.unlockSold || G.money < price(TEST_KITCHEN.cost)) return;
+      if (!kp.variety.includes(r.variety) || !kp.cut.includes(r.cut) || !kp.fry.includes(r.fry) || !kp.flavor.includes(r.flavor) || !kp.bag.includes(r.bag)) return;
+      spend('recipes', price(TEST_KITCHEN.cost));
+      const nr = { id: 'own' + (G.custom.length + 1), n: (a.name || '').trim().slice(0, 28) || `House recipe ${G.custom.length + 1}`, variety: r.variety, cut: r.cut, fry: r.fry, flavor: r.flavor, bag: r.bag, own: true };
+      nr.demand = marketDemand(nr);
+      G.custom.push(nr); G.recipes.push(nr.id);
+      toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
+    }
+    case 'line': {
+      const i = G.lines.length;
+      if (i >= LINE_Z.length || G.money < price(LINE_COST[i])) return;
+      spend('building', price(LINE_COST[i])); G.lines.push(newLine()); buildLine(i);
+      toast(`Line ${i + 1} built!`); save(); break;
+    }
+    case 'buyPotatoes': {
+      const pack = POTATO_PACKS[a.i], v = VARIETIES[a.variety] ? a.variety : 'russet';
+      if (!pack) return;
+      const sup = supplierOpen(a.sup) ? a.sup : G.supplier;
+      const err = orderPotatoes(v, pack.n, packCost(pack.price, v, sup), sup, 'Ordered');
+      if (err) { toast(err); return; }
+      save(); break;
+    }
+    case 'newDay': {
+      const b = dailyBills();
+      for (const k in b) if (b[k]) spend(k, b[k]);
+      const total = Object.values(b).reduce((x, y) => x + y, 0);
+      const t = G.today, out = Object.values(t.out).reduce((x, y) => x + y, 0);
+      G.days.push({ day: t.day, income: t.income, expenses: out, used: t.used || 0 });
+      closeMarketDay(t.day);
+      closeSalesDay();
+      if (dayInSeason() === 1) toast(`${seasonOf().n} begins. ${seasonOf().plant ? '' : 'The ground is frozen, no planting until spring. '}${seasonOf().id === 'autumn' && badHarvest() ? 'Poor harvest this year: potatoes cost more.' : ''}`);
+      if (G.days.length > 14) G.days.shift();
+      G.today = newLedger(gameDay());
+      toast(`Day ${gameDay()} begins. Rent and bills paid: ${money(total)}`);
+      for (const c of G.contracts) { // kontrakten levererar varje morgon
+        const err = orderPotatoes(c.v, c.n, contractCost(c), c.sup, null);
+        if (err) toast(`Contract delivery from ${SUPPLIERS[c.sup].n} skipped: ${err.toLowerCase()}`);
+      }
+      save(); autosave(); break;
+    }
+    case 'autoBuy': autoBuy(); break;
+    case 'sellTo': if (BUYERS[a.b] && !G.sales.contracts.some((c) => c.excl)) { G.sales.to = a.b; save(); } break;
+    case 'signContract': {
+      const o = contractOffer(a.b);
+      if (!o || (a.excl && G.sales.contracts.length)) return; // exklusivt avtal bara när man inte har andra
+      signContract(o, !!a.excl);
+      toast(`Contract signed with ${BUYERS[a.b].n}: ${o.perDay} bags a day for ${o.days} days${a.excl ? ', exclusive' : ''}`); save(); break;
+    }
+    case 'hireAgent':
+      if (G.sales.agent || G.money < price(SALES.agentPrice)) return;
+      spend('wages', price(SALES.agentPrice)); G.sales.agent = true;
+      toast('You hired a sales agent'); save(); break;
+    case 'buySpiceRack': {
+      if (!canBuySpiceRack(a.id)) return;
+      spend('equipment', price(SPICE_RACKS[a.id].price));
+      G.orders.push({ kind: 'srack', id: a.id, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered a ${SPICE_RACKS[a.id].n.toLowerCase()}`); save(); break;
+    }
+    case 'buyAnnex': {
+      if (G.annex || annexPending() || G.money < price(ANNEX.price)) return;
+      spend('building', price(ANNEX.price));
+      G.orders.push({ kind: 'annex', eta: G.time + ANNEX.build });
+      toast(`Builders are putting up a ${ANNEX.n.toLowerCase()}. Ready in about ${ANNEX.build} seconds.`); save(); break;
+    }
+    case 'buyStorage': {
+      if (!canBuyStorage(a.id)) return;
+      spend('equipment', price(STORAGE_UNITS[a.id].price));
+      G.orders.push({ kind: 'storage', id: a.id, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered a ${STORAGE_UNITS[a.id].n.toLowerCase()}`); save(); break;
+    }
+    case 'exportTick': updateExport(); break;
+    case 'buyExport':
+      if (G.export || G.money < price(EXPORT.price)) return;
+      spend('export', price(EXPORT.price)); G.export = { trucks: 1, trips: [] };
+      toast('Export deal signed. Your first truck is waiting.'); save(); break;
+    case 'buyTruck':
+      if (!G.export || G.export.trucks >= EXPORT.maxTrucks || G.money < price(EXPORT.truckPrice)) return;
+      spend('export', price(EXPORT.truckPrice)); G.export.trucks++;
+      toast(`New truck. You have ${G.export.trucks}.`); save(); break;
+    case 'sendTruck': sendTruck(a.m); break;
+    case 'farm': farmWork(a.i, a.dt); break;
+    case 'farmAuto': farmAuto(a.dt); break;
+    case 'buyField': {
+      if (G.field || G.money < price(FARM.price)) return;
+      spend('building', price(FARM.price));
+      G.field = { plots: Array.from({ length: FARM.plots }, () => ({ v: null, at: 0 })), v: 'russet', planter: false, harvester: false };
+      G.seeds.russet = seedsOf('russet') + FARM.seedPack; // en första pack sättpotatis ingår
+      buildFarm();
+      toast('The field is ready. Go out through the front door.'); save(); break;
+    }
+    case 'expandField': {
+      const f = G.field;
+      if (!f || f.plots.length >= FARM.plots + FARM.expandPlots || G.money < price(FARM.expandPrice)) return;
+      spend('building', price(FARM.expandPrice));
+      for (let k = 0; k < FARM.expandPlots; k++) f.plots.push({ v: null, at: 0 });
+      buildFarm(); toast(`The field now has ${f.plots.length} plots`); save(); break;
+    }
+    case 'buyFarmMachine': {
+      const f = G.field, m = FARM[a.m];
+      if (!f || !m || f[a.m] || G.money < price(m.price)) return;
+      spend('machines', price(m.price)); f[a.m] = true; buildFarm();
+      toast(a.m === 'planter' ? 'Planter bought. It plants empty plots by itself.' : 'Harvester bought. It harvests ripe plots by itself.'); save(); break;
+    }
+    case 'buySeeds': {
+      const v = VARIETIES[a.v] ? a.v : 'russet', c = seedCost(v);
+      if (!G.field || G.money < c) return;
+      spend('potatoes', c);
+      G.orders.push({ kind: 'seeds', v, n: FARM.seedPack, eta: G.time + DELIVERY.parts });
+      toast(`Ordered ${FARM.seedPack} ${VARIETIES[v].n} seed potatoes for ${money(c)}`); save(); break;
+    }
+    case 'fieldVar': if (G.field && VARIETIES[a.v]) { G.field.v = a.v; save(); } break;
+    case 'news': { // Next 25: visa nya nyheter som notis och markera dem som sedda
+      for (const e of unseen()) {
+        G.news.seen.push(e.key);
+        const fx = effectsOf(e).map((x) => `${x.what} ${x.pct === null ? '' : x.up ? 'up' : 'down'}`.trim()).join(', ');
+        const soon = phaseOf(e) === 'soon' ? `Coming on day ${e.start}: ` : '';
+        toast(`📰 Spud News: ${soon}${headline(e)}. ${fx}. Read more on the office computer (News).`);
+      }
+      if (G.news.seen.length > 60) G.news.seen = G.news.seen.slice(-40);
+      save(); break;
+    }
+    case 'newsSub': { // Next 25: bättre nyhetsbevakning ger förvarning
+      const nx = EVENTS.sub[G.news.sub + 1];
+      if (!nx || G.money < price(nx.price)) return;
+      spend('building', price(nx.price)); G.news.sub++;
+      toast(`${nx.n}: you now hear about events ${nx.warn} day${nx.warn > 1 ? 's' : ''} before they happen`); save(); break;
+    }
+    case 'upgradeOffice': {
+      const nx = OFFICE_LEVELS[G.office + 1];
+      if (!nx || G.money < price(nx.price)) return;
+      spend('building', price(nx.price)); G.office++;
+      buildOfficeExtras();
+      toast(`Office upgraded: ${nx.n}`); save(); break;
+    }
+    case 'supplier': if (supplierOpen(a.sup)) { G.supplier = a.sup; save(); } break;
+    case 'addRule': {
+      if (G.office < 2 || G.rules.length >= AUTO_BUY.maxRules || !VARIETIES[a.v] || !POTATO_PACKS[a.i]) return;
+      G.rules.push({ v: a.v, below: Math.max(1, Math.round(a.below)), i: a.i }); G.nextAuto = G.time; save(); break;
+    }
+    case 'delRule': G.rules.splice(a.i, 1); save(); break;
+    case 'addContract': {
+      if (G.office < 1 || G.contracts.length >= CONTRACT.max || !supplierOpen(a.sup) || !VARIETIES[a.v] || !CONTRACT.sizes.includes(a.n)) return;
+      G.contracts.push({ sup: a.sup, v: a.v, n: a.n });
+      toast(`Contract signed: ${a.n} ${VARIETIES[a.v].n} potatoes every morning from ${SUPPLIERS[a.sup].n}`); save(); break;
+    }
+    case 'cancelContract': G.contracts.splice(a.i, 1); save(); break;
+    case 'bankrupt':
+      if (!canGoBankrupt()) return;
+      G.bankrupt = true; save(); break;
+    case 'chooseClass': { // klassen väljs en gång per spelare
+      const p = G.players[a.pid || session.pid];
+      if (!p || p.cls || !CLASSES[a.cls]) return;
+      p.cls = a.cls; save(); break;
+    }
+    case 'reset': clearSave(); location.reload(); break;
+  }
+}

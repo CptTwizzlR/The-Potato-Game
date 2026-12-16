@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
 import { session, G } from './state.js';
-import { OFFICE, PLACE, JUMP } from './config.js';
+import { OFFICE, PLACE, JUMP, LOOK_AT } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot } from './logic.js';
@@ -136,8 +136,21 @@ function layoutJar() {
 const lookRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: 0.9 }));
 lookRing.rotation.x = -Math.PI / 2; lookRing.renderOrder = 5; lookRing.visible = false; scene.add(lookRing);
 // Otto 2026-12-16: gul cirkel där Q lägger det man bär (stationens bänk eller avlastningsbordet).
-const putRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: 0.9 }));
-putRing.rotation.x = -Math.PI / 2; putRing.renderOrder = 5; putRing.visible = false; scene.add(putRing);
+// Otto 2026-12-16: tydligare ring på bordet: tjockare ring, fylld mitt och en yttre ring som pulserar utåt
+const putRing = new THREE.Group(), prMat = (o) => new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: o, side: THREE.DoubleSide });
+const prCore = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 32), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.17, 32), prMat(0.6));
+for (const m of [prFill, prCore, prWave]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 5; putRing.add(m); }
+putRing.visible = false; scene.add(putRing);
+// punkten man ska titta på för att använda en station: bordet, packbordet eller lasthyllan
+const workPoint = (s) => s.bagShelf ? [s.x, s.sz + 0.85] : s.pack ? [s.x, s.sz - 1.4] : [s.x, s.z + 1.05];
+// tittar spelaren mot bordet? Förstaperson: kamerans riktning, tredjeperson: hållet figuren är vänd åt
+function facing(s) {
+  const [wx, wz] = workPoint(s);
+  let fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+  if (session.mode === 'fp') { cam.getWorldDirection(cdir); if (cdir.y > -LOOK_AT.down) return false; fx = cdir.x; fz = cdir.z; }
+  const tx = wx - P.x, tz = wz - P.z, n = Math.hypot(fx, fz) * Math.hypot(tx, tz);
+  return n > 0 && (fx * tx + fz * tz) / n > Math.cos(LOOK_AT.angle * Math.PI / 180);
+}
 const cdir = new THREE.Vector3(), tdir = new THREE.Vector3();
 function findLook() {
   let best = null, bs = Infinity;
@@ -242,14 +255,20 @@ export function updatePlayer(dt) {
   });
 
   // närmaste station eller kontoret
-  let target = null, bd = 2;
+  let target = null, bd = 2, near = null, nd = 2;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
-  for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) { const d = Math.hypot(P.x - s.sx, P.z - s.sz); if (d < bd) { bd = d; target = s; } }
+  for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) {
+    const d = Math.hypot(P.x - s.sx, P.z - s.sz);
+    if (d < nd) { nd = d; near = s; }
+    if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
+  }
   for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
   for (const u of storeTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // lagret längs väggen
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
-  if (target !== session.target) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
-  session.target = target;
+  const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
+  if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
+  session.place = place; session.target = target;
+  session.lookAway = !target && near ? near : null; // står vid en station men tittar bort
   const lk = can && session.started ? findLook() : null;
   session.look = lk;
   session.aim = aimPoint();
@@ -258,7 +277,11 @@ export function updatePlayer(dt) {
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   const ps = can && session.started && target && target !== 'office' ? putSpot(target, lk) : null;
   session.put = ps; putRing.visible = !!ps;
-  if (ps) { putRing.position.set(ps[0], ps[1] + 0.01, ps[2]); putRing.scale.setScalar(1 + 0.12 * Math.sin(performance.now() / 180)); } // pulserar lite
+  if (ps) {
+    const t = performance.now() / 1000, w = (t * 1.2) % 1;
+    putRing.position.set(ps[0], ps[1] + 0.012, ps[2]); prCore.scale.setScalar(1 + 0.08 * Math.sin(t * 5.5));
+    prWave.scale.setScalar(1 + w * 0.9); prWave.material.opacity = 0.7 * (1 - w); // våg som går utåt
+  }
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });

@@ -488,3 +488,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-15: Roadmap (Otto): nytt Next 28 Spårbara potatisar på bandet (varje potatis är samma föremål från lagret, genom maskinerna och till påsen, och kameran kan följa den).
 - 2026-12-16: Handkontroll (Otto): L2 plockar upp och lägger ned som Q, både vid stationerna och det man tittar på. L1 i spelet är borttaget (L1/R1 byter fortfarande flik i menyerna).
 - 2026-12-16: Gul placeringsring (Otto): när man bär något som kan läggas på stationen man står vid visar en pulserande gul ring exakt var Q lägger det (bänken, vågens bänk, IN-bordet eller maskinens IN-bord). `putSpot()` i logic.js speglar lägg-grenarna i qAction.
+- 2026-12-16: Titta på bordet (Otto): stationerna, packbordet och lasthyllan fungerar bara när man tittar mot bordet (LOOK_AT i config.js), annars visas "Look at the table to work here". Placeringsringen på bordet är tjockare, fylld och har en våg som pulserar utåt.

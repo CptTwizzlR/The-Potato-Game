@@ -1,6 +1,6 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
-import { TRAY_CAP } from './config.js';
-import { aimedPeeling, aimedFrying, aimedSlicing, peeledReady, seasonedReady } from './logic.js';
+import { TRAY_CAP, CRATE_SIZE } from './config.js';
+import { aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
 import { aimedSeasoning } from './seasonfx.js';
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
@@ -1087,6 +1087,65 @@ function seasoningAimPrompt(s, part) {
     + `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
 }
 
+export function checkingAimPrompt(s, part) {
+  const cap = outCap(s), out = s.insp.length, inN = s.back.length, inMax = inCap(s);
+  const c = session.carry, room = carried() < carryCap(), raw = c.filter((it) => it.stage === 0 && !it.ok).length;
+  const pb = s.cur ? `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>` : '';
+  if (part === 'out' || part === 'overflow') return out
+    ? room ? `<b>Q</b> collect checked potatoes <span class="dim">(OUT ${out}/${cap})</span>`
+      : `Hands full <span class="dim">(OUT ${out}/${cap})</span>`
+    : 'OUT · Checked potatoes go here';
+  if (part === 'in' || part === 'queue') {
+    const n = part === 'queue' ? Math.min(raw, inMax - inN) : 1;
+    const hint = inN >= inMax ? 'IN tray is full. Check potatoes at the scale.' : raw
+      ? `<b>Q</b> load ${n} unchecked ${n === 1 ? 'potato' : 'potatoes'}` : 'IN · Bring unchecked potatoes from storage';
+    return `${hint} <span class="dim">(${inN}/${inMax})</span>`;
+  }
+  if (out >= cap) return 'OUT is full. Aim at it and press <b>Q</b> to collect checked potatoes.';
+  const plus = raw && inN < inMax ? ' <span class="dim">·</span> <b>Q</b> add one' : '';
+  if (s.cur || inN) return `<b>Hold E</b> check and sort potatoes <span class="dim">(${inN + (s.cur ? 1 : 0)} waiting)</span>${plus}${toolWear(s)}${pb}`;
+  if (raw) return '<b>Q</b> put one potato on the scale, then <b>hold E</b> to check it';
+  return `Scale · Bring unchecked potatoes from storage <span class="dim">(${potTotal()} available)</span>`;
+}
+export function baggingAimPrompt(s, part) {
+  const out = outCount(s), cap = outCap(s), c = session.carry;
+  const match = c.filter((it) => fitsStation(it, s)), fit = match.length;
+  if (part === 'out') return out
+    ? carried() < carryCap() ? `<b>Q</b> collect sealed bags <span class="dim">(OUT ${out}/${cap})</span>` : `Hands full <span class="dim">(OUT ${out}/${cap})</span>`
+    : 'OUT · Sealed bags go here';
+  if (part === 'in') {
+    const n = s.pin.length, max = inCap(s);
+    const hint = n >= max ? 'The IN tray is full' : fit ? `<b>Q</b> queue ${Math.min(fit, max - n)} ${Math.min(fit, max - n) === 1 ? 'portion' : 'portions'}` : 'IN · Bring seasoned chips';
+    return `${hint} <span class="dim">(${n}/${max})</span>`;
+  }
+  const b = toolBatch(s), n = s.busy ? 1 + s.more.length : 0;
+  if (out >= cap) return 'OUT is full. Aim at it and press <b>Q</b> to collect sealed bags.';
+  const size = s.busy ? (s.busy.r?.bag === 'maxi' ? 'Maxi' : 'Regular') : '';
+  const pb = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+  const plus = fit && !s.prog && n < b ? ' <span class="dim">·</span> <b>Q</b> add one portion' : '';
+  if (crankTool(s) && n) {
+    const idle = performance.now() / 1000 - (s.lastCrank || -9) > 1.5, r = s.rhy;
+    const timing = idle || !r ? '' : r.hit ? ' <span class="ok">hit!</span>' : r.early ? ' <span class="bad">too early</span>' : ' <span class="bad">too late</span>';
+    return `<b>Tap E</b> in the green to seal <span class="dim">(${n}/${b} loaded)</span>${timing}${plus}${toolWear(s)}${rhythmBar(s)}${pb}`;
+  }
+  if (n) {
+    const i = paseStep(s.prog);
+    return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(${size} · step ${i + 1}/${PASE_STEPS.length})</span>${pb}`;
+  }
+  return fit ? '<b>Q</b> load one portion of seasoned chips' : 'Bagging · Bring seasoned chips and load a portion with <b>Q</b>';
+}
+export function shopAimPrompt(s, part) {
+  const n = s.line.crate.length, nb = payerBags(s.line);
+  if (part === 'in') {
+    const count = Math.min(CRATE_SIZE - n, session.carry.filter((it) => it.stage === 5).length);
+    return n >= CRATE_SIZE ? 'The chips shelf is full' : count
+      ? `<b>Q</b> stock ${count} sealed ${count === 1 ? 'bag' : 'bags'} <span class="dim">(${n}/${CRATE_SIZE})</span>`
+      : `Chips shelf · Bring sealed bags <span class="dim">(${n}/${CRATE_SIZE})</span>`;
+  }
+  return nb ? `<b>Hold E</b> ring up ${nb} ${nb === 1 ? 'bag' : 'bags'} for ${money(payerSum(s.line))}<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`
+    : 'Register · No customer waiting to pay';
+}
+
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
@@ -1094,6 +1153,12 @@ function promptText() {
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
   const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
   if (lk) return lkTxt; // Q och L2 tar det man tittar på först
+  if (s && session.sliceAim && aimedChecking(s)) return checkingAimPrompt(s, session.sliceAim);
+  if (s && session.sliceAim && aimedBagging(s)) return baggingAimPrompt(s, session.sliceAim);
+  if (s && session.sliceAim && aimedShop(s)) return shopAimPrompt(s, session.sliceAim);
+  if (!s && aimedChecking(session.lookAway)) return 'Move closer. Aim at the IN tray, scale or OUT tray.';
+  if (!s && aimedBagging(session.lookAway)) return 'Move closer. Aim at the bagging station or a tray.';
+  if (!s && aimedShop(session.lookAway)) return 'Move closer. Aim at the chip shelf to stock it or at the register to ring up.';
   if (s && session.sliceAim && aimedFrying(s)) return fryingAimPrompt(s, session.sliceAim);
   if (!s && aimedFrying(session.lookAway)) return 'Move closer. Aim at a fryer basket or tray.';
   if (s && session.sliceAim && aimedSeasoning(s)) return seasoningAimPrompt(s, session.sliceAim);

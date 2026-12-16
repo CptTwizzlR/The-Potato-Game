@@ -128,7 +128,9 @@ function init() {
     session.started = true;
     last = performance.now();
     lockPointer();
-    if (fresh || G.sold === 0) toast(`You have ${G.stock.potatoes} potatoes. Go to station 1 and hold E`);
+    if (fresh || G.sold === 0) toast(G.lines[0].belt
+      ? `You have ${G.stock.potatoes} potatoes. Start the belt at station 1 with E.`
+      : `You have ${G.stock.potatoes} potatoes. Take one from storage with Q, then check it at the scale.`);
   };
   goBtn.onclick = () => go(cam);
   requestAnimationFrame(tick);

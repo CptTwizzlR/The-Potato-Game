@@ -61,7 +61,7 @@ export function initInput() {
     }
     if (qk !== null && !session.panel) {
       if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
-      else act('q', { s: st, mode: qk || undefined, look: session.look, aim: session.aim });
+      else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim });
     }
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
     if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); } // ✕: interagera

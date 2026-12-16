@@ -4,6 +4,7 @@ import { G } from './state.js';
 import { BUYERS, SALES } from './config.js';
 import { gradeOf, recentPct } from './quality.js';
 import { owns } from './recipes.js';
+import { sk } from './skills.js';
 import { PRODUCT_RECIPES } from './products.js';
 import { PRODUCTS } from './config.js';
 
@@ -26,7 +27,7 @@ export function contractOffer(b) {
 export function routeCrate(crate) {
   const used = {}, ex = exclusive(), out = [];
   const left = (b) => BUYERS[b].vol - boughtToday(b) - (used[b] || 0);
-  const offer = (b) => { const c = contractOf(b); return c ? { f: BUYERS[b].pay * (1 + SALES.contractBonus + (c.excl ? SALES.exclusiveBonus : 0)), mk: false } : { f: BUYERS[b].pay, mk: true }; };
+  const offer = (b) => { const c = contractOf(b); return c ? { f: BUYERS[b].pay * (1 + SALES.contractBonus + (sk('smoothtalker') || 0) + (c.excl ? SALES.exclusiveBonus : 0)), mk: false } : { f: BUYERS[b].pay, mk: true }; };
   for (const bag of crate) {
     const pr = PRODUCT_RECIPES[bag.rid]; // Next 26: pommes frites och vodka har egna köpare och egen marknad
     if (pr) { out.push({ b: null, prod: pr.product, f: PRODUCTS[pr.product].pay || 1, mk: true }); continue; }

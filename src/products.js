@@ -16,12 +16,12 @@ export const itemProduct = (it) => (it && it.r && it.r.product) || 'chips';
 
 export const productOf = (li) => (G.lines[li] && G.lines[li].product) || 'chips';
 export const hasLicense = (p) => !PRODUCTS[p].license || (G.licenses || []).includes(p);
-// Är produkten upplåst? Pommes frites: R&D. Vodka: R&D och licens.
+// Är produkten upplåst? Pommes frites: Research. Vodka: Research och licens.
 export const productOpen = (p) => p === 'chips' || (hasEff(PRODUCTS[p].node) && hasLicense(p));
 // Varför produkten inte går att välja (null = går).
 export function productBlock(p) {
   if (p === 'chips') return null;
-  if (!hasEff(PRODUCTS[p].node)) return 'Unlock it under R&D';
+  if (!hasEff(PRODUCTS[p].node)) return 'Research it first (office computer, Research)';
   if (!hasLicense(p)) return 'Needs a licence';
   return null;
 }

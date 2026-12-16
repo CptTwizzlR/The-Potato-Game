@@ -16,9 +16,9 @@ import { tubItems } from './spicepick.js';
 import { fryItems } from './frypick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
-import { treeHTML, treeMounted, treeClick, treeZoom, initTree } from './tree.js';
-import { SKILL_OF_STATION, levelInfo, pointsLeft, totalLevels, hasNode, nodeBlock, me, partOpen, hasEff } from './skills.js';
-import { SKILLS, SKILL, SKILL_TREE, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
+import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, researchReady, initTree } from './tree.js';
+import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, sk, researchById, research } from './skills.js';
+import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
 import { customersWaiting } from './customers.js';
@@ -70,7 +70,7 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
-const TABS = [['order', 'Ordering'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'R&D'], ['sales', 'Sales'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances']];
+const TABS = [['order', 'Ordering'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sales', 'Sales'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances']];
 let pcTab = 'order';
 const sub = { order: 'use', sales: 'daily' }; // underflikar
 const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}">${n}</button>`).join('')}</div>`;
@@ -428,7 +428,7 @@ function qualitySection() {
 
 function tabProd() {
   // Otto 2026-12-14: man ställer in delarna själv och upptäcker recepten. Smaken kommer från kryddtrumman.
-  let h = intro('Set up what each line makes. Try new combinations to discover new recipes. Unlock more parts under R&D.') +
+  let h = intro('Set up what each line makes. Try new combinations to discover new recipes. New parts come from Research.') +
     '<h3>What each line makes</h3><p class="dim">The flavour comes from what is in the seasoning drum. An empty drum gives unsalted chips: they still sell, just for less. Thin, crinkle, kettle and maxi take longer at their station but sell for more.</p>';
   const kp = knownParts();
   const NAMES = { variety: 'Potato', cut: 'Cut', fry: 'Frying', flavor: 'Seasoning', bag: 'Bag' };
@@ -458,7 +458,7 @@ function tabProd() {
   h += '<p class="dim">Sell bags: customers queue at the sales counter and buy bags themselves, better quality brings more of them. Keep for cartons: no customers and no van, so the carton packer can pack from the shelf. By hand you put bags straight into a carton at the packing table with Q, whichever you choose.</p>';
   h += productsSection();
   h += qualitySection();
-  return h;
+  return h + recipesSection(); // Next 29: receptboken ligger här, inte under Skills
 }
 // Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
 function productSeg(l) {
@@ -471,8 +471,8 @@ function productsSection() {
   let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
   for (const [id, P] of Object.entries(PRODUCTS)) {
     if (id === 'chips') continue;
-    const node = SKILL_TREE.find((n) => n.eff === P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
-    const st = !rnd ? `<small class="lock">Unlock “${node.n}” under R&amp;D (${SKILLS[node.skill].n} level ${node.lvl})</small>`
+    const node = researchById(P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
+    const st = !rnd ? `<small class="lock">${research().seen.includes(node.id) || research().active ? `Research “${node.n}” first (office computer, Research)` : 'Nobody here knows how yet. Maybe one day…'}</small>`
       : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
     h += `<tr><td><b>${P.n}</b><small class="dim">${P.d} Sold to ${P.buyer.toLowerCase()}, about ${fmt(demandOf(id))} ${P.units} a day, up to ${topPrice(PRODUCT_RECIPES[id])} a ${P.unit}.${P.ferment ? ` Ferments ${P.ferment} days, ${P.tank} buckets per tank.` : ''}</small></td><td>${st}</td></tr>`;
   }
@@ -493,7 +493,7 @@ function recipesSection() {
     Object.entries(VARIETIES).filter(([k]) => k !== 'russet').map(([k, c]) => row(c.n, DEMAND.variety[k], c.v)).join('') +
     Object.entries(BAGS).filter(([k]) => k !== 'regular').map(([k, c]) => row(c.n, DEMAND.bag[k], c.v)).join('') + '</table>';
   const hidden = RECIPES.filter((r) => !owns(r.id));
-  if (hidden.length) h += '<h4>Famous recipes still to find</h4><table class="fin parts">' + hidden.map((r) => `<tr><td><b>???</b><small class="dim">Something with ${FLAVORS[r.flavor].n.toLowerCase()}${r.bag === 'maxi' ? ' in a big bag' : ''}</small></td><td class="dim">${['variety', 'cut', 'fry', 'flavor', 'bag'].every((k) => partOpen(k, r[k])) ? 'You have all the parts' : 'Needs more parts from R&amp;D'}</td></tr>`).join('') + '</table>';
+  if (hidden.length) h += '<h4>Famous recipes still to find</h4><table class="fin parts">' + hidden.map((r) => `<tr><td><b>???</b><small class="dim">Something with ${FLAVORS[r.flavor].n.toLowerCase()}${r.bag === 'maxi' ? ' in a big bag' : ''}</small></td><td class="dim">${['variety', 'cut', 'fry', 'flavor', 'bag'].every((k) => partOpen(k, r[k])) ? 'You have all the parts' : 'Needs more parts from Research'}</td></tr>`).join('') + '</table>';
   return h;
 }
 
@@ -611,28 +611,12 @@ function tabSupply() {
 
 // ---------- Export (Next 12) ----------
 const secs = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}` : `${t} s`; };
-// Next 14: färdigheter och trädet. Erfarenhet kommer av att göra saker, nivåer ger poäng.
+// Next 29: Skills (personliga, ett träd per färdighet) och Research (företagets projekt), se tree.js.
 function tabRnd() {
-  const p = me();
-  let h = intro('Get better by doing the work. Each level gives a point to spend in the research tree. Unlocked parts can be combined on a line to discover new recipes.') + `<h3>Your skills</h3><p class="dim">You get better at what you do. Every potato you peel, every repair and every harvest gives experience in that skill. Each level makes that work ${Math.round(SKILL.speed * 100)} % faster and gives one skill point.</p>` +
-    `<p><b>Skill points:</b> ${pointsLeft(p)} to spend <span class="dim">(${totalLevels(p)} levels in total)</span></p><table class="fin parts">`;
-  for (const sk of Object.keys(SKILLS)) {
-    const li = levelInfo(sk, p), pct = li.next ? Math.round((li.into / li.next) * 100) : 100;
-    h += `<tr><td><b>${SKILLS[sk].n}</b> <span class="dim">level ${li.lvl}</span><small class="dim">${SKILLS[sk].d}${sk === 'sell' && li.lvl ? ` · sales +${Math.min(SKILL.sellCap * 100, li.lvl * SKILL.sellBonus * 100)} %` : ''}</small></td>` +
-      `<td style="width:42%"><div class="xpbar"><i style="width:${pct}%"></i></div><small class="dim">${li.next ? `${Math.floor(li.into)} / ${li.next} XP` : 'Max level'}</small></td></tr>`;
-  }
-  h += `</table><h3>Research tree</h3><p class="dim">Spend skill points to unlock new parts for your recipes and handy tricks. Each branch belongs to a skill and needs a level in it.${G.bonusPts ? ` Discoveries have given you ${G.bonusPts} extra point${G.bonusPts > 1 ? 's' : ''}.` : ''}</p>`;
-  // Next 23 (Otto): ett riktigt träd med noder och linjer, upptäckterna kopplade till sina delar.
-  h += treeHTML();
-  // Otto: nya potatissorter låses upp med sålda påsar, rykte och kontrollerade potatisar (ett huvudkrav, två mindre)
-  const KN = { sold: 'Bags sold', rep: 'Reputation', checked: 'Potatoes checked at the scale' };
-  h += '<h3>New potatoes</h3><p class="dim">New kinds of potato open up as your business grows. Each has one main goal and two smaller ones. Reach all three.</p>';
-  for (const v of Object.keys(VARIETY_UNLOCK)) {
-    const done = partOpen('variety', v);
-    h += `<h4>${VARIETIES[v].n} ${done ? '<span class="ok">✓ Unlocked</span>' : ''}</h4><p class="dim">${VARIETIES[v].d}</p>`;
-    if (!done) h += '<table class="fin">' + varietyProgress(v).map((r) => `<tr><td>${r.main ? '<b>' + KN[r.k] + '</b> <small class="dim">main goal</small>' : KN[r.k]}</td><td>${fmt(Math.min(r.have, r.need))} / ${fmt(r.need)}<div class="pb"><i style="width:${Math.round(Math.min(1, r.have / r.need) * 100)}%"></i></div></td></tr>`).join('') + '</table>';
-  }
-  return h + recipesSection();
+  return intro('Get better by doing the work. Each level gives a point to spend in that skill\'s own tree. Browse the trees with ◀ ▶, A and D or the arrow keys.') + skillsHTML();
+}
+function tabResearch() {
+  return intro('Projects that teach the whole company something new. Ideas come as you get better at your work.') + researchHTML();
 }
 
 // ---------- Next 16: marknaden ----------
@@ -749,19 +733,19 @@ let lastScroll = -1e9;
 const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
-  const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'rnd' ? [G.checked, G.rep] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [G.checked, G.rep, Math.floor(G.time / 5)] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   if (ns === sig) return;
   // Laggig skroll (Otto): rita inte om medan spelaren skrollar, vänta tills skrollen stannat.
   if (performance.now() - lastScroll < SCROLL_QUIET) return;
   sig = ns;
-  const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin }[pcTab]();
+  const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin }[pcTab]();
   const pts = pointsLeft(me());
   // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
   const key = pcTab + (sub[pcTab] || '');
   const top = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
-    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
   let el = $('pBody').querySelector('.pcBody');
   if (!el) {
@@ -773,7 +757,6 @@ function renderOffice() {
   set($('pBody').querySelector('.pcFoot'), foot);
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
   else set(el, body);
-  if (pcTab === 'rnd') treeMounted();
 }
 
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
@@ -819,7 +802,7 @@ function renderPanel() {
 
 export function initUI() {
   $('x').onclick = closePanel;
-  initTree($('pBody'));
+  initTree();
   // scroll bubblar inte, fånga den på vägen ned. Passiv så att webbläsaren kan skrolla utan att vänta på spelet.
   $('pBody').addEventListener('scroll', () => { lastScroll = performance.now(); }, { capture: true, passive: true });
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
@@ -848,8 +831,10 @@ export function initUI() {
     if (a === 'recipe') act('recipe', { line: +b.dataset.l, id: b.dataset.t });
     if (a === 'plan') act('plan', { line: +b.dataset.l, k: b.dataset.k, v: b.dataset.t });
     if (a === 'node') act('unlockNode', { id: b.dataset.t });
-    if (a === 'tnode') treeClick(b.dataset.t);
-    if (a === 'tzoom') { treeZoom(v); return; }
+    if (a === 'tnode') skillClick(b.dataset.t);
+    if (a === 'skstep') skillStep(v);
+    if (a === 'skgo') skillGo(v);
+    if (a === 'research') act('startResearch', { id: b.dataset.t });
     if (a === 'product') act('product', { line: +b.dataset.l, t: b.dataset.t });
     if (a === 'license') act('license', { t: b.dataset.t });
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
@@ -900,8 +885,8 @@ function goal() {
     : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'];
   if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Ordering → Equipment on the office computer. It is placed along the back wall.`];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket on the office computer (Ordering → Equipment).`];
-  const canUnlock = SKILL_TREE.some((n) => !nodeBlock(n) && G.money >= price(n.price));
-  if (canUnlock && G.tree.length < 3) return ['Spend a skill point', 'You have got better at your work. Open R&D on the office computer and unlock a new flavour, cut or trick in the research tree.'];
+  if (pointsLeft() && !(me().nodes || []).length) return ['Spend a skill point', 'You have got better at your work. Open Skills on the office computer and unlock something in that skill\'s tree.'];
+  if (researchReady() && !research().done.length) return ['Start a research project', 'You have had an idea. Open Research on the office computer and start the project.'];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open Ordering → Equipment. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Sales → Orders), keep the sales counter for cartons and pack them at the packing table.'];
   if (!G.export && G.lines.length >= 2 && ownedRecipes().length >= 3) return ['Start exporting', `Other countries pay much more for the right recipes. Sign an export deal on the office computer (Sales → Export).`];
@@ -1171,7 +1156,7 @@ export function updateHUD(dt) {
   $('hMoney').textContent = money(G.money);
   $('hMoney').classList.toggle('neg', G.money < 0);
   const f = (G.time % DAY_LENGTH) / DAY_LENGTH, mins = Math.floor((6 * 60 + f * 24 * 60) % (24 * 60));
-  $('hDayL').textContent = `Day ${gameDay()} · ${seasonOf().n} · ${weather().n}`; // Next 18
+  $('hDayL').textContent = `Day ${gameDay()} · ${seasonOf().n} · ${weather().n}${sk('weathersense') ? ` · then ${forecastDays(1 + sk('weathersense')).slice(1).map((f) => f.w.n).join(', ')}` : ''}`; // Next 18, Weather sense (Next 29)
   $('hClock').textContent = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
   $('hPot').textContent = potTotal();
   $('hBags').textContent = G.sold;

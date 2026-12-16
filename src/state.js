@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, SKILL_TREE, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
+import { STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
 
 // crateMode: shop = lastbilen säljer lådan, pack = påsarna sparas till kartonger
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -30,7 +30,7 @@ export const fresh = () => ({
   ...supplyChain(), ...farm(), export: null,
   storage: [...START_STORAGE], // köpt förvaring i platsordning (Next 7d)
   spiceRacks: [...START_SPICE_RACKS], annex: false, // kryddhyllor i platsordning och förrådsrummet (Next 24)
-  tree: [], // upplåsta noder i trädet (Next 14), gäller hela företaget
+  research: { done: [], seen: [], active: null }, // Next 29: företagets Research (klara projekt, väckta idéer, pågående projekt)
   market: { sat: {}, stk: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
   sales: { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }, // köpare och avtal (Next 17), se sales.js
   news: { sub: 0, seen: [] }, // Next 25: nyhetsabonnemang och lästa nyheter, se events.js
@@ -43,10 +43,19 @@ const farm = () => ({ field: null, seeds: {} });
 const oldStorage = (p) => (p === 'hall' ? Array(10).fill('shelf') : p === 'workshop' ? ['shelf', 'shelf', 'pallet', 'pallet'] : ['pallet', 'sack', 'sack']);
 // Next 12: export (null tills exportavtalet köps): { trucks, trips: [{ id, m, load, pay, arrive, back, paid }] }
 
-// Gamla sparningar får de noder som motsvarar delarna i recepten man redan äger.
+// Gamla sparningar får de delar som motsvarar recepten man redan äger.
 function oldTree(s) {
   const own = RECIPES.filter((r) => s.recipes.includes(r.id)).concat(s.custom || []);
-  return SKILL_TREE.filter((n) => n.part && own.some((r) => r[n.part[0]] === n.part[1])).map((n) => n.id);
+  return RESEARCH.filter((n) => n.part && own.some((r) => r[n.part[0]] === n.part[1])).map((n) => n.id);
+}
+// Next 29: det gamla trädet (s.tree) delas upp. Receptdelar och produkter blir klar Research för företaget,
+// trick-noderna (Clean peel, Haggler …) blir Skills-noder hos varje spelare. Inget man låst upp försvinner.
+function splitTree(s) {
+  const t = s.tree || [];
+  s.research = { done: RESEARCH.filter((r) => t.includes(r.id)).map((r) => r.id), seen: [], active: null };
+  const nodes = SKILL_NODES.filter((n) => t.includes(n.id)).map((n) => n.id);
+  for (const p of Object.values(s.players)) { p.nodes = [...new Set([...(p.nodes || []), ...nodes])]; delete p.spent; }
+  delete s.tree;
 }
 
 function load() {
@@ -70,7 +79,7 @@ function load() {
       if (!s.storage) s.storage = oldStorage(s.premises); // före Next 7d hade lokalen ett fast lager
       if (s.office === undefined) Object.assign(s, supplyChain(), { nextAuto: s.time });
       s.stock.parts = s.stock.parts || {}; // sparningar från före Next 4 saknar reservdelar
-      if (!s.tree) s.tree = oldTree(s); // före Next 14 köptes recept för pengar
+      if (!s.tree && !s.research) s.tree = oldTree(s); // före Next 14 köptes recept för pengar
       if (!s.stock.spice) Object.assign(s.stock, { spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }); // före Next 15
       if (!s.found) { // före upptäckta recept: det man har gjort eller sålt räknas som upptäckt
         const hist = (s.market && s.market.hist) || {};
@@ -82,6 +91,7 @@ function load() {
         s.checked = s.sold || 0;
         s.varieties = ['yukon', 'sweet'].filter((v) => (s.tree || []).includes(v));
       }
+      if (!s.research) splitTree(s); // före Next 29
       if (s.qs.some((q) => q <= 2)) s.qs = []; // före Next 19 var kvaliteten en faktor runt 1
       for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå
       if (!s.sales) s.sales = { to: 'corner', rep: {}, today: {}, contracts: [], agent: false }; // före Next 17

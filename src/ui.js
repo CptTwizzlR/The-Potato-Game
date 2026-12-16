@@ -1,7 +1,7 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
-import { aimedSeasoning } from './seasonfx.js';
+import { aimedSeasoning, seasonTubAt } from './seasonfx.js';
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
@@ -1064,19 +1064,23 @@ function seasoningAimPrompt(s, part) {
   const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s);
   const ready = seasonedReady(s), out = outCount(s);
   const status = `<span class="dim">Tub ${s.data.sel + 1} · ${name} · ${tub.n}/${CONSUME.hopper} servings</span>`;
-  if (part === 'refill') {
-    const header = '<span class="dim">REFILL</span> · ';
+  const refill = seasonTubAt(part);
+  if (refill !== null) {
+    const h = s.data.tubs[refill], flavor = h.n ? FLAVORS[h.f].n : 'Empty';
+    const header = `<span class="dim">Tub ${refill + 1} · ${flavor} · ${h.n}/${CONSUME.hopper}</span><br>`;
     if (!jar) {
       const haveSalt = spiceOf(0) > 0;
-      const shelf = spiceTotal() > 0 ? `At the spice shelf, aim at ${haveSalt ? 'Salted for salt, or another jar' : 'a jar'} and press <b>Q</b>. Come back and <b>hold E</b> here.`
+      const shelf = spiceTotal() > 0 ? `At the spice shelf, aim at ${haveSalt ? 'Salted for salt, or another jar' : 'a jar'} and press <b>Q</b>. Come back and <b>hold E</b> at this tub.`
         : 'No spice on the shelf. Buy salt under Ordering → Supplies, then pick up the jar with <b>Q</b>.';
-      return header + shelf + '<br>' + status;
+      return header + shelf;
     }
-    const label = FLAVORS[jar.f].n, i = pourTub(s, jar.f);
-    if (s.busy && s.prog > 0) return header + 'Finish seasoning the current batch before refilling.' + '<br>' + status;
-    if (refillFlavor(s) === null) return header + `The ${label} tub is full. Return the jar to the shelf with <b>Q</b>.` + '<br>' + status;
-    const bar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
-    return header + `<b>Hold E</b> to pour ${label} into tub ${i + 1} <span class="dim">(${jar.n} in jar)</span>` + bar;
+    const label = FLAVORS[jar.f].n;
+    if (s.busy && s.prog > 0) return header + 'Finish seasoning the current batch before refilling.';
+    if (refillFlavor(s, refill) === null) return header + 'This tub is full. Aim at another tub or return the jar to the shelf with <b>Q</b>.';
+    const pct = s.svcTub === refill && s.svcFlavor === jar.f ? Math.round((s.svc || 0) * 100) : 0;
+    const bar = `<div class="pb"><i style="width:${pct}%"></i></div>`;
+    const replace = h.n > 0 && h.f !== jar.f ? `<br><span class="dim">${flavor} goes back to the shelf.</span>` : '';
+    return header + `<b>Hold E</b> to pour ${label} into this tub <span class="dim">(${jar.n} in jar)</span>` + replace + bar;
   }
   if (part === 'in') return `<span class="dim">IN · ${s.pin.length}/${inCap(s)}</span> · ${s.pin.length >= inCap(s) ? 'Tray full' : fit ? '<b>Q</b> unload fried chips onto the tray' : 'Bring fried chips to queue the next batch'}`;
   if (part === 'out') return !ready ? (out ? 'OUT · Portions are moving to the tray…' : 'OUT · Nothing to collect yet')
@@ -1084,7 +1088,7 @@ function seasoningAimPrompt(s, part) {
   const add = !s.prog && n < cap && fit ? '<b>Q</b> load one portion' : '';
   const count = `<span class="dim">(${n}/${cap} loaded)</span>`;
   const selection = `<br>${status} · <b>${pad.active ? '◀ / ▶' : '1 / 2'}</b> change tub`;
-  const empty = tub.n ? '' : '<br><span class="bad">No spice. Aim at REFILL to add salt. Chips will otherwise be unsalted.</span>';
+  const empty = tub.n ? '' : '<br><span class="bad">No spice. Aim at a tub to add salt. Chips will otherwise be unsalted.</span>';
   if (out >= outCap(s)) return 'OUT is full. Aim at it and press <b>Q</b> to collect.' + selection;
   if (!n) return (add ? add + ' ' + count : 'Bring fried chips and press <b>Q</b> to load') + selection + empty;
   const crank = crankTool(s);
@@ -1169,7 +1173,7 @@ function promptText() {
   if (s && session.sliceAim && aimedFrying(s)) return fryingAimPrompt(s, session.sliceAim);
   if (!s && aimedFrying(session.lookAway)) return 'Move closer. Aim at a fryer basket or tray.';
   if (s && session.sliceAim && aimedSeasoning(s)) return seasoningAimPrompt(s, session.sliceAim);
-  if (!s && aimedSeasoning(session.lookAway)) return 'Move closer. Aim at the bowl, REFILL tubs or a tray.';
+  if (!s && aimedSeasoning(session.lookAway)) return 'Move closer. Aim at the bowl, a spice tub or a tray.';
   if (s && session.sliceAim && aimedPeeling(s)) return peelingPrompt(s, session.sliceAim);
   if (!s && aimedPeeling(session.lookAway)) return 'Move closer and aim at the peeler or one of its trays';
   if (s && session.sliceAim && aimedSlicing(s)) return slicingPrompt(s, session.sliceAim);

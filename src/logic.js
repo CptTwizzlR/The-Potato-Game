@@ -1124,7 +1124,7 @@ export const lineBusy = (line) => line.items.some((it) => it.stage >= 2) || line
 export function canWork(s) {
   if (isAuto(s)) return false;
   if (s.k === 0) return hasBelt(s.line) && canSpawn(s.line, false); // utan band tar man potatis ur säcken med Q
-  if (s.k === 6) return s.line.crate.length > 0;
+  if (s.k === 6) return false; // Otto 2026-12-15: ingen handförsäljning, påsarna säljs till kunderna vid disken
   return !!s.busy;
 }
 
@@ -1287,7 +1287,6 @@ function work(s, dt) {
   if (s.fxT > 0.15 && s.k === 5) { s.fxT = 0; emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 }); }
   if (s.prog < 1) return;
   if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
-  if (s.k === 6) { sellCrate(s.line); s.prog = 0; gainXp('sell', SKILL.xpHand); return; }
   if (finish(s)) s.full = false;
   else if (!s.full) { s.full = true; toast(hasBelt(s.line) ? 'No room after the station, carry the finished ones away' : 'The OUT side is full. Take the finished ones with Q, or buy a bigger OUT table.'); }
 }

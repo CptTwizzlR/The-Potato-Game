@@ -142,16 +142,18 @@ export const PREMISES = {
   shed: {
     name: 'Wooden shed', style: 'wood', next: 'workshop',
     // Ottos önskemål: ett trångt skjul där linjen står mot bakväggen och lagret mot framväggen.
-    w: 40, d: 9, wallH: 4.5, roofH: 7.5, // innermått och höjder
+    // Otto 2026-12-16: startskjulet ska kännas som en "starter area", så stationerna står tätt och skjulet är kortare (förut 40 m).
+    w: 34, d: 9, wallH: 4.5, roofH: 7.5, // innermått och höjder
     lineZ: [-2.0], // linjernas z-läge: nära bakväggen men med en gång bakom (Otto vill kunna gå runt stationerna)
     lineCost: [0], // pris för att bygga varje linje
-    stationX: [-14, -9.5, -5, 0.2, 5.4, 9.9, 14.9], // stationernas x-läge längs linjen
-    office: { x: -17.8, z: 2.5 },
-    store: { x0: -11.3, front: true }, // lagret står längs framväggen, till höger om dörren
+    stationX: [-12.8, -9, -5.2, -0.65, 3.9, 7.7, 11.5], // stationernas x-läge längs linjen, så tätt som hyllorna tillåter
+    entry: { std: 1.4, fry: 2.2 }, shelfW: 0.8, // kortare avstånd till IN/OUT-hyllorna och smalare hyllor än i de större lokalerna
+    office: { x: -14.8, z: 2.5 },
+    store: { x0: -8.0, front: true }, // lagret står längs framväggen, till höger om dörren
     loadingBay: true, // lastport i bakväggen där skåpbilen står utanför
     rent: 25, // hyra per speldag
     slots: 6, // lagerplatser längs bakväggen (Next 7d)
-    spice: { x0: 6.8, slots: 2 }, // Next 24: kryddhyllor längs framväggen, till höger om potatislagret
+    spice: { x0: 10.1, slots: 2 }, // Next 24: kryddhyllor längs framväggen, till höger om potatislagret
     annexDoor: -1.9, // Next 24: dörren till förrådsrummet i högra gaveln (z-läge för dörrens mitt)
     price: 0,
   },
@@ -422,7 +424,9 @@ export const BILLS = {
   upkeepRate: 0.05, // maskinunderhåll per dag, andel av maskinens pris
 };
 
-export const entryOffset = (k) => (STATIONS[k].id === 'fry' ? 2.5 : 1.6);
+// Lokalen kan ha egna avstånd (PLACE.entry), det trånga skjulet har kortare.
+export const entryOffset = (k) => { const e = PLACE.entry || { std: 1.6, fry: 2.5 }; return STATIONS[k].id === 'fry' ? e.fry : e.std; };
+export const SHELF_W = PLACE.shelfW || 0.95; // IN/OUT-hyllornas bredd
 // Otto 2026-12-13: maskinerna ska vara DYRA, tusentals dollar, så att handverktygen blir mellansteget.
 export const MACHINE_PRICE = 40;
 export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul * MACHINE_PRICE;

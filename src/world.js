@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL, fitStationCol } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ, SHELF_W } from './config.js';
 import { setTier } from './machines.js';
 import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable } from './benchfx.js';
@@ -263,12 +263,12 @@ export function buildLine(i) {
     if (k > 0 && k < 6) xs.push([STATION_X[k] - entryOffset(k), 'in']);
     if (k < 6) xs.push([STATION_X[k] + entryOffset(k), 'out']);
     for (const [x, kind] of xs) {
-      box(0.95, 0.05, 0.8, mat.wood, x, BELT_Y, 0, kg);
+      box(SHELF_W, 0.05, 0.8, mat.wood, x, BELT_Y, 0, kg);
       // färgad kant och skylt: IN (blå) före stationen, OUT (grön) efter
-      const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.26), new THREE.MeshBasicMaterial({ map: shelfSign(kind, d), side: THREE.DoubleSide }));
+      const sm = new THREE.Mesh(new THREE.PlaneGeometry(SHELF_W - 0.03, 0.26), new THREE.MeshBasicMaterial({ map: shelfSign(kind, d), side: THREE.DoubleSide }));
       sm.position.set(x, BELT_Y + 0.16, 0.42); sm.rotation.x = -0.2; kg.add(sm);
-      box(0.95, 0.03, 0.03, M(kind === 'in' ? 0x3f8ee8 : 0x3fbf6a), x, BELT_Y + 0.04, 0.41, kg);
-      for (const a of [-0.4, 0.4]) for (const b of [-0.33, 0.33]) box(0.05, BELT_Y, 0.05, mat.wood, x + a, BELT_Y / 2, b, kg);
+      box(SHELF_W, 0.03, 0.03, M(kind === 'in' ? 0x3f8ee8 : 0x3fbf6a), x, BELT_Y + 0.04, 0.41, kg);
+      for (const a of [-1, 1]) for (const b of [-0.33, 0.33]) box(0.05, BELT_Y, 0.05, mat.wood, x + a * (SHELF_W / 2 - 0.075), BELT_Y / 2, b, kg);
     }
   });
 

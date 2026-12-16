@@ -8,10 +8,10 @@ import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G } from './state.js';
 import { aimedSeasoning, buildSeasonWorkspace, showSeasonWorkspace, animateSeasonDrum, animateSeasonOutput } from './seasonfx.js';
 import { buildPeelingBoard, buildCrankPeelers, animateCrankPeeler } from './peelerfx.js';
+import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, buildFryDrain, animateFryDrain } from './fryerfx.js';
 
 const R = 0.1; // ungefärlig potatisradie
 const BOARD_TOP = 0.975; // skärbrädans ovansida
-const FRY = { x: 0, z: 1.0, up: 1.42, down: 1.13, oil: 1.262 }; // frityrkorgens botten uppe och nere, oljeytan
 
 // Var varan ligger på bänken [x, y] (lokalt, z = 1.05). Fritösen: varan ligger i korgen.
 export const BENCH_POS = { skal: [0, 0.92], skiv: [-0.12, 0.975], fry: [FRY.x, FRY.up + 0.005], krydd: [-0.2, 0.93], pase: [-0.42, 0.93] };
@@ -46,7 +46,11 @@ export function buildTools(s, flavorColor) {
     buildSlice(s, p); s.handG.push(s.tool.g, s.tool.slices);
     s.leverModels = [TOOLS.skiv.batch, ...TOOLS.skiv.up.map((u) => u.batch)].map((n) => leverSlicer(p, n));
   }
-  if (id === 'fry') buildFryer(s, p);
+  if (id === 'fry') {
+    const v = new THREE.Group(); p.add(v);
+    s.tool = buildFryer(v);
+    s.fryDrainTray = buildFryDrain(p);
+  }
   if (id === 'krydd') { buildSeason(s, p, flavorColor); s.handG.push(s.tool.g, s.tool.bowl); s.ht = crankDrum(p, 0xe6e2d8, true); buildSeasonWorkspace(s); }
   if (id === 'pase') { buildBagging(s, p, flavorColor); s.handG.push(s.tool.g); s.ht = scaleSealer(p); }
   if (id === 'in') { s.ht = washTub(p); buildInspect(s, p); }
@@ -210,7 +214,7 @@ function wireBasket(w, h, d) {
   return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xb9bfc5 }));
 }
 
-function buildFryer(s, p) {
+function buildFryer(p) {
   const dark = M(0x1c1e21, { roughness: 0.5 }), steel = mat.steel;
   // stålhus med fötter, bakstänkskydd och krokskena
   box(0.8, 0.32, 0.56, steel, 0, 1.1, FRY.z, p);
@@ -252,7 +256,7 @@ function buildFryer(s, p) {
     b.position.set(x, FRY.up, FRY.z); b.visible = false; p.add(b);
     return { g: b, x, y: FRY.up };
   });
-  s.tool = { kind: 'fry', g, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
+  return { kind: 'fry', p, g, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
 }
 
 function buildSeason(s, p, color) {
@@ -300,7 +304,14 @@ export function animateTools(s, dt) {
   const on = s.wt > 0 && !!s.busy;
   if (T.kind === 'skal') peel(s, T, on, dt, peelFocus);
   else if (T.kind === 'skiv') slice(s, T, on, dt);
-  else if (T.kind === 'fry') fry(s, T, dt);
+  else if (T.kind === 'fry') {
+    const precise = preciseFryer(s);
+    T.p.position.x = precise ? FRY_SHIFT : 0;
+    T.p.scale.x = precise ? FRY_SCALE_X : 1;
+    s.fryDrainTray.visible = precise && !s.data.sout;
+    fry(s, T, dt, precise);
+    if (precise) animateFryDrain(s, dt);
+  }
   else if (T.kind === 'krydd') season(s, T, on, dt);
   else if (T.kind === 'pase') bagging(s, T, on, dt);
 }
@@ -359,25 +370,33 @@ function slice(s, T, on, dt) {
   if (m) { if (m.userData.s0 === undefined) m.userData.s0 = m.scale.x; m.scale.setScalar(m.userData.s0 * (1 - 0.55 * prog)); }
 }
 
-function fry(s, T, dt) {
+function fry(s, T, dt, precise) {
   // Otto: med flera korgar går alla ned och upp tillsammans, de är egentligen en större korg
   const multi = !!(s.data.tool && !s.data.tier), lv = multi ? s.data.tool.lv || 0 : 0;
   const nb = multi ? (lv ? TOOLS.fry.up[lv - 1].batch : TOOLS.fry.batch) : 0;
   T.g.visible = !multi;
-  const its = multi ? (s.busy ? [s.busy, ...(s.more || [])] : [s.ready, ...(s.rdy || [])].filter(Boolean)) : [];
+  const its = multi ? (s.busy ? [s.busy, ...(s.more || [])] : precise ? [] : [s.ready, ...(s.rdy || [])].filter(Boolean)) : [];
   T.small.forEach((b, i) => {
     b.g.visible = multi && i < nb;
     if (!b.g.visible) return;
     const dn = !!s.frying;
     b.y += ((dn ? FRY.down : FRY.up) - b.y) * ease(dt, dn ? 6 : 5);
     b.g.position.y = b.y;
+    const x = b.g.position.x = precise ? fryBasketX(i, nb) : b.x;
     const it = its[i];
-    if (it) { it.g.visible = true; it.g.rotation.set(0, 0, 0); it.g.position.set(s.x + b.x, b.y + 0.005, s.z + FRY.z); }
+    if (it) {
+      it.g.visible = true; it.g.rotation.set(0, 0, 0);
+      it.g.position.set(s.x + (precise ? FRY_SHIFT + x * FRY_SCALE_X : x), b.y + 0.005, s.z + FRY.z);
+      it.g.scale.setScalar(precise ? 0.5 : 1);
+    }
   });
-  const down = !!s.frying, it = multi ? null : s.busy || s.ready;
+  const down = !!s.frying, it = multi ? null : s.busy || (precise ? null : s.ready);
   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
   T.g.position.y = T.y;
-  if (it) { it.g.position.set(s.x + FRY.x, T.y + 0.005, s.z + FRY.z); }
+  if (it) {
+    it.g.position.set(s.x + (precise ? FRY_SHIFT : FRY.x), T.y + 0.005, s.z + FRY.z);
+    it.g.scale.setScalar(precise ? 0.74 : 1);
+  }
   T.temp += ((down ? 1 : 0) - T.temp) * ease(dt, 1.5);
   T.needle.rotation.z = 0.9 - T.temp * 1.8; // termometern sjunker när kall mat läggs i, stiger igen
   T.lamp.material.color.setHex(down ? 0xff7a1a : 0x552200);
@@ -387,7 +406,7 @@ function fry(s, T, dt) {
     T.bub += dt;
     if (T.bub > 0.05) {
       T.bub = 0;
-      const w = world(s, FRY.x + (Math.random() - 0.5) * 0.34, FRY.oil + 0.01, FRY.z + (Math.random() - 0.5) * 0.26);
+      const w = world(s, (precise ? FRY_SHIFT : FRY.x) + (Math.random() - 0.5) * 0.34, FRY.oil + 0.01, FRY.z + (Math.random() - 0.5) * 0.26);
       emit(w.x, w.y, w.z, pm.steam, 1, { s: 0.01, v: 0.05, vy: 0.25, life: 0.35, size: 0.035, grow: 1.5 });
     }
   }

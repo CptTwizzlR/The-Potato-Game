@@ -1,6 +1,6 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP } from './config.js';
-import { aimedPeeling, aimedSlicing, peeledReady, seasonedReady } from './logic.js';
+import { aimedPeeling, aimedFrying, aimedSlicing, peeledReady, seasonedReady } from './logic.js';
 import { aimedSeasoning } from './seasonfx.js';
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
@@ -973,6 +973,35 @@ function fryPrompt(s, fit, room, sep, svc, tail) {
   return `${q}${sep}<span class="dim">Baskets</span> ${parts} <span class="dim">(lift when the line is in the green)</span>${toolWear(s)}${svc}${tail}${bars}`;
 }
 
+export function fryingAimPrompt(s, part) {
+  const fit = session.carry.some((it) => fitsStation(it, s));
+  const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s);
+  const title = stageNameOf(productOf(s.line.i), 2);
+  if (part === 'in') {
+    const count = s.pin.length, max = inCap(s);
+    const verb = count >= max ? 'IN tray is full' : fit ? '<b>Q</b> queue portions on the IN tray' : `Bring a ${title} to the IN tray`;
+    return `${verb} <span class="dim">(${count}/${max})</span>`;
+  }
+  if (part === 'out') {
+    const out = outCount(s);
+    return !out ? 'OUT tray: no fried portions yet' : carried() < carryCap()
+      ? `<b>Q</b> collect from the OUT tray <span class="dim">(${out} ready)</span>` : 'Your hands are full';
+  }
+  const basket = n === 1 ? 'the basket' : 'the baskets';
+  if (s.frying && s.busy) {
+    const ideal = fryIdealAt(s, s.busy.r);
+    return `<b>Release E</b> or <b>Q</b> to lift ${basket} in the green <span style="color:#${fryColor(s.t, ideal).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, ideal, fryZone(s))}`;
+  }
+  const worn = Math.round((s.data.oil || 0) * 100);
+  const kind = serviceKind(s);
+  const oil = kind ? ` · <b>Hold E</b> ${kind === 'oil' ? 'change' : 'filter'} the oil <span class="dim">(${worn}% worn)</span>${s.svc ? `<div class="pb"><i style="width:${Math.round(s.svc * 100)}%"></i></div>` : ''}`
+    : worn >= Math.round(CONSUME.oilBad * 100) ? ' · <span class="dim">Worn oil: order more on the computer</span>' : '';
+  const count = ` <span class="dim">(${n}/${cap} loaded)</span>`;
+  const load = fit && n < cap ? '<b>Q</b> fill one basket' : !n ? `Bring a ${title} and press Q to fill a basket` : '';
+  if (!n) return load + count + oil;
+  return `${load ? load + ' · ' : ''}<b>Hold E</b> to lower ${basket}${count}${toolWear(s)}`;
+}
+
 function slicingPrompt(s, part) {
   const auto = isAuto(s), fit = session.carry.filter((it) => fitsStation(it, s)).length;
   const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s);
@@ -1065,6 +1094,8 @@ function promptText() {
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
   const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
   if (lk) return lkTxt; // Q och L2 tar det man tittar på först
+  if (s && session.sliceAim && aimedFrying(s)) return fryingAimPrompt(s, session.sliceAim);
+  if (!s && aimedFrying(session.lookAway)) return 'Move closer. Aim at a fryer basket or tray.';
   if (s && session.sliceAim && aimedSeasoning(s)) return seasoningAimPrompt(s, session.sliceAim);
   if (!s && aimedSeasoning(session.lookAway)) return 'Move closer. Aim at the bowl, REFILL tubs or a tray.';
   if (s && session.sliceAim && aimedPeeling(s)) return peelingPrompt(s, session.sliceAim);

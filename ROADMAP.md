@@ -359,15 +359,15 @@ Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verk
 - **Klart när:** man kan välja en potatis i lagret, följa den med kameran över bandet och genom varje maskin, och se att det är samma potatis (samma form) hela vägen till påsen.
 
 ### Next 29 – Skill tree med en flik per färdighet
-Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptlinjerna korsar allt. Dela upp det så att man ser ett träd i taget, en flik per färdighet i den ordning potatisen går genom fabriken.
-- [ ] Underflikar under R&D i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming, sist Recipes.
-- [ ] Varje flik visar bara den färdighetens träd, uppifrån och ned, och får plats utan zoom (dra/zoom bara om trädet är större än rutan).
-- [ ] Fliken visar färdighetens nivå och en siffra för hur många noder som kan låsas upp nu, som R&D-badgen i dag.
+Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptlinjerna korsar allt. Dela upp det så att man ser ett träd i taget, ett per färdighet i den ordning potatisen går genom fabriken. Inspiration (Otto): hur Skyrim visar sina skills, ett träd per färdighet som man bläddrar mellan i sidled. Bara upplägget lånas, stilen är spelets egen (Potatozons gröna terminal).
+- [ ] Färdigheterna ligger i en rad i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming, sist Recipes. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1), och grannträden syns svagt i kanterna så man ser att det finns mer åt båda håll.
+- [ ] Det valda trädet visas stort i mitten, uppifrån och ned från roten, och får plats utan zoom. Noderna är små ikoner/punkter förbundna med linjer, som en ritning eller ett kretskort, inte rutor med text.
+- [ ] Under trädet: färdighetens namn, nivå och XP-stapel mot nästa nivå, och en siffra för hur många noder som kan låsas upp nu.
+- [ ] Vald nod visar namn, vad den gör och vad den kostar i en panel bredvid trädet. Första klicket väljer, andra låser upp, som i dag.
 - [ ] Potatissorterna ligger under Washing (där potatisen kommer in), produkterna under sin färdighet (Frozen fries under Slicing, Potato vodka under Frying).
-- [ ] Recipes är en egen flik: upptäckterna som en kokbok med kort i ett rutnät, ??? för okända, i stället för streckade linjer i trädet.
-- [ ] Handkontrollen byter flik med L1/R1.
-- [ ] Flikarnas ordning och nodernas placering i `config.js` (TREE_MAP per färdighet).
-- **Klart när:** R&D visar en flik per färdighet i linjens ordning, varje flik visar bara sitt eget träd utan receptlinjer, och recepten finns i en egen Recipes-flik.
+- [ ] Recipes är sista sidan: upptäckterna som en kokbok med kort i ett rutnät, ??? för okända, i stället för streckade linjer i trädet.
+- [ ] Ordningen och nodernas placering i `config.js` (TREE_MAP per färdighet).
+- **Klart när:** R&D visar ett träd i taget, man bläddrar i sidled mellan färdigheterna i linjens ordning, varje träd syns utan receptlinjer och utan zoom, och recepten finns på en egen Recipes-sida.
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.

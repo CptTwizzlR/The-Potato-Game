@@ -159,8 +159,16 @@ function fit() {
   view.x = 12; view.y = 12; apply();
 }
 // Anropas efter att panelen ritats om.
+function onWheel(e) {
+  const t = e.currentTarget;
+  e.preventDefault();
+  const r = t.getBoundingClientRect();
+  zoomAt(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+}
 export function treeMounted() {
-  if (!vp()) return;
+  const t = vp();
+  if (!t) return;
+  if (!t._wheel) { t._wheel = true; t.addEventListener('wheel', onWheel, { passive: false }); }
   if (!view.init) { view.init = true; fit(); view.s = Math.max(view.s, T.start); apply(); } // börja läsbart, Fit visar allt
   apply();
 }
@@ -222,11 +230,6 @@ export function initTree(body) {
   addEventListener('mouseup', () => { drag = null; setTimeout(() => { dragged = false; }, 0); });
   // ett drag ska inte räknas som klick på noden man släppte på
   body.addEventListener('click', (e) => { if (dragged && e.target.closest('.tview')) { e.stopPropagation(); e.preventDefault(); dragged = false; } }, true);
-  body.addEventListener('wheel', (e) => {
-    const t = e.target.closest('.tview');
-    if (!t) return;
-    e.preventDefault();
-    const r = t.getBoundingClientRect();
-    zoomAt(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
-  }, { passive: false });
+  // Hjulet lyssnas bara på själva trädet (se treeMounted): en icke-passiv wheel-lyssnare på hela panelen
+  // tvingar webbläsaren att vänta på spelet vid varje skrollsteg, det gjorde skrollen laggig.
 }

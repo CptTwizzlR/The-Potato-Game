@@ -138,7 +138,8 @@ function menuButtons(down, gp, dt) {
   const inTree = !!(focusEl && focusEl.isConnected && focusEl.closest('.tview'));
   const tr = (i) => (gp.buttons[i] ? gp.buttons[i].value || 0 : 0);
   if (treePad(dz(gp.axes[2] || 0), sy, tr(B.r2), tr(B.l2), dt, inTree)) return;
-  if (sy && session.panel) document.getElementById('panel').scrollBy(0, sy * 14);
+  // på datorn är det .pcBody som skrollar, panelen själv har overflow hidden
+  if (sy && session.panel) (document.querySelector('#pBody .pcBody') || document.getElementById('panel')).scrollBy(0, sy * 14);
 }
 
 // ---------- vibration vid haveri och såld påse ----------

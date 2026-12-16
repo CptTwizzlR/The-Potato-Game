@@ -744,19 +744,35 @@ function tabExport() {
   return h + '</table>';
 }
 
+// Senaste skrollningen i panelen (ms), omritning väntar tills den varit stilla en stund.
+let lastScroll = -1e9;
+const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const ns = JSON.stringify(['o', pcTab, G.tree, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'rnd' ? [G.checked, G.rep] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
-  if (ns === sig) return; sig = ns;
+  if (ns === sig) return;
+  // Laggig skroll (Otto): rita inte om medan spelaren skrollar, vänta tills skrollen stannat.
+  if (performance.now() - lastScroll < SCROLL_QUIET) return;
+  sig = ns;
   const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin }[pcTab]();
   const pts = pointsLeft(me());
-  // Fast skärmstorlek (Otto): bara innehållet scrollar, så scrollen sparas när sidan ritas om.
-  const old = document.querySelector('#pBody .pcBody'), key = pcTab + (sub[pcTab] || ''), top = old && old.dataset.k === key ? old.scrollTop : 0;
-  $('pBody').innerHTML = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
-    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>` +
-    `<div class="pcBody" data-k="${key}">${body}</div><p class="dim pcFoot">${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer</p>`;
-  $('pBody').querySelector('.pcBody').scrollTop = top;
+  // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
+  // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
+  const key = pcTab + (sub[pcTab] || '');
+  const top = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
+    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+  const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
+  let el = $('pBody').querySelector('.pcBody');
+  if (!el) {
+    $('pBody').innerHTML = '<div class="pcTop"></div><div class="pcBody"></div><p class="dim pcFoot"></p>';
+    el = $('pBody').querySelector('.pcBody');
+  }
+  const set = (n, h) => { if (n._h !== h) { n.innerHTML = h; n._h = h; } };
+  set($('pBody').querySelector('.pcTop'), top);
+  set($('pBody').querySelector('.pcFoot'), foot);
+  if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
+  else set(el, body);
   if (pcTab === 'rnd') treeMounted();
 }
 
@@ -804,6 +820,8 @@ function renderPanel() {
 export function initUI() {
   $('x').onclick = closePanel;
   initTree($('pBody'));
+  // scroll bubblar inte, fånga den på vägen ned. Passiv så att webbläsaren kan skrolla utan att vänta på spelet.
+  $('pBody').addEventListener('scroll', () => { lastScroll = performance.now(); }, { capture: true, passive: true });
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');

@@ -52,7 +52,8 @@ function menuRoot() {
 function focusables() {
   const root = menuRoot();
   if (!root) return [];
-  return [...root.querySelectorAll('button, input, select, [data-a]')].filter((el) => !el.disabled && el.offsetParent !== null);
+  // Otto 2026-12-16: även knappar man inte har råd med går att stega till (✕ gör inget på dem), så att man kan läsa allt
+  return [...root.querySelectorAll('button, input, select, [data-a]')].filter((el) => el.offsetParent !== null);
 }
 // panelerna ritas om med innerHTML, så fokus sparas som en signatur och letas upp igen
 const sigOf = (el) => [el.id, el.dataset.a, el.dataset.t, el.dataset.v, el.dataset.l, el.dataset.k, el.dataset.c, el.textContent.trim().slice(0, 24)].join('|');
@@ -68,34 +69,49 @@ function setFocus(el) {
   if (!el) return;
   el.classList.add('padfocus'); el.focus({ preventScroll: true });
   if (el.dataset.a === 'tnode') { el.closest('.tview').scrollIntoView({ block: 'nearest' }); treeFocus(el); } // Next 23: trädet panoreras i stället för att scrollas
-  else el.scrollIntoView({ block: 'nearest' });
+  else el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
-// närmaste knapp i en riktning, mätt från mitten av den som har fokus
+// närmaste knapp i en riktning. Först den närmaste raden (eller kolumnen) åt det hållet, mätt kant mot kant,
+// sedan den i raden som ligger mest rakt fram. Då går upp ett steg upp och inte hela vägen till flikarna (Otto).
 function moveFocus(dx, dy) {
   const els = focusables();
   if (!els.length) return;
-  if (!focusEl || !els.includes(focusEl)) { setFocus(els.find((el) => el.id !== 'x') || els[0]); return; } // börja i innehållet, inte på Close
+  if (!focusEl || !els.includes(focusEl)) { setFocus(defaultFocus()); return; } // börja i innehållet, inte på Close
   const r = focusEl.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-  let best = null, bd = Infinity;
+  let cand = [];
   for (const el of els) {
     if (el === focusEl) continue;
     const q = el.getBoundingClientRect(), x = q.left + q.width / 2 - cx, y = q.top + q.height / 2 - cy;
-    const along = x * dx + y * dy, across = Math.abs(x * dy - y * dx);
-    if (along <= 2) continue;
-    const d = along + across * 2.5;
-    if (d < bd) { bd = d; best = el; }
+    if (x * dx + y * dy <= 2) continue;
+    // avstånd kant mot kant åt rörelseriktningen, och hur långt åt sidan den ligger (0 om de överlappar)
+    const gap = Math.max(0, dy > 0 ? q.top - r.bottom : dy < 0 ? r.top - q.bottom : dx > 0 ? q.left - r.right : r.left - q.right);
+    const side = dy ? Math.max(0, q.left - r.right, r.left - q.right) : Math.max(0, q.top - r.bottom, r.top - q.bottom);
+    const off = dy ? Math.abs(x) : Math.abs(y);
+    if (!dy && side > 0 && side > gap * 2) continue; // vänster/höger: bara sådant som ligger ungefär i samma höjd
+    cand.push({ el, gap, side, off });
   }
-  if (best) setFocus(best);
+  // Står man i en lista som skrollar (datorns .pcBody) letar vi först där: knappar som skrollats bort ovanför
+  // ligger annars geometriskt ovanför flikarna, och då hoppade upp rakt till flikraden.
+  const box = focusEl.closest('.pcBody');
+  if (box && cand.some((c) => box.contains(c.el))) cand = cand.filter((c) => box.contains(c.el));
+  if (!cand.length) return;
+  const g0 = Math.min(...cand.map((c) => c.gap));
+  const row = cand.filter((c) => c.gap <= g0 + PAD.rowSlack);
+  row.sort((a, b) => a.side - b.side || a.off - b.off);
+  setFocus(row[0].el);
 }
 // Vänster spak flyttar också fokus, med en kort paus innan det upprepas (som styrkorset hållet).
+// Hållet styrkors upprepar på samma sätt, så stegningen går i jämn takt.
 let stickDir = null, stickT = 0;
 function stickNav(gp, dt) {
   const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
-  const dir = Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
-  if (dir !== stickDir) { stickDir = dir; stickT = 0.38; return dir; }
+  const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const dp = bt(B.up) ? 'up' : bt(B.down) ? 'down' : bt(B.left) ? 'left' : bt(B.right) ? 'right' : null;
+  const dir = dp || (Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
+  if (dir !== stickDir) { stickDir = dir; stickT = PAD.repeatDelay; return dir; }
   if (!dir) return null;
   stickT -= dt;
-  if (stickT <= 0) { stickT = 0.16; return dir; }
+  if (stickT <= 0) { stickT = PAD.repeatRate; return dir; }
   return null;
 }
 // Det som får fokus först: huvudknappen i startmenyn, annars första knappen som inte är Back eller Close.
@@ -105,11 +121,12 @@ function defaultFocus() {
   if (main) return main;
   const cls = document.getElementById('classPick');
   if (!session.started && els.includes(go) && !(cls && cls.offsetParent && cls.querySelector('button'))) return go; // Fortsätt: rakt på Start
-  return els.find((el) => el.id !== 'x' && !el.classList.contains('back') && el.tagName !== 'SUMMARY') || els[0];
+  return els.find((el) => !el.disabled && el.id !== 'x' && !el.classList.contains('back') && el.tagName !== 'SUMMARY') || els[0];
 }
 function menuButtons(down, gp, dt) {
   refocus();
   const sd = stickNav(gp, dt);
+  down.up = down.down = down.left = down.right = false; // styrkorset går via stickNav, med upprepning
   if (sd) down[sd] = true;
   // startskärmen byter innehåll när man väljer: ge fokus till något direkt så att markeringen alltid syns
   if (pad.active && (!focusEl || !focusEl.isConnected || !focusables().includes(focusEl))) { const d = defaultFocus(); if (d) setFocus(d); }
@@ -117,7 +134,7 @@ function menuButtons(down, gp, dt) {
   if (down.down) moveFocus(0, 1);
   if (down.left) moveFocus(-1, 0);
   if (down.right) moveFocus(1, 0);
-  if (down.cross) { if (!focusEl || !focusables().includes(focusEl)) moveFocus(0, 1); else focusEl.click(); }
+  if (down.cross) { if (!focusEl || !focusables().includes(focusEl)) moveFocus(0, 1); else if (!focusEl.disabled) focusEl.click(); }
   if (down.circle && session.panel) key('keydown', 'Escape');
   if (session.started && down.options && !session.panel) key('keydown', 'Escape'); // Options i spelet öppnar menyn
   if (!session.started) {

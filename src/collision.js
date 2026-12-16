@@ -22,3 +22,29 @@ export function collide(p, r) {
     }
   }
 }
+
+// Otto 2026-12-15: stationens hinder följer det som faktiskt står där (bänk, maskin, IN/OUT-ytor),
+// inte en fast ruta. Annars blev det en osynlig vägg bakom handarbetsbänken. Bara delar under 1,8 m räknas,
+// så att skyltar, lampor och rör i taket inte gör hindret större. Anropas när nivån byts och när modellen har laddats.
+export function fitStationCol(s) {
+  const i = s.col ? COL.indexOf(s.col) : -1;
+  if (i >= 0) COL.splice(i, 1);
+  s.col = null;
+  if (s.d.id === 'salj') return; // säljbordet och skåpbilen har egna hinder
+  // uppdatera från roten: linjens grupp har inte fått sin matris än när stationen byggs (innan första bildrutan)
+  let root = s.g; while (root.parent) root = root.parent;
+  root.updateMatrixWorld(true);
+  let b = null;
+  s.g.traverse((o) => {
+    if (!o.isMesh || o === s.surfG) return;
+    for (let q = o; q; q = q.parent) if (!q.visible) return;
+    for (let q = o; q && q !== s.g; q = q.parent) if (q === s.surfG) return; // IN/OUT-ytorna har egna hinder
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
+    if (bb.min.y > 1.8 || bb.max.y < 0.05) return;
+    if (!b) b = bb; else b.union(bb);
+  });
+  if (!b) return;
+  s.col = [b.min.x, b.max.x, b.min.z, b.max.z];
+  COL.push(s.col);
+}

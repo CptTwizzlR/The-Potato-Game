@@ -364,16 +364,65 @@ Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptli
 **Skills (personliga)**
 - [ ] Ett träd i taget, ett per station i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1) och grannträden syns svagt i kanterna. Inspiration (Otto): hur Skyrim visar sina skills, men i spelets egen stil (Potatozons gröna terminal, noder som ritning/kretskort), ingen kopia.
 - [ ] Det valda trädet visas uppifrån och ned och får plats utan zoom. Under trädet: namn, nivå, XP-stapel och hur många noder som kan låsas upp. Vald nod förklaras i en panel bredvid; första klicket väljer, andra låser upp.
-- [ ] Poängen från en färdighet går bara till dess eget träd. Noderna gör en bättre på hantverket (fart, svinn, kvalitet, haverier), t.ex. Clean peel, Haggler, Tinkerer, Green thumb. Varje station får egna noder; vilka bestäms med Otto innan steget byggs (förslag finns i tråden 2026-12-16).
+- [ ] Poängen från en färdighet går bara till dess eget träd. Noderna gör en bättre på hantverket (fart, svinn, kvalitet, haverier), t.ex. Clean peel, Haggler, Tinkerer, Green thumb. Varje station får egna noder i två grenar, fart och kvalitet (Otto godkände listan 2026-12-16, se tabellen nedan).
 - [ ] Noderna är dolda tills man når dem: bara roten och noderna direkt under det man låst upp syns, och de visar ??? tills man har nivån. Resten syns inte alls.
 - [ ] Skills hör till spelaren (vid co-op, Next 11, har varje spelare sina egna).
 
 **Research (företagets kunskap)**
 - [ ] En egen Research-sida på datorn med projekt: nya produkter, smaker, snitt, fritering och påsar. Thin/Crinkle cut, Deep frying, smakerna, Maxi bags, Frozen fries och Potato vodka flyttar hit från trädet.
 - [ ] Ett projekt kostar pengar och tar några speldagar; sedan kan hela fabriken använda det (delas vid co-op).
-- [ ] Projekten är dolda tills en färdighet når rätt nivå. Då kommer en idé som notis och projektet syns i Research. Förslag: Farming 6 → Potato vodka (kräver fortfarande licensen), Slicing 5 → Frozen fries, Frying 4 → Deep frying, Seasoning-nivåer → nya smaker (Truffle kräver hög nivå), Repairing 8 → egna reservdelar, Selling 6 → exportkontakter, Washing 5 → vattenåtervinning.
+- [ ] Projekten är dolda tills en färdighet når rätt nivå. Då kommer en idé som notis och projektet syns i Research. Vilka nivåer som väcker vad: se tabellen nedan (Otto godkände 2026-12-16).
 - [ ] Recept är ingen färdighet: receptnoderna tas bort ur trädet, och receptboken flyttar från R&D (där den ligger under trädet i dag) till Production.
 - [ ] Nivåkrav, priser, tider och placering i `config.js`.
+
+Skill-noder (nivå = färdighetens nivå som krävs, ✓ = finns i dag; siffrorna är startvärden i `config.js`):
+
+| Station | Nod | Nivå | Vad den gör |
+|---|---|---|---|
+| Washing | Quick rinse | 2 | Tvätt för hand går 15 % snabbare |
+| Washing | Double basket | 6 | Tvätta två potatisar i taget för hand |
+| Washing | Sharp eye | 3 | Dåliga potatisar sorteras bort, +3 % kvalitet |
+| Washing | Water saver | 8 | Vattnet kostar 20 % mindre per dag |
+| Peeling | Fast peeler | 2 | Skalning för hand går 15 % snabbare |
+| Peeling | Steady hand | 5 | 10 % mindre svinn, fler chips per potatis |
+| Peeling | Clean peel ✓ | 3 | Handskalat får 5 % bättre kvalitet |
+| Slicing | Quick knife | 2 | Skivning för hand går 15 % snabbare |
+| Slicing | Even slices | 4 | Jämnare skivor, +5 % kvalitet |
+| Slicing | Knife care | 7 | Handverktygen slits hälften så fort |
+| Frying | Hot hands | 2 | Fritering för hand går 10 % snabbare |
+| Frying | Perfect timing | 4 | Större marginal för perfekt fritering |
+| Frying | Oil whisperer | 6 | Oljan räcker 25 % längre |
+| Seasoning | Quick shake | 2 | Kryddning för hand går 15 % snabbare |
+| Seasoning | Even coating | 4 | Jämnare krydda, +5 % kvalitet |
+| Seasoning | Spice saver | 6 | 20 % mindre krydda per sats |
+| Bagging | Fast packer | 2 | Påsar och kartonger packas 15 % snabbare |
+| Bagging | Less air | 5 | En extra påse var tionde sats |
+| Bagging | Tight seal | 7 | Påsar på hyllan tappar inte kvalitet |
+| Selling | Haggler ✓ | 3 | Varje försäljning ger 5 % mer |
+| Selling | Regulars | 5 | Fler kunder kommer tillbaka till disken |
+| Selling | Smooth talker | 8 | Bättre villkor i säljavtal |
+| Repairing | Quick fix | 2 | Reparationer går 25 % snabbare |
+| Repairing | Tinkerer ✓ | 3 | Var fjärde lagning sparar reservdelen |
+| Repairing | Early warning | 5 | Man ser när en maskin snart går sönder |
+| Repairing | Preventive care | 8 | 20 % lägre risk för haveri |
+| Farming | Fast harvest | 2 | Skörden går 20 % snabbare |
+| Farming | Green thumb ✓ | 3 | +2 potatisar per skörd |
+| Farming | Seed saver | 5 | Spara sättpotatis från skörden |
+| Farming | Weather sense | 7 | Se vädret tre dagar framåt |
+
+Research som väcks av färdigheterna:
+
+| Färdighet | Nivå | Research-projekt |
+|---|---|---|
+| Washing | 5 | Water recycling (vatten nästan gratis) |
+| Peeling | 6 | Peel compost (skalen blir gödsel till fältet) |
+| Slicing | 2 / 4 / 5 | Thin cut / Crinkle cut / Frozen fries |
+| Frying | 4 | Deep frying |
+| Seasoning | 1–8 | En ny smak per nivåsteg, Truffle på 8 |
+| Bagging | 3 | Maxi bags |
+| Selling | 6 | Export contacts |
+| Repairing | 8 | Own spare parts (verkstad) |
+| Farming | 6 | Distilling → Potato vodka (kräver licens) |
 
 - **Klart när:** Datorn har en Skills-vy med ett träd per station som man bläddrar mellan, med dolda noder och utan receptlinjer, och en Research-sida där projekt dyker upp när färdigheterna når sina nivåer, kostar pengar och tar tid. Gamla sparningar behåller det de redan låst upp.
 

@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { M, box, cyl, mat } from './engine.js';
 import { FLAVORS, CONSUME } from './config.js';
+import { aimedSeasoning, SEASON_TUBS } from './seasonfx.js';
 import { emit, pm } from './particles.js';
 import { makeBoard, drawTubNote, makePhos, phosStand, drawPhos } from './pickboard.js';
 
@@ -77,11 +78,12 @@ export function updateSpiceDisplay(s, auto, show, pour, pf, pi, now, dt) {
     const blinkOff = cur.n <= 0 && Math.sin(now * 0.006) < 0;
     drawPhos(d.sign, { head: `SEASONING · TUB ${sel + 1}`, name: cur.n > 0 ? FLAVORS[cur.f].n.toUpperCase() : 'EMPTY', sel, n: T.length, bar: cur.n > 0 ? cur.n / CONSUME.hopper : null, sub: cur.n > 0 ? '' : 'UNSALTED', dim: blinkOff }, now);
   }
-  if (auto !== d.auto) {
-    d.auto = auto;
+  const manual = aimedSeasoning(s);
+  if (auto !== d.auto || manual !== d.manual) {
+    d.auto = auto; d.manual = manual;
     // handbänken: bakre högra delen. Maskinen: på golvet framför, till höger.
     if (auto) { d.g.position.set(1.45, 0, 1.7); d.g.scale.setScalar(1.8); }
-    else { d.g.position.set(0.3, 0.93, 0.8); d.g.scale.setScalar(1); }
+    else { d.g.position.set(manual ? SEASON_TUBS.x : 0.3, manual ? SEASON_TUBS.y : 0.93, manual ? SEASON_TUBS.z : 0.8); d.g.scale.setScalar(1); }
   }
   // burken tippas över karet och kryddan rinner ned
   d.jar.visible = pour !== null;

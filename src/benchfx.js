@@ -6,6 +6,7 @@ import { emit, pm } from './particles.js';
 import { FLAVORS, CARTON, TOOLS, UNSALTED } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G } from './state.js';
+import { aimedSeasoning, buildSeasonWorkspace, showSeasonWorkspace, animateSeasonDrum, animateSeasonOutput } from './seasonfx.js';
 import { buildPeelingBoard, buildCrankPeelers, animateCrankPeeler } from './peelerfx.js';
 
 const R = 0.1; // ungefärlig potatisradie
@@ -46,7 +47,7 @@ export function buildTools(s, flavorColor) {
     s.leverModels = [TOOLS.skiv.batch, ...TOOLS.skiv.up.map((u) => u.batch)].map((n) => leverSlicer(p, n));
   }
   if (id === 'fry') buildFryer(s, p);
-  if (id === 'krydd') { buildSeason(s, p, flavorColor); s.handG.push(s.tool.g, s.tool.bowl); s.ht = crankDrum(p, 0xe6e2d8, true); }
+  if (id === 'krydd') { buildSeason(s, p, flavorColor); s.handG.push(s.tool.g, s.tool.bowl); s.ht = crankDrum(p, 0xe6e2d8, true); buildSeasonWorkspace(s); }
   if (id === 'pase') { buildBagging(s, p, flavorColor); s.handG.push(s.tool.g); s.ht = scaleSealer(p); }
   if (id === 'in') { s.ht = washTub(p); buildInspect(s, p); }
   if (s.ht) s.ht.g.visible = false;
@@ -282,12 +283,16 @@ export function animateTools(s, dt) {
     s.peelerBench.catcher.visible = !s.data.sout;
     s.peelScrap.visible = !peelFocus || !has;
   }
+  const seasonModern = aimedSeasoning(s);
+  const seasonTool = s.seasonWorkspace ? showSeasonWorkspace(s, seasonModern, has) : null;
+  if (seasonModern) animateSeasonOutput(s, dt);
   const handTool = s.leverModels ? s.leverModels[s.data.tool?.lv ? 1 : 0] : s.ht;
   if (s.leverModels) for (const model of s.leverModels) model.g.visible = has && model === handTool;
-  else if (handTool) handTool.g.visible = has && !peeler;
+  else if (handTool) handTool.g.visible = has && !peeler && !seasonTool;
   if (s.handG) for (const o of s.handG) o.visible = !has;
   s.wt = Math.max(0, (s.wt || 0) - dt);
   if (s.insG) animateInspect(s, dt); // kontrollbordet
+  if (seasonTool) { animateSeasonDrum(s, seasonTool, dt); return; }
   if (has && peeler) { animateCrankPeeler(s, peeler, dt); return; }
   if (has && handTool) { animateHandTool(s, handTool, dt); return; }
   const T = s.tool;

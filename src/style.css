@@ -207,6 +207,10 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 @keyframes crtPulse{50%{box-shadow:0 0 10px rgba(141,252,176,.7)}}
 @media (prefers-reduced-motion:reduce){.pcHead b::after,#panel.pc button.go,#panel.pc svg.chart .pt.now{animation:none}}
 /* Next 29: Skills, ett träd i taget (tree.js). Grannträden syns svagt i kanterna, vald nod förklaras bredvid. */
+.skpts{font-size:18px;margin:6px 0;padding:6px 10px;border:1px solid #555;border-radius:4px}
+.skpts b{font-size:22px;margin:0 4px}
+.skpts span{font-size:12px;opacity:.75;margin-left:10px}
+.skpts.has{border-color:#f5c542;color:#f5c542}
 .skdots{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
 .skdots button{padding:2px 8px;font-size:12px}
 .skview{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}

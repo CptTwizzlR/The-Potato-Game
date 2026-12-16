@@ -333,6 +333,7 @@ export function updatePlayer(dt) {
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
   else if (target && (target.store || target.spiceRack || target.bagShelf)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
+  else if (keys.KeyE && can && session.sliceAim === 'refill') act('service', { s: target, dt, atRefill: true });
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
     else if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }

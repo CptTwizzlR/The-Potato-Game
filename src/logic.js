@@ -16,6 +16,7 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
 import { emit, pm } from './particles.js';
 import { leverExit, leverPan } from './benchfx.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
+import { aimedSeasoning, seasonWorkArea, seasonRefillArea, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
 import { routeCrate, contractOf, contractOffer } from './sales.js';
@@ -143,7 +144,7 @@ function takeJar(f, spot) {
   if (n <= 0) return;
   if (spot !== undefined) markJarTaken(spot);
   G.stock.spice[f] -= n; p.jar = { f, n };
-  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). Hold E at the seasoning drum to fill it.`);
+  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). At the seasoning bench, aim at REFILL and hold E. At a machine, hold E at the drum.`);
   save();
 }
 function lookJarQ(look) {
@@ -175,9 +176,9 @@ export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) 
 export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
 export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
-export function serviceKind(s) {
+export function serviceKind(s, atRefill = false) {
   if (!s || s.k === undefined || s.frying) return null;
-  if (s.busy && !isAuto(s)) return null; // handarbete pågår
+  if (s.busy && !isAuto(s) && !(atRefill && aimedSeasoning(s) && !s.prog)) return null; // ladda kar före bearbetning, även med chips i skålen
   if (s.k === 4 && productOf(s.line.i) !== 'chips') return null; // Next 26: frysen och pannan har ingen krydda
   if (s.k === 3 && productOf(s.line.i) === 'vodka') return null; // jäskaret har ingen olja
   if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
@@ -187,8 +188,8 @@ export function serviceKind(s) {
   }
   return null;
 }
-function service(s, dt) {
-  const kind = serviceKind(s);
+function service(s, dt, atRefill = false) {
+  const kind = serviceKind(s, atRefill);
   if (!kind) { s.svc = 0; return; }
   s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
   P.stamp = P.stamp || 0.25;
@@ -469,9 +470,9 @@ export const carried = () => session.carry.length + (me().jar ? 1 : 0);
 const invFull = () => carried() >= carryCap();
 function toHand(it) { session.carry.push(it); }
 // Sortera själv (Otto): på bänken läggs den bästa först, på golvet släpps den sämsta först.
-function takeFor(s) {
+function takeFor(s, reject = () => false) {
   let i = -1;
-  session.carry.forEach((it, k) => { if (fitsStation(it, s) && (i < 0 || it.q > session.carry[i].q)) i = k; });
+  session.carry.forEach((it, k) => { if (fitsStation(it, s) && !reject(it) && (i < 0 || it.q > session.carry[i].q)) i = k; });
   return i < 0 ? null : session.carry.splice(i, 1)[0];
 }
 function takeFromHand(stage, li) {
@@ -657,7 +658,7 @@ export function putSpot(s, look) {
 // Slicing utan band och manuell skalning har separata mål för IN, arbete och OUT.
 export const aimedSlicing = (s) => !!s && s.k === 2 && s.d.id === 'skiv' && !hasBelt(s.line);
 export const aimedPeeling = (s) => !!s && s.k === 1 && s.d.id === 'skal' && manualStation(s);
-export const aimedBench = (s) => aimedPeeling(s) || aimedSlicing(s);
+export const aimedBench = (s) => aimedPeeling(s) || aimedSlicing(s) || aimedSeasoning(s);
 export const aimedWork = (part) => part === 'work' || part === 'cutter';
 const aimSurface = (s, side) => {
   const shape = SURFACES[side][surfLv(s, side)], w = shape.w || 0.5;
@@ -679,6 +680,11 @@ export function sliceAreas(s) {
   return a;
 }
 export function benchAimAreas(s) {
+  if (aimedSeasoning(s)) {
+    const a = [seasonWorkArea(s), seasonRefillArea(s), surfLv(s, 'out') ? aimSurface(s, 'out') : seasonOutArea(s)];
+    if (inCap(s)) a.push(aimSurface(s, 'in'));
+    return a;
+  }
   if (!aimedPeeling(s)) return sliceAreas(s);
   const a = [peelerWorkArea(s), surfLv(s, 'out') ? aimSurface(s, 'out') : peelerCatchArea(s)];
   if (inCap(s)) a.push(aimSurface(s, 'in'));
@@ -693,29 +699,30 @@ export function benchAimMarker(s, part) {
 }
 function stageAimedInput(s, it) {
   it.inside = true;
-  it.r = itemRecipe(s.line.i, it.r && it.r.variety);
-  it.fl = it.r.flavor;
+  if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; }
 }
 function loadAimedSlot(s, it) {
   if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
 }
 export const peeledReady = (s) => s.ready ? [s.ready, ...s.rdy].filter((it) => !it.peelRoll).length : 0;
+export const seasonedReady = (s) => s.ready ? [s.ready, ...s.rdy].filter((it) => !it.seasonSlide).length : 0;
 function aimedBenchQ(s, part) {
-  const peel = aimedPeeling(s);
-  const crop = peel ? 'a potato' : 'a peeled potato';
-  const crops = peel ? 'potatoes' : 'peeled potatoes';
+  const peel = aimedPeeling(s), season = aimedSeasoning(s);
+  const crop = season ? 'a portion of fried chips' : peel ? 'a potato' : 'a peeled potato';
+  const crops = season ? 'fried chips' : peel ? 'potatoes' : 'peeled potatoes';
+  if (season && part === 'refill') return toast(jarOf() ? 'Hold E at REFILL to pour the jar.' : 'At the spice shelf, aim at a jar and press Q. Then hold E here.');
   if (part === 'out') {
-    const n = isAuto(s) ? s.out.length : peel ? peeledReady(s) : outCount(s);
-    if (!n) return toast(peel
+    const n = isAuto(s) ? s.out.length : season ? seasonedReady(s) : peel ? peeledReady(s) : outCount(s);
+    if (!n) return toast(season ? 'No portions to collect yet.' : peel
       ? (outCount(s) ? 'Wait for the peeled potatoes to land.' : 'There are no peeled potatoes to collect yet.')
       : 'There are no slices on the OUT tray yet.');
     if (invFull()) return fullMsg();
     if (isAuto(s)) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); }
     else {
-      if (peel) {
+      if (peel || season) {
         const left = [];
         for (const it of [s.ready, ...s.rdy]) {
-          if (it.peelRoll || invFull()) left.push(it);
+          if (it.peelRoll || it.seasonSlide || invFull()) left.push(it);
           else toHand(it);
         }
         s.ready = left.shift() || null;
@@ -727,13 +734,18 @@ function aimedBenchQ(s, part) {
     }
     return;
   }
+  const rejectUnsalted = (it) => season && reseason(it, s) && !spiceOk(s);
+  if (season && handFor(s) >= 0 && session.carry.every((it) => !fitsStation(it, s) || rejectUnsalted(it))) {
+    return toast('Fill a tub before seasoning unsalted chips again.');
+  }
   if (part === 'in') {
     const auto = isAuto(s), cap = auto ? TRAY_CAP : inCap(s), q = auto ? s.inQ : s.pin;
     if (!cap || q.length >= cap) return toast('The IN tray is full.');
     if (handFor(s) < 0) return toast(`Bring ${crops} to the IN tray.`);
     let n = 0;
-    while (q.length < cap && handFor(s) >= 0) {
-      const it = takeFor(s);
+    while (q.length < cap) {
+      const it = takeFor(s, rejectUnsalted);
+      if (!it) break;
       // Lägg råvaran i kön; recepten i den automatiska linjen väljs som tidigare.
       if (!auto) stageAimedInput(s, it);
       q.push(it); n++;
@@ -743,10 +755,11 @@ function aimedBenchQ(s, part) {
   }
   if (aimedWork(part)) {
     if (isAuto(s)) return toast('Put peeled potatoes on the IN tray.');
-    if (!canLoadBench(s)) return toast(peel
-      ? (inCap(s) ? 'Aim at the IN tray to queue more potatoes.' : 'Finish peeling this batch first.')
+    if (!canLoadBench(s)) return toast(season
+      ? (inCap(s) ? 'Aim at the IN tray to queue more chips.' : 'Finish seasoning this batch first.')
+      : peel ? (inCap(s) ? 'Aim at the IN tray to queue more potatoes.' : 'Finish peeling this batch first.')
       : 'The slicer is loaded. Aim at the IN tray to queue more.');
-    const it = takeFor(s);
+    const it = takeFor(s, rejectUnsalted);
     if (!it) return toast(`Bring ${crop}.`);
     stageAimedInput(s, it); loadAimedSlot(s, it); layoutBench(s);
   }
@@ -1021,7 +1034,7 @@ function applyOrders(due) {
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'belt' && lines[o.line]) {
       const line = lines[o.line];
-      for (const s of line.st) settlePeelerRolls(s);
+      for (const s of line.st) { settlePeelerRolls(s); settleSeasonSlides(s); }
       G.lines[o.line].belt = true; setBelt(line);
       toast(`Conveyor belt installed on line ${o.line + 1}`);
     }
@@ -1048,7 +1061,7 @@ function applyOrders(due) {
     if (o.kind === 'machine') {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (!s || o.tier <= s.data.tier) continue;
-      settlePeelerRolls(s);
+      settlePeelerRolls(s); settleSeasonSlides(s);
       s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
@@ -1236,7 +1249,7 @@ function extraItem(s, it) {
   scene.remove(x.g);
 }
 // Stationen är klar med sin vara: skicka ut den på bandet i nästa skick.
-function finish(s, manualQ) {
+function finish(s, manualQ, batchIndex = 0) {
   const line = s.line, it = s.busy;
   const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
   if (!bench && s.out.length >= TRAY_CAP && !(hasBelt(line) && spotFree(line, s.outX))) return false;
@@ -1262,7 +1275,15 @@ function finish(s, manualQ) {
   it.inside = false;
   if (!auto) it.q *= sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
   gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
-  if (bench) { if (s.ready) s.rdy.push(it); else s.ready = it; if (aimedSlicing(s)) layoutSlicerOutputs(s); else if (aimedPeeling(s)) layoutPeelerOutputs(s); else placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length); } // färdig, ligger på bänken tills spelaren tar den med Q
+  if (bench) {
+    if (s.ready) s.rdy.push(it); else s.ready = it;
+    if (aimedSlicing(s)) layoutSlicerOutputs(s);
+    else if (aimedPeeling(s)) layoutPeelerOutputs(s);
+    else if (aimedSeasoning(s)) {
+      startSeasonSlide(s, it, batchIndex, seasonOutputSpot(s, outCount(s) - 1));
+      layoutSeasonOutputs(s);
+    } else placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length);
+  } // färdig, ligger på bänken tills spelaren tar den med Q
   else release(s, it);
   if (!auto && k === 1 && Math.random() < (sk('steadyhand') || 0)) extraItem(s, it); // Steady hand: mindre svinn
   if (!auto && k === 5 && sk('lessair') && (s.data.la = (s.data.la || 0) + 1) % sk('lessair') === 0) extraItem(s, it); // Less air
@@ -1622,11 +1643,27 @@ function layoutPeelerOutputs(s) {
     it.g.position.set(...p);
   });
 }
+const seasonOutputSpot = (s, i) => surfLv(s, 'out') ? surfSpot(s, 1, i) : seasonOutSpot(s, i);
+function settleSeasonSlides(s) {
+  if (!aimedSeasoning(s) || !s.ready) return;
+  for (const it of [s.ready, ...s.rdy]) if (it.seasonSlide) {
+    it.g.position.set(...it.seasonSlide.to); delete it.seasonSlide;
+  }
+}
+function layoutSeasonOutputs(s) {
+  if (!s.ready) return;
+  [s.ready, ...s.rdy].forEach((it, i) => {
+    const p = seasonOutputSpot(s, i);
+    if (it.seasonSlide) { it.seasonSlide.to = p; return; }
+    it.g.visible = true; it.g.position.set(...p); it.g.rotation.set(0, i * 1.15, 0);
+  });
+}
 function layoutBench(s) {
   if (s.busy) [s.busy, ...s.more].forEach((it, i) => placeOnBench(it, s, i));
   // de färdiga: på bänken utan OUT-yta, annars på plåten till höger (Otto)
   if (aimedSlicing(s) && !isAuto(s)) layoutSlicerOutputs(s);
   else if (aimedPeeling(s)) layoutPeelerOutputs(s);
+  else if (aimedSeasoning(s)) layoutSeasonOutputs(s);
   else if (s.ready) [s.ready, ...s.rdy].forEach((it, i) => { if (!surfLv(s, 'out')) placeOnBench(it, s, i); else { const p = surfSpot(s, 1, i); it.g.visible = true; it.g.rotation.set(0, i * 1.1, 0); it.g.position.set(p[0], p[1], p[2]); } });
   layoutPin(s);
 }
@@ -1652,7 +1689,7 @@ function finishBatch(s) {
   for (const [i, it] of all.entries()) {
     if (left.length) { left.push(it); continue; }
     s.busy = it; it.q *= qm;
-    if (!finish(s)) { it.q /= qm; left.push(it); }
+    if (!finish(s, undefined, i)) { it.q /= qm; left.push(it); }
     else if (aimedSlicing(s)) {
       const j = outCount(s) - 1;
       it.sliceFall = { t: 0, from: leverExit(s, i), pan: leverPan(s, j % toolBatch(s)) };
@@ -1716,7 +1753,7 @@ function work(s, dt) {
   if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
   if (s.k === 6) { ringUp(s, dt); return; } // kassaapparaten vid säljdisken
-  if (!canWork(s)) { service(s, dt); return; }
+  if (!canWork(s)) { if (!aimedSeasoning(s)) service(s, dt); return; }
   if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan
   P.stamp = P.stamp || 0.25;
   const bx = s.x, bz = s.z + 1.05;
@@ -1777,7 +1814,7 @@ export function act(type, a = {}) {
     case 'deliver': deliver(); break;
     case 'pickParcels': pickParcels(); break;
     case 'repair': repairStep(s, a.dt); break;
-    case 'service': service(s, a.dt); break;
+    case 'service': service(s, a.dt, !!a.atRefill); break;
     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
       const it = a.item, f = +a.f || 0;
       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;

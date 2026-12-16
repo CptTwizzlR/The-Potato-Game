@@ -322,33 +322,63 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #pick .stp span{margin:0 5px}
 #pick .stp .dim{opacity:.6;font-size:.85em}
 
-/* Research växer upp från roten. Slicing behåller två grenar; övriga färdigheter använder nivåer. */
-#panel.pc .rsTitle{display:flex;align-items:baseline;gap:12px}
-.rsTreeView{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;gap:10px;margin:6px 0 14px}
-.rsBoard{min-width:0;border:1px solid var(--crtd);background:rgba(3,14,9,.5)}
-.rsBranches{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));text-align:center;color:var(--crt2);font-size:.77em;padding:6px 10px 0}
-.rsTree{position:relative;display:grid;grid-template-columns:1fr 16px 1fr;grid-template-rows:repeat(3,minmax(64px,auto));align-items:center;gap:0;min-width:0;padding:6px 10px}
+/* Research får en egen stor arbetsyta; övriga kontorsvyer behåller sin storlek. */
+#panel.pc.pcResearch{width:min(1160px,calc(100vw - 24px));height:min(820px,calc(100dvh - 36px));padding:14px 18px}
+#panel.pc.pcResearch .pcSeason,#panel.pc.pcResearch .pcIndex{display:none}
+#panel.pc.pcResearch .pcBody{display:flex;flex-direction:column;padding:0 2px 2px}
+.rsScreen{display:flex;flex-direction:column;flex:1 1 0;min-height:320px;gap:8px;color:#d7e9dd;font-family:system-ui,sans-serif}
+.rsToolbar{display:flex;align-items:center;gap:12px;padding:12px 0 2px;position:relative;flex-wrap:wrap}
+#panel.pc .rsToolbar h3{margin:0;padding:0;border:0;text-transform:none;font-size:clamp(20px,3vw,27px);letter-spacing:0;color:#d7e9dd}
+#panel.pc .rsToolbar>small{font-size:13px;color:#9eb8a9}
+.rsPicker{position:relative}
+#panel.pc .rsPicker>button{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:132px;padding:8px 11px;border:1px solid #527460;border-radius:8px;background:#20372a;color:#e3f2e7;font-size:14px;font-weight:650}
+.rsGroups{position:absolute;z-index:5;top:calc(100% + 5px);left:0;display:grid;min-width:155px;max-height:min(290px,55vh);overflow:auto;padding:5px;border:1px solid #557462;border-radius:9px;background:#15241b;box-shadow:0 8px 20px #0007}
+.rsGroups[hidden]{display:none}
+#panel.pc .rsGroups button{text-align:left;padding:7px 10px;border-color:transparent;border-radius:5px;line-height:1.15}
+#panel.pc .rsGroups button.on{background:#365b45;color:#f0fff4}
+.rsIdle,.rsRunning{margin-left:auto;font-size:13px;color:#a8bfb0}
+.rsIdle::before{content:"";display:inline-block;width:6px;height:6px;margin-right:8px;vertical-align:2px;border-radius:50%;background:#82ae94}
+.rsRunning{display:grid;grid-template-columns:1fr auto;column-gap:9px;min-width:135px}
+#panel.pc .rsRunning small{font-size:12px;color:#d7e9dd}
+.rsRunning .pb{grid-column:1/-1;margin-top:3px;height:4px}
+.rsStage{position:relative;isolation:isolate;display:flex;flex:1 1 0;min-height:250px;min-width:0;overflow:hidden;border:1px solid #3c5949;border-radius:13px;background:radial-gradient(circle,#44685666 1px,transparent 1.5px) 0 0/24px 24px,linear-gradient(#14251c,#0e1c15)}
+.rsViewport{flex:1 1 auto;min-width:0;height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#658777 transparent}
+.rsTree{position:relative;height:max(100%,var(--graph-height));min-width:0}
 .rsTree svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.rsTree path{fill:none;stroke:var(--crtd);stroke-width:1.5px;vector-effect:non-scaling-stroke}
-.rsTree path.done,.rsTree path.available,.rsTree path.active{stroke:var(--crt)}
-#panel.pc .rsNode{position:relative;z-index:1;display:grid;justify-items:center;gap:2px;min-width:0;line-height:1.18;padding:7px 4px;box-shadow:none;background:#071911;color:var(--crt);border:1px solid var(--crtd);text-align:center;text-shadow:none}
-#panel.pc .rsNode small{color:inherit;font-size:.8em}
-#panel.pc .rsNode.locked{border-style:dashed;color:#f5be64}
-#panel.pc .rsNode.done{background:#123222}
-#panel.pc .rsNode.sel{border-color:currentColor;outline:1px solid currentColor}
-#panel.pc .rsNode:not(:disabled):hover{background:#122c1e}
-#panel.pc .rsRoot{grid-column:1/4;grid-row:3;justify-self:center;min-width:90px;background:#10261b}
-.rsDetails{min-width:0}.rsDetails h4{margin-top:0!important}
-@media (max-width:620px){.rsTreeView{grid-template-columns:1fr}}
-
-#panel.pc .rsGroups{margin:8px 0 12px}
-#panel.pc .rsGroups button{padding:5px 8px}
-#panel.pc .rsGroups button:focus-visible,#panel.pc .rsNode:focus-visible{outline:2px solid #f5be64;outline-offset:3px}
-#panel.pc .rsGuide{margin:0 0 4px}
-.rsLevels{position:relative;display:flex;flex-direction:column-reverse;padding:4px 10px}
-.rsLevels::before{content:"";position:absolute;top:24px;bottom:24px;left:50%;border-left:2px solid var(--crtd)}
-.rsTier{position:relative;display:flex;justify-content:center;align-items:center;gap:8px;min-height:53px}
-#panel.pc .rsTier .rsNode{flex:0 1 155px}
-#panel.pc .rsTier .rsRoot{flex:0 1 105px}
-.rsLevelView .rsDetails{position:sticky;top:0}
-@media (max-width:620px){.rsLevelView .rsDetails{position:static}}
+.rsTree path{fill:none;stroke:#769b88;stroke-width:2.5px;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.rsTree path.done,.rsTree path.active{stroke:#94c8ab}
+.rsTree path.locked{stroke:#688c78;stroke-dasharray:5 6}
+.rsTree path.spine{stroke:#466957}
+.rsJoint{fill:#8bb69b}
+#panel.pc .rsNode,.rsBranchLabel{position:absolute;left:var(--gx);top:var(--gy);transform:translate(-50%,-50%);z-index:1}
+#panel.pc .rsNode{display:grid;justify-items:center;gap:4px;width:min(17vw,160px,35%);min-height:54px;padding:10px 6px;border:1px solid #719a84;border-radius:11px;background:#1a3024;box-shadow:0 2px 10px #0004;color:#d7e9dd;text-align:center;line-height:1.14;white-space:normal;overflow-wrap:anywhere;text-shadow:none}
+#panel.pc .rsNode b{font-size:clamp(13px,1.65vw,18px)}
+#panel.pc .rsNode small{color:#b4d2bf;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+#panel.pc .rsNode.done{background:#234735;border-color:#76aa8e}
+#panel.pc .rsNode.active{background:#294b39;border-color:#a6d9ba}
+#panel.pc .rsNode.locked{border-style:dashed;border-color:#719080}
+#panel.pc .rsNode.sel{border-style:solid;border-color:#efc486;outline:2px solid #dcb47750;outline-offset:3px}
+#panel.pc .rsNode.sel.locked{color:#f4d09a;background:#342e20}
+#panel.pc .rsNode.sel.locked small{color:#edd3aa}
+#panel.pc .rsNode:not(:disabled):hover{background:#2b4939}
+#panel.pc .rsRoot{width:min(142px,28%);min-height:48px;border-color:#4b6c59;background:#20382b}
+.rsBranchLabel{color:#9db6a8;text-transform:uppercase;letter-spacing:.11em;font-size:10px}
+#panel.pc .rsGroups button:focus-visible,#panel.pc .rsNode:focus-visible,#panel.pc .rsDetails button:focus-visible,#panel.pc .rsPicker>button:focus-visible{outline:2px solid #f5be64;outline-offset:2px}
+.rsDetails{position:absolute;z-index:2;right:14px;top:18px;width:min(29%,296px);max-height:calc(100% - 38px);overflow:auto;box-sizing:border-box;padding:12px 14px;border:1px solid #668372;border-radius:11px;background:#1b2b21;box-shadow:0 6px 24px #0007;color:#d7e9dd}
+.rsDetails.mystery{border-color:#8c7958}
+.rsDetailHead{display:flex;justify-content:space-between;align-items:center;gap:5px}
+#panel.pc .rsDetailHead small{color:#9ab6a7;font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+#panel.pc .rsDetailHead button{padding:1px 5px;border-color:transparent;font-size:18px;line-height:1}
+#panel.pc .rsDetails h4{margin:9px 0 6px;font-size:18px;overflow-wrap:anywhere}
+#panel.pc .rsDetails.mystery h4,.rsRequirement{color:#f3cb92}
+.rsDetails p{margin:5px 0 10px;font-size:14px;line-height:1.38}
+.rsDetails .rsRequirement{font-size:13px}
+#panel.pc .rsHelp{font-size:12px;color:#97b1a3}
+@media (max-width:620px){
+ #panel.pc.pcResearch{padding:11px 9px}
+ .rsToolbar{gap:7px}
+ #panel.pc .rsNode{width:min(29%,135px);padding:8px 4px}
+ #panel.pc .rsNode small{font-size:9px}
+ #panel.pc .rsPicker>button{min-width:101px;gap:8px}
+ .rsDetails{width:min(82%,280px);top:auto;bottom:9px;right:9px;max-height:72%;padding:8px 10px}
+}

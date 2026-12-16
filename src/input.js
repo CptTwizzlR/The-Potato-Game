@@ -43,9 +43,8 @@ export function initInput() {
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t)) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
     const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
-    // Q plockar upp och lägger ned. Handkontrollen (Otto): L2 (PadPick) sköter stationerna som förut,
-    // L1 (PadDrop) plockar upp eller lägger ned exakt det man tittar på.
-    const qk = e.code === 'KeyQ' ? '' : e.code === 'PadPick' ? 'station' : e.code === 'PadDrop' ? 'look' : null;
+    // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
+    const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
     // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
     const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;

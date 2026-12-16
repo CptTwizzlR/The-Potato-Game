@@ -953,8 +953,7 @@ function promptText() {
   const lk = session.look;
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
   const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
-  if (lk && (!s || !pad.active)) return lkTxt; // med handkontroll sköter L2 stationen samtidigt, då visas båda
-  if (lk) { const b = stationPrompt(s); return b ? `${lkTxt} <span class="dim">·</span> ${b}` : lkTxt; }
+  if (lk) return lkTxt; // Q och L2 tar det man tittar på först
   return stationPrompt(s);
 }
 // Otto 2026-12-15: burken man tittar på (gul ring). Ingen kvalitet, bara smak och portioner.

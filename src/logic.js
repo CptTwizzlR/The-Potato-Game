@@ -269,11 +269,15 @@ function release(s, it) {
   return true;
 }
 
+// En påse som data (pris, kvalitet, recept). fl: påsens smak, för att kunna ritas om efter laddning.
+function bagRec(line, it) {
+  const g = qualityPct(line.i, it.r, it.q); // Next 19: kvalitet i procent
+  return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl };
+}
 function addToCrate(line, it) {
   if (line.crate.length >= CRATE_SIZE) return false;
   const k = line.crate.length;
-  const g = qualityPct(line.i, it.r, it.q); // Next 19: kvalitet i procent
-  line.crate.push({ p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl }); // fl: påsens smak, för att kunna ritas om efter laddning
+  line.crate.push(bagRec(line, it));
   it.g.visible = true;
   line.pile.push(it.g);
   placeInCrate(line, it.g, k);
@@ -314,52 +318,94 @@ function takeCartons(rid, n, minG = 1) {
 // Snittkvaliteten i procent för ett recepts kartonger.
 export const cartonPct = (rid) => { const gs = cartonGrades(rid), n = Object.values(gs).reduce((a, b) => a + b, 0); return n ? Object.entries(gs).reduce((a, [g, k]) => a + k * (g * 10 - 5), 0) / n : 50; };
 export const cartonTotal = () => Object.values(G.cartons).reduce((a, c) => a + c.n, 0);
-// Packbordet steg för steg: 1 = vik kartongen, 2–13 = en påse i taget, 14 = stäng flikarna, 15 = tejpa och klart.
-// Bara stegräknaren ligger i linjen (inte i G); påsarna tas ur lådan först när kartongen är klar.
-const packState = (line) => line.pk || (line.pk = { step: 0, rid: null, acc: 0, done: 0 });
-function resetPack(line) {
-  const pk = line.pk;
-  if (!pk || !pk.step) return;
-  pk.step = 0; pk.rid = null; pk.acc = 0;
-  line.pile.forEach((m) => { m.visible = true; });
-}
+// Packbordet (Otto 2026-12-16): påsarna läggs med Q direkt ned i kartongen, inte via säljhyllan.
+// Stegen: 1 = vik kartongen, 2–13 = påsarna (en per påse i kartongen), 14 = stäng flikarna, 15 = tejpa och klart.
+// Påsarna i den öppna kartongen ligger i line.box och sparas med linjen (G.benches).
+const boxOf = (line) => line.box || (line.box = []);
+const packState = (line) => {
+  const pk = line.pk || (line.pk = { step: 0, rid: null, acc: 0, done: 0 }), b = boxOf(line);
+  if (b.length && pk.step < 1 + b.length) { pk.step = 1 + b.length; pk.rid = b[0].rid; } // efter laddning
+  return pk;
+};
+export const boxCount = (line) => boxOf(line).length;
+export const boxRecipe = (line) => (boxOf(line)[0] || {}).rid || null;
 export const packSteps = () => CARTON.size + 3;
+// Kan E göra något vid packbordet: vika en kartong, eller stänga och tejpa en full.
+export const packCanE = (line) => { const pk = packState(line); return pk.done <= 0.45 && (pk.step === 0 || boxCount(line) >= CARTON.size); };
 function packStep(line) {
-  const rid = packable(line), pk = packState(line), N = CARTON.size;
-  if (!rid || (pk.rid && pk.rid !== rid)) { resetPack(line); if (!rid) return; }
-  if (pk.done > 0.45) return; // förra kartongen glider fortfarande bort
-  pk.rid = rid; pk.acc = 0; pk.step++;
+  const pk = packState(line), N = CARTON.size;
+  if (!packCanE(line)) return;
+  pk.acc = 0;
   const x = line.pv ? line.pv.x : CRATE_X + 2.3, z = line.z + 2.0;
-  if (pk.step >= 2 && pk.step <= N + 1) { // en påse från lådan ned i kartongen
-    for (let i = line.crate.length - 1; i >= 0; i--) if (line.crate[i].rid === rid && line.pile[i] && line.pile[i].visible) { line.pile[i].visible = false; break; }
-  }
-  if (pk.step === 1 || pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // vikt eller stängd
+  if (pk.step === 0) { pk.step = 1; emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); return; } // vikt
+  pk.step = Math.max(pk.step, N + 1) + 1;
+  if (pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // stängd
   if (pk.step >= N + 3) {
-    pk.lastRid = rid; pk.step = 0; pk.rid = null; pk.done = 0.9;
-    if (packCarton(line)) gainXp('bag', SKILL.xpPack);
-    line.pile.forEach((m) => { m.visible = true; });
+    const bags = boxOf(line).splice(0);
+    pk.lastRid = bags[0].rid; pk.step = 0; pk.rid = null; pk.done = 0.9;
+    storeCarton(bags);
+    gainXp('bag', SKILL.xpPack);
   }
+}
+// Q vid packbordet: påsarna man bär läggs ned i kartongen (ett recept, tolv påsar). Bär man inga tas de tillbaka.
+function packQ(line) {
+  const pk = packState(line), b = boxOf(line), N = CARTON.size, c = session.carry;
+  if (pk.done > 0.45) return;
+  const chips = (it) => it.stage === 5 && it.r && !PRODUCT_RECIPES[it.r.id];
+  if (!c.some(chips)) {
+    if (c.some((it) => it.stage === 5)) return toast('Only chips go in cartons.');
+    if (!b.length) return toast(`Packing table: carry finished bags here and press Q to put them in a carton (${N} bags of one recipe).`);
+    if (pk.step > N + 1) return;
+    let n = 0;
+    while (b.length && !invFull()) { const r = b.pop(); const it = makeBag({ rid: r.rid, q: r.q, fl: r.fl }); toHand(it); n++; }
+    if (!n) return fullMsg();
+    pk.step = b.length ? 1 + b.length : 1; if (!b.length) pk.rid = null;
+    return toast(`Took ${n} bag${n > 1 ? 's' : ''} back out of the carton.`);
+  }
+  if (b.length >= N) return toast('The carton is full. Hold E to close and tape it.');
+  const rid = b.length ? b[0].rid : null;
+  let n = 0, other = false;
+  const order = c.map((it, k) => k).filter((k) => chips(c[k])).sort((i, j) => c[j].q - c[i].q); // de bästa först
+  const take = [];
+  for (const k of order) {
+    const want = rid || (take[0] && take[0].r.id) || c[k].r.id;
+    if (c[k].r.id !== want) { other = true; continue; }
+    if (b.length + take.length >= N) break;
+    take.push(c[k]);
+  }
+  for (const it of take) { c.splice(c.indexOf(it), 1); b.push(bagRec(line, it)); scene.remove(it.g); n++; }
+  if (pk.step === 0) emit(line.pv ? line.pv.x : CRATE_X + 2.3, 1.1, line.z + 2.0, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // kartongen viks av sig själv
+  pk.step = 1 + b.length; pk.rid = b[0].rid;
+  const left = N - b.length;
+  toast(`Put ${n} bag${n > 1 ? 's' : ''} of ${recipeById(pk.rid).n} in the carton (${b.length}/${N}).${left ? '' : ' Full: hold E to close and tape it.'}${other ? ' One carton holds one recipe.' : ''}`);
+  save();
 }
 
-// Packa en kartong: tolv påsar av samma recept tas ur lådan.
+// Kartongmaskinen packar från säljhyllan när linjen sparar påsarna till kartonger: tolv påsar av samma recept.
 function packCarton(line) {
   const rid = packable(line);
   if (!rid) return false;
-  let n = 0, q = 0, pct = 0;
-  for (let i = line.crate.length - 1; i >= 0 && n < CARTON.size; i--) {
+  const bags = [];
+  for (let i = line.crate.length - 1; i >= 0 && bags.length < CARTON.size; i--) {
     if (line.crate[i].rid !== rid) continue;
-    q += line.crate[i].q; pct += line.crate[i].g || 10; n++;
+    bags.push(line.crate[i]);
     line.crate.splice(i, 1);
     scene.remove(line.pile[i]); line.pile.splice(i, 1);
   }
   line.pile.forEach((g, k) => placeInCrate(line, g, k));
+  storeCarton(bags);
+  return true;
+}
+// En färdig kartong in i lagret, med påsarnas snittkvalitet som nivå.
+function storeCarton(bags) {
+  const rid = bags[0].rid, n = bags.length;
+  const q = bags.reduce((a, b) => a + b.q, 0), pct = bags.reduce((a, b) => a + (b.g || 10), 0);
   const c = G.cartons[rid] || (G.cartons[rid] = { n: 0, q: 0, gs: {} });
   c.q = (c.q * c.n + q / n) / (c.n + 1); c.n++; // medelkvalitet för kartongerna
   const g = gradeOf(Math.floor(pct / n)); c.gs = c.gs || {}; c.gs[g] = (c.gs[g] || 0) + 1; // kartongens nivå = påsarnas snitt
-  G.sold += 0; // påsarna räknas som sålda först när grossisten betalar
-  toast(`Packed a grade ${gradeOf(Math.floor(pct / n))} carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage). Sell cartons on the office computer: Sales → Orders or Export.`);
+  // påsarna räknas som sålda först när grossisten betalar
+  toast(`Packed a grade ${g} carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage). Sell cartons on the office computer: Sales → Orders or Export.`);
   save();
-  return true;
 }
 
 // ---------- grossister ----------
@@ -473,6 +519,7 @@ function lineRec(line) {
     }),
     belt: line.items.filter((it) => !it.inside && !it.done).map((it) => ({ ...itemRec(it), x: +it.x.toFixed(3) })),
     crate: line.crate.map((c) => ({ ...c })),
+    box: boxOf(line).map((c) => ({ ...c })), // påsarna i den öppna kartongen på packbordet
   };
 }
 const INSIDE = { back: true, insp: true, pin: true, more: true, busy: true, cur: true };
@@ -492,6 +539,7 @@ function restoreLine(rec, made) {
     if (!(s.busy && isAuto(s))) layoutBench(s); else if (s.ready) { const b = s.busy; s.busy = null; layoutBench(s); s.busy = b; }
   });
   for (const r of rec.belt || []) { const it = itemFrom(r); it.x = r.x; placeOnBelt(it, line); line.items.push(it); made.push(it); }
+  line.box = (rec.box || []).map((c) => ({ ...c }));
   for (const c of rec.crate || []) { // påsarna på säljbordet
     const it = makeBag({ rid: c.rid, q: c.q, fl: c.fl });
     line.crate.push(c); line.pile.push(it.g); placeInCrate(line, it.g, line.crate.length - 1);
@@ -606,6 +654,7 @@ function qAction(s, mode, look, aim) {
     loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${stageName(look)} · ${itemPct(look)} %`); return;
   }
   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
+  if (s && s.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
   if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
     if (invFull()) return fullMsg();
     const want = lineRecipe(0).variety, v = potStock(want) > 0 ? want : Object.keys(VARIETIES).find((x) => potStock(x) > 0);
@@ -1176,7 +1225,7 @@ export function walkinRush(h = clockHour()) {
 export const walkinGap = (line) => WALKIN.every / (WALKIN.qLo + ((WALKIN.qHi - WALKIN.qLo) * walkinPct(line)) / 100);
 // Kunderna kommer bara när bordet säljer påsar (inte "Keep for cartons") och ingen kartong håller på att packas.
 export const walkinOpen = (line) => G.lines[line.i] && G.lines[line.i].crateMode !== 'pack';
-export const walkinCanBuy = (line) => walkinOpen(line) && line.crate.length > 0 && !(line.pk && line.pk.step);
+export const walkinCanBuy = (line) => walkinOpen(line) && line.crate.length > 0;
 // Otto 2026-12-16: kunden plockar en påse ur chipshyllan, den bästa först. Ger { c, m } (posten och påsens modell) eller null.
 function walkinTake(line) {
   if (!walkinCanBuy(line)) return null;
@@ -1557,10 +1606,10 @@ export function act(type, a = {}) {
     case 'step': if (s && s.k === 4) pickTub(s, s.data.sel + a.d); break; // styrkorset vänster/höger
     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
       const line = a.line;
-      if (!packable(line)) { resetPack(line); return; }
+      if (!packCanE(line)) return;
       const pk = packState(line);
       pk.acc += a.dt * workSpeed() * skillSpeed('bag');
-      if (pk.acc >= CARTON.packHold / (CARTON.size + 3)) packStep(line);
+      if (pk.acc >= CARTON.packHold / 3) packStep(line); // tre E-steg: vika, stänga, tejpa
       break;
     }
     case 'packStep': packStep(a.line); break; // ett tryck på E

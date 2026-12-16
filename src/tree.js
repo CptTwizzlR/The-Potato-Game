@@ -6,7 +6,7 @@
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
 import { G } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, VARIETIES, VARIETY_UNLOCK, DAY_LENGTH, money } from './config.js';
-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, partOpen } from './skills.js';
+import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, partOpen } from './skills.js';
 import { price, act, varietyProgress } from './logic.js';
 
 let cur = 0; // vilket träd som visas (index i SKILL_ORDER)
@@ -92,7 +92,7 @@ function researchState(r, current) {
 }
 function researchStart(r, current) {
   const c = price(r.price);
-  return `<button data-a="research" data-t="${r.id}" ${current || G.money < c ? 'disabled' : ''}>Start · ${money(c)} · ${r.days} day${r.days > 1 ? 's' : ''}</button>`;
+  return `<button data-a="research" data-t="${r.id}" ${current || G.money < c ? 'disabled' : ''}>Start · ${money(c)} · ${researchDurationLabel(r)}</button>`;
 }
 
 function slicingResearchHTML(current) {
@@ -133,11 +133,13 @@ function slicingResearchHTML(current) {
 export function researchHTML() {
   const R0 = research(), act0 = R0.active, other = RESEARCH.filter((r) => !SLICING_RESEARCH[r.id]);
   const list = other.filter(researchVisible), hidden = other.length - list.length;
-  let h = '<h3>Research</h3><p class="dim">What the company knows: new products, flavours, cuts, frying and bags. A project costs money and takes a few days, then the whole factory can use it. One project at a time. New ideas show up when you get good at something.</p>';
+  let h = '<h3>Research</h3><p class="dim">What the company knows: new products, flavours, cuts, frying and bags. A project costs money and takes time, then the whole factory can use it. One project at a time. New ideas show up when you get good at something.</p>';
   const active = act0 && researchById(act0.id);
   if (active) {
-    const r = active, left = Math.max(0, act0.end - G.time), tot = r.days * DAY_LENGTH;
-    h += `<div class="tinfo"><h4>In progress: ${esc(r.n)}</h4><p class="dim">${esc(r.d)}</p><div class="pb"><i style="width:${Math.round((1 - left / tot) * 100)}%"></i></div><small class="dim">Ready in about ${left >= DAY_LENGTH ? `${(left / DAY_LENGTH).toFixed(1)} days` : `${Math.ceil(left / 60)} min`}</small></div>`;
+    const r = active, left = Math.max(0, researchRemaining(act0)), short = act0.endMs != null;
+    const tot = short ? r.seconds : r.days * DAY_LENGTH;
+    const eta = short ? `${Math.ceil(left)} sec` : left >= DAY_LENGTH ? `${(left / DAY_LENGTH).toFixed(1)} days` : `${Math.ceil(left / 60)} min`;
+    h += `<div class="tinfo"><h4>In progress: ${esc(r.n)}</h4><p class="dim">${esc(r.d)}</p><div class="pb"><i style="width:${Math.round((1 - left / tot) * 100)}%"></i></div><small class="dim">Ready in about ${eta}</small></div>`;
   }
   h += slicingResearchHTML(act0?.id);
   h += '<h4>Other projects</h4><table class="fin parts">';

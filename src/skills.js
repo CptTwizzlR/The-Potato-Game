@@ -47,6 +47,11 @@ const SPEED_NODE = { wash: 'quickrinse', peel: 'fastpeel', slice: 'quickknife', 
 export const skillSpeed = (s) => (1 + level(s) * SKILL.speed) * (sk(SPEED_NODE[s]) || 1);
 
 // ---------- Research (företaget) ----------
+// Äldre pågående projekt har speltidsdeadline; nya korta projekt använder verklig tid.
+export const researchRemaining = (active) => active.endMs == null
+  ? active.end - G.time : (active.endMs - Date.now()) / 1000;
+export const researchDurationLabel = (r) => r.seconds == null
+  ? `${r.days} day${r.days === 1 ? '' : 's'}` : `${r.seconds} sec`;
 export const research = () => G.research || { done: [], seen: [], active: null };
 export const researchById = (id) => RESEARCH.find((r) => r.id === id);
 export const hasResearch = (id) => research().done.includes(id);

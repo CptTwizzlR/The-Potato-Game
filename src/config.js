@@ -84,6 +84,17 @@ export const WALKIN = {
   // Otto 2026-12-16: mycket färre kunder på natten. Flödet följer klockan: fullt 08–20,
   // night (andel av dagflödet) 23–05, och mjuka övergångar 05–08 och 20–23.
   night: 0.12, dayFrom: 8, dayTo: 20, nightFrom: 23, nightTo: 5,
+  // Otto 2026-12-16: en gammal lanthandel. Kunden plockar själv påsar ur chipshyllan och går till disken,
+  // där spelaren håller in E vid kassaapparaten för att ta betalt.
+  take: 0.7, // sekunder per påse som kunden plockar ur hyllan
+  ring: 0.7, // sekunder man håller E vid kassan
+  payPatience: 90, // sekunder kunden väntar vid disken innan den lägger tillbaka påsarna och går
+};
+// Säljdisken och chipshyllan vid linjens slut, i förhållande till (CRATE_X, linjens z). Spelaren står på +z-sidan,
+// kunderna på -z-sidan. Hyllan har 3 plan med 2 rader om 5 påsar = CRATE_SIZE.
+export const SHOP = {
+  counter: { dx: 0, dz: 0.95, w: 2.0, d: 0.62, h: 1.0 },
+  shelf: { dx: 2.1, dz: 0.55, w: 1.7, d: 0.62, ys: [0.08, 0.68, 1.28], top: 1.9, cols: 5, rows: 2 },
 };
 export const TEST_KITCHEN = { unlockSold: 60, cost: 50 }; // egna recept efter 60 sålda påsar, varje test kostar $50
 

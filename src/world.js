@@ -9,6 +9,7 @@ import { buildTools, buildPackTable } from './benchfx.js';
 import { lineRecipe } from './recipes.js';
 import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
+import { buildShop } from './shop.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
@@ -269,16 +270,8 @@ export function buildLine(i) {
 
   // Ingen potatissäck vid intaget längre (Otto): potatisarna hämtas från lagret längs väggen.
 
-  // Säljbord vid bandets slut (Otto): ett öppet packbord med låg kant, så att man ser påsarna som ska säljas.
-  const tw = 2.4, td = 2.0, ty = 0.82;
-  box(tw, 0.06, td, mat.wood, CRATE_X, ty, 0, g);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.08, ty, 0.08, mat.wood, CRATE_X + a * (tw / 2 - 0.08), ty / 2, b * (td / 2 - 0.08), g);
-  box(tw - 0.2, 0.04, td - 0.2, mat.wood, CRATE_X, 0.2, 0, g); // hyllplan under bordet
-  const rim = M(0xc49a63, { roughness: 0.95 });
-  for (const b of [-1, 1]) box(tw, 0.1, 0.05, rim, CRATE_X, ty + 0.08, b * (td / 2 - 0.025), g);
-  for (const a of [-1, 1]) box(0.05, 0.1, td, rim, CRATE_X + a * (tw / 2 - 0.025), ty + 0.08, 0, g);
-  // Otto: ingen osynlig vägg längs hela linjen. Bara lådan, borden/maskinerna och bandet (om det finns) stoppar.
-  addCollider(CRATE_X - 1.25, CRATE_X + 1.25, z - 1.05, z + 1.05);
+  // Säljdisk med kassaapparat och chipshylla vid bandets slut (Otto 2026-12-16), byggs i shop.js.
+  buildShop(line, g);
   for (const x of STATION_X.slice(0, 6)) addCollider(x - 0.8, x + 0.8, z - 0.9, z + 1.4); // IN- och OUT-ytorna får egna i buildSurf
   line.beltCol = [BELT_START - 0.1, BELT_END + 0.5, z - 0.45, z + 0.45];
 

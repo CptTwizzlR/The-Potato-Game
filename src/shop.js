@@ -1,0 +1,124 @@
+// Säljdisken (Otto 2026-12-16): en gammaldags lanthandel i stället för det öppna säljbordet. En träddisk med en
+// kassaapparat i mässing som spelaren håller E vid, och en chipshylla bredvid där kunderna själva plockar påsar.
+// Spelaren står på +z-sidan (bakom disken), kunderna kommer från lastporten på -z-sidan.
+import * as THREE from 'three';
+import { M, box, cyl, mesh, ctex } from './engine.js';
+import { addCollider } from './collision.js';
+import { CRATE_X, SHOP } from './config.js';
+
+const FONT = '"Barlow Condensed",sans-serif';
+const dark = M(0x5a3820, { roughness: 0.55 }), varnish = M(0x7a4b28, { roughness: 0.35, metalness: 0.05 });
+const panel = M(0x8a5a32, { roughness: 0.6 }), brass = M(0xc9973f, { metalness: 0.8, roughness: 0.32 });
+const ivory = M(0xf1ead6, { roughness: 0.4 }), black = M(0x1b1b1b, { roughness: 0.5 });
+const shelfWood = M(0x9c6a3c, { roughness: 0.85 });
+
+function sign(text, w, h, bg, fg) {
+  return ctex(w, h, (c) => {
+    c.fillStyle = bg; c.fillRect(0, 0, w, h);
+    c.strokeStyle = fg; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = fg; c.font = `700 ${Math.round(h * 0.55)}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, w / 2, h / 2 + 3);
+  });
+}
+
+// Disken med kassaapparaten. g är linjens grupp (z = 0 är linjen).
+function counter(line, g) {
+  const C = SHOP.counter, x = CRATE_X + C.dx, z = C.dz, h = C.h;
+  box(C.w, 0.06, C.d, varnish, x, h - 0.03, z, g); // skiva
+  box(C.w - 0.08, h - 0.16, C.d - 0.12, dark, x, (h - 0.06) / 2 + 0.05, z, g); // stomme
+  box(C.w - 0.04, 0.08, C.d - 0.08, M(0x2e1d10), x, 0.04, z, g); // sockel
+  // fyllningar på kundsidan, som en gammal butiksdisk
+  for (let i = 0; i < 3; i++) {
+    const px = x - C.w / 2 + (C.w / 3) * (i + 0.5);
+    box(C.w / 3 - 0.16, h - 0.4, 0.03, panel, px, h / 2, z - C.d / 2 + 0.05, g);
+    box(C.w / 3 - 0.26, h - 0.5, 0.02, varnish, px, h / 2, z - C.d / 2 + 0.035, g);
+  }
+  // hylla på spelarens sida under skivan
+  box(C.w - 0.2, 0.03, 0.3, panel, x, 0.45, z + C.d / 2 - 0.18, g);
+  addCollider(x - C.w / 2 - 0.05, x + C.w / 2 + 0.05, line.z + z - C.d / 2 - 0.05, line.z + z + C.d / 2 + 0.05);
+
+  // kassaapparaten i mässing, med tangenterna mot spelaren
+  const reg = new THREE.Group(); reg.position.set(x + 0.15, h, z + 0.02); g.add(reg);
+  box(0.5, 0.12, 0.44, brass, 0, 0.06, 0, reg); // fot
+  const drawer = new THREE.Group(); reg.add(drawer);
+  box(0.46, 0.1, 0.4, M(0x6b4423, { roughness: 0.5 }), 0, 0.06, 0.02, drawer); // kassalådan, glider ut mot spelaren
+  box(0.12, 0.025, 0.02, brass, 0, 0.06, 0.225, drawer);
+  for (const [cx, cz] of [[-0.12, -0.05], [0.04, -0.05], [-0.12, 0.08], [0.04, 0.08], [0.15, 0.0]]) cyl(0.035, 0.035, 0.012, M(0xd4b15a, { metalness: 0.9, roughness: 0.3 }), cx, 0.12, cz, drawer, 12); // mynt i lådan
+  box(0.5, 0.26, 0.3, brass, 0, 0.25, -0.06, reg); // kropp
+  const keys = new THREE.Group(); keys.position.set(0, 0.36, 0.12); keys.rotation.x = 0.55; reg.add(keys);
+  box(0.46, 0.03, 0.22, M(0x8c6a2e, { metalness: 0.7, roughness: 0.4 }), 0, 0, 0, keys);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
+    const k = cyl(0.022, 0.022, 0.03, ivory, -0.17 + c * 0.085, 0.03, -0.07 + r * 0.07, keys, 10);
+    cyl(0.006, 0.006, 0.05, black, k.position.x, 0.0, k.position.z, keys, 6);
+  }
+  box(0.5, 0.18, 0.14, brass, 0, 0.47, -0.15, reg); // visningsfönstret
+  const screen = sign('$ 0.00', 256, 64, '#1a1a1a', '#f6e7b0');
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.08), new THREE.MeshBasicMaterial({ map: screen }));
+  win.position.set(0, 0.48, -0.079); reg.add(win);
+  const win2 = win.clone(); win2.rotation.y = Math.PI; win2.position.z = -0.221; reg.add(win2);
+  // flaggan som hoppar upp när man slår in ett köp, synlig från båda håll
+  const flag = new THREE.Group(); flag.position.set(0, 0.5, -0.15); reg.add(flag);
+  const ft = sign('SALE', 256, 96, '#c0392b', '#fff4d6');
+  const fm = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.08), new THREE.MeshBasicMaterial({ map: ft, side: THREE.DoubleSide }));
+  fm.position.y = 0.0; flag.add(fm);
+  // vev på sidan och en krona ovanpå
+  const crank = new THREE.Group(); crank.position.set(0.27, 0.22, 0.0); reg.add(crank);
+  cyl(0.03, 0.03, 0.05, brass, 0.02, 0, 0, crank, 12).rotation.z = Math.PI / 2;
+  box(0.02, 0.14, 0.02, brass, 0.05, -0.06, 0, crank);
+  cyl(0.02, 0.02, 0.06, black, 0.07, -0.13, 0, crank, 10).rotation.z = Math.PI / 2;
+  box(0.52, 0.03, 0.16, brass, 0, 0.575, -0.15, reg);
+  mesh(new THREE.SphereGeometry(0.03, 10, 8), brass, 0, 0.61, -0.15, reg);
+  line.reg = { g: reg, drawer, flag, crank, t: 9, screen };
+
+  // en ringklocka och en burk med godis gör disken till en lanthandel
+  cyl(0.06, 0.07, 0.02, black, x - 0.6, h + 0.01, z - 0.05, g, 16);
+  mesh(new THREE.SphereGeometry(0.055, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), brass, x - 0.6, h + 0.02, z - 0.05, g);
+  const jar = new THREE.MeshStandardMaterial({ color: 0xdfefff, transparent: true, opacity: 0.35, roughness: 0.1 });
+  cyl(0.09, 0.09, 0.24, jar, x - 0.3, h + 0.12, z - 0.1, g, 18);
+  for (let i = 0; i < 9; i++) mesh(new THREE.SphereGeometry(0.025, 8, 6), M([0xe74c3c, 0xf1c40f, 0x2ecc71][i % 3]), x - 0.3 + Math.cos(i * 2.3) * 0.05, h + 0.03 + (i % 3) * 0.04, z - 0.1 + Math.sin(i * 2.3) * 0.05, g);
+  cyl(0.095, 0.095, 0.03, brass, x - 0.3, h + 0.255, z - 0.1, g, 18);
+}
+
+// Chipshyllan bredvid disken: öppen åt båda hållen så att spelaren fyller på framifrån och kunderna plockar bakifrån.
+function shelf(line, g) {
+  const S = SHOP.shelf, x = CRATE_X + S.dx, z = S.dz;
+  for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, S.top + 0.02, 0.06, dark, x + a * (S.w / 2 - 0.03), (S.top + 0.02) / 2, z + b * (S.d / 2 - 0.03), g);
+  for (const y of S.ys) for (const b of [-1, 1]) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z + b * (S.d / 2 - 0.008), g); // kanter som håller påsarna
+  // skylt på toppen, läsbar från båda håll
+  const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
+  for (const r of [0, Math.PI]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.28), new THREE.MeshBasicMaterial({ map: t }));
+    m.position.set(x, S.top + 0.22, z + (r ? -0.012 : 0.012)); m.rotation.y = r; g.add(m);
+  }
+  box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
+  addCollider(x - S.w / 2, x + S.w / 2, line.z + z - S.d / 2, line.z + z + S.d / 2);
+}
+
+export function buildShop(line, g) {
+  counter(line, g);
+  shelf(line, g);
+}
+
+// Visningsfönstret visar senaste köpet (anropas från ringUp i logic.js).
+export function showSale(line, v) {
+  const r = line.reg;
+  if (!r) return;
+  const c = r.screen.image.getContext('2d'), w = c.canvas.width, h = c.canvas.height;
+  c.fillStyle = '#1a1a1a'; c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#f6e7b0'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
+  c.fillStyle = '#f6e7b0'; c.font = `700 35px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(`$ ${Number(v).toFixed(2)}`, w / 2, h / 2 + 3);
+  r.screen.needsUpdate = true;
+}
+
+// Kassaapparaten: lådan glider ut, flaggan hoppar upp och vevan snurrar efter ett köp (reg.t = 0 i logic.js).
+export function updateRegister(line, dt) {
+  const r = line.reg;
+  if (!r) return;
+  r.t += dt;
+  const open = r.t < 0.25 ? r.t / 0.25 : r.t < 1.6 ? 1 : Math.max(0, 1 - (r.t - 1.6) / 0.3);
+  r.drawer.position.z = open * 0.24;
+  r.flag.position.y = 0.5 + Math.min(1, r.t / 0.15) * (r.t < 2 ? 0.1 : Math.max(0, 0.1 - (r.t - 2) * 0.3));
+  r.crank.rotation.x = r.t < 0.5 ? r.t * 12 : 0;
+}

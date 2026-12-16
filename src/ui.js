@@ -5,7 +5,7 @@ import { save } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy, looseLeft, loosePrice } from './logic.js';
+import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, parcels, orderName, handCap, rhythmPos, itemPct , isTank, tankLeft, lineBusy, looseLeft, loosePrice } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -359,7 +359,7 @@ function lineShop() {
     const bp = G.orders.find((o) => o.kind === 'belt' && o.line === l.i), lp = G.lines[l.i].packer, pc = price(CARTON.packerCost);
     cards.push(card('belt', 'Conveyor belt', 'Goods roll from station to station by themselves',
       hasBelt(l) ? owned() : bp ? `<span class="dim">On its way · ${eta(bp)}</span>` : `<button data-a="belt" data-l="${l.i}" ${G.money < price(BELT_COST) ? 'disabled' : ''}>🛒 ${money(price(BELT_COST))}</button>`, '', '', hasBelt(l) ? 'own' : ''));
-    cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are on the sales table',
+    cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are on the chips shelf',
       lp ? owned() : `<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
     h += shop(cards);
   }
@@ -437,11 +437,11 @@ function tabProd() {
       h += `<div class="seg"><span class="dim">${NAMES[k]}:</span>` + list.map((v) => `<button data-a="plan" data-l="${l.i}" data-k="${k}" data-t="${v}" class="${plan[k] === v ? 'on' : ''}">${LBL[k](v)}${k === 'flavor' && !FLAVORS[v].none ? ` <small>(${spiceOf(v)})</small>` : ''}</button>`).join('') + '</div>';
     }
     const m = G.lines[l.i].crateMode;
-    h += `<div class="seg"><span class="dim">The sales table:</span><button data-a="cmode" data-l="${l.i}" data-t="shop" class="${m === 'shop' ? 'on' : ''}">Sell bags (customers and van)</button><button data-a="cmode" data-l="${l.i}" data-t="pack" class="${m === 'pack' ? 'on' : ''}">Keep for cartons</button></div>`;
+    h += `<div class="seg"><span class="dim">The sales counter:</span><button data-a="cmode" data-l="${l.i}" data-t="shop" class="${m === 'shop' ? 'on' : ''}">Sell bags (customers and van)</button><button data-a="cmode" data-l="${l.i}" data-t="pack" class="${m === 'pack' ? 'on' : ''}">Keep for cartons</button></div>`;
   }
   const found = ownedRecipes();
   if (found.length > 1) h += '<h4>Your recipes</h4><p class="dim">Set line 1 up for one you already know:</p><div class="seg">' + found.map((r) => `<button data-a="recipe" data-l="0" data-t="${r.id}" class="${lineRecipe(0).id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
-  h += '<p class="dim">Sell bags: customers queue at the sales table and buy bags themselves, better quality brings more of them. Keep for cartons: no customers and no van, so you can pack cartons for Orders, Export or petrol stations and restaurants.</p>';
+  h += '<p class="dim">Sell bags: customers queue at the sales counter and buy bags themselves, better quality brings more of them. Keep for cartons: no customers and no van, so you can pack cartons for Orders, Export or petrol stations and restaurants.</p>';
   h += productsSection();
   h += qualitySection();
   return h;
@@ -492,7 +492,7 @@ function ordersSection() {
   let h = `<h3>Reputation ${G.rep} / 100</h3><div class="pb"><i style="width:${G.rep}%"></i></div><p class="dim">Wholesalers pay ${Math.round((WHOLESALE.premium - 1) * 100)}–${Math.round((WHOLESALE.premium + 0.25 - 1) * 100)} % more per bag than the shops, when you deliver on time. A missed delivery costs ${WHOLESALE.repLoss} reputation.</p>`;
   h += '<h3>Cartons in storage</h3>' + (cartonTotal()
     ? '<table class="fin">' + Object.entries(G.cartons).map(([rid, c]) => `<tr><td>${recipeById(rid).n}</td><td>${c.n} <span class="dim">(${Object.entries(c.gs || {}).sort((a, b) => b[0] - a[0]).map(([g, n]) => `${n} × grade ${g}`).join(', ')})</span></td></tr>`).join('') + '</table>'
-    : `<p class="dim">No cartons yet. Set a line's sales table to Keep for cartons under Production, then hold E at the packing table next to the sales table. A carton holds ${CARTON.size} bags of the same recipe.</p>`);
+    : `<p class="dim">No cartons yet. Set a line's sales counter to Keep for cartons under Production, then hold E at the packing table next to the sales counter. A carton holds ${CARTON.size} bags of the same recipe.</p>`);
   // Otto 2026-12-15: kartonger utan order kan säljas till bensinmackar och restauranger, billigare än en order.
   if (cartonTotal()) {
     const left = looseLeft();
@@ -511,7 +511,7 @@ function ordersSection() {
   h += '<h3>Offers</h3>' + (G.offers.length ? '<table class="fin parts">' + G.offers.map((o) =>
     `<tr><td><b>${o.buyer}</b> wants ${o.n} carton${o.n > 1 ? 's' : ''} of ${recipeById(o.rid).n}<small class="dim">${money(o.ppc)} per carton (${money(Math.round(o.ppc / CARTON.size))} a bag) · deliver by day ${o.due}</small></td>` +
     `<td><button data-a="accept" data-t="${o.id}" ${G.deals.length >= WHOLESALE.maxAccepted ? 'disabled' : ''}>Accept</button></td></tr>`).join('') + '</table>' : '<p class="dim">No offers right now. New ones arrive every few minutes.</p>');
-  return h + '<p class="dim">Set a line\'s sales table to <b>Keep for cartons</b> under Production, then pack 12 bags of one recipe at the packing table next to the sales table.</p>';
+  return h + '<p class="dim">Set a line\'s sales counter to <b>Keep for cartons</b> under Production, then pack 12 bags of one recipe at the packing table next to the sales counter.</p>';
 }
 
 // ---------- Supply chain (Next 9) ----------
@@ -719,7 +719,7 @@ function tabExport() {
   let h = `<h3>Trucks: ${freeTrucks()} of ${e.trucks} at the factory</h3>`;
   if (e.trucks < EXPORT.maxTrucks) h += '<p class="dim">More trucks under Ordering → Equipment.</p>';
   if (e.trips.length) h += '<table class="fin">' + e.trips.map((t) => `<tr><td>${EXPORT.markets[t.m].n}: ${t.load.map((l) => `${l.n} × ${recipeById(l.rid).n}`).join(', ')}</td><td>${t.paid ? `back in ${secs(t.back - G.time)}` : `arrives in ${secs(t.arrive - G.time)} · ${money(t.pay)}`}</td></tr>`).join('') + '</table>';
-  h += `<h3>Markets</h3><p class="dim">Each market has a favourite of the day that pays ${Math.round(EXPORT.hotBonus * 100)} % extra. Loading is automatic: the best cartons the market wants. Pack cartons at the packing table (set the sales table to Keep for cartons under Production).</p>`;
+  h += `<h3>Markets</h3><p class="dim">Each market has a favourite of the day that pays ${Math.round(EXPORT.hotBonus * 100)} % extra. Loading is automatic: the best cartons the market wants. Pack cartons at the packing table (set the sales counter to Keep for cartons under Production).</p>`;
   h += '<table class="fin parts">';
   for (const [id, mk] of Object.entries(EXPORT.markets)) {
     const hot = hotRecipe(id), pl = planLoad(id), fee = price(mk.fee);
@@ -853,14 +853,14 @@ function goal() {
   const st = G.lines[0].st, machines = G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
-    ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Put the bags on the sales table (station 7) and customers come to buy them.'
-    : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Put the bags on the sales table (station 7) and customers come to buy them.'];
+    ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'
+    : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'];
   if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Ordering → Equipment on the office computer. It is placed along the back wall.`];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket on the office computer (Ordering → Equipment).`];
   const canUnlock = SKILL_TREE.some((n) => !nodeBlock(n) && G.money >= price(n.price));
   if (canUnlock && G.tree.length < 3) return ['Spend a skill point', 'You have got better at your work. Open R&D on the office computer and unlock a new flavour, cut or trick in the research tree.'];
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open Ordering → Equipment. The intake is the cheapest to automate.'];
-  if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Sales → Orders), keep the sales table for cartons and pack them at the packing table.'];
+  if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Sales → Orders), keep the sales counter for cartons and pack them at the packing table.'];
   if (!G.export && G.lines.length >= 2 && ownedRecipes().length >= 3) return ['Start exporting', `Other countries pay much more for the right recipes. Sign an export deal on the office computer (Sales → Export).`];
   if (!G.field && G.sold >= 150) return ['Grow your own potatoes', `Buy a potato field under Supply chain on the office computer. Home-grown potatoes are much cheaper than bought ones.`];
   if (G.office === 0 && machines >= 4) return ['Upgrade the office', 'Running out of potatoes? Upgrade the office under Supply chain on the office computer to get forecasts, supplier contracts and later a clerk who buys for you.'];
@@ -941,8 +941,8 @@ function stationPrompt(s) {
   }
   if (s.bagShelf) { // lasthyllan (Otto)
     const n = (G.lines[s.line.i].shelf || []).length, bags = session.carry.filter((it) => it.stage === 5).length;
-    if (bags) return n >= BAG_SHELF.cap ? `The bag shelf is full <span class="dim">(${n}/${BAG_SHELF.cap})</span>` : `<b>Q</b> put ${Math.min(bags, BAG_SHELF.cap - n)} bag${bags > 1 ? 's' : ''} on the shelf <span class="dim">(${n}/${BAG_SHELF.cap}) · sell them later from the sales table</span>`;
-    return n ? `<b>Q</b> take bags from the shelf <span class="dim">(${n} here) · put them on the sales table to sell</span>` : 'Bag shelf: put finished bags here with Q to wait with selling.';
+    if (bags) return n >= BAG_SHELF.cap ? `The bag shelf is full <span class="dim">(${n}/${BAG_SHELF.cap})</span>` : `<b>Q</b> put ${Math.min(bags, BAG_SHELF.cap - n)} bag${bags > 1 ? 's' : ''} on the shelf <span class="dim">(${n}/${BAG_SHELF.cap}) · sell them later from the sales counter</span>`;
+    return n ? `<b>Q</b> take bags from the shelf <span class="dim">(${n} here) · put them on the chips shelf to sell</span>` : 'Bag shelf: put finished bags here with Q to wait with selling.';
   }
   if (s.pack) {
     const rid = packable(s.line);
@@ -950,7 +950,7 @@ function stationPrompt(s) {
     const what = st === 0 ? `fold a carton for ${recipeById(rid || 'classic').n}` : st <= N ? `put bag ${st} of ${N} in the carton` : st === N + 1 ? 'close the flaps' : 'tape it shut';
     const sellNote = `<br><span class="dim">Packed cartons: ${cartonTotal()} in storage · sell them on the office computer (Sales → Orders or Export)</span>`;
     return rid ? `<b>Hold or tap E</b> ${what} <span class="dim">(${CARTON.size} bags of one recipe)</span>${sellNote}<div class="pb"><i style="width:${Math.round((st / packSteps()) * 100)}%"></i></div>`
-      : `Packing table: needs ${CARTON.size} bags of one recipe on the sales table <span class="dim">(${s.line.crate.length} bags now)</span>` + sellNote;
+      : `Packing table: needs ${CARTON.size} bags of one recipe on the chips shelf <span class="dim">(${s.line.crate.length} bags now)</span>` + sellNote;
   }
   const c = session.carry, room = c.length < carryCap(), belt = hasBelt(s.line);
   const fit = c.filter((it) => it.stage === s.k - 1 && (it.stage <= 1 || itemProduct(it) === productOf(s.line.i))).length;
@@ -979,8 +979,9 @@ function stationPrompt(s) {
     let q = '';
     if (!belt && s.out.length && room) q = `${sep}<b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>`;
     else if (!belt && fit && s.k > 0 && s.k < 6) q = `${sep}<b>Q</b> put ${fit} on the <span style="color:#6fb0ff">IN table</span>`;
-    else if (s.k === 6 && fit) q = `${sep}<b>Q</b> put ${fit} on the sales table`;
-    return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags on the sales table` : ''}${q}${svc}${tail}`;
+    if (s.k === 6 && payerBags(s.line)) return shopPrompt(s, fit, sep, tail); // kunden vid kassan går före skåpbilen
+    else if (s.k === 6 && fit) q = `${sep}<b>Q</b> put ${fit} on the chips shelf`;
+    return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags on the chips shelf` : ''}${q}${svc}${tail}`;
   }
   const bar = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
   if (isTank(s)) { // Next 26: jäskaret på vodkalinjen
@@ -1011,12 +1012,7 @@ function stationPrompt(s) {
     if (!nb && !s.cur) return `Fetch potatoes from the storage by the wall <span class="dim">(${potTotal()} in storage)</span>, then put them on the bench with <b>Q</b>${toolWear(s)}${tail}`;
     return `${check}${toolWear(s)}${tail}${cbar}`;
   }
-  if (s.k === 6) {
-    const n = s.line.crate.length;
-    const q = fit ? `<b>Q</b> put ${fit} bag${fit > 1 ? 's' : ''} on the sales table` : '';
-    const cw = customersWaiting(s.line), cust = `<br><span class="dim">${G.lines[s.line.i].crateMode === 'pack' ? 'Kept for cartons: no customers come' : cw ? `${cw} customer${cw > 1 ? 's' : ''} in the queue, they buy the bags themselves` : 'Customers come in through the loading door and buy bags here. Better quality brings more of them.'}</span>`;
-    return (q || (n ? `${n} bag${n > 1 ? 's' : ''} on the sales table` : 'The sales table is empty')) + tail + cust;
-  }
+  if (s.k === 6) return shopPrompt(s, fit, sep, tail);
   if (belt) { // handarbete vid bandet: varorna kommer själva
     if (!s.busy) return `${s.d.name}: ${s.inQ.length ? 'getting ready' : 'waiting for the belt'}${svc}${tail}`;
   } else {
@@ -1228,4 +1224,14 @@ export function renderClassPicker(onReady) {
     renderClassPicker(onReady);
   };
   onReady(!!pickCls);
+}
+
+// Säljdisken (Otto 2026-12-16): Q ställer påsar i chipshyllan, håll E vid kassaapparaten när en kund väntar.
+function shopPrompt(s, fit, sep, tail) {
+  const n = s.line.crate.length, nb = payerBags(s.line);
+  const q = fit ? `<b>Q</b> put ${fit} bag${fit > 1 ? 's' : ''} on the chips shelf` : n ? `${n} bag${n > 1 ? 's' : ''} on the chips shelf` : 'The chips shelf is empty';
+  if (nb) return `<b>Hold E</b> ring up ${nb} bag${nb > 1 ? 's' : ''} for ${money(payerSum(s.line))} at the register${fit ? sep + q : ''}${tail}<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+  const cw = customersWaiting(s.line);
+  const cust = `<br><span class="dim">${G.lines[s.line.i].crateMode === 'pack' ? 'Kept for cartons: no customers come' : cw ? `${cw} customer${cw > 1 ? 's' : ''} in the shop. They take bags from the shelf and pay at the register.` : 'Customers come in through the loading door, take bags from the shelf and pay at the register. Better quality brings more of them.'}</span>`;
+  return q + tail + cust;
 }

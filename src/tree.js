@@ -5,9 +5,9 @@
 // Research: företagets projekt, dolda tills en färdighet når rätt nivå.
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
 import { G } from './state.js';
-import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, VARIETIES, VARIETY_UNLOCK, DAY_LENGTH, money } from './config.js';
-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, partOpen } from './skills.js';
-import { price, act, varietyProgress } from './logic.js';
+import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money } from './config.js';
+import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch } from './skills.js';
+import { price, act } from './logic.js';
 
 let cur = 0; // vilket träd som visas (index i SKILL_ORDER)
 let sel = null; // vald nod, eller 'root'
@@ -190,14 +190,6 @@ export function researchHTML() {
   }
   h += `<h4 class="rsTitle">${skillName} research <small>Level ${bestLevel(group)}</small></h4>`;
   h += group === 'slice' ? slicingResearchHTML(projects, act0?.id, status) : levelResearchHTML(group, projects, act0?.id, status);
-  // Otto: nya potatissorter låses upp med sålda påsar, rykte och kontrollerade potatisar (ett huvudkrav, två mindre)
-  const KN = { sold: 'Bags sold', rep: 'Reputation', checked: 'Potatoes checked at the scale' };
-  h += '<h3>New potatoes</h3><p class="dim">New kinds of potato open up as your business grows. Each has one main goal and two smaller ones. Reach all three.</p>';
-  for (const v of Object.keys(VARIETY_UNLOCK)) {
-    const done = partOpen('variety', v);
-    h += `<h4>${VARIETIES[v].n} ${done ? '<span class="ok">✓ Unlocked</span>' : ''}</h4><p class="dim">${VARIETIES[v].d}</p>`;
-    if (!done) h += '<table class="fin">' + varietyProgress(v).map((r) => `<tr><td>${r.main ? '<b>' + KN[r.k] + '</b> <small class="dim">main goal</small>' : KN[r.k]}</td><td>${fmt(Math.min(r.have, r.need))} / ${fmt(r.need)}<div class="pb"><i style="width:${Math.round(Math.min(1, r.have / r.need) * 100)}%"></i></div></td></tr>`).join('') + '</table>';
-  }
   return h;
 }
 // Finns det ett projekt man kan starta nu? (för fliken)

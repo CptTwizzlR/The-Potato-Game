@@ -370,7 +370,7 @@ Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptli
 
 **Research (företagets kunskap)**
 - [x] En egen Research-sida på datorn med projekt: nya produkter, smaker, snitt, fritering och påsar. Thin/Crinkle cut, Deep frying, smakerna, Maxi bags, Frozen fries och Potato vodka flyttar hit från trädet.
-- [x] Ett projekt kostar pengar och tar några speldagar; sedan kan hela fabriken använda det (delas vid co-op).
+- [x] Ett projekt kostar pengar och tar tid. Thin Cut och Crinkle Cut tar 15 sekunder i verklig tid. Övriga projekt tar fortfarande speldagar; sedan kan hela fabriken använda det (delas vid co-op).
 - [x] Projekten är dolda tills en färdighet når rätt nivå. Då kommer en idé som notis och projektet syns i Research. Vilka nivåer som väcker vad: se tabellen nedan (Otto godkände 2026-12-16).
 - [x] Recept är ingen färdighet: receptnoderna tas bort ur trädet, och receptboken flyttar från R&D (där den ligger under trädet i dag) till Production.
 - [x] Nivåkrav, priser, tider och placering i `config.js`.

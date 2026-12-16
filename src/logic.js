@@ -4,7 +4,7 @@ import { scene, rnd, M } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
 import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
-import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, research, SLICING_RESEARCH } from './skills.js';
+import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
@@ -855,7 +855,7 @@ export function updateClock(dt) {
   G.time += dt;
   if (gameDay() > before) act('newDay');
   if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
-  if (G.research && G.research.active && G.time >= G.research.active.end) act('researchDone'); // Next 29
+  if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
   if (unseen().length) act('news'); // Next 25: ny nyhet på Spud News
@@ -1872,18 +1872,19 @@ export function act(type, a = {}) {
       const p = me(); p.nodes = p.nodes || []; p.nodes.push(n.id);
       toast(`Unlocked ${n.n}: ${n.d}`); save(); break;
     }
-    case 'startResearch': { // Next 29: ett Research-projekt i taget, kostar pengar och tar några speldagar
+    case 'startResearch': { // Next 29: ett Research-projekt i taget, kostar pengar och tar tid
       const r = researchById(a.id), R0 = research(), c = r ? price(r.price) : 0;
       if (!r || R0.done.includes(r.id) || R0.active || !researchVisible(r)) return;
       if (G.money < c) { toast(`You need ${money(c)}`); return; }
       spend('research', c);
       if (!G.research) G.research = R0;
-      G.research.active = { id: r.id, end: G.time + r.days * DAY_LENGTH };
-      toast(`Research started: ${r.n}. Ready in ${r.days} day${r.days > 1 ? 's' : ''}.`); save(); break;
+      G.research.active = r.seconds == null ? { id: r.id, end: G.time + r.days * DAY_LENGTH }
+        : { id: r.id, endMs: Date.now() + r.seconds * 1000 };
+      toast(`Research started: ${r.n}. Ready in ${researchDurationLabel(r)}.`); save(); break;
     }
     case 'researchDone': {
       const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
-      if (!r || G.time < R0.active.end) return;
+      if (!r || researchRemaining(R0.active) > 0) return;
       R0.done.push(r.id); R0.active = null;
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
       const next = r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and fill a tub: the chips get that flavour.' : ' Choose it at its station or under Production.')

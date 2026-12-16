@@ -32,7 +32,7 @@ export const CUTS = {
 };
 export const FRIES = {
   regular: { n: 'Regular', v: 1, t: 1 },
-  kettle: { n: 'Kettle (deep fried)', v: 1.35, t: 1.4 }, // längre i oljan, krispigare
+  kettle: { n: 'Deep fried', v: 1.35, t: 8 / 3.5 }, // längre i oljan, krispigare. Otto 2026-12-16: 8 s till gröna fältet vid handfritering (FRY_IDEAL × t)
 };
 export const BAGS = {
   regular: { n: 'Regular bag', v: 1, t: 1 },
@@ -186,6 +186,10 @@ function activeSlot() {
 }
 export const SLOT = activeSlot(); // vald sparplats för den här sidladdningen; byte av plats laddar om sidan
 export const SAVE_KEY = slotKey(SLOT);
+// Daglig autosparning (Otto 2026-12-15): varje ny speldag sparas en kopia per sparplats. De AUTOSAVES senaste finns kvar,
+// så att man kan gå tillbaka 1, 2 eller 3 dagar från Load game.
+export const AUTOSAVES = 3;
+export const autoKey = (n) => slotKey(n) + '-auto';
 
 // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
 function savedPremises() {
@@ -232,6 +236,9 @@ export const START_STORAGE = ['sack', 'sack', 'sack']; // förvaringen man börj
 // Kryddan står som burkar i smakens färg på kryddhyllor. En burk rymmer SPICE_JAR portioner.
 // jars = så många burkar hyllan rymmer, w = bredd i meter. Hyllorna ställs automatiskt på fasta platser (PLACE.spice).
 export const SPICE_JAR = 10;
+// Otto 2026-12-15: kryddstationen har flera kryddkar framme på bänken. Man stegar mellan dem med 1/2/3 eller styrkorset,
+// och det valda karet är det som kryddar. Varje kar rymmer CONSUME.hopper portioner av en smak.
+export const SPICE_TUBS = 3;
 export const SPICE_RACKS = {
   small: { n: 'Spice shelf', d: 'A small wall shelf for seasoning jars.', jars: 10, price: 30, w: 1.0 },
   rack: { n: 'Spice rack', d: 'A tall rack with four shelves of jars.', jars: 24, price: 110, w: 1.4 },
@@ -465,7 +472,7 @@ export const SKILL_TREE = [
   { id: 'cleanpeel', skill: 'peel', lvl: 3, pts: 1, price: 0, eff: 'cleanpeel', n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
   { id: 'thin', skill: 'slice', lvl: 2, pts: 1, price: 40, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
   { id: 'crinkle', skill: 'slice', lvl: 4, pts: 1, price: 80, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
-  { id: 'kettle', skill: 'fry', lvl: 3, pts: 2, price: 150, part: ['fry', 'kettle'], n: 'Kettle frying', d: 'Longer in the oil, extra crunchy and more expensive.' },
+  { id: 'kettle', skill: 'fry', lvl: 3, pts: 2, price: 150, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
   { id: 'f1', skill: 'season', lvl: 1, pts: 1, price: 30, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
   { id: 'f2', skill: 'season', lvl: 2, pts: 1, price: 40, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
   { id: 'f3', skill: 'season', lvl: 3, pts: 1, price: 60, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
@@ -528,6 +535,7 @@ export const CONSUME = {
   oilWear: 1 / 120, // så mycket slits oljan per friterad omgång (1 = helt slut)
   oilBad: 0.5, oilWorst: 0.4, // över 0,5 sjunker kvaliteten, vid helt slut olja är den 40 %
   oilPrice: 25, filterPrice: 6, // en dunk ny olja eller ett filter
+  zoneMin: 0.35, // Otto: gammal olja krymper fritösens gröna fält, helt sliten olja ger 35 % av fältet kvar
   filterCut: 0.35, maxFilters: 2, // ett filter tar bort 35 % av slitaget, högst två gånger per oljebyte
   serviceHold: 2.5, // sekunder för att byta eller filtrera oljan
   startOil: 1, // dunkar i lagret från start

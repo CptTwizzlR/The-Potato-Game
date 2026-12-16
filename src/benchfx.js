@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { M, mat, box, cyl, ctex, scene } from './engine.js';
 import { emit, pm } from './particles.js';
-import { FLAVORS, CARTON, TOOLS } from './config.js';
+import { FLAVORS, CARTON, TOOLS, UNSALTED } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 
 const R = 0.1; // ungefärlig potatisradie
@@ -68,12 +68,13 @@ function crankDrum(p, color, spice) {
   const crank = new THREE.Group(); crank.position.set(DRUM.x + 0.3, 1.06, DRUM.z); g.add(crank);
   box(0.02, 0.15, 0.025, mat.steel, 0, 0.075, 0, crank);
   const knob = cyl(0.018, 0.018, 0.09, M(0xb8322a), 0.045, 0.15, 0, crank, 12); knob.rotation.z = Math.PI / 2;
-  if (spice) { // kryddbehållare på bakkanten
-    box(0.12, 0.1, 0.07, M(0xd9a03a), DRUM.x, 1.25, DRUM.z - 0.22, g);
+  let spiceBox = null;
+  if (spice) { // kryddbehållare på bakkanten, färgen följer trummans krydda (spicedisplay.js)
+    spiceBox = box(0.12, 0.1, 0.07, M(0xd9a03a), DRUM.x, 1.25, DRUM.z - 0.22, g);
     box(0.03, 0.05, 0.03, mat.steel, DRUM.x, 1.19, DRUM.z - 0.19, g);
   }
   p.add(g);
-  return { kind: spice ? 'spiceDrum' : 'peelDrum', g, crank, ang: 0, last: 0 };
+  return { kind: spice ? 'spiceDrum' : 'peelDrum', g, crank, ang: 0, last: 0, spiceBox };
 }
 
 // Skärmaskin med spak: varje tryck drar ned spaken och knivgallret.
@@ -224,6 +225,9 @@ function buildSeason(s, p, color) {
   g.position.copy(s.tool.rest);
 }
 
+// Kryddan i det valda kryddkaret (Otto 2026-12-15). Tom trumma ger osaltat.
+const drumFlavor = (s) => { const h = s.data.tubs && s.data.tubs[s.data.sel]; return h && h.n > 0 ? h.f : UNSALTED; };
+
 // ---------- animera ----------
 
 // Anropas varje bildruta. s.wt sätts av handarbetet i logic.js och betyder "spelaren håller E just nu".
@@ -343,7 +347,7 @@ function season(s, T, on, dt) {
     T.dust += dt;
     if (T.dust > 0.08) {
       T.dust = 0;
-      const w = world(s, bx + 0.03, 1.17, 1.03), fl = s.busy.r ? s.busy.r.flavor : 0;
+      const w = world(s, bx + 0.03, 1.17, 1.03), fl = drumFlavor(s); // kornen har trummans färg
       emit(w.x, w.y, w.z, pm.dust[fl], 3, { s: 0.03, v: 0.12, vy: -0.7, life: 0.5, size: 0.025 });
     }
     // skålen vickas och varje chips hoppar och vänds för sig (Otto)
@@ -385,7 +389,7 @@ function animateHandTool(s, H, dt) {
       H.last = s.cr;
       const w = world(s, DRUM.x, 1.1, DRUM.z);
       if (H.kind === 'peelDrum') emit(w.x, w.y, w.z, pm.peel, 2, { s: 0.05, v: 0.3, vy: 0.6, g: 9, life: 0.4, size: 0.03 });
-      else emit(w.x, 1.22, w.z - 0.16, pm.dust[s.busy.r ? s.busy.r.flavor : 0], 4, { s: 0.04, v: 0.1, vy: -0.6, life: 0.5, size: 0.025 });
+      else emit(w.x, 1.22, w.z - 0.16, pm.dust[drumFlavor(s)], 4, { s: 0.04, v: 0.1, vy: -0.6, life: 0.5, size: 0.025 });
     }
   } else if (H.kind === 'lever') {
     const down = s.busy && since < 0.16;

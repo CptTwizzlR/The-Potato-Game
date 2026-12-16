@@ -45,9 +45,10 @@ export function fryColor(t, ideal = FRY_IDEAL) {
     : C_GOLD.clone().lerp(C_BURNT, clamp((t - ideal) / 3.5, 0, 1));
 }
 // I det gröna fältet (FRY_ZONE) blir chipsen bäst, närmast mitten allra bäst. Utanför sjunker kvaliteten.
-export function fryQuality(t, ideal = FRY_IDEAL) {
+// zone = gröna fältets halva bredd i sekunder, krymper med gammal olja (fryZone i logic.js)
+export function fryQuality(t, ideal = FRY_IDEAL, zone = FRY_ZONE) {
   const d = Math.abs(t - ideal);
-  return d <= FRY_ZONE ? 1 + 0.04 * (1 - d / FRY_ZONE) : clamp(1 - (d - FRY_ZONE) / 2.5, 0.1, 1);
+  return d <= zone ? 1 + 0.04 * (1 - d / zone) : clamp(1 - (d - zone) / 2.5, 0.1, 1);
 }
 const varMats = {};
 const varMat = (v) => varMats[v] || (varMats[v] = M(VARIETIES[v].c, { roughness: 0.85 }));

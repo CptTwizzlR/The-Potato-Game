@@ -4,7 +4,7 @@ import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, beltTex, showCartons, showParcels } from './world.js';
-import { updateLine, works, isAuto, act, updateClock, breakPart, growth } from './logic.js';
+import { updateLine, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
@@ -13,11 +13,16 @@ import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { animateTools, animatePack } from './benchfx.js';
 import { updateCustomers } from './customers.js';
+import { updateSpiceDisplay } from './spicedisplay.js';
+import { updateCutBoard } from './cutboard.js';
+import { updateFryBoard } from './fryboard.js';
+import { productOf } from './products.js';
 import { updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
 import { updateWeather } from './weather.js';
 import * as THREE from 'three';
+import { updateOilDisplay } from './oildisplay.js';
 const OIL_DARK = new THREE.Color(0x2a1606);
 import { startMenu3D } from './menu3d.js';
 import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
@@ -54,7 +59,14 @@ function tick(now) {
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
     animateHatch(s, dt, blink);
     animateTools(s, dt); // handverktygen på bänkarna
+    if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
+    if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)
+      const j = jarOf(), pouring = j && now - (s.svcT || -1e9) < 150;
+      updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pouring ? s.svc || 0 : null, pouring ? j.f : 0, pouring ? pourTub(s, j.f) : 0, now, dt);
+    }
     if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);
+    if (s.k === 3) updateFryBoard(s, isAuto(s), now); // friteringens whiteboard eller display (Otto 2026-12-16)
+    if (s.k === 3) updateOilDisplay(s, isAuto(s), productOf(l.i) !== 'vodka', now);
     if (s.oil) { // oljan mörknar när den slits (Next 15)
       const m = s.oil.material, w = s.data.oil || 0;
       if (m.userData.c0 === undefined) m.userData.c0 = m.color.getHex();

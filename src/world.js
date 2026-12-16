@@ -5,7 +5,11 @@ import { addCollider, COL } from './collision.js';
 import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ } from './config.js';
 import { setTier } from './machines.js';
+import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable } from './benchfx.js';
+import { buildSpiceDisplay } from './spicedisplay.js';
+import { buildCutBoard } from './cutboard.js';
+import { buildFryBoard } from './fryboard.js';
 import { lineRecipe } from './recipes.js';
 import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
@@ -367,6 +371,7 @@ function makeStation(line, k) {
   s.mp = new THREE.Group(); g.add(s.mp);
   buildBench(s);
   buildSurf(s);
+  if (k === 3) buildOilDisplay(s); // Otto: oljans kvalitet i procent
   setTier(s, s.data.tier);
   return s;
 }
@@ -382,6 +387,9 @@ function buildBench(s) {
   if (id !== 'salj') table(p);
   // Otto: inga låtsaspotatisar på kontrollbordet, bara de riktiga syns
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
+  if (id === 'skiv') buildCutBoard(s); // Otto: whiteboard med snitten (display när maskinen köpts)
+  if (id === 'fry') buildFryBoard(s); // Otto 2026-12-16: regular / deep fried på whiteboard (display när maskinen köpts)
+  if (id === 'krydd') buildSpiceDisplay(s); // Otto: skylt och behållare som visar vad som ligger i trumman
 }
 
 // IN-yta till vänster och OUT-yta till höger om bänken (Otto). Modellen växer med nivån:

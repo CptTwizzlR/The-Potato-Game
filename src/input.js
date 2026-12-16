@@ -3,7 +3,9 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, crankTool, parcels } from './logic.js';
+import { act, crankTool, parcels, slicerCut, fryerFry } from './logic.js';
+import { productOf } from './products.js';
+import { knownParts } from './recipes.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -44,6 +46,20 @@ export function initInput() {
     // Q plockar upp och lägger ned. Handkontrollen (Otto): L2 (PadPick) sköter stationerna som förut,
     // L1 (PadDrop) plockar upp eller lägger ned exakt det man tittar på.
     const qk = e.code === 'KeyQ' ? '' : e.code === 'PadPick' ? 'station' : e.code === 'PadDrop' ? 'look' : null;
+    // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
+    // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
+    const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;
+    if (step && st && !session.panel) {
+      if (st.k === 4 && productOf(st.line.i) === 'chips') {
+        act('step', { s: st, d: step });
+      } else if (slicerCut(st)) {
+        const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
+        if (cuts.length > 1) act('plan', { line: st.line.i, k: 'cut', v: cuts[(i + step + cuts.length) % cuts.length] });
+      } else if (fryerFry(st)) { // Otto 2026-12-16: regular / deep fried på fritösen
+        const frs = knownParts().fry, i = frs.indexOf(fryerFry(st));
+        if (frs.length > 1) act('plan', { line: st.line.i, k: 'fry', v: frs[(i + step + frs.length) % frs.length] });
+      }
+    }
     if (qk !== null && !session.panel) {
       if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
       else act('q', { s: st, mode: qk || undefined, look: session.look, aim: session.aim });

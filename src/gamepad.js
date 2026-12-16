@@ -186,6 +186,7 @@ export function pollGamepad(dt) {
       const inv = PAD.invertY ? -1 : 1;
       // L1 plockar upp eller lägger ned det man tittar på (Otto). Håll R1 och rör höger spak för att svänga kameran i tredjeperson.
       if (down.l1) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); }
+      if (down.left || down.right) { const c = down.right ? 'PadNext' : 'PadPrev'; key('keydown', c); key('keyup', c); } // d-paden ◀ ▶ stegar mellan valen vid stationen (snitt, krydda), Otto
       orbit.pad = now.r1 && session.mode === 'tp';
       if (orbit.pad) { // R1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
         orbit.yaw -= rx * PAD.lookSpeed * dt;
@@ -211,6 +212,8 @@ export function glyphs(html) {
     .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
     .replace(/<b>Q<\/b> (pick up the|put the [^<]* on the floor)/g, (m, v) => `<b>${GLYPH.D}</b> ${v}`) // golvet, det man tittar på, är L1
     .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
+    .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>') // stegningen vid stationerna
+    .replace(/<b>1<\/b> and <b>2<\/b>/g, '<i class="ps">◀</i> and <i class="ps">▶</i>')
     .replace(/\bF info\b/g, `${GLYPH.F} info`)
     .replace(/\bE or Esc closes\b/g, `${GLYPH.Esc} closes`);
 }

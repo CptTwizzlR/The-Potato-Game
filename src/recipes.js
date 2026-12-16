@@ -17,7 +17,7 @@ export function comboName(p) {
   if (p.bag === 'maxi') w.push('Maxi');
   if (p.variety !== 'russet') w.push(VARIETIES[p.variety].n);
   if (CUT_N[p.cut]) w.push(CUT_N[p.cut]);
-  if (p.fry === 'kettle') w.push('Kettle');
+  if (p.fry === 'kettle') w.push('Deep Fried');
   w.push(FLAVORS[p.flavor].n);
   return w.join(' ');
 }

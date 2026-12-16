@@ -102,17 +102,23 @@ const RESEARCH_HINT = {
   vodka: 'What else could the harvest become?',
 };
 let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
-let researchSelected = null, choosingResearch = false;
-export const researchSig = () => [researchGroup, researchSelected, choosingResearch, bestLevel(researchGroup)];
-export function researchTogglePicker() { choosingResearch = !choosingResearch; }
-export function researchClosePicker() { choosingResearch = false; }
+let researchSelected = null;
+export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup)];
+const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
 export function researchGo(skill) {
   if (!RESEARCH_GROUPS.includes(skill)) return;
   if (researchGroup !== skill) researchSelected = null;
   researchGroup = skill;
-  researchClosePicker();
 }
-export function researchClick(id) { researchSelected = id === researchSelected ? null : id; researchClosePicker(); }
+export function researchStep(d) { researchGo(nextResearchGroup(researchGroup, d)); }
+export function researchClick(id) { researchSelected = id === researchSelected ? null : id; }
+export function keepResearchGroupVisible(strip) {
+  const button = strip?.querySelector('[aria-pressed="true"]');
+  if (!button) return;
+  const slot = strip.getBoundingClientRect(), selected = button.getBoundingClientRect();
+  if (selected.left < slot.left) strip.scrollLeft += selected.left - slot.left - 3;
+  else if (selected.right > slot.right) strip.scrollLeft += selected.right - slot.right + 3;
+}
 export function researchCloseDetails() { researchSelected = null; }
 
 function researchState(r, current) {
@@ -124,17 +130,21 @@ function researchStart(r, current) {
 }
 
 const graphPoint = (p, h) => `style="--gx:${p.x / 10}%;--gy:${100 * p.y / h}%"`;
+function researchMeter(semantic = false) {
+  return `<span class="rsMeter" ${semantic ? 'role="progressbar" aria-label="Research progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"' : 'aria-hidden="true"'}><span></span></span>`;
+}
 function researchNodeHTML(r, st, p, h) {
-  const sel = r.id === researchSelected;
+  const sel = r.id === researchSelected, active = st === 'active';
   const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: `Level ${r.lvl}` }[st];
-  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}" data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}><b>${st === 'locked' ? '???' : esc(r.n)}</b><small>${tag}</small></button>`;
+  const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
+  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}><b>${st === 'locked' ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
 }
 function researchDetailsHTML(r, st, current) {
   const details = st !== 'locked'
     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
     : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.</p>`;
   const cta = st === 'available' ? researchStart(r, current)
-    : st === 'active' ? '<span class="ok">Research in progress</span>'
+    : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';
   return `<section class="rsDetails${st === 'locked' ? ' mystery' : ''}" aria-label="Selected node"><div class="rsDetailHead"><small>Selected node</small><button aria-label="Close node details" data-a="rsclose" data-t="${r.id}">×</button></div>${details}${cta}</section>`;
 }
@@ -190,21 +200,45 @@ function levelResearchLayout(projects, status) {
 function researchRunning(active) {
   const r = active && researchById(active.id);
   if (!r) return '<span class="rsIdle">No active project</span>';
-  const left = Math.max(0, researchRemaining(active)), short = active.endMs != null;
+  return `<div class="rsRunning"><span>${esc(r.n)}</span><small data-rs-clock="header"></small>${researchMeter()}</div>`;
+}
+// Uppdatera bara mätaren och nedräkningen; ersätt inte knappar eller den skrollade trädyta de ligger på.
+export function updateResearchProgress(screen, active) {
+  const r = screen?.dataset.activeProject && researchById(screen.dataset.activeProject);
+  if (!r) return;
+  const running = active?.id === r.id, done = !running && hasResearch(r.id);
+  if (!running && !done) return;
+  const left = running ? Math.max(0, researchRemaining(active)) : 0, short = active?.endMs != null;
   const total = short ? r.seconds : r.days * DAY_LENGTH;
-  const progress = Math.max(0, Math.min(100, Math.round((1 - left / total) * 100)));
-  const eta = short ? `${Math.ceil(left)} sec` : left >= DAY_LENGTH ? `${(left / DAY_LENGTH).toFixed(1)} days` : `${Math.ceil(left / 60)} min`;
-  return `<div class="rsRunning"><span>${esc(r.n)}</span><small>Ready in ${eta}</small><div class="pb" role="progressbar" aria-label="Research progress" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div></div>`;
+  const fraction = Math.max(0, Math.min(1, left > 0 ? 1 - left / total : 1));
+  const percent = Math.floor(fraction * 100);
+  const eta = short || left < 60 ? `${Math.ceil(left)} sec`
+    : left >= DAY_LENGTH ? `${(left / DAY_LENGTH).toFixed(1)} days` : `${Math.ceil(left / 60)} min`;
+  screen.style.setProperty('--rs-progress', fraction.toFixed(4));
+  for (const clock of screen.querySelectorAll('[data-rs-clock]')) {
+    const text = done ? 'Complete' : left === 0 ? 'Finishing…'
+      : clock.dataset.rsClock === 'header' ? `Ready in ${eta}` : `${eta} left`;
+    if (clock.textContent !== text) clock.textContent = text;
+  }
+  const meter = screen.querySelector('[role="progressbar"]');
+  if (meter) {
+    const value = String(percent), valueText = `${percent}% complete${left > 0 ? `, ${eta} remaining` : ''}`;
+    if (meter.getAttribute('aria-valuenow') !== value) meter.setAttribute('aria-valuenow', value);
+    if (meter.getAttribute('aria-valuetext') !== valueText) meter.setAttribute('aria-valuetext', valueText);
+  }
 }
 export function researchHTML() {
   const active = research().active, group = researchGroup, skillName = SKILLS[group].n;
   const projects = RESEARCH.filter((r) => r.skill === group), status = (r) => researchState(r, active?.id);
   const g = group === 'slice' ? slicingLayout(projects, status) : levelResearchLayout(projects, status);
   const selected = g.nodes.find((r) => r.id === researchSelected);
-  const picker = `<div class="rsPicker"><button data-a="rschoose" aria-label="Choose research skill: ${skillName}" aria-expanded="${choosingResearch}" aria-controls="rs-skills">${skillName}<span aria-hidden="true">⌄</span></button>
-    <div id="rs-skills" class="rsGroups" role="group" aria-label="Research skills"${choosingResearch ? '' : ' hidden'}>${RESEARCH_GROUPS.map((skill) => `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${SKILLS[skill].n}</button>`).join('')}</div></div>`;
-  return `<section class="rsScreen">
-    <div class="rsToolbar"><h3>Research</h3>${picker}<small>Level ${bestLevel(group)}</small>${researchRunning(active)}</div>
+  const strip = `<div class="rsNav" role="group" aria-label="Research skills">
+    <button class="rsArrow" data-a="rsstep" data-v="-1" aria-label="Previous research skill">‹</button>
+    <div class="rsGroups">${RESEARCH_GROUPS.map((skill) => `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${SKILLS[skill].n}</button>`).join('')}</div>
+    <button class="rsArrow" data-a="rsstep" data-v="1" aria-label="Next research skill">›</button>
+  </div>`;
+  return `<section class="rsScreen" data-active-project="${active?.id ?? ''}">
+    <div class="rsToolbar"><h3>Research</h3>${strip}<small>Level ${bestLevel(group)}</small>${researchRunning(active)}</div>
     <div class="rsStage">
       <div class="rsViewport" data-skill="${group}" aria-label="${skillName} research tree, starting at the bottom">
         <div class="rsTree" style="--graph-height:${g.height}px">
@@ -224,14 +258,16 @@ export const researchReady = () => !research().active && RESEARCH.some((r) => re
 
 // Tangentbordet: A/D eller pilarna bläddrar mellan träden när Skills-vyn är öppen.
 export function initTree() {
+  addEventListener('resize', () => keepResearchGroupVisible(document.querySelector('#panel.pcResearch .rsGroups')));
   addEventListener('keydown', (e) => {
     if (e.repeat) return;
     const d = e.code === 'KeyA' || e.code === 'ArrowLeft' ? -1 : e.code === 'KeyD' || e.code === 'ArrowRight' ? 1 : 0;
     if (document.querySelector('#pBody .skview') && d) { skillStep(d); e.stopPropagation(); }
-    else if (e.target.closest?.('.rsGroups') && e.code.startsWith('Arrow')) {
-      const by = RESEARCH_GROUPS.indexOf(e.target.dataset.t);
-      const next = RESEARCH_GROUPS[(by + (d || (e.code === 'ArrowUp' ? -1 : 1)) + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
-      document.querySelector(`.rsGroups [data-t="${next}"]`)?.focus();
+    else if (e.target.closest?.('.rsGroups') && d && e.code.startsWith('Arrow')) {
+      const next = nextResearchGroup(e.target.dataset.t, d);
+      const selector = `.rsGroups [data-t="${next}"]`;
+      document.querySelector(selector)?.click();
+      document.querySelector(selector)?.focus({ preventScroll: true });
       e.preventDefault(); e.stopPropagation();
     }
   }, true);

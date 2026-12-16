@@ -54,7 +54,8 @@ const stationSkill = (s) => SKILL_OF_STATION[s.k];
 export const spiceOf = (f) => (G.stock.spice && G.stock.spice[f]) || 0;
 // Otto 2026-12-14: smaken kommer från det som ligger i trumman. Tom trumma ger osaltade chips, linjen stannar inte.
 // Otto 2026-12-15: flera kryddkar på bänken, det valda (s.data.sel) är det som kryddar.
-export const tubOf = (s) => s.data.tubs[s.data.sel] || { f: null, n: 0 };
+// Bara kryddstationen har kar. Andra stationer (t.ex. skalaren) får ett tomt kar i stället för ett fel.
+export const tubOf = (s) => (s.data.tubs && s.data.tubs[s.data.sel]) || { f: null, n: 0 };
 export const spiceOk = (s) => tubOf(s).n > 0;
 // Karet som en burk hälls i: ett kar med samma smak, annars det valda om det är tomt, annars första tomma.
 // Är alla fulla av andra smaker byts det valda karets krydda (den gamla går tillbaka till hyllan).
@@ -519,7 +520,7 @@ function qAction(s, mode, look, aim) {
       layoutBench(s); return;
     }
     // lägg varan på bänken. Med handverktyg får flera plats innan man börjar veva.
-    if (put && handFor(s) >= 0 && !spiceOk(s) && session.carry.every((it) => !fitsStation(it, s) || reseason(it, s))) return toast('Those chips are unsalted because the drum was empty. Fill the drum first: take a jar from the spice shelf with Q and hold E here.');
+    if (put && s.k === 4 && handFor(s) >= 0 && !spiceOk(s) && session.carry.every((it) => !fitsStation(it, s) || reseason(it, s))) return toast('Those chips are unsalted because the drum was empty. Fill the drum first: take a jar from the spice shelf with Q and hold E here.');
     if (put && handFor(s) >= 0 && (!s.busy || (s.prog === 0 && !s.frying && 1 + s.more.length < toolBatch(s)))) {
       while (handFor(s) >= 0) {
         const it = takeFor(s);

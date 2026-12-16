@@ -218,6 +218,10 @@ export function breakPart(s, part) {
 export const partPrice = (id) => price(Math.round(PARTS[id].price * (effV('ownparts') || 1))); // Next 29: Own spare parts
 export const partsInStock = (id) => G.stock.parts[id] || 0;
 export const incomingParts = (id) => G.orders.filter((o) => o.kind === 'part' && o.part === id).reduce((a, o) => a + o.n, 0);
+// Delar visas och säljs först när de passar en installerad maskin, även innan den behöver lagas.
+export const machinePartUsers = (id) => [...new Set(lines.filter(Boolean).flatMap((l) =>
+  l.st.filter((s) => isAuto(s) && s.d.parts.includes(id)).map((s) => s.d.name)))];
+
 
 // Reparation i två steg medan spelaren håller E: öppna luckan, byt sedan den trasiga delen.
 // Saknas delen i lagret stannar det vid öppen lucka tills en ny del har levererats.
@@ -1719,7 +1723,7 @@ export function act(type, a = {}) {
     }
     case 'buyPart': { // reservdelar beställs styckvis och levereras efter DELIVERY.parts sekunder
       const p = PARTS[a.part], n = a.n || 1;
-      if (!p) return;
+      if (!p || !machinePartUsers(a.part).length) return;
       const cost = partPrice(a.part) * n;
       if (G.money < cost) return;
       spend('parts', cost);

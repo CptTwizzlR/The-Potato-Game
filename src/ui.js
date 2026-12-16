@@ -18,7 +18,7 @@ import { tubItems } from './spicepick.js';
 import { fryItems } from './frypick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
-import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, researchReady, researchClick, researchGo, researchSig, initTree } from './tree.js';
+import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, researchReady, researchClick, researchGo, researchTogglePicker, researchClosePicker, researchCloseDetails, researchSig, initTree } from './tree.js';
 import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, sk, researchById, research, researchRemaining } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
@@ -632,7 +632,7 @@ function tabRnd() {
   return intro('Get better by doing the work. Each level gives a point to spend in that skill\'s own tree. Browse the trees with ◀ ▶, A and D or the arrow keys.') + skillsHTML();
 }
 function tabResearch() {
-  return intro('Projects that teach the whole company something new. Ideas come as you get better at your work.') + researchHTML();
+  return researchHTML();
 }
 
 // ---------- Next 16: marknaden ----------
@@ -762,6 +762,7 @@ function renderOffice() {
   // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
   const key = pcTab + (sub[pcTab] || '');
+  $('panel').classList.toggle('pcResearch', pcTab === 'research');
   const top = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
     `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
@@ -773,18 +774,24 @@ function renderOffice() {
   const set = (n, h) => { if (n._h !== h) { n.innerHTML = h; n._h = h; } };
   set($('pBody').querySelector('.pcTop'), top);
   set($('pBody').querySelector('.pcFoot'), foot);
+  const previousTree = el.querySelector('.rsViewport');
+  const previousSkill = previousTree?.dataset.skill, previousScroll = previousTree?.scrollTop;
+  const focused = document.activeElement, a = focused?.dataset.a, t = focused?.dataset.t ?? '';
+  const keepResearchFocus = pcTab === 'research' && el.contains(focused)
+    && ['rschoose', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
-  else {
-    // Behåll tangentbordsfokus om en vald researchknapp ritas om, även när timern tickar.
-    const focused = document.activeElement;
-    const a = focused?.dataset.a, t = focused?.dataset.t;
-    const keepResearchFocus = pcTab === 'research' && el.contains(focused) && ['rsgroup', 'rsnode', 'research'].includes(a);
-    set(el, body);
-    if (keepResearchFocus && !focused.isConnected) {
-      const replacement = el.querySelector(`[data-a="${a}"][data-t="${t}"]:not(:disabled)`)
-        || el.querySelector(`[data-a="rsnode"][data-t="${t}"]`);
-      replacement?.focus({ preventScroll: true });
-    }
+  else set(el, body);
+  const nextTree = el.querySelector('.rsViewport');
+  // Börja vid roten i ett nytt träd; en tickande timer ska inte flytta kameran i trädet.
+  if (nextTree && nextTree !== previousTree) {
+    nextTree.scrollTop = previousSkill === nextTree.dataset.skill ? previousScroll : nextTree.scrollHeight;
+  }
+  if (keepResearchFocus && !focused.isConnected) {
+    const selector = t ? `[data-a="${a}"][data-t="${t}"]` : `[data-a="${a}"]`;
+    const replacement = el.querySelector(`${selector}:not(:disabled):not([hidden] *)`)
+      || (t && el.querySelector(`[data-a="rsnode"][data-t="${t}"]`))
+      || el.querySelector('[data-a="rschoose"]');
+    replacement?.focus({ preventScroll: true });
   }
 }
 
@@ -841,7 +848,7 @@ export function initUI() {
     if (!b || !s) return;
     const a = b.dataset.a, v = +b.dataset.v;
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
-    if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; }
+    if (a === 'tab') { if (b.dataset.t !== 'research') researchClosePicker(); pcTab = b.dataset.t; confirmReset = false; }
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
@@ -863,6 +870,8 @@ export function initUI() {
     if (a === 'tnode') skillClick(b.dataset.t);
     if (a === 'skstep') skillStep(v);
     if (a === 'skgo') skillGo(v);
+    if (a === 'rschoose') researchTogglePicker();
+    if (a === 'rsclose') researchCloseDetails();
     if (a === 'rsgroup') researchGo(b.dataset.t);
     if (a === 'rsnode') researchClick(b.dataset.t);
     if (a === 'research') act('startResearch', { id: b.dataset.t });

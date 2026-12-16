@@ -102,10 +102,18 @@ const RESEARCH_HINT = {
   vodka: 'What else could the harvest become?',
 };
 let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
-const researchSelections = {};
-export const researchSig = () => [researchGroup, researchSelections[researchGroup], bestLevel(researchGroup)];
-export function researchGo(skill) { if (RESEARCH_GROUPS.includes(skill)) researchGroup = skill; }
-export function researchClick(id) { researchSelections[researchGroup] = id; }
+let researchSelected = null, choosingResearch = false;
+export const researchSig = () => [researchGroup, researchSelected, choosingResearch, bestLevel(researchGroup)];
+export function researchTogglePicker() { choosingResearch = !choosingResearch; }
+export function researchClosePicker() { choosingResearch = false; }
+export function researchGo(skill) {
+  if (!RESEARCH_GROUPS.includes(skill)) return;
+  if (researchGroup !== skill) researchSelected = null;
+  researchGroup = skill;
+  researchClosePicker();
+}
+export function researchClick(id) { researchSelected = id === researchSelected ? null : id; researchClosePicker(); }
+export function researchCloseDetails() { researchSelected = null; }
 
 function researchState(r, current) {
   return hasResearch(r.id) ? 'done' : current === r.id ? 'active' : researchVisible(r) ? 'available' : 'locked';
@@ -115,48 +123,41 @@ function researchStart(r, current) {
   return `<button data-a="research" data-t="${r.id}" ${current || G.money < c ? 'disabled' : ''}>Start · ${money(c)} · ${researchDurationLabel(r)}</button>`;
 }
 
-function researchSelection(nodes, status) {
-  return nodes.find((r) => r.id === researchSelections[researchGroup]) || nodes.find((r) => status(r) === 'active')
-    || nodes.find((r) => status(r) === 'available') || nodes.find((r) => status(r) === 'locked') || nodes[0];
-}
-function researchNodeHTML(r, st, sel, style = '') {
-  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: `${SKILLS[r.skill].n} level ${r.lvl}` }[st];
-  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}" data-a="rsnode" data-t="${r.id}"${style}><b>${st === 'locked' ? '???' : esc(r.n)}</b><small>${tag}</small></button>`;
+const graphPoint = (p, h) => `style="--gx:${p.x / 10}%;--gy:${100 * p.y / h}%"`;
+function researchNodeHTML(r, st, p, h) {
+  const sel = r.id === researchSelected;
+  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: `Level ${r.lvl}` }[st];
+  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}" data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}><b>${st === 'locked' ? '???' : esc(r.n)}</b><small>${tag}</small></button>`;
 }
 function researchDetailsHTML(r, st, current) {
   const details = st !== 'locked'
     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
-    : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="dim">Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.</p>`;
+    : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.</p>`;
   const cta = st === 'available' ? researchStart(r, current)
     : st === 'active' ? '<span class="ok">Research in progress</span>'
     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';
-  return `<div class="tinfo rsDetails">${details}${cta}</div>`;
+  return `<section class="rsDetails${st === 'locked' ? ' mystery' : ''}" aria-label="Selected node"><div class="rsDetailHead"><small>Selected node</small><button aria-label="Close node details" data-a="rsclose" data-t="${r.id}">×</button></div>${details}${cta}</section>`;
 }
-function researchTreeRoot(skill) {
-  return `<div class="rsNode rsRoot"><b>${SKILLS[skill].n}</b><small>Start</small></div>`;
+function researchTreeRoot(skill, p, h) {
+  return `<div class="rsNode rsRoot" ${graphPoint(p, h)}><b>${SKILLS[skill].n}</b><small>Start</small></div>`;
 }
-function slicingResearchHTML(projects, current, status) {
-  const nodes = projects.filter((r) => researchNodeExposed(r)), selected = researchSelection(nodes, status);
-  const root = { x: 50, y: 83 };
-  const pos = (r) => {
-    const n = SLICING_RESEARCH[r.id];
-    return { x: n.column ? 76 : 24, y: n.parent ? 17 : 51 };
-  };
-  const paths = nodes.map((r) => {
-    const parent = SLICING_RESEARCH[r.id].parent, from = parent ? pos(researchById(parent)) : root, to = pos(r);
-    const mid = (from.y + to.y) / 2;
-    return `<path class="${status(r)}" d="M${from.x} ${from.y} C${from.x} ${mid}, ${to.x} ${mid}, ${to.x} ${to.y}"/>`;
-  }).join('');
-  const buttons = nodes.map((r) => researchNodeHTML(r, status(r), r === selected,
-    ` style="grid-column:${SLICING_RESEARCH[r.id].column ? 3 : 1};grid-row:${pos(r).y === 17 ? 1 : 2}"`)).join('');
-  return `<div class="rsTreeView"><div class="rsBoard"><div class="rsBranches"><span>Products</span><span>Cuts</span></div>
-    <div class="rsTree" role="group" aria-label="Slicing research tree, starting at the bottom">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
-      ${researchTreeRoot('slice')}${buttons}
-    </div></div>${researchDetailsHTML(selected, status(selected), current)}</div>`;
+const edge = (d, state = '') => `<path class="${state}" d="${d}"/>`;
+function slicingLayout(projects, status) {
+  const height = 336, root = { x: 410, y: 284 }, joint = { x: 410, y: 226 };
+  const nodes = projects.filter((r) => researchNodeExposed(r));
+  const pos = (r) => ({ x: SLICING_RESEARCH[r.id].column ? 565 : 225, y: SLICING_RESEARCH[r.id].parent ? 66 : 155 });
+  const strongest = nodes.some((r) => status(r) !== 'locked') ? 'available' : 'locked';
+  const lines = edge(`M${root.x},${root.y} V${joint.y}`, strongest) + nodes.map((r) => {
+    const p = pos(r), parent = SLICING_RESEARCH[r.id].parent;
+    if (parent) { const from = pos(researchById(parent)); return edge(`M${from.x},${from.y} V${p.y}`, status(r)); }
+    const toward = Math.sign(p.x - joint.x);
+    return edge(`M${joint.x},${joint.y} H${p.x - toward * 28} Q${p.x},${joint.y} ${p.x},${joint.y - 12} V${p.y}`, status(r));
+  }).join('') + `<circle class="rsJoint" cx="${joint.x}" cy="${joint.y}" r="5"/>`;
+  const legend = [{ n: 'Products', x: 225, y: 110 }, { n: 'Cuts', x: 565, y: 20 }];
+  return { height, root, nodes, pos, lines, legend };
 }
-function levelResearchHTML(skill, projects, current, status) {
-  // Visa bara närmaste dolda nivå. Det är en presentationsregel, inte ett krav på att köpa projekt i ordning.
+function levelResearchLayout(projects, status) {
+  // Bara närmaste dolda nivå visas. Förgreningarna är läsvägar, inte köpkrav.
   const nextLevel = Math.min(...projects.filter((r) => status(r) === 'locked').map((r) => r.lvl));
   const tiers = new Map();
   for (const r of projects) {
@@ -165,32 +166,58 @@ function levelResearchHTML(skill, projects, current, status) {
     tiers.get(r.lvl).push(r);
   }
   const rows = [...tiers.entries()].sort(([a], [b]) => a - b).map(([, nodes]) => nodes);
-  const selected = researchSelection(rows.flat(), status);
-  return `<p class="dim rsGuide">Revealed ideas can be researched in any order.</p>
-    <div class="rsTreeView rsLevelView"><div class="rsBoard rsLevels" role="group" aria-label="${SKILLS[skill].n} research tree, starting at the bottom">
-      <div class="rsTier">${researchTreeRoot(skill)}</div>
-      ${rows.map((nodes) => `<div class="rsTier">${nodes.map((r) => researchNodeHTML(r, status(r), r === selected)).join('')}</div>`).join('')}
-    </div>${researchDetailsHTML(selected, status(selected), current)}</div>`;
-}
-
-export function researchHTML() {
-  const act0 = research().active, group = researchGroup, skillName = SKILLS[group].n;
-  const projects = RESEARCH.filter((r) => r.skill === group), status = (r) => researchState(r, act0?.id);
-  let h = '<h3>Research</h3><p class="dim">Pick a skill to discover what your factory can learn. Research costs money and takes time. One project at a time.</p>';
-  h += '<div class="seg rsGroups" role="group" aria-label="Research skills">' + RESEARCH_GROUPS.map((skill) => {
-    const label = SKILLS[skill].n;
-    return `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${label}</button>`;
-  }).join('') + '</div>';
-  const active = act0 && researchById(act0.id);
-  if (active) {
-    const r = active, left = Math.max(0, researchRemaining(act0)), short = act0.endMs != null;
-    const tot = short ? r.seconds : r.days * DAY_LENGTH;
-    const eta = short ? `${Math.ceil(left)} sec` : left >= DAY_LENGTH ? `${(left / DAY_LENGTH).toFixed(1)} days` : `${Math.ceil(left / 60)} min`;
-    h += `<div class="tinfo"><h4>In progress: ${esc(r.n)}</h4><p class="dim">${esc(r.d)}</p><div class="pb"><i style="width:${Math.round((1 - left / tot) * 100)}%"></i></div><small class="dim">Ready in about ${eta}</small></div>`;
+  const height = Math.max(328, 118 + rows.length * 82), root = { x: 410, y: height - 46 }, posMap = new Map();
+  for (const [i, row] of rows.entries()) {
+    const y = rows.length === 1 ? 108 : height - 140 - i * 82;
+    for (const [j, r] of row.entries()) {
+      const x = rows.length === 1 && row.length === 1 ? root.x
+        : row.length === 1 ? (i % 2 ? 555 : 235)
+        : 235 + 320 * j / Math.max(1, row.length - 1);
+      posMap.set(r.id, { x, y });
+    }
   }
-  h += `<h4 class="rsTitle">${skillName} research <small>Level ${bestLevel(group)}</small></h4>`;
-  h += group === 'slice' ? slicingResearchHTML(projects, act0?.id, status) : levelResearchHTML(group, projects, act0?.id, status);
-  return h;
+  const nodes = rows.flat(), pos = (r) => posMap.get(r.id);
+  if (nodes.length === 1) {
+    return { height, root, nodes, pos, lines: edge(`M${root.x},${root.y} V${pos(nodes[0]).y}`, status(nodes[0])), legend: [] };
+  }
+  const top = Math.min(...nodes.map((r) => pos(r).y));
+  const lines = edge(`M${root.x},${root.y} V${top}`, 'spine') + nodes.map((r) => {
+    const p = pos(r);
+    return edge(`M${root.x},${p.y} H${p.x}`, status(r)) + `<circle class="rsJoint" cx="${root.x}" cy="${p.y}" r="4"/>`;
+  }).join('');
+  return { height, root, nodes, pos, lines, legend: [] };
+}
+function researchRunning(active) {
+  const r = active && researchById(active.id);
+  if (!r) return '<span class="rsIdle">No active project</span>';
+  const left = Math.max(0, researchRemaining(active)), short = active.endMs != null;
+  const total = short ? r.seconds : r.days * DAY_LENGTH;
+  const progress = Math.max(0, Math.min(100, Math.round((1 - left / total) * 100)));
+  const eta = short ? `${Math.ceil(left)} sec` : left >= DAY_LENGTH ? `${(left / DAY_LENGTH).toFixed(1)} days` : `${Math.ceil(left / 60)} min`;
+  return `<div class="rsRunning"><span>${esc(r.n)}</span><small>Ready in ${eta}</small><div class="pb" role="progressbar" aria-label="Research progress" aria-valuenow="${progress}"><i style="width:${progress}%"></i></div></div>`;
+}
+export function researchHTML() {
+  const active = research().active, group = researchGroup, skillName = SKILLS[group].n;
+  const projects = RESEARCH.filter((r) => r.skill === group), status = (r) => researchState(r, active?.id);
+  const g = group === 'slice' ? slicingLayout(projects, status) : levelResearchLayout(projects, status);
+  const selected = g.nodes.find((r) => r.id === researchSelected);
+  const picker = `<div class="rsPicker"><button data-a="rschoose" aria-label="Choose research skill: ${skillName}" aria-expanded="${choosingResearch}" aria-controls="rs-skills">${skillName}<span aria-hidden="true">⌄</span></button>
+    <div id="rs-skills" class="rsGroups" role="group" aria-label="Research skills"${choosingResearch ? '' : ' hidden'}>${RESEARCH_GROUPS.map((skill) => `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${SKILLS[skill].n}</button>`).join('')}</div></div>`;
+  return `<section class="rsScreen">
+    <div class="rsToolbar"><h3>Research</h3>${picker}<small>Level ${bestLevel(group)}</small>${researchRunning(active)}</div>
+    <div class="rsStage">
+      <div class="rsViewport" data-skill="${group}" aria-label="${skillName} research tree, starting at the bottom">
+        <div class="rsTree" style="--graph-height:${g.height}px">
+          <svg viewBox="0 0 1000 ${g.height}" preserveAspectRatio="none" aria-hidden="true">${g.lines}</svg>
+          ${g.legend.map((label) => `<b class="rsBranchLabel" ${graphPoint(label, g.height)}>${label.n}</b>`).join('')}
+          ${researchTreeRoot(group, g.root, g.height)}
+          ${g.nodes.map((r) => researchNodeHTML(r, status(r), g.pos(r), g.height)).join('')}
+        </div>
+      </div>
+      ${selected ? researchDetailsHTML(selected, status(selected), active?.id) : ''}
+    </div>
+    <small class="rsHelp">Select a node for details${group === 'slice' ? '' : ' · Revealed ideas can be researched in any order'}</small>
+  </section>`;
 }
 // Finns det ett projekt man kan starta nu? (för fliken)
 export const researchReady = () => !research().active && RESEARCH.some((r) => researchVisible(r) && !hasResearch(r.id) && G.money >= price(r.price));
@@ -198,12 +225,12 @@ export const researchReady = () => !research().active && RESEARCH.some((r) => re
 // Tangentbordet: A/D eller pilarna bläddrar mellan träden när Skills-vyn är öppen.
 export function initTree() {
   addEventListener('keydown', (e) => {
+    if (e.repeat) return;
     const d = e.code === 'KeyA' || e.code === 'ArrowLeft' ? -1 : e.code === 'KeyD' || e.code === 'ArrowRight' ? 1 : 0;
-    if (!d || e.repeat) return;
-    if (document.querySelector('#pBody .skview')) { skillStep(d); e.stopPropagation(); }
-    else if (e.target.closest?.('.rsGroups') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+    if (document.querySelector('#pBody .skview') && d) { skillStep(d); e.stopPropagation(); }
+    else if (e.target.closest?.('.rsGroups') && e.code.startsWith('Arrow')) {
       const by = RESEARCH_GROUPS.indexOf(e.target.dataset.t);
-      const next = RESEARCH_GROUPS[(by + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
+      const next = RESEARCH_GROUPS[(by + (d || (e.code === 'ArrowUp' ? -1 : 1)) + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
       document.querySelector(`.rsGroups [data-t="${next}"]`)?.focus();
       e.preventDefault(); e.stopPropagation();
     }

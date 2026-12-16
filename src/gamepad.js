@@ -12,7 +12,7 @@ import { treePad, treeFocus } from './tree.js';
 // 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
 const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
 // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
-// ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L1 tar eller lägger det man tittar på.
+// ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L2 plockar upp och lägger ned (som Q).
 const GAME_KEYS = { r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
 
 export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
@@ -185,8 +185,7 @@ export function pollGamepad(dt) {
       pad.mx = lx; pad.mz = -ly;
       pad.run = now.l3; // L3 springer
       const inv = PAD.invertY ? -1 : 1;
-      // L1 plockar upp eller lägger ned det man tittar på (Otto). Håll R1 och rör höger spak för att svänga kameran i tredjeperson.
-      if (down.l1) { key('keydown', 'PadDrop'); key('keyup', 'PadDrop'); }
+      // L2 plockar upp och lägger ned som Q (Otto 2026-12-16). Håll R1 och rör höger spak för att svänga kameran i tredjeperson.
       if (down.left || down.right) { const c = down.right ? 'PadNext' : 'PadPrev'; key('keydown', c); key('keyup', c); } // d-paden ◀ ▶ stegar mellan valen vid stationen (snitt, krydda), Otto
       orbit.pad = now.r1 && session.mode === 'tp';
       if (orbit.pad) { // R1 + höger spak: kameran svänger runt figuren i tredjeperson, figuren står kvar (Otto)
@@ -204,14 +203,12 @@ export function pollGamepad(dt) {
 
 // Knappsymboler: DualSense när kontrollen används, annars tangenter.
 const GLYPH = {
-  D: '<i class="ps l1">L1</i>',
   E: '<i class="ps r2">R2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps l2">L2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
 };
 export function glyphs(html) {
   if (!pad.active || !html) return html;
   return html
     .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
-    .replace(/<b>Q<\/b> (pick up the|put the [^<]* on the floor)/g, (m, v) => `<b>${GLYPH.D}</b> ${v}`) // golvet, det man tittar på, är L1
     .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
     .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>') // stegningen vid stationerna
     .replace(/<b>1<\/b> and <b>2<\/b>/g, '<i class="ps">◀</i> and <i class="ps">▶</i>')

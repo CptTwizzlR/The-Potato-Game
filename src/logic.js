@@ -517,7 +517,7 @@ export function restoreWorld() {
   if (!POT.ready) potatoesLoaded.then(() => { if (POT.ready) for (const it of made) if (it.stage < 2) { const v = it.g.visible, pos = it.g.position.clone(); setStage(it, it.stage); it.g.visible = v; it.g.position.copy(pos); } });
 }
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
-// mode: 'station' (L2) sköter stationerna som förut, 'look' (L1) plockar upp eller lägger ned exakt där man tittar.
+// mode: 'station' sköter bara stationerna, 'look' plockar upp eller lägger ned exakt där man tittar (används inte av knapparna sedan 2026-12-16).
 // Utan mode (Q) gör det som passar. look = föremålet på golvet som spelaren tittar på, aim = punkten på golvet (player.js).
 // ---------- lasthyllan (Otto 2026-12-14) ----------
 // Påsarna på hyllan sparas i G.lines[i].shelf som { rid, q, fl } och syns som påsar på hyllplanen.

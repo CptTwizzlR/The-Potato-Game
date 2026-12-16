@@ -1,5 +1,5 @@
 // Kunder vid skjulet (Otto 2026-12-15, lanthandel 2026-12-16): folk kommer in genom lastporten, plockar påsar ur chipshyllan och betalar vid disken.
-// påsar direkt. Bättre kvalitet ger tätare kunder (walkinGap), och nattetid kommer färre (walkinRush). Kön är bara körtid (line.cust), inte sparad;
+// Bättre kvalitet ger tätare kunder (walkinGap), och nattetid kommer färre (walkinRush). Kön är bara körtid (line.cust), inte sparad;
 // köp och betalning går via act('walkinTake'/'walkinReturn') och kassan (act('work')) så att spelstatusen bara ändras i logic.js.
 import * as THREE from 'three';
 import { scene, M, box, mesh } from './engine.js';

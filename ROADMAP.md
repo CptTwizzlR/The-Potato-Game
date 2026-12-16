@@ -360,14 +360,14 @@ Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verk
 
 ### Next 29 – Skill tree med en flik per färdighet
 Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptlinjerna korsar allt. Dela upp det så att man ser ett träd i taget, ett per färdighet i den ordning potatisen går genom fabriken. Inspiration (Otto): hur Skyrim visar sina skills, ett träd per färdighet som man bläddrar mellan i sidled. Bara upplägget lånas, stilen är spelets egen (Potatozons gröna terminal).
-- [ ] Färdigheterna ligger i en rad i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming, sist Recipes. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1), och grannträden syns svagt i kanterna så man ser att det finns mer åt båda håll.
+- [ ] Färdigheterna ligger i en rad i linjens ordning: Washing, Peeling, Slicing, Frying, Seasoning, Bagging, Selling, Repairing, Farming. Man bläddrar i sidled (pilar, A/D, styrkorset eller L1/R1), och grannträden syns svagt i kanterna så man ser att det finns mer åt båda håll.
 - [ ] Det valda trädet visas stort i mitten, uppifrån och ned från roten, och får plats utan zoom. Noderna är små ikoner/punkter förbundna med linjer, som en ritning eller ett kretskort, inte rutor med text.
 - [ ] Under trädet: färdighetens namn, nivå och XP-stapel mot nästa nivå, och en siffra för hur många noder som kan låsas upp nu.
 - [ ] Vald nod visar namn, vad den gör och vad den kostar i en panel bredvid trädet. Första klicket väljer, andra låser upp, som i dag.
 - [ ] Potatissorterna ligger under Washing (där potatisen kommer in), produkterna under sin färdighet (Frozen fries under Slicing, Potato vodka under Frying).
-- [ ] Recipes är sista sidan: upptäckterna som en kokbok med kort i ett rutnät, ??? för okända, i stället för streckade linjer i trädet.
+- [ ] Recept är ingen färdighet (Otto) och ligger inte i trädet: de streckade receptnoderna tas bort ur R&D, och upptäckterna (??? för okända) visas i receptboken under Production som redan finns.
 - [ ] Ordningen och nodernas placering i `config.js` (TREE_MAP per färdighet).
-- **Klart när:** R&D visar ett träd i taget, man bläddrar i sidled mellan färdigheterna i linjens ordning, varje träd syns utan receptlinjer och utan zoom, och recepten finns på en egen Recipes-sida.
+- **Klart när:** R&D visar ett träd i taget, man bläddrar i sidled mellan färdigheterna i linjens ordning, varje träd syns utan receptlinjer och utan zoom, och recepten finns bara i receptboken under Production.
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.

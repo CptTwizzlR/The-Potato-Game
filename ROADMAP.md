@@ -365,7 +365,7 @@ Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptli
 - [ ] Under trädet: färdighetens namn, nivå och XP-stapel mot nästa nivå, och en siffra för hur många noder som kan låsas upp nu.
 - [ ] Vald nod visar namn, vad den gör och vad den kostar i en panel bredvid trädet. Första klicket väljer, andra låser upp, som i dag.
 - [ ] Potatissorterna ligger under Washing (där potatisen kommer in), produkterna under sin färdighet (Frozen fries under Slicing, Potato vodka under Frying).
-- [ ] Recept är ingen färdighet (Otto) och ligger inte i trädet: de streckade receptnoderna tas bort ur R&D, och upptäckterna (??? för okända) visas i receptboken under Production som redan finns.
+- [ ] Recept är ingen färdighet (Otto) och ligger inte i trädet: de streckade receptnoderna tas bort ur R&D, och upptäckterna (??? för okända) visas i receptboken, som flyttar från R&D (där den ligger under trädet i dag) till en egen del under Production.
 - [ ] Ordningen och nodernas placering i `config.js` (TREE_MAP per färdighet).
 - **Klart när:** R&D visar ett träd i taget, man bläddrar i sidled mellan färdigheterna i linjens ordning, varje träd syns utan receptlinjer och utan zoom, och recepten finns bara i receptboken under Production.
 

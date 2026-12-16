@@ -8,11 +8,11 @@
 import * as THREE from 'three';
 import { M, box, cyl, mat } from './engine.js';
 import { FLAVORS, CONSUME } from './config.js';
-import { aimedSeasoning, SEASON_TUBS } from './seasonfx.js';
+import { aimedSeasoning, SEASON_TUBS, TUB_GAP } from './seasonfx.js';
 import { emit, pm } from './particles.js';
 import { makeBoard, drawTubNote, makePhos, phosStand, drawPhos } from './pickboard.js';
 
-const EMPTY_C = 0x8a8f96, GAP = 0.18;
+const EMPTY_C = 0x8a8f96;
 
 function makeTub(i, g) {
   const t = new THREE.Group(); g.add(t);
@@ -25,7 +25,7 @@ function makeTub(i, g) {
   // whiteboardlappen lutar mot karets framsida
   const note = makeBoard(0.16, 0.1, 224, false);
   note.g.position.set(0, 0, 0.1); note.face.rotation.x = -0.36; t.add(note.g);
-  t.position.x = i * GAP;
+  t.position.x = i * TUB_GAP;
   return { g: t, heap, heapM, note, key: '', lift: 0 };
 }
 
@@ -33,7 +33,7 @@ export function buildSpiceDisplay(s) {
   const g = new THREE.Group();
   const n = s.data.tubs.length;
   // maskinens display på en stolpe till höger om karen (bara när en maskin är köpt)
-  const mid = ((n - 1) * GAP) / 2;
+  const mid = ((n - 1) * TUB_GAP) / 2;
   const sign = makePhos(0.4, 0.22);
   sign.g.position.set(mid, 0.46, -0.06); phosStand(sign, 0.46); g.add(sign.g);
   const tubs = s.data.tubs.map((x, i) => makeTub(i, g));
@@ -83,7 +83,13 @@ export function updateSpiceDisplay(s, auto, show, pour, pf, pi, now, dt) {
     d.auto = auto; d.manual = manual;
     // handbänken: bakre högra delen. Maskinen: på golvet framför, till höger.
     if (auto) { d.g.position.set(1.45, 0, 1.7); d.g.scale.setScalar(1.8); }
-    else { d.g.position.set(manual ? SEASON_TUBS.x : 0.3, manual ? SEASON_TUBS.y : 0.93, manual ? SEASON_TUBS.z : 0.8); d.g.scale.setScalar(1); }
+    else if (manual) {
+      d.g.position.set(SEASON_TUBS.x, SEASON_TUBS.y, SEASON_TUBS.z);
+      d.g.scale.set(SEASON_TUBS.sx, SEASON_TUBS.sy, SEASON_TUBS.sz);
+      // Burken behåller normal storlek ovanför de större karen.
+      d.jar.scale.set(1/SEASON_TUBS.sx,1/SEASON_TUBS.sy,1/SEASON_TUBS.sz);
+    } else { d.g.position.set(0.3, 0.93, 0.8); d.g.scale.setScalar(1); }
+    if (!manual) d.jar.scale.setScalar(1);
   }
   // burken tippas över karet och kryddan rinner ned
   d.jar.visible = pour !== null;

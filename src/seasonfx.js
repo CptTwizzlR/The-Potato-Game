@@ -8,7 +8,8 @@ import { emit, pm } from './particles.js';
 
 const DRUM = { x: -0.13, z: 1.11, top: 1.16, floor: 1.01 };
 const OUT = { x: 0.52, z: 1.10, y: 0.94, w: 0.44, d: 0.64 };
-export const SEASON_TUBS = { x: -0.67, y: 0.94, z: 0.71 };
+export const TUB_GAP = 0.18;
+export const SEASON_TUBS = { x: -0.69, y: 0.948, z: 1.53, sx: 1.22, sy: 1.30, sz: 1.5 };
 const variants = [
   { n: TOOLS.krydd.batch, r: 0.255, orbit: 0.137 },
   { n: TOOLS.krydd.up[0].batch, r: 0.34, orbit: 0.225 },
@@ -19,7 +20,11 @@ const world = (s, x, y, z) => [s.x + x, y, s.z + z];
 export const seasonWorkArea = (s) => s.data.tool
   ? { part: 'work', xyz: world(s, DRUM.x, DRUM.top, DRUM.z), w: spec(s).r * 1.78, d: spec(s).r * 1.65 }
   : { part: 'work', xyz: world(s, -0.20, 1.025, 1.05), w: 0.46, d: 0.40 };
-export const seasonRefillArea = (s) => ({ part: 'refill', xyz: world(s, SEASON_TUBS.x + 0.18, 1.02, SEASON_TUBS.z), w: 0.54, d: 0.16 });
+export const seasonTubAt = (part) => /^refill[0-2]$/.test(part ?? '') ? Number(part.slice(-1)) : null;
+export const seasonRefillAreas = (s) => s.data.tubs.map((_, i) => ({
+  part: `refill${i}`, xyz: world(s, SEASON_TUBS.x + i * TUB_GAP * SEASON_TUBS.sx, SEASON_TUBS.y + .075 * SEASON_TUBS.sy, SEASON_TUBS.z),
+  w: .17 * SEASON_TUBS.sx, d: .13 * SEASON_TUBS.sz,
+}));
 export const seasonOutArea = (s) => ({ part: 'out', xyz: world(s, OUT.x, OUT.y, OUT.z), w: OUT.w, d: OUT.d });
 export const seasonOutSpot = (s, i) => world(s, OUT.x + (i % 2 - 0.5) * 0.207, OUT.y, OUT.z + (Math.floor(i / 2) - 1) * 0.202);
 export const seasonSlot = (s, i, turn = 0, hop = 0) => {
@@ -59,8 +64,13 @@ function buildSeasonDrum(p, v) {
 }
 export function buildSeasonWorkspace(s) {
   const p=s.mp, workspace=new THREE.Group(), out=new THREE.Group();
-  box(.57,.03,.20,frame,-.49,.922,.71,workspace);
-  label('REFILL','#b6ddff',-.49,.973,.60,workspace);
+  const tubMid = SEASON_TUBS.x + TUB_GAP * SEASON_TUBS.sx;
+  box(.67,.034,.30,steel,tubMid,SEASON_TUBS.y-.017,1.50,workspace);
+  for (const x of [tubMid-.245,tubMid+.245]) {
+    const brace = box(.045,.047,.31,frame,x,.899,1.46,workspace);
+    brace.rotation.x = -.12;
+  }
+  label('REFILL TUBS','#b6ddff',tubMid,.882,1.663,workspace);
   box(OUT.w,.028,OUT.d,steel,OUT.x,OUT.y-.014,OUT.z,out);
   for(const sign of [-1,1]) box(.015,.05,OUT.d,frame,OUT.x+sign*OUT.w/2,OUT.y+.018,OUT.z,out);
   box(OUT.w,.045,.02,frame,OUT.x,OUT.y+.016,OUT.z+OUT.d/2,out);

@@ -17,7 +17,7 @@ import { emit, pm } from './particles.js';
 import { leverExit, leverPan } from './benchfx.js';
 import { CHECK_IN, CHECK_SCALE, CHECK_OUT, BAG_OUT, SHOP_STOCK_DX } from './handstations.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
-import { aimedSeasoning, seasonWorkArea, seasonRefillArea, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
+import { aimedSeasoning, seasonWorkArea, seasonRefillAreas, seasonTubAt, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
@@ -94,10 +94,14 @@ export function pickTub(s, i) {
 // Burken man bär sparas på spelaren, så att den finns kvar efter omladdning.
 export const jarOf = () => me().jar || null;
 // Vilken krydda påfyllningen tar: den i burken man bär, om trumman inte redan är full av den.
-export function refillFlavor(s) {
+// Handbänken fyller det kar man siktar på. Äldre automatiska flöden väljer som förut.
+function refillTubIndex(s, f, tubIndex) {
+  return aimedSeasoning(s) && Number.isInteger(tubIndex) && s.data.tubs[tubIndex] ? tubIndex : pourTub(s, f);
+}
+export function refillFlavor(s, tubIndex = null) {
   const j = jarOf();
   if (!j || j.n <= 0) return null;
-  const h = s.data.tubs[pourTub(s, j.f)];
+  const h = s.data.tubs[refillTubIndex(s, j.f, tubIndex)];
   return h.f !== j.f || h.n < CONSUME.hopper ? j.f : null;
 }
 // Den krydda man borde hämta till en linje: linjens valda smak om den finns på hyllan, annars den man har mest av.
@@ -178,28 +182,33 @@ export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) 
 export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
 export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
-export function serviceKind(s, atRefill = false) {
+export function serviceKind(s, tubIndex = null) {
   if (!s || s.k === undefined || s.frying) return null;
-  if (s.busy && !isAuto(s) && !(atRefill && aimedSeasoning(s) && !s.prog)) return null; // ladda kar före bearbetning, även med chips i skålen
+  if (s.busy && !isAuto(s) && !(tubIndex !== null && aimedSeasoning(s) && !s.prog)) return null; // ladda kar före bearbetning, även med chips i skålen
   if (s.k === 4 && productOf(s.line.i) !== 'chips') return null; // Next 26: frysen och pannan har ingen krydda
   if (s.k === 3 && productOf(s.line.i) === 'vodka') return null; // jäskaret har ingen olja
-  if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
+  if (s.k === 4) return refillFlavor(s, tubIndex) === null ? null : 'refill'; // Next 24: bara med en burk i handen
   if (s.k === 3 && s.data.oil > 0.15) {
     if (G.stock.oil > 0) return 'oil';
     if (G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters) return 'filter';
   }
   return null;
 }
-function service(s, dt, atRefill = false) {
-  const kind = serviceKind(s, atRefill);
-  if (!kind) { s.svc = 0; return; }
+function service(s, dt, tubIndex = null) {
+  const kind = serviceKind(s, tubIndex);
+  if (!kind) { s.svc = 0; s.svcTub = null; s.svcFlavor = null; return; }
+  if (kind === 'refill') {
+    const f = jarOf().f, i = refillTubIndex(s, f, tubIndex);
+    if (s.svcTub !== i || s.svcFlavor !== f) s.svc = 0;
+    s.svcTub = i; s.svcFlavor = f;
+  }
   s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
   P.stamp = P.stamp || 0.25;
   s.svc = (s.svc || 0) + (dt * workSpeed()) / (kind === 'refill' ? CONSUME.refillHold : CONSUME.serviceHold);
   if (s.svc < 1) return;
   s.svc = 0;
   if (kind === 'refill') {
-    const j = jarOf(), f = j.f, i = pourTub(s, f), h = s.data.tubs[i];
+    const j = jarOf(), f = j.f, i = s.svcTub, h = s.data.tubs[i];
     const back = h.f !== f && h.n ? h.n : 0, old = h.f;
     if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka på hyllan
     const n = Math.min(CONSUME.hopper - h.n, j.n);
@@ -696,7 +705,7 @@ export function benchAimAreas(s) {
   if (aimedShop(s)) return shopAreas(s);
   if (aimedFrying(s)) return fryingAreas(s);
   if (aimedSeasoning(s)) {
-    const a = [seasonWorkArea(s), seasonRefillArea(s), surfLv(s, 'out') ? aimSurface(s, 'out') : seasonOutArea(s)];
+    const a = [seasonWorkArea(s), ...seasonRefillAreas(s), surfLv(s, 'out') ? aimSurface(s, 'out') : seasonOutArea(s)];
     if (inCap(s)) a.push(aimSurface(s, 'in'));
     return a;
   }
@@ -877,7 +886,7 @@ function aimedBenchQ(s, part) {
   const peel = aimedPeeling(s), season = aimedSeasoning(s);
   const crop = season ? 'a portion of fried chips' : peel ? 'a potato' : 'a peeled potato';
   const crops = season ? 'fried chips' : peel ? 'potatoes' : 'peeled potatoes';
-  if (season && part === 'refill') return toast(jarOf() ? 'Hold E at REFILL to pour the jar.' : 'At the spice shelf, aim at a jar and press Q. Then hold E here.');
+  if (season && seasonTubAt(part) !== null) return toast(jarOf() ? 'Hold E while aiming at this tub to pour the jar.' : 'At the spice shelf, aim at a jar and press Q. Then hold E at the tub you want to fill.');
   if (part === 'out') {
     const n = isAuto(s) ? s.out.length : season ? seasonedReady(s) : peel ? peeledReady(s) : outCount(s);
     if (!n) return toast(season ? 'No portions to collect yet.' : peel
@@ -2013,7 +2022,7 @@ export function act(type, a = {}) {
     case 'deliver': deliver(); break;
     case 'pickParcels': pickParcels(); break;
     case 'repair': repairStep(s, a.dt); break;
-    case 'service': service(s, a.dt, !!a.atRefill); break;
+    case 'service': service(s, a.dt, a.refillTub ?? null); break;
     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
       const it = a.item, f = +a.f || 0;
       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;

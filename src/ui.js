@@ -5,7 +5,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
+import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -70,7 +70,7 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
-const TABS = [['order', 'Ordering'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sales', 'Sales'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances']];
+const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances']];
 let pcTab = 'order';
 const sub = { order: 'use', sales: 'daily' }; // underflikar
 const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}">${n}</button>`).join('')}</div>`;
@@ -128,7 +128,7 @@ function tabOrder() {
   let h = intro('The Potatozon shop. Potatoes go straight to storage, everything else arrives as a parcel at the office (pick it up with Q).');
   h += subTabs('order', [['use', 'Supplies'], ['keep', 'Equipment'], ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`]]);
   if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
-  if (sub.order === 'use') return h + potatoSection() + suppliesTable() + `<h3>Spare parts</h3><p class="dim">Delivered about ${DELIVERY.parts} seconds after you order. A broken machine stands still until you open the hatch and fit a new part.</p>` + partsTable() + seedBuy();
+  if (sub.order === 'use') return h + potatoSection() + suppliesTable() + partsTable() + seedBuy();
   // utrustning man behåller
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
   h += equipTable() + storageUnits() + toolShop() + surfShop() + lineShop();
@@ -165,7 +165,6 @@ function partsNeeded() {
   for (const l of lines) if (l) for (const s of l.st) if (s.broken && s.part) need[s.part] = (need[s.part] || 0) + 1;
   return need;
 }
-const usedIn = (id) => [...new Set(lines.filter(Boolean).flatMap((l) => l.st.filter((s) => s.data.tier && s.d.parts.includes(id)).map((s) => s.d.name)))];
 
 // Next 15: krydda till kryddtrumman, olja och filter till fritösen.
 function suppliesTable() {
@@ -181,10 +180,12 @@ function suppliesTable() {
 
 function partsTable() {
   const need = partsNeeded();
-  const ids = Object.keys(PARTS).sort((a, b) => (need[b] || 0) - (need[a] || 0) || (usedIn(b).length > 0) - (usedIn(a).length > 0));
-  return shop(ids.map((id) => {
-    const p = PARTS[id], c = price(p.price), u = usedIn(id);
-    return card('part:' + id, p.n, u.length ? 'Fits ' + u.join(', ') : 'Not used by your machines yet', `<button data-a="part" data-p="${id}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`,
+  const compatible = Object.keys(PARTS).map((id) => [id, machinePartUsers(id)]).filter(([, u]) => u.length)
+    .sort(([a], [b]) => (need[b] || 0) - (need[a] || 0));
+  if (!compatible.length) return '';
+  return `<h3>Spare parts</h3><p class="dim">For machines you have installed. Order ahead so a breakdown doesn't stop the line. Delivery in about ${DELIVERY.parts} seconds.</p>` + shop(compatible.map(([id, u]) => {
+    const p = PARTS[id], c = partPrice(id);
+    return card('part:' + id, p.n, 'Fits ' + u.join(', '), `<button data-a="part" data-p="${id}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`,
       need[id] ? `Needed by ${need[id]}` : '', `${partsInStock(id)} in storage${incomingParts(id) ? ` · ${incomingParts(id)} on the way` : ''}`, need[id] ? 'hot' : '');
   }));
 }
@@ -745,7 +746,7 @@ function renderOffice() {
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
   const key = pcTab + (sub[pcTab] || '');
   const top = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
-    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}">${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
   let el = $('pBody').querySelector('.pcBody');
   if (!el) {

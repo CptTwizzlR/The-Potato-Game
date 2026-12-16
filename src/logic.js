@@ -4,7 +4,7 @@ import { scene, rnd, M } from './engine.js';
 import { G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
 import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, SALES, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
-import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, research } from './skills.js';
+import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, research, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
@@ -55,7 +55,7 @@ function gainXp(sk, n) {
     toast(`${SKILLS[sk].n} reached level ${after}! +1 ${SKILLS[sk].n} point (office computer, Skills)`);
     // Next 29: att bli bra på något väcker idéer. Dolda Research-projekt dyker upp när färdigheten når sin nivå.
     const R0 = research();
-    for (const r of RESEARCH) if (r.skill === sk && r.lvl <= after && !R0.seen.includes(r.id) && !R0.done.includes(r.id)) {
+    for (const r of RESEARCH) if (r.skill === sk && r.lvl <= after && researchVisible(r) && !R0.seen.includes(r.id) && !R0.done.includes(r.id)) {
       R0.seen.push(r.id); toast(`New idea: ${r.n}! Start it under Research on the office computer.`);
     }
   }
@@ -1795,7 +1795,12 @@ export function act(type, a = {}) {
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
       const next = r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and fill a tub: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
-      toast(`Research done: ${r.n}!${next}`); save(); break;
+      toast(`Research done: ${r.n}!${next}`);
+      // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.
+      for (const child of RESEARCH) if (SLICING_RESEARCH[child.id]?.parent === r.id && researchVisible(child) && !R0.seen.includes(child.id) && !R0.done.includes(child.id)) {
+        R0.seen.push(child.id); toast(`New idea: ${child.n}! Start it under Research on the office computer.`);
+      }
+      save(); break;
     }
     case 'testRecipe': { // testköket: kombinera kända delar till ett eget recept och se vad marknaden tycker
       const kp = knownParts(), r = a.r;

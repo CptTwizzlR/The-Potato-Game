@@ -52,7 +52,23 @@ export const researchById = (id) => RESEARCH.find((r) => r.id === id);
 export const hasResearch = (id) => research().done.includes(id);
 export const hasEff = (e) => RESEARCH.some((r) => r.eff === e && hasResearch(r.id));
 export const effV = (e) => { const r = RESEARCH.find((x) => x.eff === e); return r && hasResearch(r.id) ? r.v : null; };
-export const researchVisible = (r) => hasResearch(r.id) || research().seen.includes(r.id) || bestLevel(r.skill) >= r.lvl;
+// Piloten använder befintliga projekt och nivåer. Den räfflade skärningen är nästa steg på snittgrenen.
+export const SLICING_RESEARCH = {
+  fries: { parent: null, column: 0, hint: 'Something new for the freezer.' },
+  thin: { parent: null, column: 1, hint: 'A different kind of cut.' },
+  crinkle: { parent: 'thin', column: 1, hint: 'Give the next slice a different shape.' },
+};
+const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.id === r.id;
+
+// Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
+export function researchNodeExposed(r, state = research()) {
+  const parent = SLICING_RESEARCH[r.id]?.parent;
+  return !parent || state.done.includes(parent) || savedResearch(r, state);
+}
+export function researchKnownAt(r, state, atLevel) {
+  return savedResearch(r, state) || (researchNodeExposed(r, state) && (state.seen.includes(r.id) || atLevel >= r.lvl));
+}
+export const researchVisible = (r) => researchKnownAt(r, research(), bestLevel(r.skill));
 // Är en receptdel upplåst? Grunddelarna har alla, resten kommer från Research.
 export function partOpen(key, v) {
   if (BASE_PARTS[key] === v) return true;

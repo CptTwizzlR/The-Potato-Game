@@ -341,6 +341,19 @@ Otto 2026-12-15: mer avancerade maskiner som känns futuristiska och tar fler po
 - [ ] Alla tal (sats, fart, kvalitet, pris, el, delar) i `config.js`.
 - **Klart när:** varje station, även pommes frites- och vodkastationerna, har en Hi-Tech-maskin som går att låsa upp och köpa, tar märkbart fler potatisar åt gången än Industrial och ser och låter futuristisk.
 
+### Next 28 – Spårbara potatisar på bandet
+Otto 2026-12-15: man ska kunna följa varje potatis på bandet, så att det verkligen är just den potatisen som åker vidare genom linjen. I dag räknas lagret som ett antal, och potatisen som hamnar på bandet skapas ny med slumpad form, vrids om vid varje steg och försvinner in i maskinen. Byggs när Otto säger kör.
+- [ ] Varje potatis är ett eget föremål med id från det att den levereras (eller skördas på fältet, Next 8) tills den ligger i en påse. Lagret räknar inte längre bara antal, utan håller de faktiska potatisarna.
+- [ ] Potatisen man ser i säcken, på pallen eller i hyllan (Next 7d) är samma som läggs på bandet: samma form av de tio, samma storlek, sort och kvalitet. Den som tas ur lagret försvinner därifrån.
+- [ ] Potatisen behåller sin form och sitt läge när den byter steg. Skalad potatis är samma potatis med skalet borta, och skivorna kommer från just den potatisen (antal och storlek efter dess storlek).
+- [ ] Maskinerna döljer den inte: man ser den gå in i tratten, genom maskinen (genom fönster eller lucka där det går) och ut på andra sidan, i samma ordning som den kom in.
+- [ ] Ruttna och gröna potatisar (inspektionen) är också egna föremål som syns hela vägen tills de sorteras bort.
+- [ ] Följ en potatis: titta på en potatis (eller välj den på bandet) och tryck en knapp, så följer kameran den genom hela linjen. En liten etikett visar sort, kvalitet och vilket steg den är på. Passar ihop med dokumentärläget (Next 10).
+- [ ] Påsen minns vilka potatisar den gjordes av, och påsens kvalitet (Next 19) räknas från just dem.
+- [ ] Sparning: potatisarna sparas med id, form, sort, kvalitet och steg. Gamla sparningar får potatisar skapade ur sitt lagersaldo.
+- [ ] Prestanda: många potatisar på flera linjer får inte göra spelet segt (samma mesh delas, bara läget ändras).
+- **Klart när:** man kan välja en potatis i lagret, följa den med kameran över bandet och genom varje maskin, och se att det är samma potatis (samma form) hela vägen till påsen.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
@@ -449,3 +462,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-15: Roadmap (Otto): nytt Next 27 Framtidsmaskiner (Hi-Tech-nivå efter Industrial för alla stationer, t.ex. laserskärare, som tar fler potatisar åt gången).
 - 2026-12-15: Försäljning vid skjulet (Otto): säljbordet är en disk där kunder kommer in genom lastporten, köar bakom bordet och köper 1–3 påsar själva (src/customers.js, WALKIN i config). Bättre kvalitet på påsarna ger tätare kunder; inga kunder när bordet är satt till Keep for cartons. Skåpbilen står längre åt höger i porten så att kön får plats. Kartonger utan order kan säljas under Sales → Orders till bensinmackar och restauranger (LOOSE_CARTON: lägre pris än en order, 6 kartonger per speldag, sämsta först). Den grå lådan ovanför säljbordet är borttagen.
 - 2026-12-15: Daglig autosparning: vid varje ny speldag (efter hyran) sparas en kopia under `potatogame-…-auto`. Load game visar de tre senaste dagarna under varje plats med dag, kassa och hur många dagar bakåt. Blir lagringen full sparas färre dagar. Radering, ny start och konkurs rensar platsens autosparningar.
+- 2026-12-15: Roadmap (Otto): nytt Next 28 Spårbara potatisar på bandet (varje potatis är samma föremål från lagret, genom maskinerna och till påsen, och kameran kan följa den).

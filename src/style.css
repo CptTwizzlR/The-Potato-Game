@@ -322,7 +322,7 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #pick .stp span{margin:0 5px}
 #pick .stp .dim{opacity:.6;font-size:.85em}
 
-/* Slicing Research växer upp från roten; placeringen av nästa rad avslöjar inte fler noder. */
+/* Research växer upp från roten. Slicing behåller två grenar; övriga färdigheter använder nivåer. */
 #panel.pc .rsTitle{display:flex;align-items:baseline;gap:12px}
 .rsTreeView{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;gap:10px;margin:6px 0 14px}
 .rsBoard{min-width:0;border:1px solid var(--crtd);background:rgba(3,14,9,.5)}
@@ -340,3 +340,15 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #panel.pc .rsRoot{grid-column:1/4;grid-row:3;justify-self:center;min-width:90px;background:#10261b}
 .rsDetails{min-width:0}.rsDetails h4{margin-top:0!important}
 @media (max-width:620px){.rsTreeView{grid-template-columns:1fr}}
+
+#panel.pc .rsGroups{margin:8px 0 12px}
+#panel.pc .rsGroups button{padding:5px 8px}
+#panel.pc .rsGroups button:focus-visible,#panel.pc .rsNode:focus-visible{outline:2px solid #f5be64;outline-offset:3px}
+#panel.pc .rsGuide{margin:0 0 4px}
+.rsLevels{position:relative;display:flex;flex-direction:column-reverse;padding:4px 10px}
+.rsLevels::before{content:"";position:absolute;top:24px;bottom:24px;left:50%;border-left:2px solid var(--crtd)}
+.rsTier{position:relative;display:flex;justify-content:center;align-items:center;gap:8px;min-height:53px}
+#panel.pc .rsTier .rsNode{flex:0 1 155px}
+#panel.pc .rsTier .rsRoot{flex:0 1 105px}
+.rsLevelView .rsDetails{position:sticky;top:0}
+@media (max-width:620px){.rsLevelView .rsDetails{position:static}}

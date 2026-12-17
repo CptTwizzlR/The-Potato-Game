@@ -1,8 +1,8 @@
 // Kunder vid skjulet (Otto 2026-12-15, lanthandel 2026-12-16): folk kommer in genom lastporten, plockar påsar ur chipshyllan och betalar vid disken.
 // Bättre kvalitet ger tätare kunder (walkinGap), och nattetid kommer färre (walkinRush). Kön är bara körtid (line.cust), inte sparad;
 // köp och betalning går via act('walkinTake'/'walkinReturn') och kassan (act('work')) så att spelstatusen bara ändras i logic.js.
-import * as THREE from 'three';
-import { scene, M, box, mesh } from './engine.js';
+import { scene } from './engine.js';
+import { buildCustomer } from './customerfx.js';
 import { G, session } from './state.js';
 import { CRATE_X, PLACE, WALKIN, SHOP } from './config.js';
 import { act, walkinGap, walkinOpen, walkinCanBuy, walkinRush } from './logic.js';
@@ -21,33 +21,11 @@ function spotsOf(line) {
   const wall = -PLACE.d / 2 + 0.5;
   return SPOTS.filter(([, dz]) => viaBay(line) || line.z + dz > wall).slice(0, WALKIN.queue);
 }
-const SHIRTS = [0xc0392b, 0x2e86c1, 0x27ae60, 0x8e44ad, 0xd68910, 0x34495e, 0x16a085, 0xe8e2d0, 0x7b5b3a];
-const PANTS = [0x2c3e50, 0x3b3b3b, 0x5d4a36, 0x1f3a5f, 0x6b6b6b];
-const SKIN = [0xf1c9a5, 0xe2b48c, 0xc68e62, 0x8d5a3b, 0x5e3b25];
-const HAIR = [0x2b1d14, 0x5a3a22, 0xc9a25a, 0x8a8a8a, 0x111111, 0x9c4a1e];
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
-
-// En enkel figur i vardagskläder. Framsidan är -z, som spelarens gubbe.
-function figure() {
-  const g = new THREE.Group(), shirt = M(pick(SHIRTS)), pants = M(pick(PANTS)), skin = M(pick(SKIN));
-  const leg = (x) => { const l = box(0.2, 0.8, 0.22, pants, x, 0.8, 0, g); l.geometry.translate(0, -0.4, 0); return l; };
-  // armen har axeln i origo och handen längst ned, där påsarna hänger (hand)
-  const arm = (x) => { const a = box(0.15, 0.66, 0.17, shirt, x, 1.45, 0, g); a.geometry.translate(0, -0.31, 0); a.hand = new THREE.Group(); a.hand.position.y = -0.66; a.add(a.hand); box(0.12, 0.1, 0.12, skin, 0, -0.02, 0, a.hand); return a; };
-  const legs = [leg(-0.12), leg(0.12)];
-  box(0.52, 0.66, 0.3, shirt, 0, 1.13, 0, g);
-  const arms = [arm(-0.34), arm(0.34)];
-  mesh(new THREE.SphereGeometry(0.19, 12, 9), skin, 0, 1.68, 0, g);
-  for (const x of [-0.07, 0.07]) box(0.035, 0.035, 0.02, M(0x1a1a1a), x, 1.7, -0.18, g); // ögon
-  mesh(new THREE.SphereGeometry(0.2, 12, 7, 0, 6.283, 0, 1.3), M(pick(HAIR), { roughness: 0.9 }), 0, 1.71, 0.02, g);
-  g.scale.setScalar(0.94 + Math.random() * 0.12);
-  return { g, legs, arms, s: g.scale.x };
-}
-
 const state = (line) => line.cust || (line.cust = { list: [], next: 8 + Math.random() * 8 });
 const world = (line, p) => ({ x: CRATE_X + p[0], z: line.z + p[1] });
 
 function spawn(line) {
-  const f = figure(), sp = world(line, viaBay(line) ? SPAWN : spotsOf(line).slice(-1)[0]);
+  const f = buildCustomer(), sp = world(line, viaBay(line) ? SPAWN : spotsOf(line).slice(-1)[0]);
   f.g.position.set(sp.x, 0, sp.z);
   if (!viaBay(line)) f.g.scale.setScalar(0.01);
   scene.add(f.g);
@@ -73,7 +51,7 @@ function face(c, yaw, dt) {
 // Påsen kunden tog hänger i handen: 1:a och 3:e i höger hand, 2:a i vänster.
 function hold(c, m) {
   const n = c.bags.length - 1, hand = c.arms[n % 2 ? 0 : 1].hand;
-  m.position.set((n > 1 ? 0.05 : 0) * (n % 2 ? -1 : 1), -0.43, -0.07 - (n > 1 ? 0.06 : 0));
+  m.position.set((n > 1 ? 0.05 : 0) * (n % 2 ? -1 : 1), -0.09, -0.13 - (n > 1 ? 0.08 : 0));
   m.rotation.set(0, n % 2 ? 0.3 : -0.3, 0);
   hand.add(m);
 }
@@ -148,6 +126,8 @@ export function updateCustomers(line, dt) {
     const out = c.ready ? 0.75 : carry ? 0.25 : 0; // positiv vinkel = armen framåt
     c.arms[0].rotation.x = Math.max(out * (c.bags.length > 1 ? 1 : 0.3), carry ? 0.15 : sw * 0.8);
     c.arms[1].rotation.x = c.mode === 'pick' && c.reach > 0 ? 0.2 + Math.sin(Math.min(1, c.reach) * Math.PI) * 1.2 : carry ? out || 0.15 : -sw * 0.8;
+    const tilt = c.mode === 'pick' && !c.moving ? -.15 : c.ready ? -.07 : sw*.09;
+    c.head.rotation.x += (tilt-c.head.rotation.x) * Math.min(1,dt*9);
     c.g.position.set(c.x, c.moving ? Math.abs(Math.sin(c.ph)) * 0.04 : 0, c.z);
   }
   for (const c of S.list) if (c.gone) scene.remove(c.g);

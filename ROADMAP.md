@@ -554,3 +554,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-17: Potatissäcken markeras med en gul pulserande siktring. Q/L2 tar en potatis; håll för att plocka fler en i taget med förloppsindikator.
 - 2026-12-17: IN- och OUT-ytorna flyttar en vara med Q/L2. Håll knappen för flera i följd med förloppsindikator; att släppa eller byta siktyta avbryter.
 - 2026-12-17: Kontorsdatorns ram tar mer plats men lämnar spelet synligt runt skärmen. Flikarna delar samma ramstorlek.
+- 2026-12-17: Daily Sales visar bara köp i den egna butiken. Corner Shop, FuelStop och övriga externa köpare ger kartongordrar i Sales → Orders, med kvalitetskrav och permanenta etapper via grossistrykte. Gamla kartongordrar bevaras; skåpbilens tidigare försäljningsavtal avslutas utan avgifter.

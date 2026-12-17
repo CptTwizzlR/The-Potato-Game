@@ -62,13 +62,12 @@ export const WHOLESALE = {
   maxOffers: 3, maxAccepted: 3,
   premium: 1.25, // grossisten betalar mer per påse än butikerna (plus upp till +25 % med bra rykte)
   repStart: 50, repWin: 4, repLoss: 12,
-  buyers: ['Northside Grocers', 'Big Bite Wholesale', 'Corner Shop Co-op', 'Harbor Foods', 'Snack Depot', 'Valley Markets'],
 };
 // Kartonger utan order (Otto 2026-12-15): bensinmackar och restauranger tar dem till ett lägre pris än en order.
 export const LOOSE_CARTON = {
   pay: 0.95, // mot grossistorderns 1,25–1,5 (WHOLESALE.premium + rykte)
   perDay: 6, // så många kartonger tar de per speldag
-  buyers: ['FuelStop petrol stations', 'Local restaurants', 'Roadside cafés', 'Highway diners'],
+  buyers: ['Local restaurants', 'Roadside cafés', 'Highway diners'],
 };
 // Kunder vid skjulet (Otto 2026-12-15): säljbordet är en disk där folk köar och köper påsar direkt.
 // Bättre kvalitet ger fler kunder.
@@ -342,27 +341,15 @@ export const QUALITY = {
   priceLo: 0.8, priceHi: 1.35, // prisfaktor vid 0 % och 100 % kvalitet
 };
 
-// Next 17: köpare och säljavtal. Skåpbilen säljer till den köpare man valt.
-// minG = lägsta kvalitetsnivå (Next 19), pay = prisfaktor, vol = påsar per dag de tar emot, likes = recept de tar (null = alla).
+// Köpare för externa kartongordrar. Bra leveranser öppnar nästa etapp permanent.
 export const BUYERS = {
-  corner: { n: 'Corner Shop', kind: 'Small shop', minG: 1, pay: 1, vol: 300, likes: null },
-  kiosk: { n: 'Kiosk & Co', kind: 'Kiosks', minG: 2, pay: 1.08, vol: 300, likes: null },
-  fuel: { n: 'FuelStop', kind: 'Petrol stations', minG: 3, pay: 1.15, vol: 600, likes: null },
-  grocer: { n: 'Northside Grocers', kind: 'Supermarket chain', minG: 4, pay: 1.22, vol: 1500, likes: null },
-  cinema: { n: 'Silver Screen', kind: 'Cinemas', minG: 5, pay: 1.3, vol: 500, likes: ['classic', 'maxibbq', 'sweetchili', 'crinkpap'] },
-  deli: { n: 'Gourmet Deli', kind: 'Delicatessen', minG: 7, pay: 1.5, vol: 250, likes: ['kettledill', 'truffle', 'sweetchili', 'thinsco', 'vinegar'] },
-  resto: { n: 'Bellman Restaurant Group', kind: 'Restaurant group', minG: 8, pay: 1.7, vol: 400, likes: ['truffle', 'kettledill', 'sweetchili'] },
-};
-export const SALES = {
-  fallback: 'corner', // påsar som den valda köparen inte tar säljs här
-  repPerBags: 100, // +1 rykte per så många påsar till en köpare
-  contractRep: 10, // rykte som krävs för ett avtal
-  contractDays: 7, contractShare: 0.3, // avtalets volym per dag = vol × share × (1 + rykte/100)
-  contractBonus: 0.1, // avtalspris: köparens pris +10 % och marknadens prisfall gäller inte
-  exclusiveBonus: 0.15, // extra med exklusivitet; då säljer skåpbilen bara till den köparen
-  penalty: 1.5, // straff i kronor per påse man inte levererat en dag
-  repLoss: 8, maxContracts: 3,
-  agentPrice: 1200, agentWage: 40, commission: 0.06, // säljagent: väljer bästa köpare per påse och skriver avtal själv
+  corner: { n: 'Corner Shop', kind: 'Small shop', minG: 1, rep: 0, cartons: 1, likes: null },
+  kiosk: { n: 'Kiosk & Co', kind: 'Kiosks', minG: 2, rep: 54, cartons: 2, likes: null },
+  fuel: { n: 'FuelStop', kind: 'Petrol stations', minG: 3, rep: 58, cartons: 3, likes: null },
+  grocer: { n: 'Northside Grocers', kind: 'Supermarket chain', minG: 4, rep: 66, cartons: 4, likes: null },
+  cinema: { n: 'Silver Screen', kind: 'Cinemas', minG: 5, rep: 74, cartons: 4, likes: ['classic', 'maxibbq', 'sweetchili', 'crinkpap'] },
+  deli: { n: 'Gourmet Deli', kind: 'Delicatessen', minG: 7, rep: 82, cartons: 4, likes: ['kettledill', 'truffle', 'sweetchili', 'thinsco', 'vinegar'] },
+  resto: { n: 'Bellman Restaurant Group', kind: 'Restaurant group', minG: 8, rep: 94, cartons: 4, likes: ['truffle', 'kettledill', 'sweetchili'] },
 };
 
 // Next 18: säsonger och väder. Ett år = 4 säsonger × days speldagar. Spelet börjar på våren.

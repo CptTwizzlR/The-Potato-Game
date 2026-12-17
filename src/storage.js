@@ -1,13 +1,14 @@
 // Fysiskt lager (Next 7d): förvaringen står på fasta platser längs bakväggen och varje potatis i lagret syns.
 // Bara utseende. Vad man äger (G.storage) och hur mycket potatis man har (G.stock) ändras i logic.js.
 import * as THREE from 'three';
-import { scene, M, mat, box, cyl } from './engine.js';
+import { scene, M, mat, box } from './engine.js';
 import { COL } from './collision.js';
 import { G } from './state.js';
 import { STORAGE_UNITS, PLACE, VARIETIES } from './config.js';
 import { potStock } from './recipes.js';
 import { POT, potatoMat } from './models.js';
 import { annexUnitSpot } from './storeroom.js';
+import { potatoSack } from './inventoryfx.js';
 
 const R = 0.11; // samma storlek som de potatisar man bär (Otto)
 const VCOL = { russet: 0x8a5a2c, yukon: 0xb8902c, sweet: 0xa8481e };
@@ -48,9 +49,7 @@ function unitSpots(id) {
 function buildUnit(id, p) {
   const g = new THREE.Group(); g.position.set(p.x, 0, p.z); group.add(g);
   if (id === 'sack') {
-    const jute = M(0xa88a5c, { roughness: 1, side: THREE.DoubleSide });
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.36, 0.5, 16, 1, true), jute); s.position.y = 0.25; g.add(s);
-    box(0.7, 0.03, 0.7, jute, 0, 0.015, 0, g);
+    g.add(potatoSack(p.front, Math.round(p.x * 17)));
   } else if (id === 'pallet') {
     for (const z of [-0.45, 0, 0.45]) box(1.3, 0.1, 0.12, mat.wood, 0, 0.05, z, g);
     box(1.3, 0.04, 1.05, mat.wood, 0, 0.12, 0, g);

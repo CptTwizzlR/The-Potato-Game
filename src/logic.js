@@ -684,7 +684,7 @@ export function putSpot(s, look) {
 // Slicing utan band och manuell skalning har separata mål för IN, arbete och OUT.
 export const aimedSlicing = (s) => !!s && s.k === 2 && s.d.id === 'skiv' && !hasBelt(s.line);
 export const aimedPeeling = (s) => !!s && s.k === 1 && s.d.id === 'skal' && manualStation(s);
-export const aimedBench = (s) => aimedPeeling(s) || aimedSlicing(s) || aimedSeasoning(s) || aimedFrying(s) || aimedChecking(s) || aimedBagging(s) || aimedShop(s);
+export const aimedBench = (s) => !!s?.pack || aimedPeeling(s) || aimedSlicing(s) || aimedSeasoning(s) || aimedFrying(s) || aimedChecking(s) || aimedBagging(s) || aimedShop(s);
 export const aimedWork = (part) => part === 'work' || part === 'cutter';
 const aimSurface = (s, side) => {
   const shape = SURFACES[side][surfLv(s, side)], w = shape.w || 0.5;
@@ -706,6 +706,11 @@ export function sliceAreas(s) {
   return a;
 }
 export function benchAimAreas(s) {
+  if (s.pack) {
+    const {x,z}=s.line.pv, raised=s.line.pk?.step || s.line.pk?.done;
+    const area = (y) => ({ part:'work', xyz:[x,y,s.line.z+z], w:.55, d:.4 });
+    return raised ? [area(1.19), area(.93)] : [area(.93)];
+  }
   if (aimedChecking(s)) return checkingAreas(s);
   if (aimedBagging(s)) return baggingAreas(s);
   if (aimedShop(s)) return shopAreas(s);
@@ -725,7 +730,7 @@ export function benchAimMarker(s, part) {
   if (aimedFrying(s)) return fryingMarker(s, part);
   const area = benchAimAreas(s).find((a) => a.part === part);
   if (!area) return null;
-  if (aimedChecking(s) || aimedShop(s)) return area.xyz;
+  if (s.pack || aimedChecking(s) || aimedShop(s)) return area.xyz;
   if (aimedWork(part) && !isAuto(s) && canLoadBench(s) && handFor(s) >= 0) return benchSpot(s, s.busy ? 1 + s.more.length : 0);
   return area.xyz;
 }
@@ -968,9 +973,9 @@ function qAction(s, mode, look, aim, slicePart) {
   if (aimedBagging(s)) return baggingQ(s, slicePart);
   if (aimedShop(s)) return shopQ(s, slicePart);
   if (aimedFrying(s)) return fryingQ(s, slicePart);
+  if (s?.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
   if (aimedBench(s)) return aimedBenchQ(s, slicePart);
   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
-  if (s && s.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
   if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
     if (invFull()) return fullMsg();
     const want = lineRecipe(0).variety, v = potStock(want) > 0 ? want : Object.keys(VARIETIES).find((x) => potStock(x) > 0);

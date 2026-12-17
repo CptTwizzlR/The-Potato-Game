@@ -6,7 +6,7 @@ import { G } from './state.js';
 import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ, SHELF_W } from './config.js';
 import { setTier } from './machines.js';
 import { buildOilDisplay } from './oildisplay.js';
-import { buildTools, buildPackTable } from './benchfx.js';
+import { buildTools, buildPackTable, attachCartonLabel, cartonLabelMat } from './benchfx.js';
 import { buildSpiceDisplay } from './spicedisplay.js';
 import { buildCutBoard } from './cutboard.js';
 import { buildFryBoard } from './fryboard.js';
@@ -290,7 +290,7 @@ export function buildLine(i) {
   // Skylt vid kartongstapeln (Otto): kartongerna säljs bara via kontorsdatorn.
   const sign = ctex(256, 112, (c, w, h) => {
     c.fillStyle = '#f3f1ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#2b6cb0'; c.fillRect(0, 0, w, 30);
-    c.fillStyle = '#fff'; c.font = `700 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('PACKED CARTONS', w / 2, 16);
+    c.fillStyle = '#fff'; c.font = `700 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('READY TO SHIP', w / 2, 16);
     c.fillStyle = '#222'; c.font = `600 21px ${FONT}`; c.fillText('Sold at the office computer', w / 2, 56);
     c.fillStyle = '#555'; c.font = `500 19px ${FONT}`; c.fillText('Sales: Orders or Export', w / 2, 86);
   });
@@ -432,11 +432,24 @@ export function showParcels(n) {
 
 // Staplade kartonger vid packbordet visar hur många som ligger i lagret (högst 16 syns).
 export function showCartons(line, n) {
-  if (line.cartonN === n) return;
-  line.cartonN = n;
+  const ids = [];
+  if (n > 0) for (const [rid, c] of Object.entries(G.cartons)) {
+    for(let i=0;i<c.n && ids.length<16 && ids.length<n;i++) ids.push(rid);
+    if(ids.length>=16 || ids.length>=n) break;
+  }
+  const key=ids.join('|');
+  if (line.cartonN === key) return;
+  line.cartonN = key;
   const g = line.cartonG;
-  while (g.children.length) g.remove(g.children[0]);
-  for (let k = 0; k < Math.min(n, 16); k++) box(0.55, 0.35, 0.4, line.cartonMat, (k % 2) * 0.6, 0.18 + Math.floor(k / 4) * 0.36, (Math.floor(k / 2) % 2) * 0.45, g);
+  for (const b of [...g.children]) {
+    g.remove(b);
+    b.traverse(m=>m.geometry?.dispose());
+  }
+  for (const [k,rid] of ids.entries()) {
+    const b=box(.55,.35,.4,line.cartonMat,(k%2)*.6,.18+Math.floor(k/4)*.36,(Math.floor(k/2)%2)*.45,g);
+    attachCartonLabel(b,0,.032,.205).material=cartonLabelMat(rid);
+    attachCartonLabel(b,.08,.18,.108,true).material=cartonLabelMat(rid);
+  }
 }
 
 // Skylt på hyllkanten: IN = varor som stationen ska ta, OUT = färdiga varor att hämta.

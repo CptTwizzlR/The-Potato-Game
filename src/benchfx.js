@@ -521,6 +521,29 @@ function animateHandTool(s, H, dt) {
 
 // ---------- packbordet: kartongen viks, påsarna läggs i en i taget, flikarna stängs och tejpas ----------
 const CW = 0.55, CH = 0.35, CD = 0.4; // kartongens mått
+// Smakens färg och namn sitter på samma etikett på arbetsbord och i kartonglagret.
+const cartonLabelMats = new Map();
+export function cartonLabelMat(rid) {
+  const f = recipeById(rid).flavor, flavor = FLAVORS[f];
+  if (!cartonLabelMats.has(f)) {
+    const tex = ctex(256,96,(ctx,w,h)=>{
+      ctx.fillStyle='#fffae7'; ctx.fillRect(0,0,w,h);
+      ctx.strokeStyle='#bd9d78';ctx.lineWidth=4;ctx.strokeRect(2,2,w-4,h-4);
+      ctx.fillStyle=flavor.c; ctx.fillRect(4,4,w-8,20);
+      ctx.fillStyle='#30251c';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.font='bold 14px sans-serif';ctx.fillText('POTATO CO.  /  CHIPS',w/2,40);
+      ctx.font='bold 28px sans-serif';ctx.fillText(flavor.n,w/2,69,w-22);
+    });
+    cartonLabelMats.set(f,new THREE.MeshBasicMaterial({map:tex}));
+  }
+  return cartonLabelMats.get(f);
+}
+export function attachCartonLabel(parent, x, y, z, lid = false) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(lid ? .26 : .3, lid ? .091 : .112),cartonLabelMat('classic'));
+  m.position.set(x,y,z);
+  if(lid) m.rotation.x=-Math.PI/2;
+  parent.add(m); return m;
+}
 export function buildPackTable(line, g, x, z, cardboard) {
   const flat = new THREE.Group(); flat.position.set(x, 0.88, z); g.add(flat);
   for (let i = 0; i < 4; i++) box(0.8, 0.012, 0.6, cardboard, rnd2(i) * 0.03, 0.006 + i * 0.013, rnd2(i + 7) * 0.03, flat).rotation.y = rnd2(i + 3) * 0.06;
@@ -540,7 +563,7 @@ export function buildPackTable(line, g, x, z, cardboard) {
   for (let i = 0; i < CARTON.size; i++) {
     const c = i % 3, r = Math.floor(i / 3) % 2, layer = Math.floor(i / 6);
     const m = box(0.15, 0.16, 0.16, bagMat, (c - 1) * 0.17, 0.09 + layer * 0.165, (r - 0.5) * 0.18, walls);
-    m.userData.y = m.position.y; m.visible = false; bags.push(m);
+    m.userData.y = m.position.y; m.userData.wait = 0; m.visible = false; bags.push(m);
   }
   const tape = box(CW + 0.12, 0.004, 0.06, M(0xc9b48a, { roughness: 0.3, transparent: true, opacity: 0.85 }), 0, CH + 0.012, 0, walls);
   tape.scale.x = 0.001;
@@ -548,7 +571,10 @@ export function buildPackTable(line, g, x, z, cardboard) {
   const roll = cyl(0.05, 0.05, 0.05, M(0xc9b48a), 0, CH + 0.07, 0, gun, 16); roll.rotation.x = Math.PI / 2;
   box(0.03, 0.14, 0.03, M(0xb8322a), 0.05, CH + 0.12, 0, gun).rotation.z = -0.5;
   gun.visible = false;
-  line.pv = { flat, bx, walls, fl, bags, bagMat, tape, gun, s: 0, a: { f: 0, b: 0, r: 0, l: 0 }, x, z, color: -1 };
+  const frontLabel=attachCartonLabel(walls,0,.205,CD/2+.007);
+  const lidLabel=attachCartonLabel(walls,.08,CH+.008,CD*.27,true);
+  frontLabel.visible=lidLabel.visible=false;
+  line.pv = { flat, bx, walls, fl, bags, bagMat, tape, gun, frontLabel, lidLabel, shownBags:0, labelRid:null, s: 0, a: { f: 0, b: 0, r: 0, l: 0 }, x, z, color: -1 };
 }
 const rnd2 = (i) => Math.sin(i * 12.9898) % 1;
 
@@ -566,7 +592,7 @@ export function animatePack(line, dt) {
   V.walls.scale.set(1, Math.max(0.02, V.s), 1);
   const rid = pk.rid || pk.lastRid;
   const col = rid ? FLAVORS[recipeById(rid).flavor].c : 0xd9a03a;
-  if (col !== V.color) { V.color = col; V.bagMat.color.setHex(col); }
+  if (col !== V.color) { V.color = col; V.bagMat.color.set(col); }
   const closed = st >= N + 2;
   for (const k of ['r', 'l', 'f', 'b']) {
     const side = k === 'r' || k === 'l', tgt = st === 0 ? 0 : closed ? FL[k][1] : FL[k][0];
@@ -575,17 +601,25 @@ export function animatePack(line, dt) {
   }
   const nb = Math.max(0, Math.min(N, st - 1));
   V.bags.forEach((m, i) => {
-    m.visible = i < nb;
-    if (!m.visible) { m.position.y = m.userData.y + 0.35; return; }
-    m.position.y += (m.userData.y - m.position.y) * ease(dt, 16); // påsen faller ned på plats
+    if (i >= nb) { m.visible=false; m.userData.wait=0; m.position.y=m.userData.y+.35; return; }
+    if (i >= V.shownBags) { m.userData.wait=(i-V.shownBags)*.075; m.position.y=m.userData.y+.35; }
+    m.userData.wait-=dt;
+    m.visible=m.userData.wait<=0;
+    if(m.visible) m.position.y+=(m.userData.y-m.position.y)*ease(dt,16);
   });
+  V.shownBags=nb;
   // tejpen och att kartongen glider bort till stapeln
   const tp = doneA ? Math.min(1, (0.9 - pk.done) / 0.4) : 0, slide = doneA ? Math.max(0, (0.5 - pk.done) / 0.5) : 0;
   V.tape.scale.x = Math.max(0.001, tp);
   V.tape.position.x = (-(CW + 0.12) / 2) * (1 - tp);
   V.gun.visible = doneA && tp < 1;
   V.gun.position.x = -CW / 2 + tp * CW;
-  V.bx.position.x = V.x + slide * 0.9;
+  if (doneA && rid && rid !== V.labelRid) {
+    V.labelRid=rid;
+    V.frontLabel.material=V.lidLabel.material=cartonLabelMat(rid);
+  }
+  V.frontLabel.visible=V.lidLabel.visible=doneA && tp>.7;
+  V.bx.position.x = V.x + slide * .66;
   if (!doneA && st === 0) V.bx.position.x = V.x;
 }
 

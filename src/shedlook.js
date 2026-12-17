@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { ctex, M } from './engine.js';
 
 const palette = {
-  Floor0: 0xb48960, Floor1: 0xa27854, Floor2: 0xbd966c,
-  Plank0: 0xad825c, Plank1: 0xb68b63, Plank2: 0xa07856, Plank3: 0xbc956d, Plank4: 0xaa805b,
+  Floor0: 0xa67952, Floor1: 0x966b48, Floor2: 0xb78a60,
+  Plank0: 0xaa7c53, Plank1: 0xb48459, Plank2: 0x9c704c, Plank3: 0xba8d62, Plank4: 0xa67a51,
   Beam: 0x7f5739, DoorWood: 0x825c42, DoorFrame: 0x69472f,
   DeskWood: 0xa87a51, DeskWoodDark: 0x80563c, PropWood: 0x9b704d, CrateWood: 0xa37e59,
 };

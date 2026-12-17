@@ -144,7 +144,7 @@ export function buildPremises() {
   const tubeM = M(0xffffff, { emissive: 0xeef4ff, emissiveIntensity: 1.6 });
   // skjulet: dämpat dagsljus, varma glödlampor med skärm över varje station och en över gången
   if (st === 'wood') {
-    lights.set({ hemi: 0.38, sun: 0.17, exp: 1.04 }); // lyft skuggorna utan att tvätta ur det varma ljuset
+    lights.set({ hemi: 0.27, sun: 0.17, exp: 1.04 }); // lyft skuggorna utan att tvätta ur det varma ljuset
     const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
     const spots = STATION_X.map((x) => [x, P.lineZ[0] + 1.3]).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
     for (const [x, lz] of spots) {
@@ -160,7 +160,7 @@ export function buildPremises() {
     }
     // svalt dagsljus som faller in snett genom fönstren i bakväggen och ritar ljusfläckar på golvet
     for (let x = -hw + 6; x < hw - 3; x += 9) {
-      const w = new THREE.SpotLight(0xc2dcff, 2.05, 16, 0.46, 0.78, 1);
+      const w = new THREE.SpotLight(0xc2dcff, 1.15, 16, 0.46, 0.78, 1);
       w.position.set(x - 2, 7.5, -hd - 7); w.target.position.set(x + 0.5, 0, 0.6); scene.add(w, w.target);
       w.castShadow = true; w.shadow.mapSize.set(512, 512); w.shadow.bias = -0.002; w.shadow.radius = 3;
       Object.assign(w.shadow.camera, { near: 4, far: 24 });

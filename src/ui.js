@@ -1178,6 +1178,7 @@ function promptText() {
   if (!s && aimedPeeling(session.lookAway)) return 'Move closer and aim at the peeler or one of its trays';
   if (s && session.sliceAim && aimedSlicing(s)) return slicingPrompt(s, session.sliceAim);
   if (!s && aimedSlicing(session.lookAway)) return 'Move closer and aim at the slicer, IN tray or OUT tray';
+  if (!s && session.lookAway?.pack) return 'Move closer. Aim directly at the carton.';
   if (!s && session.lookAway) return `Look at the ${session.lookAway.bagShelf ? 'shelf' : 'table'} to work here`; // Otto: man måste titta mot bordet
   return stationPrompt(s);
 }
@@ -1245,8 +1246,9 @@ function stationPrompt(s) {
     const bags = session.carry.filter((it) => it.stage === 5).length;
     const sellNote = `<br><span class="dim">Packed cartons: ${cartonTotal()} in storage · sell them on the office computer (Sales → Orders or Export)</span>`;
     const pb = `<div class="pb"><i style="width:${Math.round((st / packSteps()) * 100)}%"></i></div>`;
-    if (n >= N) return `<b>Hold or tap E</b> ${st <= N + 1 ? 'close the flaps' : 'tape it shut'} <span class="dim">(${recipeById(rid).n}, ${N}/${N})</span>${sellNote}${pb}`;
-    if (n) return `${bags ? '<b>Q</b> put bags in the carton' : '<b>Q</b> take the bags back out'} <span class="dim">(${recipeById(rid).n}, ${n}/${N} · one recipe per carton)</span>${sellNote}${pb}`;
+    if (pk.done > .45 && pk.lastRid) return `<b>Ready to ship</b> · ${recipeById(pk.lastRid).n}${sellNote}`;
+    if (n >= N) return `<b>Hold E</b> to ${st <= N + 1 ? 'close and tape the carton' : 'finish taping'} <span class="dim">(${recipeById(rid).n} · ${N}/${N} bags)</span>${sellNote}${pb}`;
+    if (n) return `${bags ? '<b>Q</b> put bags in the carton' : '<b>Q</b> take the bags back out'} <span class="dim">(${recipeById(rid).n}, ${n}/${N} bags · one recipe per carton)</span>${sellNote}${pb}`;
     if (bags) return `<b>Q</b> put bags straight in a carton <span class="dim">(${N} bags of one recipe)</span>${sellNote}`;
     return (st ? 'Packing table: the carton is folded. ' : '<b>Hold or tap E</b> fold a carton · ') + `Carry finished bags here and press <b>Q</b> to put them in <span class="dim">(${N} bags of one recipe)</span>${sellNote}`;
   }

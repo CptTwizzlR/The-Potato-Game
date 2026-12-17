@@ -58,6 +58,7 @@ export const CARTON = {
   packerTime: 6, // sekunder per kartong för maskinen
 };
 export const WHOLESALE = {
+  shopBags: 50, // sålda chipspåsar över den egna disken innan orderforskningen visas
   every: 200, // sekunder mellan nya erbjudanden
   maxOffers: 3, maxAccepted: 3,
   premium: 1.25, // grossisten betalar mer per påse än butikerna (plus upp till +25 % med bra rykte)
@@ -520,6 +521,7 @@ export const RESEARCH = [
   { id: 'f9', skill: 'season', lvl: 7, price: 120, days: 2, part: ['flavor', 9], n: 'Cheese', d: 'Cheese chips. The cheese index moves more than the others.' },
   { id: 'f7', skill: 'season', lvl: 8, price: 300, days: 3, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
   { id: 'maxi', skill: 'bag', lvl: 3, price: 120, days: 1, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
+  { id: 'wholesaleorders', skill: 'sell', lvl: 0, shopBags: WHOLESALE.shopBags, price: 0, seconds: 15, n: 'Wholesale Orders', d: 'Unlock carton orders from outside buyers under Sales → Orders.' },
   { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
   { id: 'vodka', skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },

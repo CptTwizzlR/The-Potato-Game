@@ -30,7 +30,7 @@ import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, 
 import { rawIndex, indexMove, indexHistory, indexName, flavorKey, rawSellMult, arrow, INDEX_KEYS } from './rawindex.js';
 import { EVENTS } from './config.js';
 import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
-import { orderBuyerOpen } from './sales.js';
+import { orderBuyerOpen, wholesaleOpen } from './sales.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -534,13 +534,19 @@ function recipesSection() {
 const dueLeft = (d) => d.due * DAY_LENGTH - G.time;
 const timeLeft = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min` : `${t} s`; };
 function ordersSection() {
-  const day = gameDay();
-  let h = `<h3>Reputation ${G.rep} / 100</h3><div class="pb"><i style="width:${G.rep}%"></i></div><p class="dim">Deliver orders on time to earn ${WHOLESALE.repWin} reputation and open up new buyers. A missed delivery costs ${WHOLESALE.repLoss} reputation.</p>`;
+  const open = wholesaleOpen(), unlocked = G.shopBagsSold >= WHOLESALE.shopBags;
+  const n = Math.min(G.shopBagsSold, WHOLESALE.shopBags);
+  const started = research().active?.id === 'wholesaleorders';
+  let h = open ? `<h3>Reputation ${G.rep} / 100</h3><div class="pb"><i style="width:${G.rep}%"></i></div><p class="dim">Deliver orders on time to earn ${WHOLESALE.repWin} reputation and open up new buyers. A missed delivery costs ${WHOLESALE.repLoss} reputation.</p>`
+    : `<h3>Wholesale Orders locked</h3><p class="dim">Sell ${WHOLESALE.shopBags} bags over your own shop counter, then complete Wholesale Orders in Research → Selling. Sales count across days.</p>
+         <p>${n} / ${WHOLESALE.shopBags} bags sold in your shop</p><div class="pb"><i style="width:${n / WHOLESALE.shopBags * 100}%"></i></div>
+         ${unlocked ? `<p><button data-a="orderresearch">${started ? 'View research progress' : 'Go to research'}</button></p>` : ''}`;
+  if (!open && !G.deals.length) return h;
   h += '<h3>Cartons in storage</h3>' + (cartonTotal()
     ? '<table class="fin">' + Object.entries(G.cartons).map(([rid, c]) => `<tr><td>${recipeById(rid).n}</td><td>${c.n} <span class="dim">(${Object.entries(c.gs || {}).sort((a, b) => b[0] - a[0]).map(([g, n]) => `${n} × grade ${g}`).join(', ')})</span></td></tr>`).join('') + '</table>'
     : `<p class="dim">No cartons yet. Carry finished bags to the packing table next to the sales counter and press Q to put them straight in a carton. A carton holds ${CARTON.size} bags of the same recipe; hold E to close and tape it.</p>`);
   // Otto 2026-12-15: kartonger utan order kan säljas till bensinmackar och restauranger, billigare än en order.
-  if (cartonTotal()) {
+  if (open && cartonTotal()) {
     const left = looseLeft();
     h += `<h3>Sell surplus cartons</h3><p class="dim">Local outlets buy surplus cartons at a lower price. These sales do not earn order reputation. They take ${LOOSE_CARTON.perDay} cartons a day (${left} left today). Your worst cartons go first.</p><table class="fin parts">` +
       Object.entries(G.cartons).filter(([, c]) => c.n).map(([rid, c]) => `<tr><td><b>${recipeById(rid).n}</b><small class="dim">${c.n} in storage · about ${money(loosePrice(rid))} per carton</small></td>` +
@@ -554,6 +560,7 @@ function ordersSection() {
       `<div class="pb"><i style="width:${Math.round((have / d.n) * 100)}%"></i></div></div>` +
       `<button data-a="deliverdeal" data-t="${d.id}" class="${ready ? 'go' : ''}" ${ready ? '' : 'disabled'}>Deliver</button></div>`;
   }).join('') : '<p class="dim">No accepted orders. Accept an offer below.</p>');
+  if (!open) return h; // accepterade ordrar går att leverera även i äldre sparningar
   h += '<h3>Offers</h3>' + (G.offers.length ? '<table class="fin parts">' + G.offers.map((o) =>
     `<tr><td><b>${o.buyer}</b> wants ${o.n} carton${o.n > 1 ? 's' : ''} of ${recipeById(o.rid).n}<small class="dim">Grade ${o.minG || 1}+ · ${money(o.ppc)} base per carton · deliver by day ${o.due}</small></td>` +
     `<td><button data-a="accept" data-t="${o.id}" ${G.deals.length >= WHOLESALE.maxAccepted ? 'disabled' : ''}>Accept</button></td></tr>`).join('') + '</table>' : '<p class="dim">No offers right now. New ones arrive every few minutes.</p>');
@@ -730,9 +737,9 @@ function orderBuyers() {
 function tabSales() {
   const nd = G.deals.length;
   let h = intro('Daily Sales tracks your own shop. Orders are carton requests from outside buyers, and Export sends cartons abroad.');
-  h += subTabs('sales', [['daily', 'Daily Sales'], ['orders', `Orders${nd ? ` (${nd})` : ''}${G.offers.length ? ' ●' : ''}`], ['export', 'Export'], ['index', 'Market & Index']]);
+  h += subTabs('sales', [['daily', 'Daily Sales'], ['orders', `Orders${nd ? ` (${nd})` : ''}${wholesaleOpen() && G.offers.length ? ' ●' : ''}`], ['export', 'Export'], ['index', 'Market & Index']]);
   if (sub.sales === 'index') return h + tabIndex() + tabMarket();
-  if (sub.sales === 'orders') return h + ordersSection() + orderBuyers();
+  if (sub.sales === 'orders') return h + ordersSection() + (wholesaleOpen() ? orderBuyers() : '');
   if (sub.sales === 'export') return h + tabExport();
   return h + tabShopSales();
 }
@@ -759,7 +766,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -774,7 +781,7 @@ function renderOffice() {
   const key = pcTab + (sub[pcTab] || '');
   $('panel').classList.toggle('pcResearch', pcTab === 'research');
   const top = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
-    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
   let el = $('pBody').querySelector('.pcBody');
   if (!el) {
@@ -867,6 +874,7 @@ export function initUI() {
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
     if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; }
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
+    if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
     if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });

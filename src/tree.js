@@ -97,13 +97,14 @@ const RESEARCH_HINT = {
   f9: 'A rich blend with a changing market.',
   f7: 'An idea for the premium shelf.',
   maxi: 'A different way to portion the chips.',
+  wholesaleorders: 'The shop might not be the only place to sell your chips.',
   exportcontacts: 'The next customers might be farther away.',
   ownparts: 'What if the workshop could do more than repairs?',
   vodka: 'What else could the harvest become?',
 };
 let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
 let researchSelected = null;
-export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup)];
+export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'sell' ? G.shopBagsSold : 0];
 const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
 export function researchGo(skill) {
   if (!RESEARCH_GROUPS.includes(skill)) return;
@@ -126,7 +127,7 @@ function researchState(r, current) {
 }
 function researchStart(r, current) {
   const c = price(r.price);
-  return `<button data-a="research" data-t="${r.id}" ${current || G.money < c ? 'disabled' : ''}>Start · ${money(c)} · ${researchDurationLabel(r)}</button>`;
+  return `<button data-a="research" data-t="${r.id}" ${current || G.money < c ? 'disabled' : ''}>Start · ${c ? money(c) + ' · ' : ''}${researchDurationLabel(r)}</button>`;
 }
 
 const graphPoint = (p, h) => `style="--gx:${p.x / 10}%;--gy:${100 * p.y / h}%"`;
@@ -135,14 +136,14 @@ function researchMeter(semantic = false) {
 }
 function researchNodeHTML(r, st, p, h) {
   const sel = r.id === researchSelected, active = st === 'active';
-  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: `Level ${r.lvl}` }[st];
+  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : `Level ${r.lvl}` }[st];
   const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
   return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}><b>${st === 'locked' ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
 }
 function researchDetailsHTML(r, st, current) {
   const details = st !== 'locked'
     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
-    : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.</p>`;
+    : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : `Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`}</p>`;
   const cta = st === 'available' ? researchStart(r, current)
     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';

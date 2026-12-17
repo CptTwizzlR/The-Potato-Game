@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { WHOLESALE, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
+import { WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
 
 // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -34,7 +34,7 @@ export const fresh = () => ({
   spiceRacks: [...START_SPICE_RACKS], annex: false, // kryddhyllor i platsordning och förrådsrummet (Next 24)
   research: { done: [], seen: [], active: null }, // Next 29: företagets Research (klara projekt, väckta idéer, pågående projekt)
   market: { sat: {}, stk: {}, today: {}, hist: {} }, // utbud och efterfrågan (Next 16), se market.js
-  shopSales: emptyShopSales(), // dagens köp över den egna disken; separata från marknadsstatistiken
+  shopSales: emptyShopSales(), shopBagsSold: 0, // dagens köp över den egna disken; separata från marknadsstatistiken
   news: { sub: 0, seen: [] }, // Next 25: nyhetsabonnemang och lästa nyheter, se events.js
 });
 // Next 9: kontorsnivå, vald leverantör, automatiska inköpsregler, kontrakt och potatisens kvalitet per sort i lagret
@@ -99,6 +99,9 @@ function load() {
       // Godkända kartongordrar behålls. Gamla skåpbilsavtal ligger kvar historiskt men debiteras inte.
       if (s.orderRepPeak === undefined) s.orderRepPeak = s.rep ?? WHOLESALE.repStart;
       if (!s.shopSales) s.shopSales = emptyShopSales();
+      // Före livstidsräknaren känner vi bara dagens säkra butiksköp.
+      if (s.shopBagsSold === undefined) s.shopBagsSold = Object.entries(s.shopSales.recipes || {})
+        .reduce((n, [id, count]) => n + (PRODUCTS[id] && id !== 'chips' ? 0 : count), 0);
       if (!s.market) s.market = { sat: {}, today: {}, hist: {} }; // före Next 16
       if (!s.news) s.news = { sub: 0, seen: [] }; // före Next 25
       if (!s.market.stk) s.market.stk = {}; // köparnas lager (Potatozon, 2026-12-13)

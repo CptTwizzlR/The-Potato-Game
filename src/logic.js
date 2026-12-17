@@ -21,7 +21,7 @@ import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonC
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
-import { orderBuyerOpen, orderBuyerLikes } from './sales.js';
+import { wholesaleOpen, orderBuyerOpen, orderBuyerLikes } from './sales.js';
 import { rawBuyMult, rawSellMult } from './rawindex.js';
 import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
@@ -462,7 +462,7 @@ function newOffer() {
 }
 function updateWholesale() {
   G.offers = G.offers.filter((o) => o.expires > G.time);
-  if (G.time >= G.nextOffer) {
+  if (wholesaleOpen() && G.time >= G.nextOffer) {
     G.nextOffer = G.time + WHOLESALE.every;
     if (G.offers.length < WHOLESALE.maxOffers && newOffer()) { toast('New carton order offer on the office computer (Sales → Orders)'); }
   }
@@ -1133,7 +1133,7 @@ export function updateClock(dt) {
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
   if (unseen().length) act('news'); // Next 25: ny nyhet på Spud News
-  if (G.time >= G.nextOffer || G.deals.some((d) => gameDay() > d.due) || G.offers.some((o) => o.expires <= G.time)) act('wholesale');
+  if ((wholesaleOpen() && G.time >= G.nextOffer) || G.deals.some((d) => gameDay() > d.due) || G.offers.some((o) => o.expires <= G.time)) act('wholesale');
 }
 
 // ---------- klasser ----------
@@ -1619,11 +1619,11 @@ function ringUp(s, dt) {
   s.prog = Math.min(1, s.prog + (dt * workSpeed()) / WALKIN.ring);
   if (s.prog < 1) return;
   s.prog = 0;
-  const pay = payerSum(line), n = c.bags.length;
+  const pay = payerSum(line), n = c.bags.length, prior = G.shopBagsSold;
   for (const { c: b } of c.bags) {
     addSale(b.rid, 1, null, marketMult(b.rid));
     G.shopSales.recipes[b.rid] = (G.shopSales.recipes[b.rid] || 0) + 1;
-    if (!PRODUCT_RECIPES[b.rid]) G.qs.push(b.g);
+    if (!PRODUCT_RECIPES[b.rid]) { G.qs.push(b.g); G.shopBagsSold++; }
   }
   G.shopSales.n += n; G.shopSales.cash += pay;
   while (G.qs.length > 30) G.qs.shift();
@@ -1632,7 +1632,9 @@ function ringUp(s, dt) {
   gainXp('sell', SKILL.xpHand);
   if (line.reg) { line.reg.t = 0; showSale(line, pay); } // kassalådan öppnas (shop.js)
   emit(CRATE_X + SHOP.counter.dx, 1.35, line.z + SHOP.counter.dz, pm.coin, 8, { s: 0.25, v: 1.2, vy: 3, g: 10, life: 0.8, size: 0.07 });
-  toast(`Sold ${n} bag${n > 1 ? 's' : ''} over the counter: +${money(pay)}`);
+  toast(prior < WHOLESALE.shopBags && G.shopBagsSold >= WHOLESALE.shopBags
+    ? 'New idea: Wholesale Orders! Start it on the office computer under Research → Selling.'
+    : `Sold ${n} bag${n > 1 ? 's' : ''} over the counter: +${money(pay)}`);
   save();
 }
 
@@ -2040,7 +2042,7 @@ const STARTER_LOCKED_PURCHASES = new Set([
 ]);
 export function act(type, a = {}) {
   const s = a.s;
-  if (STARTER_LOCKED_PURCHASES.has(type)) {
+  if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
     const step = starterShopStep();
     const russet = type === 'buyPotatoes' && a.variety === 'russet' && POTATO_PACKS[a.i]?.n === 10;
     if (step && !(russet && (step === 'potatoes' || starterResupply(step))) && !(step === 'basket' && type === 'buyCarry' && a.lv === 1)) {
@@ -2119,6 +2121,7 @@ export function act(type, a = {}) {
     }
     case 'wholesale': updateWholesale(); break;
     case 'acceptOffer': {
+      if (!wholesaleOpen()) return;
       const i = G.offers.findIndex((o) => o.id === a.id);
       const o = G.offers[i];
       if (!o || o.expires <= G.time || G.deals.length >= WHOLESALE.maxAccepted ||
@@ -2127,7 +2130,8 @@ export function act(type, a = {}) {
     }
     case 'walkinTake': return lines[a.line] ? walkinTake(lines[a.line]) : null;
     case 'walkinReturn': if (lines[a.line]) walkinReturn(lines[a.line], a.bags); break;
-    case 'sellLoose': { // kartonger utan order till bensinmackar och restauranger, sämsta nivån först
+    case 'sellLoose': { // överskottskartonger till lokala köpare, sämsta nivån först
+      if (!wholesaleOpen()) return;
       const c = G.cartons[a.rid], n = Math.min(a.n || 1, cartonsOf(a.rid), looseLeft());
       if (!c || n < 1) return;
       const q = c.q, r = recipeById(a.rid), pct = takeCartons(a.rid, n);
@@ -2261,7 +2265,7 @@ export function act(type, a = {}) {
       const r = researchById(a.id), R0 = research(), c = r ? price(r.price) : 0;
       if (!r || R0.done.includes(r.id) || R0.active || !researchVisible(r)) return;
       if (G.money < c) { toast(`You need ${money(c)}`); return; }
-      spend('research', c);
+      if (c) spend('research', c);
       if (!G.research) G.research = R0;
       G.research.active = r.seconds == null ? { id: r.id, end: G.time + r.days * DAY_LENGTH }
         : { id: r.id, endMs: Date.now() + r.seconds * 1000 };
@@ -2271,6 +2275,12 @@ export function act(type, a = {}) {
       const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
       if (!r || researchRemaining(R0.active) > 0) return;
       R0.done.push(r.id); R0.active = null;
+      if (r.id === 'wholesaleorders') {
+        G.nextOffer = G.time;
+        updateWholesale();
+        toast('Research done: Wholesale Orders! Check Sales → Orders for offers.');
+        save(); break;
+      }
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
       const next = r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';

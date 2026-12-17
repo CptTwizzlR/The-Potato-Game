@@ -555,3 +555,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-17: IN- och OUT-ytorna flyttar en vara med Q/L2. Håll knappen för flera i följd med förloppsindikator; att släppa eller byta siktyta avbryter.
 - 2026-12-17: Kontorsdatorns ram tar mer plats men lämnar spelet synligt runt skärmen. Flikarna delar samma ramstorlek.
 - 2026-12-17: Daily Sales visar bara köp i den egna butiken. Corner Shop, FuelStop och övriga externa köpare ger kartongordrar i Sales → Orders, med kvalitetskrav och permanenta etapper via grossistrykte. Gamla kartongordrar bevaras; skåpbilens tidigare försäljningsavtal avslutas utan avgifter.
+- 2026-12-17: Wholesale Orders visas under Research → Selling efter 50 chipspåsar sålda över disken, räknat över alla dagar. Efter forskningen öppnas externa kartongordrar; redan accepterade ordrar kan fortfarande levereras.

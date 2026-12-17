@@ -1,6 +1,6 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
-import { aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
+import { starterShopStep, starterResupply, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
@@ -113,15 +113,15 @@ function tabIndex() {
   }
   return h;
 }
-function potatoSection() {
-  const free = storageCap() - potTotal() - incomingPotatoes(), vs = usefulVarieties();
+function potatoSection(starter = false) {
+  const free = storageCap() - potTotal() - incomingPotatoes(), vs = starter ? ['russet'] : usefulVarieties();
   if (!vs.includes(buyVar)) buyVar = 'russet';
-  const sup = SUPPLIERS[G.supplier];
+  const sup = SUPPLIERS[G.supplier], variety = starter ? 'russet' : buyVar;
   return `<h3>Potatoes</h3><p class="dim">From ${sup.n} (change it under Supply chain). Delivered to storage about ${sup.eta} seconds after you order. Free storage: ${free} of ${storageCap()}.</p><p class="dim">Today's price follows the potato index: ${idxTag('potato')}. Buy when it is low, sell chips when it is high.</p>` +
-    (vs.length > 1 ? `<div class="seg tabs">${vs.map((v) => `<button data-a="var" data-t="${v}" class="${buyVar === v ? 'on' : ''}">${VARIETIES[v].n} <span class="dim">(${potStock(v)})</span></button>`).join('')}</div><p class="dim">${VARIETIES[buyVar].n}: ${VARIETIES[buyVar].d}.</p>` : '') +
-    shop(POTATO_PACKS.map((p, i) => {
-      const c = packCost(p.price, buyVar, G.supplier), each = c / p.n, base = packCost(POTATO_PACKS[0].price, buyVar, G.supplier) / POTATO_PACKS[0].n, save = Math.round((1 - each / base) * 100);
-      return card('pot:' + Math.min(i, 2), `${p.n} ${VARIETIES[buyVar].n}`, `${money(each.toFixed(2))} each`, `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>🛒 ${money(c)}</button>`, save > 0 ? `Save ${save} %` : '', p.n > free ? 'No room in storage' : '');
+    (vs.length > 1 ? `<div class="seg tabs">${vs.map((v) => `<button data-a="var" data-t="${v}" class="${buyVar === v ? 'on' : ''}">${VARIETIES[v].n} <span class="dim">(${potStock(v)})</span></button>`).join('')}</div><p class="dim">${VARIETIES[variety].n}: ${VARIETIES[variety].d}.</p>` : '') +
+    shop((starter ? POTATO_PACKS.slice(0, 1) : POTATO_PACKS).map((p, i) => {
+      const c = packCost(p.price, variety, G.supplier), each = c / p.n, base = packCost(POTATO_PACKS[0].price, variety, G.supplier) / POTATO_PACKS[0].n, save = Math.round((1 - each / base) * 100);
+      return card('pot:' + Math.min(i, 2), `${p.n} ${VARIETIES[variety].n}`, `${money(each.toFixed(2))} each`, `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>🛒 ${money(c)}</button>`, save > 0 ? `Save ${save} %` : '', p.n > free ? 'No room in storage' : '');
     }));
 }
 
@@ -141,6 +141,21 @@ function potatoVarieties() {
 function tabOrder() {
   const nDel = G.orders.length;
   let h = intro('The Potatozon shop. Potatoes go straight to storage, everything else arrives as a parcel at the office (pick it up with Q).');
+  const starter = starterShopStep();
+  if (starter) {
+    const resupply = starterResupply(starter), tabs = [['use','Supplies'],['keep','Equipment'],
+      ['del',`Deliveries${nDel ? ` (${nDel})` : ''}`],['varieties','Varieties']];
+    const unlocked = new Set(['del', starter === 'basket' ? 'keep' : 'use']);
+    if (resupply) unlocked.add('use');
+    if (!unlocked.has(sub.order)) sub.order = starter === 'basket' ? 'keep' : 'use';
+    h += '<div class="seg tabs sub">' + tabs.map(([id,n]) =>
+      `<button data-a="sub" data-k="order" data-t="${id}" class="${sub.order === id ? 'on' : ''}" ${unlocked.has(id) ? '' : 'disabled'}>${n}${unlocked.has(id) ? '' : ' · Locked'}</button>`).join('') + '</div>';
+    h += '<p class="dim">Other purchases unlock after the starter goals.</p>';
+    if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
+    if (sub.order === 'keep') return h + equipTable(true);
+    if (starter === 'potatoes' || resupply) return h + potatoSection(true);
+    return h + '<h3>Sell your first bag</h3><p class="dim">Head back to the factory. The next goal will guide you through each station.</p>';
+  }
   h += subTabs('order', [['use', 'Supplies'], ['keep', 'Equipment'], ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']]);
   if (sub.order === 'varieties') return h + potatoVarieties();
   if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
@@ -160,7 +175,7 @@ function tabOrder() {
   h += '<h3>Farm</h3>' + farmBuy();
   return h + premisesBox();
 }
-function equipTable() {
+function equipTable(starter = false) {
   // Varje nivå har ett eget kort: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
   const one = (kind, list, cur, i, label) => {
     const c = list[i], o = G.orders.find((x) => x.kind === kind && x.lv === i), p = price(c.price);
@@ -170,8 +185,8 @@ function equipTable() {
   };
   const cur = G.equip.carry, bp = G.equip.pack || 0;
   const cards = [];
-  for (let i = 1; i < CARRY.length; i++) cards.push(one('carry', CARRY, cur, i, (c) => `In your hands: carry ${c.cap}`));
-  for (let i = 1; i < BACKPACKS.length; i++) cards.push(one('pack', BACKPACKS, bp, i, (c) => `On your back: +${c.cap}, works with a basket or crate`));
+  for (let i = 1; i < (starter ? 2 : CARRY.length); i++) cards.push(one('carry', CARRY, cur, i, (c) => `In your hands: carry ${c.cap}`));
+  if (!starter) for (let i = 1; i < BACKPACKS.length; i++) cards.push(one('pack', BACKPACKS, bp, i, (c) => `On your back: +${c.cap}, works with a basket or crate`));
   return `<h3>Carrying</h3><p class="dim">Without a conveyor belt you carry everything between the stations. Now: ${CARRY[cur].n.toLowerCase()}${bp ? ` and ${BACKPACKS[bp].n.toLowerCase()}` : ''}, ${carryCap()} at a time.</p>` + shop(cards);
 }
 
@@ -861,7 +876,7 @@ export function initUI() {
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
-    if (a === 'pot') act('buyPotatoes', { i: v, variety: buyVar });
+    if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });
     if (a === 'var') buyVar = b.dataset.t;
     if (a === 'savenow') { save(); confirmReset = false; toast(`Game saved in slot ${SLOT}`); }
     if (a === 'slots') { save(); location.reload(); return; }
@@ -926,9 +941,62 @@ export function initUI() {
 }
 
 // ---------- HUD ----------
+// Visa bara nästa praktiska moment. Läs från varorna och bänkarna, så guiden
+// följer spelet även om spelaren tappar en vara eller tar ut en ny potatis.
+function firstBagHint(l, q, e) {
+  if (payerBags(l)) return `7. Register: aim at the register and hold ${e} to take payment.`;
+  if (l.payer || l.crate.length) return '7. Selling: wait at the counter for a customer to bring their bag to the register.';
+  const carry = session.carry.filter((it) => itemProduct(it) === 'chips');
+  const held = (n) => carry.some((it) => it.stage === n);
+  if (held(5)) return `7. Selling: aim at the chips shelf and press ${q} to stock the bag.`;
+  if (hasBelt(l)) return `Start at station 1 and hold ${e} to put a potato on the belt. Follow it through the stations, then stock the chips shelf and ring up the customer.`;
+  const name = ['Checking', 'Peeling', 'Slicing', 'Frying', 'Seasoning', 'Bagging'];
+  const load = [
+    null, 'put the checked potato on the peeling board', 'put the peeled potato on the cutting board',
+    'put the slices in the fryer basket', 'put the fried chips in the seasoning bowl', 'load the seasoned chips on the bagging bench',
+  ];
+  const collected = [
+    null, 'the peeled potato', 'the slices', 'the fried chips', 'the seasoned chips', 'the sealed bag',
+  ];
+  const hold = [null, 'peel the potato', 'slice the potato', 'lower the basket', 'season the chips', 'fill and seal the bag'];
+  for (let k = 5; k >= 1; k--) {
+    const s = l.st[k], title = `${k+1}. ${name[k]}:`;
+    if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
+    if (s.busy || s.pin?.length || s.inQ.length) {
+      if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
+      if (k === 3 && s.frying) return `${title} release ${e} when the marker reaches the green band.`;
+      if (k === 4 && !spiceOk(s)) return `${title} take a jar from the spice shelf with ${q}, then hold ${e} at the shaker to refill it.`;
+      if (crankTool(s)) return `${title} tap ${e} when the marker is in the green band.`;
+      return `${title} aim at the work area and hold ${e} to ${hold[k]}.`;
+    }
+    const inputInHand = k === 1 ? carry.some((it) => it.stage === 0 && it.ok) : held(k - 1);
+    if (inputInHand) return `${title} aim at the ${isAuto(s) ? 'IN tray' : 'work area'} and press ${q} to ${load[k]}.`;
+    const onFloor = loose.find((it) => it.stage === k && itemProduct(it) === 'chips');
+    if (onFloor) return `Pick up ${collected[k]} from the floor with ${q}.`;
+  }
+  const check = l.st[0];
+  if (check.insp.length) return `1. Checking: aim at the OUT tray and press ${q} to collect the checked potato.`;
+  if (check.cur || check.back.length) return `1. Checking: aim at the scale and hold ${e} to check the potato.`;
+  if (held(0)) return `1. Checking: aim at the scale and press ${q} to put down the potato.`;
+  if (loose.some((it) => it.stage === 0)) return `Pick up the potato from the floor with ${q}.`;
+  return potTotal() > 0
+    ? `1. Checking: use ${q} at the potato storage by the wall to take a Russet to the scale.`
+    : 'Wait for the Russet delivery, then take a potato from storage by the wall.';
+}
 function goal() {
   const st = G.lines[0].st, machines = G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
+  if (G.intro) {
+    const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E', line = lines[0];
+    if (!G.intro.russetOrdered) return ['Order 10 Russet potatoes',
+      `Open the office computer by the entrance with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
+    if (!G.sold && line) return ['Sell your first bag', firstBagHint(line,q,e)];
+    if (!G.intro.basketOrdered && !G.equip.carry) {
+      const cost = price(CARRY[1].price), left = Math.max(0,cost-G.money);
+      return ['Order a basket', (left ? `Earn ${money(left)} more by selling chips. Then order the basket` : `Order the basket for ${money(cost)}`)
+        + ' on the office computer under Ordering → Equipment.'];
+    }
+  }
   if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
     ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'
     : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'];

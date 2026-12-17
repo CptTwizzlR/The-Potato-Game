@@ -18,6 +18,7 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
 export const fresh = () => ({
   v: 4, premises: 'shed', money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   time: 0, // spelade sekunder, ger dag och klocka
+  intro: { russetOrdered: false, basketOrdered: false }, // nya sparningar; äldre behåller sina mål
   stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,

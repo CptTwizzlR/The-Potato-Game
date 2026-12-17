@@ -769,13 +769,13 @@ export function shopAreas(s) {
     { part: 'in', xyz: [CRATE_X + h.dx + SHOP_STOCK_DX, 1.055, s.z + h.dz + h.d / 2 + 0.14], w: 0.8, d: 0.34 },
   ];
 }
-export function checkingQ(s, part) {
+export function checkingQ(s, part, quiet) {
   if (part === 'out' || part === 'overflow') {
     if (!s.insp.length) return toast('There are no checked potatoes to collect yet.');
     if (invFull()) return fullMsg();
     const got = [];
-    while (s.insp.length && !invFull()) { const it = s.insp.shift(); it.inside = false; toHand(it); got.push(it); }
-    layoutInsp(s); return toast(`Took ${got.length} checked ${got.length > 1 ? 'potatoes' : 'potato'}: ${pctList(got)}`);
+    const it = s.insp.shift(); it.inside = false; toHand(it); got.push(it);
+    layoutInsp(s); if (!quiet) return toast(`Took ${got.length} checked ${got.length > 1 ? 'potatoes' : 'potato'}: ${pctList(got)}`);
   }
   if (!['in', 'queue', 'work'].includes(part)) return;
   const direct = part === 'work' && !s.cur && !s.back.length;
@@ -783,7 +783,7 @@ export function checkingQ(s, part) {
   const c = session.carry;
   if (!direct && !room) return toast('The IN tray is full. Check potatoes at the scale first.');
   let n = 0;
-  const limit = part === 'queue' ? room : 1;
+  const limit = 1;
   for (let i = c.length - 1; i >= 0 && n < limit; i--) {
     if (!unchecked(c[i])) continue;
     const it = c.splice(i, 1)[0];
@@ -794,22 +794,23 @@ export function checkingQ(s, part) {
   }
   if (!n) return toast('Bring unchecked potatoes from storage to the inspection table.');
   layoutBack(s);
-  if (!direct) toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} in. Hold E at the scale to check them.`);
+  if (!direct && !quiet) toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} in. Hold E at the scale to check them.`);
 }
-export function baggingQ(s, part) {
+export function baggingQ(s, part, quiet) {
   if (part === 'out') {
     if (!s.ready) return toast('There are no sealed bags to collect yet.');
     if (invFull()) return fullMsg();
-    while (s.ready && !invFull()) { toHand(s.ready); s.ready = s.rdy.shift() || null; }
+    toHand(s.ready); s.ready = s.rdy.shift() || null;
     layoutBaggingOutputs(s); return;
   }
   if (part === 'in') {
     const cap = inCap(s);
     if (!cap || s.pin.length >= cap) return toast('The IN tray is full.');
     let n = 0;
-    while (s.pin.length < cap && handFor(s) >= 0) { const it = takeFor(s); it.inside = true; s.pin.push(it); n++; }
+    if (handFor(s) >= 0) { const it = takeFor(s); it.inside = true; s.pin.push(it); n++; }
     if (!n) return toast('Bring seasoned chips to the IN tray.');
-    layoutPin(s); return toast(`Put ${n} on the IN tray`);
+    layoutPin(s); if (!quiet) return toast(`Put ${n} on the IN tray`);
+    return;
   }
   if (part === 'work') {
     if (!canLoadBench(s)) return toast(inCap(s) ? 'The bagging station is loaded. Aim at the IN tray to queue more.' : 'Finish the loaded portions first.');
@@ -862,25 +863,21 @@ export function settleFryingVisuals(s) {
     it.g.scale.setScalar(1);
   }
 }
-export function fryingQ(s, part) {
+export function fryingQ(s, part, quiet) {
   if (part === 'out') {
     if (!s.ready) return toast('There is nothing to collect from the drain tray yet.');
     if (invFull()) return fullMsg();
-    while (s.ready && !invFull()) {
-      delete s.ready.fryDrain; s.ready.g.scale.setScalar(1);
-      toHand(s.ready); s.ready = s.rdy.shift() || null;
-    }
+    delete s.ready.fryDrain; s.ready.g.scale.setScalar(1);
+    toHand(s.ready); s.ready = s.rdy.shift() || null;
     layoutFryingOutputs(s); return;
   }
   if (part === 'in') {
     const cap = inCap(s);
     if (!cap || s.pin.length >= cap) return toast('The IN tray is full.');
     if (handFor(s) < 0) return toast('Bring a portion to fry to the IN tray.');
-    let n = 0;
-    while (s.pin.length < cap && handFor(s) >= 0) {
-      const it = takeFor(s); it.inside = true; s.pin.push(it); n++;
-    }
-    layoutPin(s); return toast(`Put ${n} on the IN tray`);
+    const it = takeFor(s); it.inside = true; s.pin.push(it);
+    layoutPin(s); if (!quiet) toast('Put one portion on the IN tray.');
+    return;
   }
   if (part !== 'work') return;
   if (s.busy && s.frying) {
@@ -893,7 +890,7 @@ export function fryingQ(s, part) {
   it.inside = true; loadAimedSlot(s, it); layoutBench(s);
 }
 export const seasonedReady = (s) => s.ready ? [s.ready, ...s.rdy].filter((it) => !it.seasonSlide).length : 0;
-function aimedBenchQ(s, part) {
+function aimedBenchQ(s, part, quiet) {
   const peel = aimedPeeling(s), season = aimedSeasoning(s);
   const crop = season ? 'a portion of fried chips' : peel ? 'a potato' : 'a peeled potato';
   const crops = season ? 'fried chips' : peel ? 'potatoes' : 'peeled potatoes';
@@ -905,18 +902,14 @@ function aimedBenchQ(s, part) {
       ? (outCount(s) ? 'Wait for the peeled potatoes to land.' : 'There are no peeled potatoes to collect yet.')
       : 'There are no slices on the OUT tray yet.');
     if (invFull()) return fullMsg();
-    if (isAuto(s)) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); }
+    if (isAuto(s)) { toHand(s.out.shift()); layoutOut(s); }
     else {
       if (peel || season) {
-        const left = [];
-        for (const it of [s.ready, ...s.rdy]) {
-          if (it.peelRoll || it.seasonSlide || invFull()) left.push(it);
-          else toHand(it);
-        }
-        s.ready = left.shift() || null;
-        s.rdy = left;
+        const left = [s.ready, ...s.rdy], i = left.findIndex(it => !it.peelRoll && !it.seasonSlide);
+        toHand(left.splice(i, 1)[0]);
+        s.ready = left.shift() || null; s.rdy = left;
       } else {
-        while (s.ready && !invFull()) { delete s.ready.sliceFall; toHand(s.ready); s.ready = s.rdy.shift() || null; }
+        delete s.ready.sliceFall; toHand(s.ready); s.ready = s.rdy.shift() || null;
       }
       layoutBench(s);
     }
@@ -930,16 +923,13 @@ function aimedBenchQ(s, part) {
     const auto = isAuto(s), cap = auto ? TRAY_CAP : inCap(s), q = auto ? s.inQ : s.pin;
     if (!cap || q.length >= cap) return toast('The IN tray is full.');
     if (handFor(s) < 0) return toast(`Bring ${crops} to the IN tray.`);
-    let n = 0;
-    while (q.length < cap) {
-      const it = takeFor(s, rejectUnsalted);
-      if (!it) break;
-      // Lägg råvaran i kön; recepten i den automatiska linjen väljs som tidigare.
-      if (!auto) stageAimedInput(s, it);
-      q.push(it); n++;
-    }
+    const it = takeFor(s, rejectUnsalted);
+    if (!it) return;
+    if (!auto) stageAimedInput(s, it);
+    q.push(it);
     if (auto) layoutIn(s); else layoutPin(s);
-    return toast(`Put ${n} on the IN tray`);
+    if (!quiet) toast('Put one item on the IN tray.');
+    return;
   }
   if (aimedWork(part)) {
     if (isAuto(s)) return toast('Put peeled potatoes on the IN tray.');
@@ -959,6 +949,40 @@ const storageVariety = () => {
 export function storageTakeCount() {
   const v = storageVariety();
   return v ? Math.max(0, Math.min(potStock(v), carryCap() - carried())) : 0;
+}
+
+// En förhandsvisning av samma kapacitet och varor som Q får flytta. Ändrar inte spelstatus.
+export function inventoryTransferAt(s, part) {
+  if (s?.store) return { taking: true, count: storageTakeCount() };
+  if (!s || s === 'office' || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
+  const room = Math.max(0, carryCap() - carried()), c = session.carry;
+  const result = (taking, count) => ({ taking, count: Math.max(0, count) });
+  if (aimedBench(s)) {
+    const checking = aimedChecking(s);
+    if (part === 'out' || (checking && part === 'overflow')) {
+      const n = checking ? s.insp.length : isAuto(s) ? s.out.length
+        : aimedPeeling(s) ? peeledReady(s) : aimedSeasoning(s) ? seasonedReady(s) : outCount(s);
+      return result(true, Math.min(n, room));
+    }
+    if (part !== 'in' && !(checking && part === 'queue')) return null;
+    if (checking) return result(false, Math.min(part === 'in' ? 1 : Infinity, inCap(s) - s.back.length, c.filter(unchecked).length));
+    const auto = isAuto(s), cap = auto ? TRAY_CAP : inCap(s), q = auto ? s.inQ : s.pin;
+    return result(false, Math.min(cap - q.length, c.filter(it => fitsStation(it, s) &&
+      !(aimedSeasoning(s) && reseason(it, s) && !spiceOk(s))).length));
+  }
+  if (s.d && s.k > 0 && s.k < 6 && manualStation(s)) {
+    if (s.ready) return result(true, Math.min(outCount(s), room));
+    // Behåll arbetet vid själva verktyget som det var; räkna bara den separata IN-kön.
+    if (!canLoadBench(s) || s.frying) return result(false, Math.min(inCap(s) - s.pin.length,
+      c.filter(it => fitsStation(it, s) && !(reseason(it, s) && !spiceOk(s))).length));
+  }
+  // Äldre maskinbord utan separat siktpunkt följer samma prioritet som Q: OUT före IN.
+  if (s.d && isAuto(s) && !hasBelt(s.line)) {
+    if (s.k === 0 || (s.k < 6 && s.out.length && room)) return result(true, Math.min(s.out.length, room));
+    if (s.k > 0 && s.k < 6) return result(false, Math.min(TRAY_CAP - s.inQ.length,
+      c.filter(it => fitsStation(it, s) && !(reseason(it, s) && !spiceOk(s))).length));
+  }
+  return null;
 }
 
 function qAction(s, mode, look, aim, slicePart, quiet) {
@@ -991,12 +1015,12 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
     if (!quiet) toast(`Took an unchecked potato from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check it at the scale.`);
     return;
   }
-  if (aimedChecking(s)) return checkingQ(s, slicePart);
-  if (aimedBagging(s)) return baggingQ(s, slicePart);
+  if (aimedChecking(s)) return checkingQ(s, slicePart, quiet);
+  if (aimedBagging(s)) return baggingQ(s, slicePart, quiet);
   if (aimedShop(s)) return shopQ(s, slicePart);
-  if (aimedFrying(s)) return fryingQ(s, slicePart);
+  if (aimedFrying(s)) return fryingQ(s, slicePart, quiet);
   if (s?.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
-  if (aimedBench(s)) return aimedBenchQ(s, slicePart);
+  if (aimedBench(s)) return aimedBenchQ(s, slicePart, quiet);
   const benchRoom = (st) => Math.max(0, inCap(st) - st.back.length);
   if (put && s && s.k === 0 && manualStation(s) && c.some((it) => unchecked(it) && !it.fresh) && (benchRoom(s) || !s.insp.length || invFull())) { // okontrollerade potatisar på bänken vid vågen (Otto)
     const room = benchRoom(s);
@@ -1018,9 +1042,8 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
   if (s && s.k > 0 && s.k < 6 && manualStation(s)) {
     if (pick && s.ready) { // ta upp de färdiga varorna från bänken
       if (invFull()) return fullMsg();
-      const got = [];
-      while (s.ready && !invFull()) { toHand(s.ready); got.push(s.ready); s.ready = s.rdy.shift() || null; }
-      toast(`Took ${got.length > 1 ? `${got.length} × ` : 'the '}${stageName(got[0])}: ${pctList(got)}`);
+      const it = s.ready; toHand(it); s.ready = s.rdy.shift() || null;
+      if (!quiet) toast(`Took the ${stageName(it)}: ${itemPct(it)} %`);
       layoutBench(s); return;
     }
     // lägg varan på bänken. Med handverktyg får flera plats innan man börjar veva.
@@ -1037,9 +1060,8 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
     // bänken är upptagen: lägg på IN-ytan till vänster om den finns (Otto)
     const pin = s.pin || (s.pin = []);
     if (put && handFor(s) >= 0 && pin.length < inCap(s)) {
-      let n = 0;
-      while (handFor(s) >= 0 && pin.length < inCap(s)) { const it = takeFor(s); it.inside = true; if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; } pin.push(it); n++; }
-      layoutPin(s); toast(`Put ${n} on the IN table (${pin.length}/${inCap(s)}). They go in when the bench is free.`); return;
+      const it = takeFor(s); stageAimedInput(s, it); pin.push(it);
+      layoutPin(s); if (!quiet) toast(`Put one on the IN table (${pin.length}/${inCap(s)}). It goes in when the bench is free.`); return;
     }
     if (put && handFor(s) < 0 && handHas(s.k - 1) >= 0) return toast(`That belongs on a ${PRODUCTS[itemProduct(c[handHas(s.k - 1)])].n.toLowerCase()} line. This line makes ${PRODUCTS[productOf(s.line.i)].n.toLowerCase()}.`);
     if (put && handFor(s) >= 0 && s.busy) return toast(inCap(s) ? 'The IN table is full.' : 'The bench is busy. Buy an IN table under Ordering to queue more.');
@@ -1050,14 +1072,14 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
     if (n) { toast(`Put ${n} on the chips shelf`); return; }
   }
   if (s && s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) { // maskin utan band: IN- och OUT-borden
-    if (pick && s.out.length && !invFull()) { while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return; }
+    if (pick && s.out.length && !invFull()) { toHand(s.out.shift()); layoutOut(s); return; }
     let n = 0;
-    if (put) for (let i = c.length - 1; i >= 0; i--) { if (!fitsStation(c[i], s) || (reseason(c[i], s) && !spiceOk(s)) || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; }
-    if (n) { layoutIn(s); toast(`Put ${n} on the IN table`); return; }
+    if (put) for (let i = c.length - 1; i >= 0; i--) { if (!fitsStation(c[i], s) || (reseason(c[i], s) && !spiceOk(s)) || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; break; }
+    if (n) { layoutIn(s); if (!quiet) toast(`Put ${n} on the IN table`); return; }
   }
   if (pick && s && s.k === 0 && isAuto(s) && !hasBelt(s.line) && s.out.length) { // intagsmaskinens OUT-bord
     if (invFull()) return fullMsg();
-    while (s.out.length && !invFull()) toHand(s.out.shift()); layoutOut(s); return;
+    toHand(s.out.shift()); layoutOut(s); return;
   }
   // golvet: lägg ned den sämsta (man plockar upp genom att titta på ett föremål, se ovan)
   if (put && c.length) { let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; }); const it = c.splice(w, 1)[0]; toast(`Put down a ${stageName(it)} · ${itemPct(it)} %`); dropNear(it, P.x - Math.sin(P.yaw) * 0.9, P.z - Math.cos(P.yaw) * 0.9); }

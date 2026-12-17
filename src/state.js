@@ -172,6 +172,7 @@ export const session = {
   target: null, // närmaste station eller 'office'
   tour: { i: 0, t: 0 },
   locked: false,
+  inventoryTransfer: null, // hållen Q/L2 för att flytta varor en i taget
   carry: [], // varor som spelaren bär just nu
   pid: 'p1', // vilken spelare i G.players som spelar på den här datorn
 };

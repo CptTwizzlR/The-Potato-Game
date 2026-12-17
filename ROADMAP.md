@@ -552,3 +552,4 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-17: Potatissäckarna får veckad jute, rullad kant och gårdstryck. Bärkorgen får flätad yta, kantband och bygel i båda kameravyerna. Lager, kapacitet och inköpspriser är oförändrade. Q vid lagerplatser hanteras före arbetsstationer.
 - 2026-12-17: Butikskunderna får varierade silhuetter, frisyrer, kläder och skor. De håller påsarna närmare handen, tittar ned när de plockar och använder samma kö- och kassaflöde som tidigare.
 - 2026-12-17: Potatissäcken markeras med en gul pulserande siktring. Q/L2 tar en potatis; håll för att plocka fler en i taget med förloppsindikator.
+- 2026-12-17: IN- och OUT-ytorna flyttar en vara med Q/L2. Håll knappen för flera i följd med förloppsindikator; att släppa eller byta siktyta avbryter.

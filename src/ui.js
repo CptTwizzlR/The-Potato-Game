@@ -8,7 +8,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { storageTakeCount, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
+import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -1232,6 +1232,16 @@ function promptText() {
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
   const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
   if (lk) return lkTxt; // Q och L2 tar det man tittar på först
+  const transfer = inventoryTransferAt(s, session.sliceAim), running = session.inventoryTransfer;
+  if (running && running.s === s) {
+    const pct = Math.round((running.progress ?? running.n / running.total) * 100);
+    const title = s.store ? 'Picking up potatoes' : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
+    return `<b>Hold Q</b> · ${title} <span class="dim">(${running.n}/${running.total})</span><div class="pb" role="progressbar" aria-label="${title}" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
+  }
+  if (transfer?.count && !s.store) {
+    const verb = transfer.taking ? 'take' : 'load', label = transfer.taking ? 'OUT' : 'IN';
+    return `${label} · <b>Q</b> ${verb} one${transfer.count > 1 ? ` · <b>Hold Q</b> ${verb} ${transfer.count}` : ''}`;
+  }
   if (s && session.sliceAim && aimedChecking(s)) return checkingAimPrompt(s, session.sliceAim);
   if (s && session.sliceAim && aimedBagging(s)) return baggingAimPrompt(s, session.sliceAim);
   if (s && session.sliceAim && aimedShop(s)) return shopAimPrompt(s, session.sliceAim);
@@ -1286,13 +1296,9 @@ function stationPrompt(s) {
   }
   if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
   if (s.store) {
-    const u = STORAGE_UNITS[s.id], n = potTotal(), pick = session.storagePickup;
-    if (pick?.s === s) {
-      const pct = Math.round((pick.progress ?? pick.n / pick.total) * 100);
-      return `<b>Hold Q</b> · Picking up potatoes <span class="dim">(${pick.n}/${pick.total})</span><div class="pb" role="progressbar" aria-label="Picking up potatoes" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
-    }
+    const u = STORAGE_UNITS[s.id], n = potTotal();
     if (!n) return `${u.n}: empty. Order potatoes at the office computer.`;
-    const count = storageTakeCount(), stock = `<span class="dim">(${n} in storage)</span>`;
+    const count = inventoryTransferAt(s, null).count, stock = `<span class="dim">(${n} in storage)</span>`;
     if (!count) return `Your hands are full ${stock}`;
     return count > 1 ? `<b>Q</b> take one · <b>Hold Q</b> take ${count} potatoes ${stock}` : `<b>Q</b> take one potato ${stock}`;
   }

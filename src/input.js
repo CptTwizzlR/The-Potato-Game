@@ -3,7 +3,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, crankTool, parcels, slicerCut, fryerFry, storageTakeCount, carried } from './logic.js';
+import { act, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { clamp } from './engine.js';
@@ -61,10 +61,13 @@ export function initInput() {
       }
     }
     if (qk !== null && !session.panel) {
-      if (t?.store && !session.look) {
-        const total = storageTakeCount(), before = carried();
-        act('q', { s: t });
-        session.storagePickup = total > 1 && carried() > before ? { s: t, code: e.code, total, n: 1, elapsed: 0 } : null;
+      const part = session.sliceAim, transfer = !session.look && inventoryTransferAt(t, part);
+      if (transfer) {
+        const before = carried();
+        act('q', { s: t, slicePart: part });
+        const { count: total, taking } = transfer;
+        session.inventoryTransfer = total > 1 && (carried() - before) * (taking ? 1 : -1) === 1
+          ? { s: t, part, taking, code: e.code, total, n: 1, elapsed: 0 } : null;
       } else if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
       else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim });
     }
@@ -75,11 +78,11 @@ export function initInput() {
   });
   addEventListener('keyup', (e) => {
     keys[e.code] = false;
-    if (session.storagePickup?.code === e.code) session.storagePickup = null;
+    if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
   });
   addEventListener('blur', () => {
     for (const k in keys) keys[k] = false;
-    session.storagePickup = null;
+    session.inventoryTransfer = null;
   });
 
   const cv = renderer.domElement;

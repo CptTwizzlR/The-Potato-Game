@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
 import { session, G } from './state.js';
-import { OFFICE, PLACE, JUMP, LOOK_AT, STORAGE_PICKUP } from './config.js';
+import { OFFICE, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, storageTakeCount, carried } from './logic.js';
+import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried } from './logic.js';
 import { isSeasonRefill } from './seasonfx.js';
 import { wovenBasket } from './inventoryfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
@@ -242,20 +242,23 @@ const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
 
 let shakerRefillTarget = null;
 
-function updateStoragePickup(dt, target, look, can) {
-  const p = session.storagePickup;
+function updateInventoryTransfer(dt, target, look, can) {
+  const p = session.inventoryTransfer;
   if (!p) return;
-  if (!can || !keys[p.code] || p.s !== target || look || !storageTakeCount()) {
-    session.storagePickup = null; return;
+  const same = p.s === target && p.part === session.sliceAim;
+  const now = same && inventoryTransferAt(target, p.part);
+  if (!can || !keys[p.code] || !now?.count || now.taking !== p.taking || look) {
+    session.inventoryTransfer = null; return;
   }
   p.elapsed += dt;
-  const step = p.n === 1 ? STORAGE_PICKUP.first : STORAGE_PICKUP.next;
+  const step = p.n === 1 ? ITEM_TRANSFER.first : ITEM_TRANSFER.next;
   p.progress = (p.n + Math.min(1, p.elapsed / step)) / p.total;
   if (p.elapsed < step) return;
   p.elapsed -= step;
   const before = carried();
-  act('q', { s: target, quiet: true });
-  if (carried() === before || ++p.n >= p.total || !storageTakeCount()) session.storagePickup = null;
+  act('q', { s: target, slicePart: p.part, quiet: true });
+  const next = inventoryTransferAt(target, p.part);
+  if ((carried() - before) * (p.taking ? 1 : -1) !== 1 || ++p.n >= p.total || !next?.count || next.taking !== p.taking) session.inventoryTransfer = null;
 }
 
 function sackInView(s) {
@@ -343,7 +346,7 @@ export function updatePlayer(dt) {
   lookRing.visible = !!lk;
   if (lk && lk.jar) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.09, lk.g.position.z); lookRing.lookAt(cam.position); lookRing.scale.setScalar(0.75); } // ring runt burken, vänd mot kameran
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
-  updateStoragePickup(dt, target, lk, can && session.started);
+  updateInventoryTransfer(dt, target, lk, can && session.started);
   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && sackInView(target);
   const ps = can && session.started && target && target !== 'office'
     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, 0.52, target.z] : putSpot(target, lk)) : null;

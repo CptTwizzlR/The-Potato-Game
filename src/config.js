@@ -400,14 +400,14 @@ export const AUTO_BUY = { maxRules: 4, every: 10 }; // inköparen tittar på lag
 // Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.
 export const CARRY = [
   { n: 'Bare hands', cap: 1, price: 0 },
-  { n: 'Basket', cap: 5, price: 15 },
-  { n: 'Wooden crate', cap: 12, price: 45 },
+  { n: 'Basket', cap: 5, price: 20 },
+  { n: 'Wooden crate', cap: 12, price: 95 },
 ];
 // Ryggsäckar (Otto): en egen plats som går att kombinera med korg eller trälåda. cap = extra potatisar.
 export const BACKPACKS = [
   { n: 'No backpack', cap: 0, price: 0 },
-  { n: 'Small backpack', cap: 5, price: 25 },
-  { n: 'Hiking backpack', cap: 10, price: 60 },
+  { n: 'Small backpack', cap: 5, price: 70 },
+  { n: 'Hiking backpack', cap: 10, price: 110 },
   { n: 'Expedition pack', cap: 20, price: 140 },
 ];
 export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken

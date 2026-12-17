@@ -8,6 +8,7 @@ import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker } from './logic.js';
 import { isSeasonRefill } from './seasonfx.js';
+import { wovenBasket } from './inventoryfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
@@ -39,13 +40,10 @@ const HOLD = [
   { f: 0.5, y: 0.93, cols: 3, rows: 2, dx: 0.12, dz: 0.12 },
   { f: 0.55, y: 0.9, cols: 4, rows: 3, dx: 0.12, dz: 0.11 },
 ];
-const wicker = M(0xb08a52, { roughness: 0.95 }), plank = M(0xa87b4a, { roughness: 0.9 }), canvas = [M(0x4f6b3a, { roughness: 0.9 }), M(0x7a3b2a, { roughness: 0.9 }), M(0x3b4f6b, { roughness: 0.9 })];
+const plank = M(0xa87b4a, { roughness: 0.9 }), canvas = [M(0x4f6b3a, { roughness: 0.9 }), M(0x7a3b2a, { roughness: 0.9 }), M(0x3b4f6b, { roughness: 0.9 })];
 const holders = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
 { // korg: rund flätad korg med handtag
-  const b = holders[1], basket = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.19, 0.16, 16, 1, true), wicker);
-  basket.material.side = THREE.DoubleSide; basket.position.set(0, 0.92, -0.5); b.add(basket);
-  const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.19, 16), wicker); bottom.rotation.x = -Math.PI / 2; bottom.position.set(0, 0.84, -0.5); b.add(bottom);
-  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.015, 6, 20, Math.PI), wicker); handle.position.set(0, 1.0, -0.5); b.add(handle);
+  holders[1].add(wovenBasket());
   // trälåda: fyra sidor och botten
   const c = holders[2], W = 0.56, D = 0.44, Hh = 0.2, y = 0.9, z = -0.55;
   box(W, 0.02, D, plank, 0, y - Hh / 2 + 0.01, z, c);

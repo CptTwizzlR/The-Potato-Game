@@ -429,6 +429,7 @@ Research som väcks av färdigheterna:
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
+- **Mystiska kunduppdrag** (Otto 2026-12-17): En NPC eller butikskund kan inleda ett samtal och ge spelaren ett sidouppdrag. Dialogen är kryptisk och ger en ledtråd snarare än att förklara vad uppdraget egentligen handlar om.
 
 ## Inte med (förslag, Otto bekräftar)
 - Riktiga varumärken, butiker eller logotyper.

@@ -219,7 +219,7 @@ export const FRY_IDEAL = 3.5; // sekunder i oljan för perfekt gyllene chips vid
 
 // Ekonomi
 export const DAY_LENGTH = 600; // sekunder verklig tid per speldag (Otto: ungefär 10 minuter)
-export const START = { money: 60, potatoes: 20 };
+export const START = { money: 15, potatoes: 20 };
 export const POTATO_PACKS = [ // bulk ger lägre styckpris
   { n: 10, price: 10 },
   { n: 50, price: 40 },

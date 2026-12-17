@@ -2006,8 +2006,36 @@ function work(s, dt) {
 }
 
 // Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
+// Under de nya startuppdragen får spelaren inte köpa något som förbrukar
+// potatisbudgeten eller pengarna man sparar till korgen.
+export function starterShopStep() {
+  if (!G.intro) return null;
+  if (!G.intro.russetOrdered) return 'potatoes';
+  if (!G.sold) return 'sell';
+  if (!G.intro.basketOrdered && !G.equip.carry) return 'basket';
+  return null;
+}
+// Om alla råvaror tagit slut kan man beställa just samma lilla paket igen.
+export function starterResupply(step) {
+  return (step === 'sell' || (step === 'basket' && G.money < price(CARRY[1].price)))
+    && potTotal() === 0 && incomingPotatoes() === 0;
+}
+const STARTER_LOCKED_PURCHASES = new Set([
+  'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
+  'buyPacker', 'move', 'buyPack', 'buyBelt', 'buyPart', 'upgrade', 'license',
+  'startResearch', 'testRecipe', 'line', 'hireAgent', 'buySpiceRack', 'buyAnnex',
+  'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmMachine',
+  'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
+]);
 export function act(type, a = {}) {
   const s = a.s;
+  if (STARTER_LOCKED_PURCHASES.has(type)) {
+    const step = starterShopStep();
+    const russet = type === 'buyPotatoes' && a.variety === 'russet' && POTATO_PACKS[a.i]?.n === 10;
+    if (step && !(russet && (step === 'potatoes' || starterResupply(step))) && !(step === 'basket' && type === 'buyCarry' && a.lv === 1)) {
+      return toast('Locked during the starter goals. Follow your next goal to unlock the shop.');
+    }
+  }
   switch (type) {
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;
@@ -2130,6 +2158,7 @@ export function act(type, a = {}) {
       if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry' && o.lv === lv) || G.money < price(c.price)) return; // nivåerna kan beställas var för sig
       spend('equipment', price(c.price));
       G.orders.push({ kind: 'carry', lv, eta: G.time + DELIVERY.equipment });
+      if (G.intro && lv === 1) G.intro.basketOrdered = true;
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
     }
     case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
@@ -2254,6 +2283,7 @@ export function act(type, a = {}) {
       const sup = supplierOpen(a.sup) ? a.sup : G.supplier;
       const err = orderPotatoes(v, pack.n, packCost(pack.price, v, sup), sup, 'Ordered');
       if (err) { toast(err); return; }
+      if (G.intro && v === 'russet' && pack.n === 10) G.intro.russetOrdered = true;
       save(); break;
     }
     case 'newDay': {

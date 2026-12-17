@@ -8,7 +8,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
+import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -25,12 +25,12 @@ import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
 import { customersWaiting } from './customers.js';
-import { QUALITY, BUYERS, SALES, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT, SPICE_JAR, SPICE_RACKS, ANNEX, PRODUCTS } from './config.js';
+import { QUALITY, BUYERS, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT, SPICE_JAR, SPICE_RACKS, ANNEX, PRODUCTS } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { rawIndex, indexMove, indexHistory, indexName, flavorKey, rawSellMult, arrow, INDEX_KEYS } from './rawindex.js';
 import { EVENTS } from './config.js';
 import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
-import { repOf, boughtToday, takes, exclusive, contractOf, canReach, contractOffer } from './sales.js';
+import { orderBuyerOpen } from './sales.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -385,7 +385,7 @@ function lineShop() {
   for (const l of lines) {
     if (!l) continue;
     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
-    const cards = l.st.map((s) => {
+    const cards = l.st.filter(s => s.k !== 6 || productOf(l.i) !== 'chips').map((s) => {
       const t = s.data.tier, lv = s.data.lvl, pend = pendingMachine(l.i, s.k);
       const now = t ? `${TIERS[t].n}, speed ${lv + 1}${s.broken ? ' · broken' : ''}` : 'Done by hand now';
       let foot;
@@ -483,11 +483,11 @@ function tabProd() {
       h += `<div class="seg"><span class="dim">${NAMES[k]}:</span>` + list.map((v) => `<button data-a="plan" data-l="${l.i}" data-k="${k}" data-t="${v}" class="${plan[k] === v ? 'on' : ''}">${LBL[k](v)}${k === 'flavor' && !FLAVORS[v].none ? ` <small>(${spiceOf(v)})</small>` : ''}</button>`).join('') + '</div>';
     }
     const m = G.lines[l.i].crateMode;
-    h += `<div class="seg"><span class="dim">The sales counter:</span><button data-a="cmode" data-l="${l.i}" data-t="shop" class="${m === 'shop' ? 'on' : ''}">Sell bags (customers and van)</button><button data-a="cmode" data-l="${l.i}" data-t="pack" class="${m === 'pack' ? 'on' : ''}">Keep for cartons</button></div>`;
+    h += `<div class="seg"><span class="dim">The sales counter:</span><button data-a="cmode" data-l="${l.i}" data-t="shop" class="${m === 'shop' ? 'on' : ''}">Sell over the counter</button><button data-a="cmode" data-l="${l.i}" data-t="pack" class="${m === 'pack' ? 'on' : ''}">Keep for cartons</button></div>`;
   }
   const found = ownedRecipes();
   if (found.length > 1) h += '<h4>Your recipes</h4><p class="dim">Set line 1 up for one you already know:</p><div class="seg">' + found.map((r) => `<button data-a="recipe" data-l="0" data-t="${r.id}" class="${lineRecipe(0).id === r.id ? 'on' : ''}">${r.n}</button>`).join('') + '</div>';
-  h += '<p class="dim">Sell bags: customers queue at the sales counter and buy bags themselves, better quality brings more of them. Keep for cartons: no customers and no van, so the carton packer can pack from the shelf. By hand you put bags straight into a carton at the packing table with Q, whichever you choose.</p>';
+  h += '<p class="dim">Sell bags: customers queue at the sales counter and buy bags themselves, better quality brings more of them. Keep for cartons: the shop closes on that line so the carton packer can use the shelf. By hand you put bags straight into a carton at the packing table with Q, whichever you choose.</p>';
   h += productsSection();
   h += qualitySection();
   return h + recipesSection(); // Next 29: receptboken ligger här, inte under Skills
@@ -535,27 +535,27 @@ const dueLeft = (d) => d.due * DAY_LENGTH - G.time;
 const timeLeft = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min` : `${t} s`; };
 function ordersSection() {
   const day = gameDay();
-  let h = `<h3>Reputation ${G.rep} / 100</h3><div class="pb"><i style="width:${G.rep}%"></i></div><p class="dim">Wholesalers pay ${Math.round((WHOLESALE.premium - 1) * 100)}–${Math.round((WHOLESALE.premium + 0.25 - 1) * 100)} % more per bag than the shops, when you deliver on time. A missed delivery costs ${WHOLESALE.repLoss} reputation.</p>`;
+  let h = `<h3>Reputation ${G.rep} / 100</h3><div class="pb"><i style="width:${G.rep}%"></i></div><p class="dim">Deliver orders on time to earn ${WHOLESALE.repWin} reputation and open up new buyers. A missed delivery costs ${WHOLESALE.repLoss} reputation.</p>`;
   h += '<h3>Cartons in storage</h3>' + (cartonTotal()
     ? '<table class="fin">' + Object.entries(G.cartons).map(([rid, c]) => `<tr><td>${recipeById(rid).n}</td><td>${c.n} <span class="dim">(${Object.entries(c.gs || {}).sort((a, b) => b[0] - a[0]).map(([g, n]) => `${n} × grade ${g}`).join(', ')})</span></td></tr>`).join('') + '</table>'
     : `<p class="dim">No cartons yet. Carry finished bags to the packing table next to the sales counter and press Q to put them straight in a carton. A carton holds ${CARTON.size} bags of the same recipe; hold E to close and tape it.</p>`);
   // Otto 2026-12-15: kartonger utan order kan säljas till bensinmackar och restauranger, billigare än en order.
   if (cartonTotal()) {
     const left = looseLeft();
-    h += `<h3>Sell without an order</h3><p class="dim">Petrol stations and restaurants take cartons any time, but pay less than a wholesale order. They take ${LOOSE_CARTON.perDay} cartons a day (${left} left today). Your worst cartons go first.</p><table class="fin parts">` +
+    h += `<h3>Sell surplus cartons</h3><p class="dim">Local outlets buy surplus cartons at a lower price. These sales do not earn order reputation. They take ${LOOSE_CARTON.perDay} cartons a day (${left} left today). Your worst cartons go first.</p><table class="fin parts">` +
       Object.entries(G.cartons).filter(([, c]) => c.n).map(([rid, c]) => `<tr><td><b>${recipeById(rid).n}</b><small class="dim">${c.n} in storage · about ${money(loosePrice(rid))} per carton</small></td>` +
         `<td><button data-a="sellloose" data-t="${rid}" data-n="1" ${left ? '' : 'disabled'}>Sell 1</button> <button data-a="sellloose" data-t="${rid}" data-n="${Math.min(c.n, left)}" ${left > 1 && c.n > 1 ? '' : 'disabled'}>Sell ${Math.max(2, Math.min(c.n, left))}</button></td></tr>`).join('') + '</table>';
   }
   // Otto: ordrarna ska vara tydliga så man inte missar. Varje order är ett kort med X av Y och tid kvar.
   h += `<h3>Your orders (${G.deals.length} of ${WHOLESALE.maxAccepted})</h3>` + (G.deals.length ? G.deals.slice().sort((a, b) => a.due - b.due).map((d) => {
-    const have = Math.min(cartonsOf(d.rid), d.n), ready = have >= d.n, left = dueLeft(d), warn = !ready && left < DAY_LENGTH / 3;
+    const minG = d.minG || 1, have = Math.min(cartonsOf(d.rid, minG), d.n), left = dueLeft(d), ready = have >= d.n && left > 0, warn = !ready && left < DAY_LENGTH / 3;
     return `<div class="order${ready ? ' ready' : warn ? ' warn' : ''}"><div><b>${d.buyer}</b> · ${d.n} carton${d.n > 1 ? 's' : ''} of ${recipeById(d.rid).n}` +
-      `<small>${ready ? 'Ready to deliver!' : `You have <b>${have} of ${d.n}</b>`} · ${warn ? '⚠ ' : ''}${timeLeft(left)} left (end of day ${d.due}) · ${money(d.ppc)} per carton at grade 4, more for better</small>` +
+      `<small>${ready ? 'Ready to deliver!' : `You have <b>${have} of ${d.n}</b> eligible cartons`} · grade ${minG}+ · ${warn ? '⚠ ' : ''}${timeLeft(left)} left (end of day ${d.due}) · ${money(d.ppc)} base per carton</small>` +
       `<div class="pb"><i style="width:${Math.round((have / d.n) * 100)}%"></i></div></div>` +
       `<button data-a="deliverdeal" data-t="${d.id}" class="${ready ? 'go' : ''}" ${ready ? '' : 'disabled'}>Deliver</button></div>`;
   }).join('') : '<p class="dim">No accepted orders. Accept an offer below.</p>');
   h += '<h3>Offers</h3>' + (G.offers.length ? '<table class="fin parts">' + G.offers.map((o) =>
-    `<tr><td><b>${o.buyer}</b> wants ${o.n} carton${o.n > 1 ? 's' : ''} of ${recipeById(o.rid).n}<small class="dim">${money(o.ppc)} per carton (${money(Math.round(o.ppc / CARTON.size))} a bag) · deliver by day ${o.due}</small></td>` +
+    `<tr><td><b>${o.buyer}</b> wants ${o.n} carton${o.n > 1 ? 's' : ''} of ${recipeById(o.rid).n}<small class="dim">Grade ${o.minG || 1}+ · ${money(o.ppc)} base per carton · deliver by day ${o.due}</small></td>` +
     `<td><button data-a="accept" data-t="${o.id}" ${G.deals.length >= WHOLESALE.maxAccepted ? 'disabled' : ''}>Accept</button></td></tr>`).join('') + '</table>' : '<p class="dim">No offers right now. New ones arrive every few minutes.</p>');
   return h + '<p class="dim">Carry 12 bags of one recipe to the packing table next to the sales counter and put them straight in a carton with <b>Q</b>, then hold <b>E</b> to close and tape it.</p>';
 }
@@ -709,39 +709,32 @@ function tabMarket() {
   return h;
 }
 
-// ---------- Next 17: köpare och säljavtal ----------
-function tabBuyers() {
-  const S = G.sales, ex = exclusive(), my = recentPct();
-  let h = `<h3>Buyers</h3><p class="dim">The sales van sells each table load to the buyer you choose. Finer buyers pay more but want a higher quality grade, and some only take certain recipes. Bags they don't take, or more than they want in a day, go to the corner shop. Your quality right now: ${my ? `${my} %, grade ${gradeOf(my)}` : 'sell some bags first'}.</p>`;
-  if (ex) h += `<p class="ok">Exclusive contract with ${BUYERS[ex.b].n} until day ${ex.end}. The van sells only to them.</p>`;
-  h += '<table class="fin parts">';
-  for (const [id, B] of Object.entries(BUYERS)) {
-    const on = S.to === id, reach = canReach(id), o = contractOffer(id), ct = contractOf(id);
-    const likes = B.likes ? B.likes.filter((r) => owns(r)).map((r) => recipeById(r).n).join(', ') || 'none of your recipes' : 'all recipes';
-    let btn = on ? '<span class="ok">Selling here</span>' : ex ? '' : `<button data-a="sellto" data-t="${id}">Sell here</button>`;
-    if (o) btn += ` <button data-a="contract" data-t="${id}">Contract</button>` + (S.contracts.length ? '' : ` <button data-a="contract" data-t="${id}" data-x="1">Exclusive</button>`);
-    h += `<tr><td><b>${B.n}</b> <span class="dim">${B.kind} · grade ${B.minG}+ · pays ${Math.round(B.pay * 100)} %</span>` +
-      `<small class="${reach ? 'dim' : 'bad'}">${reach ? '' : `Needs grade ${B.minG}. `}Takes ${likes} · up to ${fmt(B.vol)} bags a day, ${fmt(boughtToday(id))} today · reputation ${repOf(id)}</small>` +
-      (ct ? `<small class="ok">Contract: ${ct.got} of ${ct.perDay} bags today · until day ${ct.end}${ct.excl ? ' · exclusive' : ''}</small>` : '') +
-      `</td><td>${btn}</td></tr>`;
-  }
-  h += '</table>';
-  h += `<h3>Contracts</h3><p class="dim">With ${SALES.contractRep} reputation a buyer offers a ${SALES.contractDays}-day contract: a set number of bags every day at ${Math.round(SALES.contractBonus * 100)} % over their price, and the market price drop doesn't touch it. Exclusive gives another ${Math.round(SALES.exclusiveBonus * 100)} %, but then you sell only to them. Every bag short in a day costs ${money(SALES.penalty)} and reputation. Up to ${SALES.maxContracts} contracts.</p>`;
-  h += '<h3>Sales agent</h3>' + (S.agent
-    ? `<p class="ok">Your agent sends every bag to the best buyer that takes it and signs new contracts each morning. Commission ${Math.round(SALES.commission * 100)} %, wage ${money(SALES.agentWage)} a day.</p>`
-    : `<p class="dim">An agent picks the best-paying buyer for every bag and signs contracts for you. Commission ${Math.round(SALES.commission * 100)} % of sales and ${money(SALES.agentWage)} a day.</p><button class="wide" data-a="agent" ${G.money < price(SALES.agentPrice) ? 'disabled' : ''}>Hire a sales agent · ${money(price(SALES.agentPrice))}</button>`);
-  return h;
+// Kassan och externa kartongordrar visas var för sig.
+function tabShopSales() {
+  const { n, cash, recipes } = G.shopSales;
+  const waiting = lines.reduce((acc, l) => acc + (l ? customersWaiting(l) : 0), 0);
+  let h = '<h3>Shop sales today</h3><p class="dim">Only purchases made at your shop counter appear here. Stock the chips shelf and ring up each customer at the register.</p>';
+  h += `<div class="kpis"><div><small>Bags sold today</small><b>${fmt(n)}</b></div><div><small>Shop revenue</small><b>${money(cash)}</b></div><div><small>Customers in the shop</small><b>${fmt(waiting)}</b></div></div>`;
+  if (!n) return h + '<p class="dim">No counter sales yet today.</p>';
+  return h + '<table class="fin parts">' + Object.entries(recipes).sort((a,b) => b[1] - a[1]).map(([rid, count]) =>
+    `<tr><td><b>${recipeById(rid).n}</b></td><td>${fmt(count)} sold over the counter</td></tr>`).join('') + '</table>';
 }
-
+function orderBuyers() {
+  const rows = Object.entries(BUYERS).map(([id, b]) => {
+    const open = orderBuyerOpen(id), flavours = b.likes ? b.likes.map(rid => recipeById(rid).n).join(', ') : 'Any recipe';
+    return `<tr><td><b>${b.n}</b> <span class="dim">· ${b.kind}</span><small>${b.cartons === 1 ? '1 carton' : `Up to ${b.cartons} cartons`} · grade ${b.minG}+ · ${flavours}</small></td>
+      <td>${open ? '<span class="ok">Unlocked</span>' : `<span class="dim">Locked · ${b.rep} reputation</span>`}</td></tr>`;
+  }).join('');
+  return '<h3>Order buyers</h3><p class="dim">Deliver the right recipe and grade on time to earn reputation and unlock larger orders. Once unlocked, a buyer stays available.</p><table class="fin parts">' + rows + '</table>';
+}
 function tabSales() {
-  const my = recentPct(), nd = G.deals.length;
-  let h = intro('Who buys what you make. Customers buy bags at the shed and the van takes bags to the shops. Cartons go to wholesalers, abroad, or to petrol stations and restaurants without an order.');
-  h += `<div class="kpis"><div><small>Your quality</small><b>${my ? `${my} % · grade ${gradeOf(my)}` : '–'}</b></div><div><small>Wholesale reputation</small><b>${G.rep} / 100</b></div><div><small>Cartons</small><b>${cartonTotal()}</b></div></div>`;
-  h += subTabs('sales', [['daily', 'Daily Sales'], ['orders', `Orders${nd ? ` (${nd})` : ''}${G.offers.length ? ' ●' : ''}`], ['export', 'Export'], ['index', 'Index']]);
-  if (sub.sales === 'index') return h + tabIndex();
-  if (sub.sales === 'orders') return h + ordersSection();
+  const nd = G.deals.length;
+  let h = intro('Daily Sales tracks your own shop. Orders are carton requests from outside buyers, and Export sends cartons abroad.');
+  h += subTabs('sales', [['daily', 'Daily Sales'], ['orders', `Orders${nd ? ` (${nd})` : ''}${G.offers.length ? ' ●' : ''}`], ['export', 'Export'], ['index', 'Market & Index']]);
+  if (sub.sales === 'index') return h + tabIndex() + tabMarket();
+  if (sub.sales === 'orders') return h + ordersSection() + orderBuyers();
   if (sub.sales === 'export') return h + tabExport();
-  return h + tabBuyers() + tabMarket();
+  return h + tabShopSales();
 }
 function tabExport() {
   const e = G.export;
@@ -766,7 +759,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.sales, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -881,9 +874,6 @@ export function initUI() {
     if (a === 'savenow') { save(); confirmReset = false; toast(`Game saved in slot ${SLOT}`); }
     if (a === 'slots') { save(); location.reload(); return; }
     if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
-    if (a === 'sellto') act('sellTo', { b: b.dataset.t });
-    if (a === 'contract') act('signContract', { b: b.dataset.t, excl: b.dataset.x === '1' });
-    if (a === 'agent') act('hireAgent');
     if (a === 'deliverdeal') act('deliverDeal', { id: +b.dataset.t });
     if (a === 'sellloose') act('sellLoose', { rid: b.dataset.t, n: +b.dataset.n });
     if (a === 'cmode') act('crateMode', { line: +b.dataset.l, mode: b.dataset.t });
@@ -1365,7 +1355,7 @@ function stationPrompt(s) {
     let q = '';
     if (!belt && s.out.length && room) q = `${sep}<b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>`;
     else if (!belt && fit && s.k > 0 && s.k < 6) q = `${sep}<b>Q</b> put ${fit} on the <span style="color:#6fb0ff">IN table</span>`;
-    if (s.k === 6 && payerBags(s.line)) return shopPrompt(s, fit, sep, tail); // kunden vid kassan går före skåpbilen
+    if (s.k === 6 && payerBags(s.line)) return shopPrompt(s, fit, sep, tail);
     else if (s.k === 6 && fit) q = `${sep}<b>Q</b> put ${fit} on the chips shelf`;
     return `${s.d.name}: ${TIERS[s.data.tier].n} machine, level ${s.data.lvl + 1}${s.k === 6 ? ` · ${s.line.crate.length} bags on the chips shelf` : ''}${q}${svc}${tail}`;
   }
@@ -1452,7 +1442,7 @@ function renderSideHud() {
   const orders = os.length ? `<div class="box side"><small>Deliveries</small>${rows}</div>` : '';
   // Aktiva kartongordrar (Otto: tydligt så man inte missar): har X av Y, tid kvar, varning nära deadline.
   const ds = G.deals.slice().sort((a, b) => a.due - b.due).map((d) => {
-    const have = Math.min(cartonsOf(d.rid), d.n), ready = have >= d.n, left = dueLeft(d), warn = !ready && left < DAY_LENGTH / 3;
+    const minG = d.minG || 1, have = Math.min(cartonsOf(d.rid, minG), d.n), left = dueLeft(d), ready = have >= d.n && left > 0, warn = !ready && left < DAY_LENGTH / 3;
     return `<div class="ord${ready ? ' here' : warn ? ' warn' : ''}"><div><span>${d.buyer}: ${recipeById(d.rid).n}</span><em>${ready ? 'deliver on the computer' : `${warn ? '⚠ ' : ''}${timeLeft(left)}`}</em></div>` +
       `<div class="dim">${have} of ${d.n} cartons</div><div class="pb"><i style="width:${Math.round((have / d.n) * 100)}%"></i></div></div>`;
   }).join('');

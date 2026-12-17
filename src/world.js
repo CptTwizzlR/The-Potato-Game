@@ -14,6 +14,7 @@ import { lineRecipe } from './recipes.js';
 import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
 import { buildShop } from './shop.js';
+import { finishShedWood, shedBenchWood } from './shedlook.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
@@ -143,7 +144,7 @@ export function buildPremises() {
   const tubeM = M(0xffffff, { emissive: 0xeef4ff, emissiveIntensity: 1.6 });
   // skjulet: dämpat dagsljus, varma glödlampor med skärm över varje station och en över gången
   if (st === 'wood') {
-    lights.set({ hemi: 0.1, sun: 0.15, exp: 1.05 }); // mest glödlampor, dagsljus och miljöljus inne
+    lights.set({ hemi: 0.27, sun: 0.17, exp: 1.04 }); // lyft skuggorna utan att tvätta ur det varma ljuset
     const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
     const spots = STATION_X.map((x) => [x, P.lineZ[0] + 1.3]).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
     for (const [x, lz] of spots) {
@@ -152,14 +153,14 @@ export function buildPremises() {
       const sh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.26, 16, 1, true), shade); sh.position.set(x, y, lz); scene.add(sh);
       mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbM, x, y - 0.12, lz).castShadow = false;
       // varm ljuskägla under skärmen med mjuka skuggor, plus lite spill uppåt mot taket
-      const sl = new THREE.SpotLight(0xffcf96, 2.2, 11, 1.15, 0.75, 2);
+      const sl = new THREE.SpotLight(0xffd5a5, 2.85, 11, 1.05, 0.83, 2);
       sl.position.set(x, y - 0.2, lz); sl.target.position.set(x, 0, lz); scene.add(sl, sl.target);
       // Prestanda (Otto: spelet laggade): lamporna kastar inte egna skuggor och har inget extra punktljus.
       // Tidigare blev det 15 skuggkartor och 26 ljus som varje pixel räknade på. Miljöljuset fyller ut i stället.
     }
     // svalt dagsljus som faller in snett genom fönstren i bakväggen och ritar ljusfläckar på golvet
     for (let x = -hw + 6; x < hw - 3; x += 9) {
-      const w = new THREE.SpotLight(0xcfe0ff, 1.6, 22, 0.32, 0.6, 1);
+      const w = new THREE.SpotLight(0xc2dcff, 1.15, 16, 0.46, 0.78, 1);
       w.position.set(x - 2, 7.5, -hd - 7); w.target.position.set(x + 0.5, 0, 0.6); scene.add(w, w.target);
       w.castShadow = true; w.shadow.mapSize.set(512, 512); w.shadow.bias = -0.002; w.shadow.radius = 3;
       Object.assign(w.shadow.camera, { near: 4, far: 24 });
@@ -377,8 +378,8 @@ function makeStation(line, k) {
 }
 
 function table(p) {
-  box(1.5, 0.08, 0.7, mat.wood, 0, 0.88, 1.05, p);
-  for (const a of [-0.65, 0.65]) for (const b of [0.78, 1.32]) box(0.07, 0.86, 0.07, mat.wood, a, 0.43, b, p);
+  box(1.5, 0.08, 0.7, PLACE.style === 'wood' ? shedBenchWood(true) : mat.wood, 0, 0.88, 1.05, p);
+  for (const a of [-0.65, 0.65]) for (const b of [0.78, 1.32]) box(0.07, 0.86, 0.07, PLACE.style === 'wood' ? shedBenchWood(false) : mat.wood, a, 0.43, b, p);
 }
 
 // Handarbetsbänk som syns tills en maskin köps.
@@ -493,6 +494,7 @@ export function buildOfficeExtras() {
 function useDeskModel(parts) {
   loadModel('desk').then((g) => {
     const root = prepare(g.scene);
+    if (PLACE.style === 'wood') finishShedWood(root);
     root.position.set(OFFICE.x, 0, OFFICE.z + 1.4);
     root.rotation.y = Math.PI; // modellens framsida (+Z) ska peka mot spelaren
     const chair = root.getObjectByName('Chair');
@@ -525,6 +527,7 @@ function useDeskModel(parts) {
 function useShedModels(shell, props, hw, hd) {
   loadModel('shed').then((g) => {
     const root = prepare(g.scene);
+    finishShedWood(root);
     root.traverse((o) => { if (o.isMesh && o.material.name === 'WindowGlass') o.castShadow = false; }); // dagsljuset går genom glaset
     scene.add(root); shellObjs.push(root); applyClip([root]);
     for (const o of shell) o.visible = false;
@@ -536,7 +539,8 @@ function useShedModels(shell, props, hw, hd) {
     wl.forEach((l, i) => {
       const w = wins[i]; if (!w) { l.visible = false; return; }
       const p = new THREE.Vector3(); w.getWorldPosition(p);
-      l.position.set(p.x - 2, 7.5, -hd - 7); l.target.position.set(p.x + 0.5, 0, 0.6);
+      l.position.set(p.x, p.y + 0.16, -hd + 0.28); l.target.position.set(p.x + 1.2, 0.05, -hd + 5.2);
+      l.shadow.camera.near = 0.45; l.shadow.camera.updateProjectionMatrix();
     });
   }).catch((e) => console.warn('shed.glb kunde inte laddas, behåller det procedurella skjulet', e));
   loadModel('shed_props').then((g) => {
@@ -550,6 +554,7 @@ function useShedModels(shell, props, hw, hd) {
       const o = root.getObjectByName(name); if (!o) continue;
       o.position.set(x, 0, z); o.rotation.set(0, ry, 0);
     }
+    finishShedWood(root);
     scene.add(prepare(root));
     for (const o of props) o.visible = false;
   }).catch((e) => console.warn('shed_props.glb kunde inte laddas, behåller den procedurella rekvisitan', e));

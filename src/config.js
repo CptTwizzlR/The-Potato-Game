@@ -449,6 +449,8 @@ export const CLASSES = {
 export const PAD = { deadzone: 0.15, lookSpeed: 2.6, invertY: false, repeatDelay: 0.32, repeatRate: 0.11, rowSlack: 10 };
 // Otto 2026-12-16: man måste titta mot bordet för att använda en station, inte bara stå i ringen på golvet.
 // angle = största vinkeln (grader) i sidled mellan blicken och bordet, down = hur mycket kameran minst måste luta nedåt i förstaperson.
+// Tempo för att fylla bärredskap vid potatislagret, i sekunder.
+export const STORAGE_PICKUP = { first: 0.38, next: 0.28 };
 export const LOOK_AT = { angle: 45, down: 0.12 };
 
 // ---------- färdigheter (Next 14) och Skills/Research (Next 29) ----------

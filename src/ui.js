@@ -8,7 +8,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
+import { storageTakeCount, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, crateValue, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -1285,10 +1285,16 @@ function stationPrompt(s) {
     return n && !drop ? '<span class="dim">Look at something on the floor to pick it up</span>' : drop;
   }
   if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
-  if (s.store) { // lagret längs väggen (Otto): Q tar så många potatisar man kan bära
-    const u = STORAGE_UNITS[s.id], n = potTotal();
+  if (s.store) {
+    const u = STORAGE_UNITS[s.id], n = potTotal(), pick = session.storagePickup;
+    if (pick?.s === s) {
+      const pct = Math.round((pick.progress ?? pick.n / pick.total) * 100);
+      return `<b>Hold Q</b> · Picking up potatoes <span class="dim">(${pick.n}/${pick.total})</span><div class="pb" role="progressbar" aria-label="Picking up potatoes" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
+    }
     if (!n) return `${u.n}: empty. Order potatoes at the office computer.`;
-    return carried() < carryCap() ? `<b>Q</b> take ${Math.min(n, carryCap() - carried())} potato${n > 1 ? 'es' : ''} <span class="dim">(${n} in storage)</span>` : `Your hands are full <span class="dim">(${n} in storage)</span>`;
+    const count = storageTakeCount(), stock = `<span class="dim">(${n} in storage)</span>`;
+    if (!count) return `Your hands are full ${stock}`;
+    return count > 1 ? `<b>Q</b> take one · <b>Hold Q</b> take ${count} potatoes ${stock}` : `<b>Q</b> take one potato ${stock}`;
   }
   if (s.spiceRack) { // Next 24: kryddburkar på hyllan
     const j = jarOf(), f = wantedSpice(0), n = spiceTotal();

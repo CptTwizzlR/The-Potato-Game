@@ -3,7 +3,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, crankTool, parcels, slicerCut, fryerFry } from './logic.js';
+import { act, crankTool, parcels, slicerCut, fryerFry, storageTakeCount, carried } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { clamp } from './engine.js';
@@ -61,7 +61,11 @@ export function initInput() {
       }
     }
     if (qk !== null && !session.panel) {
-      if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
+      if (t?.store && !session.look) {
+        const total = storageTakeCount(), before = carried();
+        act('q', { s: t });
+        session.storagePickup = total > 1 && carried() > before ? { s: t, code: e.code, total, n: 1, elapsed: 0 } : null;
+      } else if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
       else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim });
     }
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
@@ -69,8 +73,14 @@ export function initInput() {
     if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); }
     if (e.code === 'Escape') { if (session.panel) closePanel(); else if (session.started && !session.moving) openPanel('menu'); } // Esc: stäng eller öppna menyn
   });
-  addEventListener('keyup', (e) => { keys[e.code] = false; });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+    if (session.storagePickup?.code === e.code) session.storagePickup = null;
+  });
+  addEventListener('blur', () => {
+    for (const k in keys) keys[k] = false;
+    session.storagePickup = null;
+  });
 
   const cv = renderer.domElement;
   let drag = false, lx = 0, ly = 0;

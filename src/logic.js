@@ -952,7 +952,16 @@ function aimedBenchQ(s, part) {
     stageAimedInput(s, it); loadAimedSlot(s, it); layoutBench(s);
   }
 }
-function qAction(s, mode, look, aim, slicePart) {
+const storageVariety = () => {
+  const preferred = lineRecipe(0).variety;
+  return potStock(preferred) > 0 ? preferred : Object.keys(VARIETIES).find((v) => potStock(v) > 0);
+};
+export function storageTakeCount() {
+  const v = storageVariety();
+  return v ? Math.max(0, Math.min(potStock(v), carryCap() - carried())) : 0;
+}
+
+function qAction(s, mode, look, aim, slicePart, quiet) {
   const c = session.carry, pick = true, put = true;
   if (mode === 'station') look = null;
   if (look && look.jar) return lookJarQ(look); // en burk på kryddhyllan som man tittar på
@@ -973,11 +982,13 @@ function qAction(s, mode, look, aim, slicePart) {
   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
   if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
     if (invFull()) return fullMsg();
-    const want = lineRecipe(0).variety, v = potStock(want) > 0 ? want : Object.keys(VARIETIES).find((x) => potStock(x) > 0);
+    const v = storageVariety();
     if (!v) return toast('No potatoes in storage. Order more at the office computer.');
-    const got = [];
-    while (!invFull() && potStock(v) > 0) { const it = newPotato(lines[0], v); if (!it) break; it.bad && (it.q *= INSPECT.badQ); toHand(it); got.push(it); }
-    toast(`Took ${got.length} unchecked ${got.length > 1 ? 'potatoes' : 'potato'} from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check them at the scale.`);
+    const it = newPotato(lines[0], v);
+    if (!it) return;
+    if (it.bad) it.q *= INSPECT.badQ;
+    toHand(it);
+    if (!quiet) toast(`Took an unchecked potato from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check it at the scale.`);
     return;
   }
   if (aimedChecking(s)) return checkingQ(s, slicePart);
@@ -2087,7 +2098,7 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
-    case 'q': qAction(s, a.mode, a.look, a.aim, a.slicePart); break;
+    case 'q': qAction(s, a.mode, a.look, a.aim, a.slicePart, a.quiet); break;
     case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
     case 'step': if (s && s.k === 4) pickTub(s, s.data.sel + a.d); break; // styrkorset vänster/höger
     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)

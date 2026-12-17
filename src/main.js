@@ -13,6 +13,7 @@ import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch } from './machines.js';
 import { animateTools, animatePack } from './benchfx.js';
 import { updateCustomers } from './customers.js';
+import { aimedSeasoning } from './seasonfx.js';
 import { updateSpiceDisplay } from './spicedisplay.js';
 import { updateCutBoard } from './cutboard.js';
 import { updateFryBoard } from './fryboard.js';
@@ -61,7 +62,7 @@ function tick(now) {
     animateTools(s, dt); // handverktygen på bänkarna
     if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
     if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)
-      const j = jarOf(), pouring = j && now - (s.svcT || -1e9) < 150;
+      const j = jarOf(), pouring = j && (aimedSeasoning(s) ? s.svc > 0 : now - (s.svcT || -1e9) < 150);
       updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pouring ? s.svc || 0 : null, pouring ? j.f : 0, pouring ? (s.svcTub ?? pourTub(s, j.f)) : 0, now, dt);
     }
     if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);

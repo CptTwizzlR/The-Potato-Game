@@ -549,6 +549,7 @@ export const BASE_PARTS = { variety: 'russet', cut: 'regular', fry: 'regular', f
 
 // ---------- förbrukning: krydda och frityrolja (Next 15) ----------
 export const CONSUME = {
+  shaker: 30, carousel: 60, // portioner per fack i handströarna
   hopper: 30, // portioner krydda i kryddtrummans behållare, en portion per påse
   spicePack: 50, spicePrice: 10, // en säck med 50 portioner, priset gånger smakens värdefaktor
   startSpice: 40, // saltportioner i lagret från start (behållaren är full från start)
@@ -575,8 +576,8 @@ export const TOOLS = {
     up: [{ n: 'Multi-blade slicer', price: 90, batch: 5, time: 0.45, q: 1.06, d: 'Slices 5 potatoes at a time with a row of blades.' }] },
   fry: { n: 'Double fry basket', price: 15, batch: 2, q: 1, wear: 1 / 300, d: 'Two baskets that go down together: twice as much in one frying.',
     up: [{ n: 'Triple fry basket', price: 80, batch: 3, d: 'Three baskets on one handle, three times as much per frying.' }] },
-  krydd: { n: 'Crank seasoner', price: 14, batch: 3, time: 0.5, q: 1.03, wear: 1 / 150, d: '3 batches at a time, evenly seasoned.',
-    up: [{ n: 'Big seasoning drum', price: 75, batch: 6, time: 0.4, q: 1.04, d: 'A bigger drum: 6 batches at a time.' }] },
+  krydd: { n: 'Batch shaker', price: 14, batch: 3, time: 0.5, q: 1.03, wear: 1 / 150, d: 'Season 3 portions at a time with a single spice compartment.',
+    up: [{ n: 'Carousel shaker', price: 75, batch: 6, time: 0.4, q: 1.04, d: '6 portions at a time. Three larger spice compartments with a quick switch dial.' }] },
   pase: { n: 'Scale and heat sealer', price: 20, batch: 2, time: 0.6, q: 1, wear: 1 / 150, d: '2 bags per round. Press E on the green to weigh and seal.',
     up: [{ n: 'Double heat sealer', price: 95, batch: 4, time: 0.45, d: '4 bags per round with two sealing jaws.' }] },
 };

@@ -112,7 +112,7 @@ export function benchSpot(s, i = 0) {
   if (preciseFryer(s)) return fryBasketSpot(s, i);
   if (s.d.id === 'skal' && !s.data.tier && !G.lines[s.line.i].belt) return s.data.tool ? peelerInputSlot(s, i) : peelerBoard(s);
   const b = BENCH_POS[s.d.id] || [0, 0.92];
-  if (aimedSeasoning(s) && s.data.tool) return seasonSlot(s, i);
+  if (aimedSeasoning(s)) return seasonSlot(s, i);
   const ts = s.data.tool && !s.data.tier ? toolSlot(s.d.id, i, s.data.tool.lv) : null;
   return ts ? [s.x + ts[0], ts[1], s.z + ts[2]] : [s.x + b[0] + i * 0.16, b[1], s.z + (s.d.id === 'fry' ? 1.0 : 1.05)];
 }

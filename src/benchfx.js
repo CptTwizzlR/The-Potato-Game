@@ -7,7 +7,7 @@ import { emit, pm } from './particles.js';
 import { FLAVORS, CARTON, TOOLS, UNSALTED } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G } from './state.js';
-import { aimedSeasoning, buildSeasonWorkspace, showSeasonWorkspace, animateSeasonDrum, animateSeasonOutput } from './seasonfx.js';
+import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
 import { buildPeelingBoard, buildCrankPeelers, animateCrankPeeler } from './peelerfx.js';
 import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, buildFryDrain, animateFryDrain } from './fryerfx.js';
 
@@ -303,19 +303,19 @@ export function animateTools(s, dt) {
     s.peelScrap.visible = !peelFocus || !has;
   }
   const seasonModern = aimedSeasoning(s);
-  const seasonTool = s.seasonWorkspace ? showSeasonWorkspace(s, seasonModern, has) : null;
+  if (s.seasonWorkspace) animateSeasonWorkspace(s, seasonModern, dt);
   if (seasonModern) animateSeasonOutput(s, dt);
   const handTool = s.leverModels ? s.leverModels[s.data.tool?.lv ? 1 : 0] : s.ht;
   if (s.leverModels) for (const model of s.leverModels) model.g.visible = has && model === handTool;
-  else if (handTool) handTool.g.visible = has && !peeler && !seasonTool;
-  if (s.handG) for (const o of s.handG) o.visible = !has;
+  else if (handTool) handTool.g.visible = has && !peeler && !seasonModern;
+  if (s.handG) for (const o of s.handG) o.visible = !has && !seasonModern;
   s.wt = Math.max(0, (s.wt || 0) - dt);
   if (s.insG) {
     s.insG.input.visible = !G.lines[s.line.i].belt;
     animateInspect(s, dt);
   }
   if (s.baggingOut) s.baggingOut.visible = !G.lines[s.line.i].belt && !s.data.sout;
-  if (seasonTool) { animateSeasonDrum(s, seasonTool, dt); return; }
+  if (seasonModern) return;
   if (has && peeler) { animateCrankPeeler(s, peeler, dt); return; }
   if (has && handTool) { animateHandTool(s, handTool, dt); return; }
   const T = s.tool;

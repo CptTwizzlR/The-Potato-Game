@@ -1,7 +1,7 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
-import { aimedSeasoning, seasonTubAt } from './seasonfx.js';
+import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
 import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
@@ -188,7 +188,7 @@ function suppliesTable() {
   const inc = (it, f) => G.orders.filter((o) => o.kind === 'supply' && o.item === it && (it !== 'spice' || o.f === f)).reduce((a, o) => a + o.n, 0);
   const full = (it) => it === 'spice' && spiceRoom() < CONSUME.spicePack; // Next 24: hyllorna är fulla
   const one = (img, name, sub, have, it, f, c) => card(img, name, sub, `<button data-a="supply" data-t="${it}" data-v="${f}" ${G.money < c || full(it) ? 'disabled' : ''}>🛒 ${money(c)}</button>`, '', `${have} in storage${inc(it, f) ? ` · ${inc(it, f)} on the way` : ''}${full(it) ? ' · no room on the shelves' : ''}`);
-  return `<h3>Seasoning and frying oil</h3><p class="dim">The seasoning drum uses one serving per bag. Seasoning is kept in jars on the spice shelves: take a jar with Q and hold E at the drum to pour it in. Room on the shelves: ${Math.max(0, spiceRoom())} of ${spiceCap()} servings free. Frying oil wears out batch by batch. When you fry by hand, old oil makes the green zone smaller and harder to hit; a fryer machine makes worse chips instead. Hold E at the fryer to change the oil (full size again), or filter it: cheaper, takes away ${Math.round(CONSUME.filterCut * 100)} % of the wear, but only ${CONSUME.maxFilters} times per oil change.</p>` +
+  return `<h3>Seasoning and frying oil</h3><p class="dim">Seasoning uses one serving per bag. Take a jar from the spice shelf with Q, then hold E at the shaker or the machine to pour it in. Room on the shelves: ${Math.max(0, spiceRoom())} of ${spiceCap()} servings free. Frying oil wears out batch by batch. When you fry by hand, old oil makes the green zone smaller and harder to hit; a fryer machine makes worse chips instead. Hold E at the fryer to change the oil (full size again), or filter it: cheaper, takes away ${Math.round(CONSUME.filterCut * 100)} % of the wear, but only ${CONSUME.maxFilters} times per oil change.</p>` +
     shop(fl.map((f) => one('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings · ${idxTag(FLAVORS[f].id)}`, spiceOf(f), 'spice', f, spicePackCost(f)))
       .concat([one('oil', 'Frying oil', 'One can, a full oil change', G.stock.oil, 'oil', 0, price(CONSUME.oilPrice)),
         one('filter', 'Oil filter', `Removes ${Math.round(CONSUME.filterCut * 100)} % of the wear`, G.stock.filters, 'filter', 0, price(CONSUME.filterPrice))]));
@@ -813,7 +813,8 @@ function renderStation(s) {
     ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Hold E to open the hatch and fit a new one.</p>`
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
-  if (s.k === 4) h += `<p><b>Spice tubs:</b> ${s.data.tubs.map((x, i) => `${i === s.data.sel ? '▶ ' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}`).join(' · ')}. The chosen tub seasons the chips, one serving per bag. Step between the tubs with 1 and 2 or ◀ ▶ on the D-pad.</p>`;
+  if (aimedSeasoning(s)) h += `<p><b>Hand shaker:</b> ${s.data.tubs.slice(0,seasonCompartments(s)).map((x,i) => `${i===s.data.sel ? '▶ ' : ''}${i+1}: ${x.n > 0 ? FLAVORS[x.f].n : 'Empty'} ${x.n}/${seasonCapacity(s)}`).join(' · ')}. Fill the shaker with a jar from the spice shelf.${seasonCompartments(s)>1 ? ' Aim at the dial and press E to switch compartments.' : ''}</p>`;
+  else if (s.k === 4) h += `<p><b>Spice tubs:</b> ${s.data.tubs.map((x, i) => `${i === s.data.sel ? '▶ ' : ''}${i + 1}: ${x.n > 0 ? `${FLAVORS[x.f].n} ${x.n}/${CONSUME.hopper}` : 'empty'}`).join(' · ')}. The chosen tub seasons the chips, one serving per bag. Step between the tubs with 1 and 2 or ◀ ▶ on the D-pad.</p>`;
   if (slicerCut(s)) { // Otto 2026-12-15: snittet väljs här, på skärstationen
     const cut = slicerCut(s);
     h += `<h3>Cut</h3><p class="dim">The next potatoes you slice get this cut. At the slicer you can also step with 1 and 2 (or ◀ ▶ on the d-pad). Thin and crinkle take longer but sell for more. Unlock more cuts under R&amp;D.</p><div class="seg">` +
@@ -1058,43 +1059,42 @@ function peelingPrompt(s, part) {
 }
 
 function seasoningAimPrompt(s, part) {
-  const jar = jarOf(), tub = tubOf(s);
-  const name = tub.n > 0 ? FLAVORS[tub.f].n : 'Empty';
+  const jar = jarOf(), tub = tubOf(s), cap = seasonCapacity(s), multi = seasonCompartments(s) > 1;
+  const flavorName = (f) => f === 0 ? 'Salt' : FLAVORS[f]?.n;
+  const name = flavorName(tub.f) || 'Empty';
   const fit = session.carry.some((it) => fitsStation(it, s) && (spiceOk(s) || !reseason(it, s)));
-  const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s);
+  const n = s.busy ? 1 + s.more.length : 0, batch = toolBatch(s);
   const ready = seasonedReady(s), out = outCount(s);
-  const status = `<span class="dim">Tub ${s.data.sel + 1} · ${name} · ${tub.n}/${CONSUME.hopper} servings</span>`;
-  const refill = seasonTubAt(part);
-  if (refill !== null) {
-    const h = s.data.tubs[refill], flavor = h.n ? FLAVORS[h.f].n : 'Empty';
-    const header = `<span class="dim">Tub ${refill + 1} · ${flavor} · ${h.n}/${CONSUME.hopper}</span><br>`;
-    if (!jar) {
-      const haveSalt = spiceOf(0) > 0;
-      const shelf = spiceTotal() > 0 ? `At the spice shelf, aim at ${haveSalt ? 'Salted for salt, or another jar' : 'a jar'} and press <b>Q</b>. Come back and <b>hold E</b> at this tub.`
-        : 'No spice on the shelf. Buy salt under Ordering → Supplies, then pick up the jar with <b>Q</b>.';
-      return header + shelf;
-    }
-    const label = FLAVORS[jar.f].n;
-    if (s.busy && s.prog > 0) return header + 'Finish seasoning the current batch before refilling.';
-    if (refillFlavor(s, refill) === null) return header + 'This tub is full. Aim at another tub or return the jar to the shelf with <b>Q</b>.';
-    const pct = s.svcTub === refill && s.svcFlavor === jar.f ? Math.round((s.svc || 0) * 100) : 0;
-    const bar = `<div class="pb"><i style="width:${pct}%"></i></div>`;
-    const replace = h.n > 0 && h.f !== jar.f ? `<br><span class="dim">${flavor} goes back to the shelf.</span>` : '';
-    return header + `<b>Hold E</b> to pour ${label} into this tub <span class="dim">(${jar.n} in jar)</span>` + replace + bar;
+  const status = `<span class="dim">${multi ? `Compartment ${s.data.sel+1}/3` : 'Shaker'} · ${name} · ${tub.n}/${cap} servings</span>`;
+  const use = pad.active ? 'R2' : 'E', grab = pad.active ? 'L2' : 'Q';
+  if (part === 'spiceDial') {
+    const next = s.data.tubs[(s.data.sel+1)%3];
+    return status + '<br>' + (s.prog ? 'Finish seasoning this batch first.'
+      : `<b>Press ${use}</b> to turn the dial · Next: ${flavorName(next.f) || 'Empty'} (${next.n}/${cap})`);
   }
-  if (part === 'in') return `<span class="dim">IN · ${s.pin.length}/${inCap(s)}</span> · ${s.pin.length >= inCap(s) ? 'Tray full' : fit ? '<b>Q</b> unload fried chips onto the tray' : 'Bring fried chips to queue the next batch'}`;
+  if (isSeasonRefill(part)) {
+    const header = status + '<br>';
+    if (!jar) return header + (spiceTotal() > 0
+      ? `Aim at a jar on the spice shelf and press <b>${grab}</b>. Then <b>hold ${use}</b> here to refill.`
+      : 'The spice shelf is empty. Buy salt under Ordering → Supplies.');
+    if (s.prog > 0) return header + 'Finish seasoning this batch before refilling.';
+    if (refillFlavor(s) === null) return header + (multi ? 'This compartment is full. Use the dial to select another.' : 'The shaker is full.');
+    const pct = s.svcTub === s.data.sel && s.svcFlavor === jar.f ? Math.round((s.svc || 0) * 100) : 0;
+    const bar = `<div class="pb"><i style="width:${pct}%"></i></div>`;
+    const refill = tub.n > 0 && tub.f !== jar.f ? `<br><span class="dim">The remaining ${name} goes back to the shelf.</span>` : '';
+    return header + `<b>Hold ${use}</b> to refill with ${flavorName(jar.f)} <span class="dim">(${jar.n} in jar)</span>` + refill + bar;
+  }
+  if (part === 'in') return `<span class="dim">IN · ${s.pin.length}/${inCap(s)}</span> · ${s.pin.length >= inCap(s) ? 'Tray full' : fit ? `<b>${grab}</b> unload fried chips onto the tray` : 'Bring fried chips to queue the next batch'}`;
   if (part === 'out') return !ready ? (out ? 'OUT · Portions are moving to the tray…' : 'OUT · Nothing to collect yet')
-    : `<span class="dim">OUT · ${ready} ready</span> · ${carried() < carryCap() ? '<b>Q</b> collect portions' : 'Your hands are full'}`;
-  const add = !s.prog && n < cap && fit ? '<b>Q</b> load one portion' : '';
-  const count = `<span class="dim">(${n}/${cap} loaded)</span>`;
-  const selection = `<br>${status} · <b>${pad.active ? '◀ / ▶' : '1 / 2'}</b> change tub`;
-  const empty = tub.n ? '' : '<br><span class="bad">No spice. Aim at a tub to add salt. Chips will otherwise be unsalted.</span>';
-  if (out >= outCap(s)) return 'OUT is full. Aim at it and press <b>Q</b> to collect.' + selection;
-  if (!n) return (add ? add + ' ' + count : 'Bring fried chips and press <b>Q</b> to load') + selection + empty;
-  const crank = crankTool(s);
-  const work = crank ? '<b>Tap E</b> in the green to season' : '<b>Hold E</b> to season';
-  const meter = crank ? rhythmBar(s) : '';
-  return (add ? add + ' · ' : '') + work + ' ' + count + selection + empty + meter
+    : `<span class="dim">OUT · ${ready} ready</span> · ${carried() < carryCap() ? `<b>${grab}</b> collect portions` : 'Your hands are full'}`;
+  const add = !s.prog && n < batch && fit ? `<b>${grab}</b> load one portion` : '';
+  const count = `<span class="dim">(${n}/${batch} loaded)</span>`;
+  const info = '<br>' + status + (multi ? ' · Aim at the dial to switch' : '');
+  if (!n) return (add ? add + ' ' + count : `Bring fried chips and press <b>${grab}</b> to load`) + info;
+  const work = outCap(s) - out < n ? `Collect chips from OUT with <b>${grab}</b> to make room for the batch.`
+    : tub.n < n ? `<span class="bad">${tub.n ? 'Not enough seasoning.' : 'Shaker is empty.'} Refill the shaker${multi ? ' or select a filled compartment' : ''}.</span>`
+      : `<b>Hold ${use}</b> to season with ${name}`;
+  return (add ? add + ' · ' : '') + work + ' ' + count + info
     + `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
 }
 
@@ -1173,7 +1173,7 @@ function promptText() {
   if (s && session.sliceAim && aimedFrying(s)) return fryingAimPrompt(s, session.sliceAim);
   if (!s && aimedFrying(session.lookAway)) return 'Move closer. Aim at a fryer basket or tray.';
   if (s && session.sliceAim && aimedSeasoning(s)) return seasoningAimPrompt(s, session.sliceAim);
-  if (!s && aimedSeasoning(session.lookAway)) return 'Move closer. Aim at the bowl, a spice tub or a tray.';
+  if (!s && aimedSeasoning(session.lookAway)) return 'Move closer. Aim at the bowl, the shaker or a tray.';
   if (s && session.sliceAim && aimedPeeling(s)) return peelingPrompt(s, session.sliceAim);
   if (!s && aimedPeeling(session.lookAway)) return 'Move closer and aim at the peeler or one of its trays';
   if (s && session.sliceAim && aimedSlicing(s)) return slicingPrompt(s, session.sliceAim);
@@ -1201,7 +1201,7 @@ function pickData(s) {
     if (frs.length < 2) return null;
     return { key: `fry:${s.line.i}:${frs}:${fr}`, at: `fry${s.line.i}:${fr}`, items: fryItems(frs), sel: frs.indexOf(fr), label: `${FRIES[fr].n} <span class="dim">${+(FRY_IDEAL * FRIES[fr].t).toFixed(1)} s</span>` };
   }
-  if (s.k === 4 && productOf(s.line.i) === 'chips') {
+  if (s.k === 4 && !aimedSeasoning(s) && productOf(s.line.i) === 'chips') {
     const t = tubOf(s), ok = spiceOk(s);
     return { key: `tub:${s.line.i}:${JSON.stringify(s.data.tubs)}:${s.data.sel}`, at: `tub${s.line.i}:${s.data.sel}`, items: tubItems(s), sel: s.data.sel,
       label: `Tub ${s.data.sel + 1}: ${ok ? `${FLAVORS[t.f].n} <span class="dim">${t.n}/${CONSUME.hopper}</span>` : 'empty'}` };

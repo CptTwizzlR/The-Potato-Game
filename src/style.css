@@ -89,7 +89,7 @@ table.fin{width:100%;border-collapse:collapse;font-size:14px}
 table.fin td{padding:4px 0;border-top:1px solid #3a3d42}
 table.fin td:last-child{text-align:right;font-weight:600}
 /* Kontorsdatorn (Next 3) */
-#panel.pc{left:50%;right:auto;transform:translate(-50%,-50%);width:min(820px,calc(100vw - 24px));background:#0f1a14;border:3px solid #3c4a40;box-shadow:0 0 0 10px #2a2c30,0 20px 60px rgba(0,0,0,.6);font-family:ui-monospace,Menlo,Consolas,monospace}
+#panel.pc{left:50%;right:auto;transform:translate(-50%,-50%);background:#0f1a14;border:3px solid #3c4a40;box-shadow:0 0 0 10px #2a2c30,0 20px 60px rgba(0,0,0,.6);font-family:ui-monospace,Menlo,Consolas,monospace}
 #panel.menu{left:50%;right:auto;transform:translate(-50%,-50%)} /* Esc-menyn i mitten av skärmen (Otto 2026-12-16) */
 #panel.pc h3{color:#9fe0a8}
 .pcHead{display:flex;justify-content:space-between;gap:10px;color:#9fe0a8;border-bottom:1px solid #2f4a37;padding:0 90px 8px 0;margin-bottom:8px}
@@ -256,7 +256,7 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #panel.pc .tabs.sub button:hover:not(.on){background:rgba(141,252,176,.1);color:var(--crt)}
 #panel.pc .tabs.sub button.on{background:#0b2416;color:var(--crt);border-color:var(--crt);font-weight:700;text-shadow:none;margin-bottom:-1px;padding-bottom:6px}
 /* Fast skärmstorlek (Otto): ramen är alltid lika stor, innehållet scrollar inuti */
-#panel.pc{width:min(860px,calc(100vw - 24px));height:min(700px,calc(100vh - 40px));max-height:none;overflow:hidden}
+#panel.pc{width:min(1220px,94vw,calc(100vw - 36px));height:min(880px,calc(100vh - 40px));height:min(880px,calc(100dvh - 40px));max-height:none;overflow:hidden}
 #panel.pc #pBody{display:flex;flex-direction:column;height:100%}
 #panel.pc .pcHead,#panel.pc .pcSeason,#panel.pc .tabs.top,#panel.pc .pcFoot{flex:none}
 #panel.pc .pcTop{display:contents}
@@ -322,8 +322,8 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #pick .stp span{margin:0 5px}
 #pick .stp .dim{opacity:.6;font-size:.85em}
 
-/* Research får en egen stor arbetsyta; övriga kontorsvyer behåller sin storlek. */
-#panel.pc.pcResearch{width:min(1160px,calc(100vw - 24px));height:min(820px,calc(100dvh - 36px));padding:14px 18px}
+/* Research använder samma skärmram, med egen layout för innehållet. */
+#panel.pc.pcResearch{padding:14px 18px}
 #panel.pc.pcResearch .pcSeason,#panel.pc.pcResearch .pcIndex{display:none}
 #panel.pc.pcResearch .pcBody{display:flex;flex-direction:column;padding:0 2px 2px}
 .rsScreen{display:flex;flex-direction:column;flex:1 1 0;min-height:320px;gap:8px;color:#d7e9dd;font-family:system-ui,sans-serif}

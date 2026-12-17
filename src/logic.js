@@ -17,7 +17,7 @@ import { emit, pm } from './particles.js';
 import { leverExit, leverPan } from './benchfx.js';
 import { CHECK_IN, CHECK_SCALE, CHECK_OUT, BAG_OUT, SHOP_STOCK_DX } from './handstations.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
-import { aimedSeasoning, seasonWorkArea, seasonRefillAreas, seasonTubAt, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
+import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
@@ -86,23 +86,28 @@ export function pourTub(s, f) {
 // Stega mellan karen (1/2/3 eller styrkorset). Bara vid chipslinjens kryddstation.
 export function pickTub(s, i) {
   if (!s || s.k !== 4 || productOf(s.line.i) !== 'chips') return;
-  const n = s.data.tubs.length;
+  if (aimedSeasoning(s) && (seasonCompartments(s) < 2 || s.prog > 0)) return;
+  const n = aimedSeasoning(s) ? seasonCompartments(s) : s.data.tubs.length;
   s.data.sel = ((i % n) + n) % n;
   save();
 }
 // Next 24: kryddan hämtas som en burk från kryddhyllan (Q) och hälls i trumman (håll E).
 // Burken man bär sparas på spelaren, så att den finns kvar efter omladdning.
 export const jarOf = () => me().jar || null;
-// Vilken krydda påfyllningen tar: den i burken man bär, om trumman inte redan är full av den.
-// Handbänken fyller det kar man siktar på. Äldre automatiska flöden väljer som förut.
-function refillTubIndex(s, f, tubIndex) {
-  return aimedSeasoning(s) && Number.isInteger(tubIndex) && s.data.tubs[tubIndex] ? tubIndex : pourTub(s, f);
-}
-export function refillFlavor(s, tubIndex = null) {
+// Handströaren fyller bara det valda facket. Maskinerna väljer behållare som tidigare.
+const refillTubIndex = (s, f) => aimedSeasoning(s) ? s.data.sel : pourTub(s, f);
+export function refillFlavor(s) {
   const j = jarOf();
   if (!j || j.n <= 0) return null;
-  const h = s.data.tubs[refillTubIndex(s, j.f, tubIndex)];
-  return h.f !== j.f || h.n < CONSUME.hopper ? j.f : null;
+  const h = s.data.tubs[refillTubIndex(s, j.f)];
+  return h.f !== j.f || h.n < seasonCapacity(s) ? j.f : null;
+}
+// En installerad maskin eller ett band fortsätter använda den tidigare kapaciteten.
+function fitLegacySpiceTubs(s) {
+  for (const t of s.data.tubs) {
+    const excess = t.n - CONSUME.hopper;
+    if (excess > 0) { G.stock.spice[t.f] = spiceOf(t.f) + excess; t.n -= excess; }
+  }
 }
 // Den krydda man borde hämta till en linje: linjens valda smak om den finns på hyllan, annars den man har mest av.
 export function wantedSpice(i = 0) {
@@ -150,7 +155,7 @@ function takeJar(f, spot) {
   if (n <= 0) return;
   if (spot !== undefined) markJarTaken(spot);
   G.stock.spice[f] -= n; p.jar = { f, n };
-  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). At the seasoning bench, aim at REFILL and hold E. At a machine, hold E at the drum.`);
+  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). At the seasoning bench, aim at the shaker and hold E. At a machine, hold E at the drum.`);
   save();
 }
 function lookJarQ(look) {
@@ -187,7 +192,7 @@ export function serviceKind(s, tubIndex = null) {
   if (s.busy && !isAuto(s) && !(tubIndex !== null && aimedSeasoning(s) && !s.prog)) return null; // ladda kar före bearbetning, även med chips i skålen
   if (s.k === 4 && productOf(s.line.i) !== 'chips') return null; // Next 26: frysen och pannan har ingen krydda
   if (s.k === 3 && productOf(s.line.i) === 'vodka') return null; // jäskaret har ingen olja
-  if (s.k === 4) return refillFlavor(s, tubIndex) === null ? null : 'refill'; // Next 24: bara med en burk i handen
+  if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
   if (s.k === 3 && s.data.oil > 0.15) {
     if (G.stock.oil > 0) return 'oil';
     if (G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters) return 'filter';
@@ -198,7 +203,7 @@ function service(s, dt, tubIndex = null) {
   const kind = serviceKind(s, tubIndex);
   if (!kind) { s.svc = 0; s.svcTub = null; s.svcFlavor = null; return; }
   if (kind === 'refill') {
-    const f = jarOf().f, i = refillTubIndex(s, f, tubIndex);
+    const f = jarOf().f, i = refillTubIndex(s, f);
     if (s.svcTub !== i || s.svcFlavor !== f) s.svc = 0;
     s.svcTub = i; s.svcFlavor = f;
   }
@@ -211,12 +216,13 @@ function service(s, dt, tubIndex = null) {
     const j = jarOf(), f = j.f, i = s.svcTub, h = s.data.tubs[i];
     const back = h.f !== f && h.n ? h.n : 0, old = h.f;
     if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka på hyllan
-    const n = Math.min(CONSUME.hopper - h.n, j.n);
+    const cap = seasonCapacity(s), n = Math.min(cap - h.n, j.n);
     j.n -= n; h.n += n;
     s.data.sel = i; // karet man fyllde blir det valda
     if (j.n <= 0) me().jar = null;
     const left = j.n > 0 ? ` ${j.n} servings left in the jar.` : ' The jar is empty.';
-    toast(`Filled tub ${i + 1} with ${FLAVORS[f].n} (${h.n}/${CONSUME.hopper}).${left}${back ? ` The ${FLAVORS[old].n} that was in it went back on the shelf.` : ''}`);
+    const vessel = aimedSeasoning(s) ? (seasonCompartments(s) > 1 ? `compartment ${i + 1}` : 'the shaker') : `tub ${i + 1}`;
+    toast(`Filled ${vessel} with ${FLAVORS[f].n} (${h.n}/${cap}).${left}${back ? ` The remaining ${FLAVORS[old].n} seasoning went back to the shelf.` : ''}`);
   } else if (kind === 'oil') {
     G.stock.oil--; s.data.oil = 0; s.data.filters = 0; toast('Fresh oil in the fryer');
   } else {
@@ -705,7 +711,7 @@ export function benchAimAreas(s) {
   if (aimedShop(s)) return shopAreas(s);
   if (aimedFrying(s)) return fryingAreas(s);
   if (aimedSeasoning(s)) {
-    const a = [seasonWorkArea(s), ...seasonRefillAreas(s), surfLv(s, 'out') ? aimSurface(s, 'out') : seasonOutArea(s)];
+    const a = [seasonWorkArea(s), ...seasonControls(s), surfLv(s, 'out') ? aimSurface(s, 'out') : seasonOutArea(s)];
     if (inCap(s)) a.push(aimSurface(s, 'in'));
     return a;
   }
@@ -886,7 +892,8 @@ function aimedBenchQ(s, part) {
   const peel = aimedPeeling(s), season = aimedSeasoning(s);
   const crop = season ? 'a portion of fried chips' : peel ? 'a potato' : 'a peeled potato';
   const crops = season ? 'fried chips' : peel ? 'potatoes' : 'peeled potatoes';
-  if (season && seasonTubAt(part) !== null) return toast(jarOf() ? 'Hold E while aiming at this tub to pour the jar.' : 'At the spice shelf, aim at a jar and press Q. Then hold E at the tub you want to fill.');
+  if (season && part === 'spiceDial') return toast('Press E at the dial to switch seasoning.');
+  if (season && isSeasonRefill(part)) return toast(jarOf() ? 'Hold E while aiming at the shaker to pour the jar.' : 'Take a jar from the spice shelf with Q, then hold E at the shaker.');
   if (part === 'out') {
     const n = isAuto(s) ? s.out.length : season ? seasonedReady(s) : peel ? peeledReady(s) : outCount(s);
     if (!n) return toast(season ? 'No portions to collect yet.' : peel
@@ -912,7 +919,7 @@ function aimedBenchQ(s, part) {
   }
   const rejectUnsalted = (it) => season && reseason(it, s) && !spiceOk(s);
   if (season && handFor(s) >= 0 && session.carry.every((it) => !fitsStation(it, s) || rejectUnsalted(it))) {
-    return toast('Fill a tub before seasoning unsalted chips again.');
+    return toast('Refill the shaker before seasoning unsalted chips again.');
   }
   if (part === 'in') {
     const auto = isAuto(s), cap = auto ? TRAY_CAP : inCap(s), q = auto ? s.inQ : s.pin;
@@ -1215,6 +1222,7 @@ function applyOrders(due) {
     if (o.kind === 'belt' && lines[o.line]) {
       const line = lines[o.line];
       for (const s of line.st) { settlePeelerRolls(s); settleSeasonSlides(s); settleFryingVisuals(s); }
+      if (aimedSeasoning(line.st[4])) fitLegacySpiceTubs(line.st[4]);
       G.lines[o.line].belt = true; setBelt(line);
       toast(`Conveyor belt installed on line ${o.line + 1}`);
     }
@@ -1242,6 +1250,7 @@ function applyOrders(due) {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (!s || o.tier <= s.data.tier) continue;
       settlePeelerRolls(s); settleSeasonSlides(s); settleFryingVisuals(s);
+      if (aimedSeasoning(s)) fitLegacySpiceTubs(s);
       s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
@@ -1769,9 +1778,9 @@ export const toolOf = (s) => (s && s.k !== undefined && s.data && s.data.tool &&
 // Verktygets egenskaper på dess nivå (lv 0 = grundverktyget, sedan TOOLS[id].up).
 export const toolDef = (s) => { const T = TOOLS[s.d.id], t = s.data && s.data.tool, lv = (t && t.lv) || 0; return T && lv && T.up ? Object.assign({}, T, T.up[lv - 1]) : T; };
 export const nextTool = (s) => { const T = TOOLS[s.d.id], t = s.data && s.data.tool; if (!T) return null; if (!t) return T; return (T.up || [])[(t.lv || 0)] || null; };
-export const crankTool = (s) => !!toolOf(s) && s.d.id !== 'in' && s.d.id !== 'fry';
+export const crankTool = (s) => !!toolOf(s) && s.d.id !== 'in' && s.d.id !== 'fry' && !aimedSeasoning(s);
 export const fryTool = (s) => !!toolOf(s) && s.d.id === 'fry';
-export const toolBatch = (s) => (isTank(s) ? PRODUCTS.vodka.tank : (crankTool(s) || fryTool(s)) && !hasBelt(s.line) ? toolDef(s).batch : 1);
+export const toolBatch = (s) => (isTank(s) ? PRODUCTS.vodka.tank : (crankTool(s) || fryTool(s) || (aimedSeasoning(s) && toolOf(s))) && !hasBelt(s.line) ? toolDef(s).batch : 1);
 export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.wornSpeed);
 export const toolQ = (s) => (toolOf(s) ? (toolDef(s).q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
 export const toolFixCost = (s) => price(Math.max(2, Math.round(toolDef(s).price * CRANK.fix)));
@@ -1884,9 +1893,9 @@ function crank(s, now) {
   s.prog = Math.min(1, s.prog + (eff * CRANK.sweep) / dur);
   if (s.prog >= 1) finishBatch(s);
 }
-function finishBatch(s) {
+function finishBatch(s, held = false) {
   const mean = s.accN ? s.acc / s.accN : 0.5; // hur bra takten var över satsen
-  const all = [s.busy, ...s.more], qm = toolQ(s) * (CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * mean), left = [];
+  const all = [s.busy, ...s.more], qm = toolQ(s) * (held ? 1 : CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * mean), left = [];
   s.more = []; s.acc = 0; s.accN = 0;
   for (const [i, it] of all.entries()) {
     if (left.length) { left.push(it); continue; }
@@ -1962,6 +1971,17 @@ function work(s, dt) {
   if (s.k === 6) { ringUp(s, dt); return; } // kassaapparaten vid säljdisken
   if (s.k === 3 && s.fryLiftWait) { s.fryWorkHeld = true; return; }
   if (!canWork(s)) { if (!aimedSeasoning(s)) service(s, dt); return; }
+  if (aimedSeasoning(s)) {
+    const n = 1 + s.more.length;
+    // En hel sats ska få samma smak, även om Spice saver skulle räcka längre.
+    if (tubOf(s).n < n || outCap(s) - outCount(s) < n) return;
+    const t = toolOf(s), dur = s.d.hold * stepTime(s.k, busyR(s)) * (t ? toolDef(s).time * n / toolSpeed(s) : 1);
+    P.stamp = P.stamp || 0.25;
+    s.wt = 0.12;
+    s.prog = Math.min(1, s.prog + dt * workSpeed() * skillSpeed('season') / dur);
+    if (s.prog >= 1) { finishBatch(s, true); save(); }
+    return;
+  }
   if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan
   P.stamp = P.stamp || 0.25;
   const bx = s.x, bz = s.z + 1.05;
@@ -2023,6 +2043,7 @@ export function act(type, a = {}) {
     case 'pickParcels': pickParcels(); break;
     case 'repair': repairStep(s, a.dt); break;
     case 'service': service(s, a.dt, a.refillTub ?? null); break;
+    case 'stopShakerRefill': s.svc = 0; s.svcTub = null; s.svcFlavor = null; break;
     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
       const it = a.item, f = +a.f || 0;
       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
@@ -2197,7 +2218,7 @@ export function act(type, a = {}) {
       if (!r || researchRemaining(R0.active) > 0) return;
       R0.done.push(r.id); R0.active = null;
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and fill a tub: the chips get that flavour.' : ' Choose it at its station or under Production.')
+      const next = r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
       toast(`Research done: ${r.n}!${next}`);
       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.

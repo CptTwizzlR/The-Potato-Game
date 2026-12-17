@@ -110,7 +110,19 @@ function load() {
 }
 
 export const G = load();
-for (const l of G.lines) consumables(l);
+for (const l of G.lines) {
+  consumables(l);
+  const k = l.st[4];
+  if (!l.belt && !k.tier && !k.tool?.lv && (!l.product || l.product === 'chips')) {
+    // Behåll det aktiva facket; tidigare sidokar går tillbaka till lagret utan förlust.
+    [k.tubs[0], k.tubs[k.sel]] = [k.tubs[k.sel], k.tubs[0]];
+    k.sel = 0;
+    for (const t of k.tubs.slice(1)) {
+      if (t.n > 0) G.stock.spice[t.f] = (G.stock.spice[t.f] || 0) + t.n;
+      t.n = 0; t.f = null;
+    }
+  }
+}
 export const withConsumables = consumables;
 
 // Körs precis före varje sparning: lägger in sådant som bara finns i scenen (position, golvet, det man bär) i G.

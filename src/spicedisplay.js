@@ -1,14 +1,9 @@
-// Otto 2026-12-15: kryddstationen ska visa tydligt vilken krydda som används.
-// Flera kryddkar står framme på bänken, var och en med en hög i kryddans färg som krymper när den används.
-// Handverktyg: mot varje kar lutar en liten whiteboardlapp med kryddans namn och ett streck per portion,
-// och det valda karet har en röd ring runt namnet. Maskin: karen lyfts när de väljs och en grön
-// fosfordisplay visar ◀ krydda ▶ med en prick per kar. När spelaren håller E med en burk tippas burken över karet den hälls i.
-// Maskinens band, strösslaren och handtrummans behållare får det valda karets färg.
-// Bara utseende: inget här ändrar spelstatus G.
+// Den gamla kryddvisningen används på linjer med band och på maskiner.
+// Manuella bänkar har den påfyllningsbara ströaren i seasonfx.js.
 import * as THREE from 'three';
 import { M, box, cyl, mat } from './engine.js';
 import { FLAVORS, CONSUME } from './config.js';
-import { aimedSeasoning, SEASON_TUBS, TUB_GAP } from './seasonfx.js';
+import { aimedSeasoning, animateShakerRefill, TUB_GAP } from './seasonfx.js';
 import { emit, pm } from './particles.js';
 import { makeBoard, drawTubNote, makePhos, phosStand, drawPhos } from './pickboard.js';
 
@@ -56,7 +51,10 @@ function tint(s, c) {
 // Varje bildruta. pour = 0–1 medan spelaren håller E och häller en burk av smaken pf i karet pi (annars null).
 export function updateSpiceDisplay(s, auto, show, pour, pf, pi, now, dt) {
   const d = s.spiceDisp; if (!d) return;
-  d.g.visible = show; if (!show) return;
+  const hand = aimedSeasoning(s);
+  d.g.visible = show && !hand;
+  if (hand) { animateShakerRefill(s,pour,pf,dt); return; }
+  if (!show) return;
   const T = s.data.tubs, sel = s.data.sel || 0;
   d.tubs.forEach((t, i) => {
     const x = T[i] || { n: 0 }, n = Math.max(0, x.n || 0), key = `${x.f}:${n}`;
@@ -78,18 +76,10 @@ export function updateSpiceDisplay(s, auto, show, pour, pf, pi, now, dt) {
     const blinkOff = cur.n <= 0 && Math.sin(now * 0.006) < 0;
     drawPhos(d.sign, { head: `SEASONING · TUB ${sel + 1}`, name: cur.n > 0 ? FLAVORS[cur.f].n.toUpperCase() : 'EMPTY', sel, n: T.length, bar: cur.n > 0 ? cur.n / CONSUME.hopper : null, sub: cur.n > 0 ? '' : 'UNSALTED', dim: blinkOff }, now);
   }
-  const manual = aimedSeasoning(s);
-  if (auto !== d.auto || manual !== d.manual) {
-    d.auto = auto; d.manual = manual;
-    // handbänken: bakre högra delen. Maskinen: på golvet framför, till höger.
+  if (auto !== d.auto) {
+    d.auto = auto;
     if (auto) { d.g.position.set(1.45, 0, 1.7); d.g.scale.setScalar(1.8); }
-    else if (manual) {
-      d.g.position.set(SEASON_TUBS.x, SEASON_TUBS.y, SEASON_TUBS.z);
-      d.g.scale.set(SEASON_TUBS.sx, SEASON_TUBS.sy, SEASON_TUBS.sz);
-      // Burken behåller normal storlek ovanför de större karen.
-      d.jar.scale.set(1/SEASON_TUBS.sx,1/SEASON_TUBS.sy,1/SEASON_TUBS.sz);
-    } else { d.g.position.set(0.3, 0.93, 0.8); d.g.scale.setScalar(1); }
-    if (!manual) d.jar.scale.setScalar(1);
+    else { d.g.position.set(0.3, 0.93, 0.8); d.g.scale.setScalar(1); }
   }
   // burken tippas över karet och kryddan rinner ned
   d.jar.visible = pour !== null;

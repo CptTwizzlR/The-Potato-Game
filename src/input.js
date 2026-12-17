@@ -39,6 +39,7 @@ export function initInput() {
       if (!t) return;
       if (t === 'office') openPanel('office');
       // vid stationerna håller man in E, det sköts i player.js
+      else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }

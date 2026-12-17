@@ -7,7 +7,7 @@ import { OFFICE, PLACE, JUMP, LOOK_AT } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker } from './logic.js';
-import { seasonTubAt } from './seasonfx.js';
+import { isSeasonRefill } from './seasonfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
@@ -242,6 +242,7 @@ function aimBench(s) {
 
 const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
 
+let shakerRefillTarget = null;
 export function updatePlayer(dt) {
   let mx = 0, mz = 0;
   const can = !session.panel && session.mode !== 'tour';
@@ -330,11 +331,15 @@ export function updatePlayer(dt) {
     prWave.scale.setScalar(1 + w * 0.9); prWave.material.opacity = 0.7 * (1 - w); // våg som går utåt
   }
 
+  const refilling = keys.KeyE && can && target && isSeasonRefill(session.sliceAim) ? target : null;
+  if (shakerRefillTarget && shakerRefillTarget !== refilling) act('stopShakerRefill', { s: shakerRefillTarget });
+  shakerRefillTarget = refilling;
+
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
   else if (target && (target.store || target.spiceRack || target.bagShelf)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
-  else if (keys.KeyE && can && target && seasonTubAt(session.sliceAim) !== null) act('service', { s: target, dt, refillTub: seasonTubAt(session.sliceAim) });
+  else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
     else if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }

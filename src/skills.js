@@ -71,6 +71,7 @@ export function researchNodeExposed(r, state = research()) {
   return !parent || state.done.includes(parent) || savedResearch(r, state);
 }
 export function researchKnownAt(r, state, atLevel) {
+  if (r.shopBags !== undefined) return savedResearch(r, state) || G.shopBagsSold >= r.shopBags;
   return savedResearch(r, state) || (researchNodeExposed(r, state) && (state.seen.includes(r.id) || atLevel >= r.lvl));
 }
 export const researchVisible = (r) => researchKnownAt(r, research(), bestLevel(r.skill));

@@ -3,10 +3,10 @@ import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
 import { session, G } from './state.js';
-import { OFFICE, PLACE, JUMP, LOOK_AT } from './config.js';
+import { OFFICE, PLACE, JUMP, LOOK_AT, STORAGE_PICKUP } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
-import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker } from './logic.js';
+import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, storageTakeCount, carried } from './logic.js';
 import { isSeasonRefill } from './seasonfx.js';
 import { wovenBasket } from './inventoryfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
@@ -142,7 +142,7 @@ for (const m of [prFill, prCore, prWave]) { m.rotation.x = -Math.PI / 2; m.rende
 const sliceOutline = new THREE.Mesh(new THREE.RingGeometry(0.096, 0.156, 36), new THREE.MeshBasicMaterial({ color: 0xb9470b, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
 sliceOutline.rotation.x = -Math.PI / 2; sliceOutline.renderOrder = 4;
 putRing.add(sliceOutline);
-putRing.visible = false; scene.add(putRing);
+putRing.name = "Interaction aim ring"; putRing.visible = false; scene.add(putRing);
 // punkten man ska titta på för att använda en station: bordet, packbordet eller lasthyllan
 const workPoint = (s) => s.bagShelf ? [s.x, s.sz + 0.85] : s.pack ? [s.x, s.sz - 1.4] : [s.x, s.z + 1.05];
 // tittar spelaren mot bordet? Förstaperson: kamerans riktning, tredjeperson: hållet figuren är vänd åt
@@ -241,6 +241,33 @@ function aimBench(s) {
 const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
 
 let shakerRefillTarget = null;
+
+function updateStoragePickup(dt, target, look, can) {
+  const p = session.storagePickup;
+  if (!p) return;
+  if (!can || !keys[p.code] || p.s !== target || look || !storageTakeCount()) {
+    session.storagePickup = null; return;
+  }
+  p.elapsed += dt;
+  const step = p.n === 1 ? STORAGE_PICKUP.first : STORAGE_PICKUP.next;
+  p.progress = (p.n + Math.min(1, p.elapsed / step)) / p.total;
+  if (p.elapsed < step) return;
+  p.elapsed -= step;
+  const before = carried();
+  act('q', { s: target, quiet: true });
+  if (carried() === before || ++p.n >= p.total || !storageTakeCount()) session.storagePickup = null;
+}
+
+function sackInView(s) {
+  if (s?.id !== 'sack' || !s.store) return false;
+  if (session.mode === 'fp') {
+    cam.getWorldDirection(cdir);
+    tdir.set(s.x - cam.position.x, 0.52 - cam.position.y, s.z - cam.position.z).normalize();
+    return cdir.dot(tdir) > 0.83;
+  }
+  const dx = s.x - P.x, dz = s.z - P.z;
+  return -Math.sin(P.yaw) * dx - Math.cos(P.yaw) * dz > Math.hypot(dx, dz) * 0.6;
+}
 export function updatePlayer(dt) {
   let mx = 0, mz = 0;
   const can = !session.panel && session.mode !== 'tour';
@@ -316,11 +343,12 @@ export function updatePlayer(dt) {
   lookRing.visible = !!lk;
   if (lk && lk.jar) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.09, lk.g.position.z); lookRing.lookAt(cam.position); lookRing.scale.setScalar(0.75); } // ring runt burken, vänd mot kameran
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
-  const sliceFocus = !!(session.sliceAim && !lk);
+  updateStoragePickup(dt, target, lk, can && session.started);
+  const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && sackInView(target);
   const ps = can && session.started && target && target !== 'office'
-    ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : putSpot(target, lk)) : null;
-  sliceOutline.visible = sliceFocus;
-  putRing.scale.setScalar(sliceFocus ? 1.27 : 1);
+    ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, 0.52, target.z] : putSpot(target, lk)) : null;
+  sliceOutline.visible = sliceFocus || sackFocus;
+  putRing.scale.setScalar(sliceFocus || sackFocus ? 1.27 : 1);
   for (const m of [prCore, prFill, prWave]) m.material.color.setHex(sliceFocus ? 0xff8a30 : 0xffd23a);
   session.put = ps; putRing.visible = !!ps;
   if (ps) {

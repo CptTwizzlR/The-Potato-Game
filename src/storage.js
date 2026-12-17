@@ -75,7 +75,7 @@ export function buildStorage() {
   G.storage.forEach((id, k) => {
     const p = pos[k], w = STORAGE_UNITS[id].w;
     buildUnit(id, p);
-    targets.push({ store: true, k, id, x: p.x, w, sx: p.x, sz: p.z + (p.front ? -1.15 : 1.15) });
+    targets.push({ store: true, k, id, x: p.x, z: p.z, w, sx: p.x, sz: p.z + (p.front ? -1.15 : 1.15) });
     for (const s of unitSpots(id)) spots.push([p.x + s[0], s[1], p.z + s[2]]);
     const c = [p.x - w / 2, p.x + w / 2, p.z - 0.45, p.z + 0.45]; COL.push(c); cols.push(c);
   });

@@ -173,7 +173,10 @@ function watchEvents() {
 export function pollGamepad(dt) {
   const gp = getPad();
   pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
-  if (!gp) return;
+  if (!gp) {
+    if (prev[B.l2]) { key('keyup', 'PadPick'); prev[B.l2] = false; }
+    return;
+  }
   const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
   const now = {}, down = {}, up = {};
   for (const [n, i] of Object.entries(B)) {
@@ -183,8 +186,8 @@ export function pollGamepad(dt) {
   if (Object.values(now).some(Boolean) || lx || ly || rx || ry) setActive(true);
 
   if (menuOpen()) {
-    // släpp en hållen E om en meny öppnas mitt i
-    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && code === 'KeyE') key('keyup', code);
+    // släpp hållen arbets- eller plockknapp om en meny öppnas mitt i
+    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick')) key('keyup', code);
     menuButtons(down, gp, dt);
   } else {
     setFocus(null);

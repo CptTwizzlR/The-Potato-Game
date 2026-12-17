@@ -969,12 +969,7 @@ function qAction(s, mode, look, aim, slicePart) {
     if (invFull()) return fullMsg();
     loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${stageName(look)} · ${itemPct(look)} %`); return;
   }
-  if (aimedChecking(s)) return checkingQ(s, slicePart);
-  if (aimedBagging(s)) return baggingQ(s, slicePart);
-  if (aimedShop(s)) return shopQ(s, slicePart);
-  if (aimedFrying(s)) return fryingQ(s, slicePart);
-  if (s?.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
-  if (aimedBench(s)) return aimedBenchQ(s, slicePart);
+  // Lagerplatser har också ett k-index, men är inte arbetsstationer.
   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
   if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
     if (invFull()) return fullMsg();
@@ -985,6 +980,12 @@ function qAction(s, mode, look, aim, slicePart) {
     toast(`Took ${got.length} unchecked ${got.length > 1 ? 'potatoes' : 'potato'} from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check them at the scale.`);
     return;
   }
+  if (aimedChecking(s)) return checkingQ(s, slicePart);
+  if (aimedBagging(s)) return baggingQ(s, slicePart);
+  if (aimedShop(s)) return shopQ(s, slicePart);
+  if (aimedFrying(s)) return fryingQ(s, slicePart);
+  if (s?.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
+  if (aimedBench(s)) return aimedBenchQ(s, slicePart);
   const benchRoom = (st) => Math.max(0, inCap(st) - st.back.length);
   if (put && s && s.k === 0 && manualStation(s) && c.some((it) => unchecked(it) && !it.fresh) && (benchRoom(s) || !s.insp.length || invFull())) { // okontrollerade potatisar på bänken vid vågen (Otto)
     const room = benchRoom(s);

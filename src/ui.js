@@ -1,5 +1,6 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
+import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
 import { starterShopStep, starterResupply, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
@@ -73,8 +74,8 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
-const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances']];
-let pcTab = 'order';
+const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
+let pcTab = 'order', calendarOffset = 0;
 const sub = { order: 'use', sales: 'daily' }; // underflikar
 const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 const intro = (t) => `<p class="intro">${t}</p>`;
@@ -761,13 +762,31 @@ function tabExport() {
   return h + '</table>';
 }
 
+function tabCalendar() {
+  const today = calendarDate(G.time), iso = calendarISO(today);
+  const { title, days } = calendarMonth(today, calendarOffset);
+  const heads = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<th scope="col">${d}</th>`).join('');
+  let rows = '';
+  for (let i = 0; i < days.length; i += 7) {
+    rows += '<tr>' + days.slice(i, i + 7).map((d) => {
+      if (!d) return '<td></td>';
+      const id = calendarISO(d), now = id === iso;
+      return `<td><time datetime="${id}"${now ? ' aria-current="date"' : ''}>${d.getUTCDate()}</time></td>`;
+    }).join('') + '</tr>';
+  }
+  return `<div class="pcCalendar"><h3>Calendar</h3><p class="dim">Today: ${calendarLong(today)}</p>
+    <div class="calNav"><button data-a="calmonth" data-v="-1" aria-label="Previous month">‹</button><b aria-live="polite">${title}</b><button data-a="calmonth" data-v="1" aria-label="Next month">›</button></div>
+    <table aria-label="${title}"><thead><tr>${heads}</tr></thead><tbody>${rows}</tbody></table>
+    <button data-a="caltoday">Back to today</button></div>`;
+}
+
 // Senaste skrollningen i panelen (ms), omritning väntar tills den varit stilla en stund.
 let lastScroll = -1e9;
 const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -775,7 +794,7 @@ function renderOffice() {
     return;
   }
   sig = ns;
-  const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin }[pcTab]();
+  const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin, calendar: tabCalendar }[pcTab]();
   const pts = pointsLeft(me());
   // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
@@ -817,6 +836,9 @@ function renderOffice() {
     replacement?.focus({ preventScroll: true });
   }
   if (pcTab === 'research') updateResearchProgress(el.querySelector('.rsScreen'), active);
+  if (pcTab === 'calendar' && !focused?.isConnected && ['calmonth', 'caltoday'].includes(a)) {
+    el.querySelector(`[data-a="${a}"]${v ? `[data-v="${v}"]` : ''}`)?.focus({ preventScroll: true });
+  }
 }
 
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
@@ -873,7 +895,9 @@ export function initUI() {
     if (!b || !s) return;
     const a = b.dataset.a, v = +b.dataset.v;
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
-    if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; }
+    if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; if (pcTab === 'calendar') calendarOffset = 0; }
+    if (a === 'calmonth') calendarOffset += v;
+    if (a === 'caltoday') calendarOffset = 0;
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
@@ -1476,9 +1500,12 @@ export function updateHUD(dt) {
   hudT = 0;
   $('hMoney').textContent = money(G.money);
   $('hMoney').classList.toggle('neg', G.money < 0);
-  const f = (G.time % DAY_LENGTH) / DAY_LENGTH, mins = Math.floor((6 * 60 + f * 24 * 60) % (24 * 60));
+  const date = calendarDate(G.time);
   $('hDayL').textContent = `Day ${gameDay()} · ${seasonOf().n} · ${weather().n}${sk('weathersense') ? ` · then ${forecastDays(1 + sk('weathersense')).slice(1).map((f) => f.w.n).join(', ')}` : ''}`; // Next 18, Weather sense (Next 29)
-  $('hClock').textContent = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
+  $('hClock').textContent = calendarClock(date);
+  const dateEl = $('hDate');
+  dateEl.textContent = calendarShort(date);
+  dateEl.dateTime = calendarISO(date);
   $('hPot').textContent = potTotal();
   $('hBags').textContent = G.sold;
   $('hClass').textContent = myClass() ? CLASSES[myClass()].n : '–';

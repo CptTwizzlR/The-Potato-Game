@@ -393,3 +393,16 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
  #panel.pc .rsNode small{font-size:9px}
  .rsDetails{width:min(82%,280px);top:auto;bottom:9px;right:9px;max-height:72%;padding:8px 10px}
 }
+
+/* Kalendern använder datorns färger och visar dagens datum i HUD:en. */
+.hudClock{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+#hDate{font-size:13px;font-weight:650;white-space:nowrap;color:#f3f1ea}
+.pcCalendar{width:min(100%,520px);margin:0 auto 12px}
+.calNav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
+.calNav button{min-width:40px;min-height:36px;font-size:19px}
+.pcCalendar table{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:12px}
+.pcCalendar th,.pcCalendar td{height:34px;text-align:center;border:1px solid var(--crtd)}
+.pcCalendar th{font-size:12px;color:var(--crt2)}
+.pcCalendar time{display:grid;place-items:center;min-height:33px}
+.pcCalendar [aria-current=date]{background:var(--crt);color:var(--crtbg);font-weight:700;text-shadow:none}
+@media(max-width:640px){.hudClock{gap:2px;flex-direction:column}#hDate{font-size:12px}#stats{right:12px;flex-wrap:wrap}}

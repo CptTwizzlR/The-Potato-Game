@@ -64,22 +64,31 @@ const varMat = (v) => varMats[v] || (varMats[v] = M(VARIETIES[v].c, { roughness:
 
 export function setStage(it, st) {
   it.stage = st;
+  // Samma varas modell/spridning får samma utseende hos båda spelarna.
+  // Singleplayer använder fortfarande sin gamla slump utan att spara ett nytt fält.
+  if (session.coopRole && it.visualSeed === undefined) it.visualSeed = Math.floor(Math.random() * 4294967296);
+  let seed = (it.visualSeed ^ Math.imul(st + 1, 0x9e3779b9)) >>> 0;
+  const random = session.coopRole ? () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) : Math.random;
+  const jitter = (lo, hi) => session.coopRole ? lo + random() * (hi - lo) : rnd(lo, hi);
   const g = it.g;
   while (g.children.length) g.remove(g.children[0]);
   if (st >= 2 && it.r && it.r.product) { productMesh(it, st); return; } // Next 26: pommes frites och vodka
   if (st < 2) {
-    if (it.shape === undefined) it.shape = Math.floor(Math.random() * 10); // potatisar ser olika ut
+    if (it.shape === undefined || session.coopRole) {
+      const shape = Math.floor(random() * 10);
+      if (it.shape === undefined) it.shape = shape;
+    } // samma följd av vinklar, även när formen redan kom från värden
     if (POT.ready) { // Blender-potatis: en av tio former, färgad efter sort eller skalad
       const hex = st ? 0xf1d27a : it.r && it.r.variety !== 'russet' ? VARIETIES[it.r.variety].c : 0xa8783e;
       const m = potatoMesh(it.shape, potatoMat(hex));
       m.position.y = 0.09;
-      m.rotation.set(Math.random() * 0.4 - 0.2, Math.random() * 6.28, Math.random() * 0.4 - 0.2);
+      m.rotation.set(random() * 0.4 - 0.2, random() * 6.28, random() * 0.4 - 0.2);
       g.add(m);
     } else {
       const m = new THREE.Mesh(potGeo, st ? peeled : it.r && it.r.variety !== 'russet' ? varMat(it.r.variety) : mat.potato);
       m.scale.set(1, 0.78, 0.85);
       m.position.y = 0.09;
-      m.rotation.y = Math.random() * 3;
+      m.rotation.y = random() * 3;
       m.castShadow = true;
       g.add(m);
     }
@@ -91,8 +100,8 @@ export function setStage(it, st) {
     const n = st === 2 ? 6 : 7;
     for (let k = 0; k < n; k++) {
       const m = new THREE.Mesh(st === 2 ? sliceGeo : chipGeo[k % chipGeo.length], it.mat);
-      if (st === 2) { m.position.set(-0.1 + k * 0.04, 0.02 + k * 0.006, rnd(-0.05, 0.05)); m.rotation.set(rnd(-0.15, 0.15), 0, -0.35); }
-      else { const a = k * 2.4, r = k ? 0.05 + (k % 3) * 0.02 : 0; m.position.set(Math.cos(a) * r, 0.02 + (k ? 0.012 : 0.04) + (k % 2) * 0.012, Math.sin(a) * r); m.rotation.set(rnd(-0.5, 0.5), rnd(0, 6.28), rnd(-0.5, 0.5)); }
+      if (st === 2) { m.position.set(-0.1 + k * 0.04, 0.02 + k * 0.006, jitter(-0.05, 0.05)); m.rotation.set(jitter(-0.15, 0.15), 0, -0.35); }
+      else { const a = k * 2.4, r = k ? 0.05 + (k % 3) * 0.02 : 0; m.position.set(Math.cos(a) * r, 0.02 + (k ? 0.012 : 0.04) + (k % 2) * 0.012, Math.sin(a) * r); m.rotation.set(jitter(-0.5, 0.5), jitter(0, 6.28), jitter(-0.5, 0.5)); }
       m.userData.base = m.position.clone(); m.userData.rot = m.rotation.clone();
       m.castShadow = true;
       g.add(m);

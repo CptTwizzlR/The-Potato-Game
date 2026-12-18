@@ -4,7 +4,7 @@ import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, beltTex, showCartons, showParcels } from './world.js';
-import { updateLine, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld } from './logic.js';
+import { updateLine, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, applyCoopStationVisuals } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
@@ -77,6 +77,8 @@ function tick(now) {
       m.emissiveIntensity = (0.45 + Math.sin(now * 0.004) * 0.1) * (1 - w * 0.7);
     }
   }
+
+  applyCoopStationVisuals(dt);
 
   if (emitT > 0.08) {
     emitT = 0;

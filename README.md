@@ -68,3 +68,14 @@ webbläsarprofiler på samma dator men inte över internet, och ingår inte i by
 
 Konton är tillfälliga gäster i ett separat testprojekt. Inga
 sparningar eller återanslutningar från en ny webbläsarsession stöds.
+
+### Regression: hela potatisflödet
+
+Med devservern igång på `127.0.0.1:5187`, kör
+`python tools/coop-visual-matrix.py` (Python Playwright + Chromium behövs).
+Testet använder två nya browserprofiler med påhittad sparning och styr Q/E.
+Det verifierar ägare, synliga scenobjekt och motsvarande utseendedata stegvis,
+samt konkurrerande upptagning och återanslutning medan en vara flyttas.
+Det testar inte en publik server, grafikprestanda eller verktyg bortom
+startskjulet. Headless-testet granskar scenen och texturerna utan att rita
+varje bildruta. Med `CHROMIUM_PATH` kan en egen Chromium-binär användas.

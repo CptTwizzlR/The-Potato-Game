@@ -541,7 +541,7 @@ export const coopItemId = (it) => {
 };
 export function itemRec(it) {
   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
-  if (session.coopRole) o.id = coopItemId(it);
+  if (session.coopRole) { o.id = coopItemId(it); o.seed = it.visualSeed; }
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
   if (it.w) o.w = it.w;
@@ -553,7 +553,7 @@ export function itemRec(it) {
 }
 export function itemFrom(o) {
   const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
-  if (session.coopRole && o.id) coopItemIds.set(it, o.id);
+  if (session.coopRole && o.id) { coopItemIds.set(it, o.id); it.visualSeed = o.seed; }
   if (o.w) it.w = o.w;
   if (o.c !== undefined) {
     it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 });
@@ -2084,11 +2084,37 @@ const STARTER_LOCKED_PURCHASES = new Set([
   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmMachine',
   'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
 ]);
-// Minimal nätverksbild av det gemensamma skjulet och varje spelares egna händer.
+// Nätverksbilden tar med bänkföremålens synlighet och pose separat från innehållet.
+const stationItems = (s) => [...BENCH_ONE.map(k => s[k]), ...BENCH_LISTS.flatMap(k => s[k] || [])].filter(Boolean);
+const poseItem = (it) => {
+  const g = it.g;
+  return { id: coopItemId(it), p: g.position.toArray(), q: g.quaternion.toArray(), s: g.scale.toArray(), visible: g.visible };
+};
+const stationPose = (s) => ({ items: stationItems(s).map(poseItem), wt: s.wt || 0 });
+let coopStationPoses;
+const coopTargetP = new THREE.Vector3(), coopTargetQ = new THREE.Quaternion(), coopTargetS = new THREE.Vector3();
+export function applyCoopStationVisuals(dt = 0) {
+  if (!coopStationPoses || session.coopRole !== 'guest') return;
+  const ease = dt ? 1 - Math.exp(-dt * 22) : 1;
+  for (const [k, rec] of coopStationPoses.entries()) {
+    const s = lines[0].st[k];
+    if (!s || !rec?.items) continue;
+    const items = new Map(stationItems(s).map(it => [coopItemId(it), it.g]));
+    for (const v of rec.items) {
+      const g = items.get(v.id);
+      if (!g) continue;
+      coopTargetP.fromArray(v.p); coopTargetQ.fromArray(v.q); coopTargetS.fromArray(v.s);
+      // Lägg genast på ett nytt objekt/nyligen synlig vara; jämna ut nästa pose.
+      const k = !g.visible || !g.userData.coopPoseApplied ? 1 : ease;
+      g.visible = v.visible; g.userData.coopPoseApplied = true;
+      g.position.lerp(coopTargetP, k); g.quaternion.slerp(coopTargetQ, k); g.scale.lerp(coopTargetS, k);
+    }
+  }
+}
 export function coopSnapshot(guestCarry) {
   return {
-    stock: G.stock, time: G.time, money: G.money, intro: G.intro, sold: G.sold, checked: G.checked,
-    data: G.lines[0].st, line: lineRec(lines[0]),
+    stock: G.stock, orders: G.orders, time: G.time, money: G.money, intro: G.intro, sold: G.sold, checked: G.checked,
+    data: G.lines[0].st, line: lineRec(lines[0]), stationPoses: lines[0].st.map(stationPose),
     players: G.players, carry: { p1: session.carry.map(itemRec), p2: guestCarry.map(itemRec) },
     floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
   };
@@ -2108,7 +2134,7 @@ export function clearCoopItem(it) {
 function applyCoopSnapshot(b) {
   if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !b.carry?.p2 || !b.players || !b.data || !b.floor) return;
   const line = lines[0];
-  Object.assign(G, { stock: b.stock, time: b.time, money: b.money, intro: b.intro, sold: b.sold, checked: b.checked, players: b.players });
+  Object.assign(G, { stock: b.stock, orders: b.orders || [], time: b.time, money: b.money, intro: b.intro, sold: b.sold, checked: b.checked, players: b.players });
   b.data.forEach((v, k) => Object.assign(line.st[k].data, v));
   if (changed('carry', b.carry.p2)) {
     for (const it of session.carry) clearCoopItem(it);
@@ -2128,8 +2154,10 @@ function applyCoopSnapshot(b) {
     line.crate.length = 0;
     restoreLine({ ...b.line, st: stationContents, belt: [] }, []);
   }
+  coopStationPoses = b.stationPoses;
   b.line.st.forEach((o, k) => {
     const s = line.st[k]; s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+    if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
   });
 }
 export function act(type, a = {}) {

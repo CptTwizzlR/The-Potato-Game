@@ -50,7 +50,7 @@ const guestCarry = [], edge = [];
 let ghost, ghostPos, ghostCarry = null, ghostPhase = 0, ghostArms, ghostLegs, ghostItem, ghostSig = '';
 function drawGhostItem(g) {
   const item = ghostCarry;
-  const sig = item ? JSON.stringify([item.id, item.st, item.fl, item.rid, item.sh, item.rgb, item.c]) : '';
+  const sig = item ? JSON.stringify([item.id, item.st, item.fl, item.rid, item.sh, item.seed, item.rgb, item.c]) : '';
   if (sig === ghostSig) return;
   ghostSig = sig;
   clearCoopItem(ghostItem);

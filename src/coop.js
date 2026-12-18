@@ -10,7 +10,7 @@ import { keys } from './input.js';
 import { lines } from './world.js';
 import { storeTargets } from './storage.js';
 import { collide } from './collision.js';
-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench } from './logic.js';
+import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem } from './logic.js';
 import { toast } from './ui.js';
 
 const randomHex = (size) => Array.from(crypto.getRandomValues(new Uint8Array(size)), n => n.toString(16).padStart(2, '0')).join('');
@@ -47,7 +47,20 @@ function guestActive() {
 }
 let lastInputAt = 0, posing, wantsWork, sentWork = '', remoteAct = false, hostClaim = null, lastNotice = 0;
 const guestCarry = [], edge = [];
-let ghost, ghostPos, ghostCarry = false, ghostPhase = 0, ghostArms, ghostLegs, ghostItem;
+let ghost, ghostPos, ghostCarry = null, ghostPhase = 0, ghostArms, ghostLegs, ghostItem, ghostSig = '';
+function drawGhostItem(g) {
+  const item = ghostCarry;
+  const sig = item ? JSON.stringify([item.id, item.st, item.fl, item.rid, item.sh, item.rgb, item.c]) : '';
+  if (sig === ghostSig) return;
+  ghostSig = sig;
+  clearCoopItem(ghostItem);
+  ghostItem = item ? itemFrom(item) : null;
+  if (ghostItem) {
+    g.add(ghostItem.g);
+    ghostItem.g.position.set(0, 0.99, -0.40);
+    ghostItem.g.rotation.set(0, 0, 0);
+  }
+}
 function announce(text) { if (status && status.textContent !== text) status.textContent = text; }
 function send(kind, props = {}) {
   if (connected) return channel?.send({ v: 1, kind, from: player, e: epoch, ...props });
@@ -94,7 +107,6 @@ function makeGhost() {
   cyl(0.28, 0.28, 0.04, mat.yel, 0, 1.76, 0, g);
   ghostLegs = [-0.13, 0.13].map(x => { const p = box(0.2, 0.72, 0.23, mat.dark, x, 0.76, 0, g); p.geometry.translate(0, -0.36, 0); return p; });
   ghostArms = [-0.35, 0.35].map(x => { const p = box(0.16, 0.65, 0.19, suit, x, 1.4, 0, g); p.geometry.translate(0, -0.28, 0); return p; });
-  ghostItem = cyl(0.1, 0.12, 0.14, M(0xb68b49), 0, 1.05, -0.38, g);
   scene.add(g); g.visible = false; return g;
 }
 function drawGhost(dt) {
@@ -113,7 +125,7 @@ function drawGhost(dt) {
   ghostLegs[0].rotation.x = sw; ghostLegs[1].rotation.x = -sw;
   ghostArms[0].rotation.x = ghostCarry ? 0.9 : -sw;
   ghostArms[1].rotation.x = ghostCarry ? 0.9 : sw;
-  ghostItem.visible = ghostCarry; g.visible = true;
+  drawGhostItem(g); g.visible = true;
 }
 
 function safePose(p) {
@@ -155,6 +167,9 @@ function asGuest(p, f) {
   };
   try { return f(); }
   finally {
+    // Renderloopen placerar bara den lokala spelarens egna varor.
+    // Låt aldrig gästens bärda scenobjekt ligga kvar synligt i sin förra position.
+    for (const it of guestCarry) it.g.visible = false;
     remoteAct = false; session.coopToast = null; session.pid = previous.pid; session.carry = previous.carry;
     Object.assign(P, previous.pose, { stamp });
   }
@@ -245,7 +260,7 @@ function receive(m) {
   } else if (m.kind === 'state' && Number.isSafeInteger(m.n) && m.n > rxRevision) {
     peerPaused = false;
     rxRevision = m.n; seenAt = snapshotAt = now; ghostPos = safePose(m.p);
-    ghostCarry = (m.snapshot?.carry?.p1?.length || 0) > 0;
+    ghostCarry = m.snapshot?.carry?.p1?.[0] || null;
     if (!begun) { begun = true; begin(); }
     act('coopSync', { snapshot: m.snapshot });
     setHealth();
@@ -259,7 +274,7 @@ export function tickCoop(dt, now) {
       for (const { p, a, at } of edge.splice(0)) if (now - at < QUEUED_MS) guestAction(a, p, dt, now);
       if (posing?.a && now - posing.at < HELD_MS) guestAction(posing.a, posing.p, dt, now);
     } else clearIntent();
-    ghostCarry = guestCarry.length > 0;
+    ghostCarry = guestCarry.length ? itemRec(guestCarry[0]) : null;
     if (now - sendAt >= 260 && receiving()) snapshot();
   }
   hostClaim = null;
@@ -306,7 +321,7 @@ export function initCoop(start) {
       catch (_) { field.focus(); field.select(); }
     }));
   } else room = inviteRoom;
-  if (import.meta.env.DEV) Object.defineProperty(window, '__coopTest', { value: { get peer() { return peer; }, get ghostVisible() { return !!ghost?.visible; }, get guestCarry() { return guestCarry; } } });
+  if (import.meta.env.DEV) Object.defineProperty(window, '__coopTest', { value: { get peer() { return peer; }, get ghostVisible() { return !!ghost?.visible; }, get guestCarry() { return guestCarry; }, get ghostItem() { return ghostItem; } } });
   gui.append(button('Exit Co-op', async () => {
     if (closing) return;
     closing = true; clearControls();

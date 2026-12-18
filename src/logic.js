@@ -539,20 +539,27 @@ export const coopItemId = (it) => {
   if (!coopItemIds.has(it)) coopItemIds.set(it, ++coopItemSeq);
   return coopItemIds.get(it);
 };
-function itemRec(it) {
+export function itemRec(it) {
   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
   if (session.coopRole) o.id = coopItemId(it);
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
   if (it.w) o.w = it.w;
-  if (it.mat && it.stage >= 2 && it.stage < 5) o.c = it.mat.color.getHex(); // friteringens färg
+  if (it.mat && it.stage >= 2 && it.stage < 5) {
+    o.c = it.mat.color.getHex(); // äldre soloformat
+    if (session.coopRole) o.rgb = it.coopFryColor || it.mat.color.toArray();
+  }
   return o;
 }
-function itemFrom(o) {
+export function itemFrom(o) {
   const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
   if (session.coopRole && o.id) coopItemIds.set(it, o.id);
   if (o.w) it.w = o.w;
-  if (o.c !== undefined) { it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.setHex(o.c); }
+  if (o.c !== undefined) {
+    it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 });
+    if (session.coopRole && Array.isArray(o.rgb)) it.mat.color.fromArray(o.rgb);
+    else it.mat.color.setHex(o.c);
+  }
   scene.add(it.g); setStage(it, o.st);
   return it;
 }
@@ -2093,7 +2100,11 @@ const changed = (key, value) => {
   coopSig[key] = sig;
   return true;
 };
-function clearCoopItem(it) { if (it) scene.remove(it.g); }
+export function clearCoopItem(it) {
+  if (!it) return;
+  it.g.parent?.remove(it.g); // repliken kan sitta i medspelarens handgrupp
+  if (it.mat) { it.mat.map?.dispose(); it.mat.dispose(); } // unik chipsyta, geometri delas
+}
 function applyCoopSnapshot(b) {
   if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !b.carry?.p2 || !b.players || !b.data || !b.floor) return;
   const line = lines[0];

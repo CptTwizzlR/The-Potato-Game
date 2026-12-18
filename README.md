@@ -40,7 +40,11 @@ webbläsarprofil eller på en annan dator. En tredje spelare nekas. Med **Q**
 lämnar man nästa arbetsmoment på bänken, med **E** jobbar man som vanligt.
 Värden avgör alla spelhandlingar; en potatis som tagits kan inte tas en gång till.
 Sparplatser, uppgraderingar, butikskunder och bestående progression används inte
-i testet. Håll värdens spel öppet; stängs värden stannar fabriken.
+i testet. När värdens flik döljs pausas fabriken; byt tillbaka till den
+fliken för att fortsätta. Gästen kan tillfälligt byta flik och behåller sin
+plats. Vid nätavbrott kan samma öppna flik komma tillbaka automatiskt.
+Stängs värdens spel pausas fabriken; tryck och pågående arbete från
+pausen spelas inte upp i efterhand.
 
 ### Lokalt
 

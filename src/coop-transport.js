@@ -24,7 +24,7 @@ export async function connectRoom(room, receive, onConnection) {
   channel.on('broadcast', { event: 'coop' }, ({ payload }) => receive(payload))
     .subscribe((status) => onConnection(status === 'SUBSCRIBED'));
   return {
-    send: (msg) => { if (channel.state === 'joined') channel.send({ type: 'broadcast', event: 'coop', payload: msg }).catch(() => {}); },
+    send: (msg) => { if (channel.state === 'joined') return channel.send({ type: 'broadcast', event: 'coop', payload: msg }).catch(() => {}); },
     close: () => { sb.auth.stopAutoRefresh(); sb.removeChannel(channel); },
   };
 }

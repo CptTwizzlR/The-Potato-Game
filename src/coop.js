@@ -6,6 +6,7 @@ import { coopRole, coopAvailable, coopLink, inviteRoom, soloLink } from './coop-
 import { connectRoom } from './coop-transport.js';
 import { G, session } from './state.js';
 import { P } from './player.js';
+import { keys } from './input.js';
 import { lines } from './world.js';
 import { storeTargets } from './storage.js';
 import { collide } from './collision.js';
@@ -23,12 +24,66 @@ const parts = new Set(['in', 'out', 'queue', 'work', 'cutter', 'spiceDial', 'dra
 function partOf(x) { return parts.has(x) ? x : null; }
 
 let channel, player, peer = null, connected = false, begun = false, room, status, begin;
-let seenAt = 0, sendAt = 0, poseAt = 0, helloAt = 0, revision = 0, rxRevision = 0, seq = 0, rxSeq = { pose: 0, input: 0 };
+const HEARTBEAT_MS = 1800, STALE_MS = 8500, GRACE_MS = 75000, HELD_MS = 575, QUEUED_MS = 300;
+let seenAt = 0, snapshotAt = 0, sendAt = 0, poseAt = 0, revision = 0, rxRevision = 0, seq = 0;
+let rxSeq = { pose: 0, input: 0, heartbeat: 0 };
+let epoch = 0, peerEpoch = -1, peerPaused = false, left = false, closing = false, hadConnection = false;
+let lastHealthAt = 0, lastGuestActive = false;
+const receiving = () => performance.now() - seenAt < STALE_MS;
+export const coopCanSimulate = () => !coopRole || (coopRole === 'host' && connected && !document.hidden && !closing);
+function clearIntent() {
+  posing = null; edge.length = 0;
+  wantsWork = null; sentWork = ''; hostClaim = null;
+}
+function clearControls() {
+  for (const k in keys) keys[k] = false;
+  session.inventoryTransfer = null;
+  clearIntent();
+}
+function resetStream() { epoch++; clearControls(); poseAt = 0; sendAt = 0; }
+function guestActive() {
+  return begun && connected && peer && !left && !peerPaused && !document.hidden && receiving()
+    && performance.now() - snapshotAt < STALE_MS;
+}
 let lastInputAt = 0, posing, wantsWork, sentWork = '', remoteAct = false, hostClaim = null, lastNotice = 0;
 const guestCarry = [], edge = [];
 let ghost, ghostPos, ghostCarry = false, ghostPhase = 0, ghostArms, ghostLegs, ghostItem;
 function announce(text) { if (status && status.textContent !== text) status.textContent = text; }
-function send(kind, props = {}) { if (connected) channel?.send({ v: 1, kind, from: player, ...props }); }
+function send(kind, props = {}) {
+  if (connected) return channel?.send({ v: 1, kind, from: player, e: epoch, ...props });
+}
+function snapshot(kind = 'state') {
+  if (!peer || left || !connected || document.hidden) return;
+  sendAt = performance.now();
+  send(kind, { to: peer, n: ++revision, p: pose(), snapshot: coopSnapshot(guestCarry) });
+}
+function setHealth() {
+  if (closing) return;
+  if (left) return announce(coopRole === 'host' ? 'Your guest left. This room will not replace players.' : 'The host left. This factory is paused.');
+  if (!connected) return;
+  if (!peer) return;
+  if (peerPaused && receiving()) return announce(coopRole === 'host' ? 'Co-op · guest tab paused' : 'The host tab is paused. Return to it to continue.');
+  if (!receiving() || (coopRole === 'guest' && performance.now() - snapshotAt >= STALE_MS)) {
+    const expired = performance.now() - seenAt >= GRACE_MS;
+    if (coopRole === 'host') return announce(expired ? 'Co-op · guest not responding' : 'Co-op · waiting for your guest to reconnect');
+    return announce(expired ? 'Host not responding. This factory is paused.' : 'Waiting for the host to reconnect. Factory paused.');
+  }
+  announce(coopRole === 'host' ? 'Co-op · 2/2 players connected' : 'Co-op · connected to host');
+}
+function heartbeat() {
+  if (closing || !connected || left) return;
+  if (!peer) {
+    if (coopRole === 'guest') send('hello');
+  } else {
+    send('heartbeat', { to: peer, n: ++seq, paused: document.hidden });
+    setHealth();
+  }
+}
+function peerLifecycle(m) {
+  if (!Number.isSafeInteger(m.e) || m.e < peerEpoch) return false;
+  if (m.e > peerEpoch) { peerEpoch = m.e; clearControls(); }
+  return true;
+}
 
 function makeGhost() {
   const g = new THREE.Group(), suit = M(coopRole === 'host' ? 0x5ca785 : 0x506fa8), skin = M(0xd99e72);
@@ -43,7 +98,7 @@ function makeGhost() {
   scene.add(g); g.visible = false; return g;
 }
 function drawGhost(dt) {
-  if (!ghostPos || !peer || performance.now() - seenAt > 4000) { if (ghost) ghost.visible = false; return; }
+  if (!ghostPos || !peer || !receiving() || left) { if (ghost) ghost.visible = false; return; }
   ghost ??= makeGhost();
   const g = ghost, t = 1 - Math.exp(-dt * 15);
   const oldX = g.position.x, oldZ = g.position.z;
@@ -125,6 +180,7 @@ function guestAction(a, p, dt, now) {
 function dispatch(type, a) {
   if (!begun) return false;
   if (type === 'coopSync') return coopRole === 'guest';
+  if (document.hidden || !connected || closing) return false;
   if (remoteAct) return actorActions.has(type);
   if (coopRole === 'host') {
     if (type === 'work') hostClaim = a.s;
@@ -132,73 +188,92 @@ function dispatch(type, a) {
     if (type === 'buyPotatoes' || type === 'pickParcels') return true;
     return false;
   }
+  if (!guestActive()) return false;
   if (guestHeld.has(type)) wantsWork = toWire(type, a);
   else if (guestPress.has(type)) {
     if (a.look?.jar || a.s?.spiceRack) { toast('In this preview the host handles spice refills.'); return false; }
-    send('input', { to: peer, n: ++seq, p: pose(), a: toWire(type, a) });
+    send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: toWire(type, a) });
   }
   return false;
 }
 function receive(m) {
-  if (!m || m.v !== 1 || typeof m.from !== 'string' || !/^[a-f0-9]{32}$/.test(m.from) || m.from === player) return;
+  if (!m || m.v !== 1 || typeof m.from !== 'string' || !/^[a-f0-9]{32}$/.test(m.from) || m.from === player || closing) return;
   const now = performance.now();
+  if (coopRole === 'host' && m.kind === 'hello') {
+    if (peer && (left || peer !== m.from)) { send('full', { to: m.from }); return; }
+    if (!peer) { peer = m.from; rxSeq = { pose: 0, input: 0, heartbeat: 0 }; }
+    if (!peerLifecycle(m)) return;
+    seenAt = now;
+    // En osynlig värd kan bekräfta rummet men varken spela vidare eller väcka gästen.
+    send('accept', { to: peer, paused: document.hidden });
+    snapshot();
+    return;
+  }
+  if (m.to !== player || (peer && m.from !== peer)) return;
+  if (!peer && coopRole === 'guest') {
+    if (m.kind === 'full') { announce('This room already has two players.'); return; }
+    if (m.kind !== 'accept' || !Number.isSafeInteger(m.e)) return;
+    peer = m.from; seenAt = now;
+    peerPaused = !!m.paused;
+    peerLifecycle(m);
+    setHealth();
+    return;
+  }
+  if (!peer || left || !peerLifecycle(m)) return;
+  if (m.kind === 'leave') {
+    left = true; clearControls(); setHealth(); return;
+  }
+  if (m.kind === 'heartbeat') {
+    if (!Number.isSafeInteger(m.n) || m.n <= rxSeq.heartbeat) return;
+    rxSeq.heartbeat = m.n; seenAt = now;
+    if (peerPaused !== !!m.paused) { peerPaused = !!m.paused; clearControls(); }
+    setHealth();
+    return;
+  }
   if (coopRole === 'host') {
-    if (m.kind === 'hello') {
-      if (peer && peer !== m.from) { send('full', { to: m.from }); return; }
-      if (!peer) { peer = m.from; rxSeq = { pose: 0, input: 0 }; announce('Co-op · 2/2 players connected'); }
-      seenAt = now;
-      send('accept', { to: m.from, p: pose(), n: ++revision, snapshot: coopSnapshot(guestCarry) });
-      return;
-    }
-    if (!peer || m.from !== peer || m.to !== player) return;
-    if (m.kind === 'leave') { seenAt = 0; posing = null; edge.length = 0; return; }
-    if (!Object.hasOwn(rxSeq, m.kind) || !Number.isSafeInteger(m.n) || m.n <= rxSeq[m.kind]) return;
+    if (document.hidden || peerPaused || m.h !== epoch || !['pose', 'input'].includes(m.kind)) return;
+    if (!Number.isSafeInteger(m.n) || m.n <= rxSeq[m.kind]) return;
     const p = safePose(m.p);
     if (!p) return;
     rxSeq[m.kind] = m.n; seenAt = now;
     if (m.kind === 'pose') {
       ghostPos = p;
       posing = { p, a: guestHeld.has(m.a?.type) ? m.a : null, at: now };
-    } else if (m.kind === 'input' && guestPress.has(m.a?.type) && now - lastInputAt > 30 && edge.length < 8) {
-      edge.push({ p, a: m.a }); lastInputAt = now;
+    } else if (guestPress.has(m.a?.type) && now - lastInputAt > 30 && edge.length < 8) {
+      edge.push({ p, a: m.a, at: now }); lastInputAt = now;
     }
-  } else {
-    if (m.to !== player || (peer && m.from !== peer)) return;
-    if (m.kind === 'full') { announce('This room already has two players.'); return; }
-    if (m.kind === 'accept' && !peer) { peer = m.from; seenAt = now; ghostPos = safePose(m.p); }
-    if (m.kind === 'notice' && m.from === peer && typeof m.message === 'string') { toast(m.message.slice(0, 270)); return; }
-    if (m.kind === 'leave' && m.from === peer) { seenAt = 0; announce('The host left. This factory is paused.'); return; }
-    if ((m.kind === 'state' || m.kind === 'accept') && m.from === peer && Number.isSafeInteger(m.n) && m.n > rxRevision) {
-      rxRevision = m.n; seenAt = now; ghostPos = safePose(m.p);
-      ghostCarry = (m.snapshot?.carry?.p1?.length || 0) > 0;
-      if (!begun) { begun = true; begin(); }
-      act('coopSync', { snapshot: m.snapshot });
-      announce('Co-op · connected to host');
-    }
+  } else if (m.kind === 'state' && Number.isSafeInteger(m.n) && m.n > rxRevision) {
+    peerPaused = false;
+    rxRevision = m.n; seenAt = snapshotAt = now; ghostPos = safePose(m.p);
+    ghostCarry = (m.snapshot?.carry?.p1?.length || 0) > 0;
+    if (!begun) { begun = true; begin(); }
+    act('coopSync', { snapshot: m.snapshot });
+    setHealth();
   }
 }
 
 export function tickCoop(dt, now) {
   if (!coopRole) return;
-  if (coopRole === 'host' && peer && begun) {
-    for (const { p, a } of edge.splice(0)) guestAction(a, p, dt, now);
-    if (posing?.a && now - posing.at < 575) guestAction(posing.a, posing.p, dt, now);
+  if (coopRole === 'host' && peer && begun && coopCanSimulate() && !left) {
+    if (!peerPaused && receiving()) {
+      for (const { p, a, at } of edge.splice(0)) if (now - at < QUEUED_MS) guestAction(a, p, dt, now);
+      if (posing?.a && now - posing.at < HELD_MS) guestAction(posing.a, posing.p, dt, now);
+    } else clearIntent();
     ghostCarry = guestCarry.length > 0;
-    if (now - sendAt >= 260 && now - seenAt < 4000) {
-      sendAt = now; send('state', { to: peer, n: ++revision, p: pose(), snapshot: coopSnapshot(guestCarry) });
-    } else if (now - seenAt >= 4000) announce('Co-op · guest disconnected. This room will not replace players.');
-    else announce('Co-op · 2/2 players connected');
+    if (now - sendAt >= 260 && receiving()) snapshot();
   }
   hostClaim = null;
   if (coopRole === 'guest') {
-    if (!peer && now - helloAt > 1050) { helloAt = now; send('hello'); }
+    const active = guestActive();
+    if (!active && lastGuestActive) clearControls();
+    lastGuestActive = active;
     const s = wantsWork ? JSON.stringify(wantsWork) : '';
-    if (peer && (now - poseAt > 115 || s !== sentWork)) {
-      poseAt = now; sentWork = s; send('pose', { to: peer, n: ++seq, p: pose(), a: wantsWork });
+    if (active && (now - poseAt > 115 || s !== sentWork)) {
+      poseAt = now; sentWork = s; send('pose', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: wantsWork });
     }
     wantsWork = null;
-    if (peer && now - seenAt > 4000) announce('Host not responding. This factory is paused.');
   }
+  if (now - lastHealthAt > 600) { lastHealthAt = now; setHealth(); }
   drawGhost(dt);
 }
 
@@ -232,7 +307,12 @@ export function initCoop(start) {
     }));
   } else room = inviteRoom;
   if (import.meta.env.DEV) Object.defineProperty(window, '__coopTest', { value: { get peer() { return peer; }, get ghostVisible() { return !!ghost?.visible; }, get guestCarry() { return guestCarry; } } });
-  gui.append(button('Exit Co-op', () => location.assign(soloLink())));
+  gui.append(button('Exit Co-op', async () => {
+    if (closing) return;
+    closing = true; clearControls();
+    await Promise.race([Promise.resolve(send('leave', { to: peer })), new Promise(resolve => setTimeout(resolve, 300))]).catch(() => {});
+    location.assign(soloLink());
+  }));
   document.body.append(gui);
   menu.disabled = true;
   menu.textContent = 'Co-op Preview';
@@ -240,13 +320,32 @@ export function initCoop(start) {
   announce(coopAvailable ? 'Connecting to the co-op room…' : 'Co-op is not configured in this build.');
   if (!coopAvailable) return;
   player = randomHex(16);
-  addEventListener('pagehide', () => { send('leave', { to: peer }); channel?.close(); }, { once: true });
+  const timer = setInterval(heartbeat, HEARTBEAT_MS);
+  document.addEventListener('visibilitychange', () => {
+    resetStream(); heartbeat();
+    if (!document.hidden && coopRole === 'host') snapshot();
+  });
+  addEventListener('pagehide', () => {
+    clearInterval(timer);
+    if (!closing) send('leave', { to: peer });
+    channel?.close();
+  }, { once: true });
   connectRoom(room, receive, (up) => {
+    if (up === connected && hadConnection) return;
     connected = up;
-    if (!up) { announce('Connection interrupted. Trying to reconnect…'); return; }
+    if (!up) {
+      if (hadConnection) resetStream();
+      announce('Connection interrupted. Trying to reconnect…'); return;
+    }
+    if (hadConnection) {
+      resetStream();
+      if (coopRole === 'guest') snapshotAt = -Infinity;
+    }
+    hadConnection = true;
     if (coopRole === 'host') {
       announce(peer ? 'Co-op · connected' : 'Co-op · waiting for your guest');
       if (!begun) { begun = true; begin(); }
-    } else if (!peer) { announce('Connecting to host…'); send('hello'); }
+    } else if (!peer) announce('Connecting to host…');
+    heartbeat();
   }).then(c => { channel = c; }).catch(() => { announce('Co-op could not connect. Check the preview configuration.'); });
 }

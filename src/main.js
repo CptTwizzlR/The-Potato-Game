@@ -29,7 +29,7 @@ import { startMenu3D } from './menu3d.js';
 import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
 import { myClass } from './logic.js';
 import { coopRole } from './coop-config.js';
-import { initCoop, tickCoop } from './coop.js';
+import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -43,7 +43,7 @@ function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
   last = now; flash += dt; emitT += dt; saveT += dt;
-  if (session.started && coopRole !== 'guest') { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+  if (session.started && coopCanSimulate()) { updateClock(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
@@ -92,8 +92,7 @@ function tick(now) {
   }
 
   updateParticles(dt);
-  pollGamepad(dt);
-  updatePlayer(dt);
+  if (!coopRole || !document.hidden) { pollGamepad(dt); updatePlayer(dt); }
   tickCoop(dt, now);
   updateCamera(dt);
   if (session.started) updateHUD(dt);

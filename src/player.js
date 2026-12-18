@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
 import { session, G } from './state.js';
-import { OFFICE, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
+import { ROOM_LEFT, ROOM_RIGHT, OFFICE, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried } from './logic.js';
@@ -406,13 +406,13 @@ export function updateCamera(dt) {
     const ab = inAnnex(P.x, P.z) ? annexBox() : null; // Next 24: i förrådsrummet gäller rummets väggar
     const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > PLACE.d / 2 + 0.5 && z < ob.z1 - 0.4
       : ab ? x > ab.x0 + 0.4 && x < ab.x1 - 0.4 && z > ab.z0 + 0.4 && z < ab.z1 - 0.4
-      : x > -PLACE.w / 2 + 0.4 && x < PLACE.w / 2 - 0.4 && z > -PLACE.d / 2 + 0.4 && z < PLACE.d / 2 - 0.4);
+      : x > ROOM_LEFT + 0.4 && x < ROOM_RIGHT - 0.4 && z > -PLACE.d / 2 + 0.4 && z < PLACE.d / 2 - 0.4);
     let dd = d;
     if (Math.abs(orbit.yaw) > 0.05) while (dd > 1.6 && !inside(P.x - dx * dd, P.z - dz * dd)) dd -= 0.2;
     tmp.set(P.x - dx * dd, 2.4 - dy * dd, P.z - dz * dd);
     if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, PLACE.d / 2 + 0.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
     else if (ab) { tmp.x = clamp(tmp.x, ab.x0 + 0.4, ab.x1 - 0.4); tmp.z = clamp(tmp.z, ab.z0 + 0.4, ab.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 3.8); }
-    else { tmp.x = clamp(tmp.x, -PLACE.w / 2 + 0.4, PLACE.w / 2 - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
+    else { tmp.x = clamp(tmp.x, ROOM_LEFT + 0.4, ROOM_RIGHT - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
     const w = Math.max(0, 1 - Math.abs(orbit.yaw) * 1.5) * 2; // svänger man kameran tittar den på figuren
     cam.lookAt(P.x + dx * w, 1.6 + dy * w, P.z + dz * w);

@@ -6,10 +6,10 @@ import * as THREE from 'three';
 import { scene, renderer, M, mat, box, cyl, ctex } from './engine.js';
 import { COL } from './collision.js';
 import { G } from './state.js';
-import { PLACE, SPICE_RACKS, SPICE_JAR, ANNEX, FLAVORS } from './config.js';
+import { ROOM_RIGHT, PLACE, SPICE_RACKS, SPICE_JAR, ANNEX, FLAVORS } from './config.js';
 import { RIGHT_WALL, clipShell, planks } from './world.js';
 
-const hw = () => PLACE.w / 2, hd = () => PLACE.d / 2;
+const hw = () => ROOM_RIGHT, hd = () => PLACE.d / 2;
 
 // Förrådsrummets yta: x0–x1 bakom högra gaveln, z0–z1 runt dörren men inom lokalens djup.
 export function annexBox() {

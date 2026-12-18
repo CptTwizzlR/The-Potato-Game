@@ -1015,10 +1015,12 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
     if (invFull()) return fullMsg();
     const v = storageVariety();
     if (!v) return toast('No potatoes in storage. Order more at the office computer.');
-    const it = newPotato(lines[0], v);
+    const first = G.intro?.firstPotatoTaken === false;
+    const it = newPotato(lines[0], v, first);
     if (!it) return;
     if (it.bad) it.q *= INSPECT.badQ;
     toHand(it);
+    if (first) { G.intro.firstPotatoTaken = true; save(); }
     if (!quiet) toast(`Took an unchecked potato from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check it at the scale.`);
     return;
   }
@@ -1417,13 +1419,13 @@ const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || l
 // hand = spelaren tar potatisen ur säcken (Q). Annars läggs den på bandet eller intagsmaskinens OUT-bord.
 const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
 // En potatis ur lagret. Okontrollerad kan den vara dålig (ruttnen, grön), vilket syns först i kvaliteten.
-function newPotato(line, v) {
+function newPotato(line, v, guaranteedGood = false) {
   const plan = planOf(line.i); // varan följer linjens plan, med den potatissort man faktiskt tog
   v = v || plan.variety;
   const r = itemRecipe(line.i, v);
   if (potStock(v) <= 0) return null;
   addPotatoes(v, -1); G.today.used = (G.today.used || 0) + 1;
-  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(v) * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD), fl: r.flavor, r, bad: Math.random() < INSPECT.bad };
+  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(v) * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD), fl: r.flavor, r, bad: !guaranteedGood && Math.random() < INSPECT.bad };
   scene.add(it.g);
   setStage(it, 0);
   return it;
@@ -1525,6 +1527,10 @@ function finish(s, manualQ, batchIndex = 0) {
   if (!auto && k === 5 && sk('lessair') && (s.data.la = (s.data.la || 0) + 1) % sk('lessair') === 0) extraItem(s, it); // Less air
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
   if (auto) maybeBreak(s);
+  if (k === 5 && itemProduct(it) === 'chips' && G.intro?.firstBagMade === false) {
+    G.intro.firstBagMade = true;
+    save();
+  }
   return true;
 }
 
@@ -2023,6 +2029,7 @@ function work(s, dt) {
 // potatisbudgeten eller pengarna man sparar till korgen.
 export function starterShopStep() {
   if (!G.intro) return null;
+  if (G.intro.firstBagMade === false) return 'make';
   if (!G.intro.russetOrdered) return 'potatoes';
   if (!G.sold) return 'sell';
   if (!G.intro.basketOrdered && !G.equip.carry) return 'basket';

@@ -154,6 +154,7 @@ function tabOrder() {
     if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
     if (sub.order === 'keep') return h + equipTable(true);
     if (starter === 'potatoes' || resupply) return h + potatoSection(true);
+    if (starter === 'make') return h + '<h3>Make your first bag of chips</h3><p class="dim">Start with a potato from the storage sacks. Follow the goal through each station. Orders unlock once you seal your first bag.</p>';
     return h + '<h3>Sell your first bag</h3><p class="dim">Head back to the factory. The next goal will guide you through each station.</p>';
   }
   h += subTabs('order', [['use', 'Supplies'], ['keep', 'Equipment'], ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']]);
@@ -986,6 +987,7 @@ function goal() {
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
   if (G.intro) {
     const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E', line = lines[0];
+    if (G.intro.firstBagMade === false && line) return ['Make your first bag of chips', firstBagHint(line,q,e)];
     if (!G.intro.russetOrdered) return ['Order 10 Russet potatoes',
       `Open the office computer by the entrance with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
     if (!G.sold && line) return ['Sell your first bag', firstBagHint(line,q,e)];

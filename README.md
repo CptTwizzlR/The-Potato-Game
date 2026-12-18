@@ -31,3 +31,36 @@ npm run build    # bygger till dist/
 | `particles.js` | Ånga, skal, kryddor och mynt |
 | `engine.js` | Renderare, scen, ljus och hjälpfunktioner |
 | `main.js` | Startpunkt och spelloop |
+
+## Privat co-op (förhandsvisning)
+
+Två spelare provar att göra en påse chips tillsammans i samma startskjul.
+Välj **Host Co-op Preview**, kopiera inbjudan och öppna den i en annan
+webbläsarprofil eller på en annan dator. En tredje spelare nekas. Med **Q**
+lämnar man nästa arbetsmoment på bänken, med **E** jobbar man som vanligt.
+Värden avgör alla spelhandlingar; en potatis som tagits kan inte tas en gång till.
+Sparplatser, uppgraderingar, butikskunder och bestående progression används inte
+i testet. Håll värdens spel öppet; stängs värden stannar fabriken.
+
+### Lokalt
+
+Kör `npm ci`, sedan `npm run dev -- --host 127.0.0.1`. Vite använder en
+temporär lokal transport på loopback. Den fungerar med två oberoende
+webbläsarprofiler på samma dator men inte över internet, och ingår inte i bygget.
+
+### Vercel Preview
+
+1. Skapa ett separat Supabase-projekt för testet och slå på anonyma inloggningar.
+2. Kör `supabase/coop-preview.sql` endast där. Den ger autentiserade användare
+   tillgång till Broadcast på privat kanal efter att ha fått den slumpade
+   inbjudningen. Den innehåller inget register över rum eller spelare.
+3. Lägg `VITE_SUPABASE_URL` och `VITE_SUPABASE_PUBLISHABLE_KEY` i Vercels
+   **Preview**-miljö, inte i Production. Använd aldrig en hemlig API-nyckel
+   i Vite; variabler med prefixet `VITE_` syns i klienten. Bygg om previewn.
+4. Öppna previewn i två separata webbläsarprofiler och kör från säck till
+   färdig påse. Kontrollera samtidigt att singleplayer-sparningar inte rörs.
+   Om previewn är åtkomstskyddad behöver båda profilerna åtkomst till just den.
+   Dela inte inbjudan öppet: länken är själva behörigheten till rummet.
+
+Konton är tillfälliga gäster i ett separat testprojekt. Inga
+sparningar eller återanslutningar från en ny webbläsarsession stöds.

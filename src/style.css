@@ -406,3 +406,8 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .pcCalendar time{display:grid;place-items:center;min-height:33px}
 .pcCalendar [aria-current=date]{background:var(--crt);color:var(--crtbg);font-weight:700;text-shadow:none}
 @media(max-width:640px){.hudClock{gap:2px;flex-direction:column}#hDate{font-size:12px}#stats{right:12px;flex-wrap:wrap}}
+
+/* Tillfällig privat samarbetslobby. */
+.coop-lobby{position:fixed;z-index:90;top:10px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;max-width:96vw;padding:8px 10px;border:1px solid #6c5735;border-radius:8px;background:#1a160ff0;color:#ffe8b7;font:14px Barlow,sans-serif}
+.coop-lobby input{width:7rem;max-width:23vw;padding:5px;background:#282016;color:#ffe8b7;border:1px solid #776243}
+.coop-lobby button{padding:4px 8px;white-space:nowrap}

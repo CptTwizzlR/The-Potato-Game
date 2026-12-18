@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { scene, M, mat, box } from './engine.js';
 import { COL } from './collision.js';
 import { G } from './state.js';
-import { STORAGE_UNITS, PLACE, VARIETIES } from './config.js';
+import { STORAGE_UNITS, ROOM_LEFT, PLACE, VARIETIES } from './config.js';
 import { potStock } from './recipes.js';
 import { POT, potatoMat } from './models.js';
 import { annexUnitSpot } from './storeroom.js';
@@ -20,11 +20,12 @@ export const storeTargets = () => targets;
 // Platsernas x-läge längs bakväggen, i köpordning.
 // Next 24: platserna efter lokalens egna står i förrådsrummet, längs dess bakvägg.
 export function unitPositions(list = G.storage) {
-  const hw = PLACE.w / 2, st = PLACE.store || {}, z = st.front ? PLACE.d / 2 - 0.9 : -PLACE.d / 2 + 0.9;
-  let x = st.x0 !== undefined ? st.x0 : -hw + 0.9, ax = 0;
+  const st = PLACE.store || {}, z = st.front ? PLACE.d / 2 - 0.9 : -PLACE.d / 2 + 0.9;
+  let x = st.x0 !== undefined ? st.x0 : ROOM_LEFT + 0.9, ax = 0;
   return list.map((id, k) => {
     const w = STORAGE_UNITS[id].w;
     if (k >= PLACE.slots) { const p = annexUnitSpot(ax, w); ax += w + 0.35; return p; }
+    if (st.positions?.[k]) return st.positions[k];
     const p = { x: x + w / 2, z, front: !!st.front }; x += w + 0.35; return p;
   });
 }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL, fitStationCol } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, entryOffset, SURFACES, BAG_SHELF, bagShelfZ, SHELF_W } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, entryOffset, SURFACES, BAG_SHELF, bagShelfZ, SHELF_W } from './config.js';
 import { setTier } from './machines.js';
 import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable, attachCartonLabel, cartonLabelMat } from './benchfx.js';
@@ -70,13 +70,14 @@ function applyClip(objs) {
 export function clipShell(planes) { shellClip = planes; applyClip(shellObjs); }
 
 export function buildPremises() {
-  const P = PLACE, hw = P.w / 2, hd = P.d / 2, st = P.style;
+  const P = PLACE, left = ROOM_LEFT, right = ROOM_RIGHT, cx = (left + right) / 2, hd = P.d / 2, st = P.style;
   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
 
   // golv: plankor i skjulet, betong i verkstaden och hallen
   const ft = st === 'wood' ? planks(256, 256, 1, 8, false) : concrete(256, 256, st === 'factory');
   ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(P.w / 4, P.d / 4);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.d), M(0xffffff, { map: ft, roughness: 0.95 }));
+  fl.position.x = cx; fl.name = 'Workshop floor';
   fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
 
   // väggar: stående bräder, plåt eller paneler
@@ -88,9 +89,9 @@ export function buildPremises() {
   // bakväggen, med en lastport bakom försäljningen om lokalen har det (skåpbilen står utanför)
   const bay = P.loadingBay ? [STATION_X[6] - 1.8, STATION_X[6] + 3.2] : null;
   if (bay) {
-    const bl = bay[0] + hw, br = hw - bay[1];
-    box(bl, P.wallH, 0.3, wm, -hw + bl / 2, P.wallH / 2, -hd - 0.15);
-    box(br, P.wallH, 0.3, wm, hw - br / 2, P.wallH / 2, -hd - 0.15);
+    const bl = bay[0] - left, br = right - bay[1];
+    box(bl, P.wallH, 0.3, wm, left + bl / 2, P.wallH / 2, -hd - 0.15);
+    box(br, P.wallH, 0.3, wm, right - br / 2, P.wallH / 2, -hd - 0.15);
     box(bay[1] - bay[0], P.wallH - 3.2, 0.3, wm, (bay[0] + bay[1]) / 2, 3.2 + (P.wallH - 3.2) / 2, -hd - 0.15);
     const frame = M(0x2a1c10, { roughness: 1 }), stripe = M(0xf6c418);
     for (const x of bay) box(0.18, 3.2, 0.4, frame, x, 1.6, -hd - 0.1);
@@ -99,23 +100,23 @@ export function buildPremises() {
     // grusplan utanför lastporten
     const yard = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), M(0x6b6458, { roughness: 1 }));
     yard.rotation.x = -Math.PI / 2; yard.position.set((bay[0] + bay[1]) / 2, -0.01, -hd - 3.5); yard.userData.keep = true; scene.add(yard);
-  } else box(P.w, P.wallH, 0.3, wm, 0, P.wallH / 2, -hd - 0.15);
+  } else box(P.w, P.wallH, 0.3, wm, cx, P.wallH / 2, -hd - 0.15);
   // framväggen har en öppning för ytterdörren (Next 8: dörren leder ut till potatisfältet)
-  const dx = -hw + 7, dl = dx - 1 - -hw, dr = hw - (dx + 1);
-  box(dl, P.wallH, 0.3, wm, -hw + dl / 2, P.wallH / 2, hd + 0.15);
-  box(dr, P.wallH, 0.3, wm, hw - dr / 2, P.wallH / 2, hd + 0.15);
+  const dx = left + 7, dl = dx - 1 - left, dr = right - (dx + 1);
+  box(dl, P.wallH, 0.3, wm, left + dl / 2, P.wallH / 2, hd + 0.15);
+  box(dr, P.wallH, 0.3, wm, right - dr / 2, P.wallH / 2, hd + 0.15);
   box(2, P.wallH - 3, 0.3, wm, dx, 3 + (P.wallH - 3) / 2, hd + 0.15);
-  box(0.3, P.wallH, P.d, wm2, -hw - 0.15, P.wallH / 2, 0);
-  box(0.3, P.wallH, P.d, wm2, hw + 0.15, P.wallH / 2, 0);
+  box(0.3, P.wallH, P.d, wm2, left - 0.15, P.wallH / 2, 0);
+  box(0.3, P.wallH, P.d, wm2, right + 0.15, P.wallH / 2, 0);
   // gavlar (trianglar ovanför kortväggarna)
   const gable = new THREE.Shape([new THREE.Vector2(-hd, 0), new THREE.Vector2(hd, 0), new THREE.Vector2(0, P.roofH - P.wallH)]);
-  for (const x of [-hw - 0.15, hw + 0.15]) {
+  for (const x of [left - 0.15, right + 0.15]) {
     const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(st === 'wood' ? 0x7c5030 : st === 'metal' ? 0x52657a : 0xb9bcb8, { roughness: 0.95, side: THREE.DoubleSide }));
     gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
   }
-  addCollider(-hw - 5, -hw, -hd - 5, hd + 5); RIGHT_WALL.col = [hw, hw + 5, -hd - 5, hd + 5]; COL.push(RIGHT_WALL.col); // högra gaveln får en dörr till förrådet (Next 24)
-  addCollider(-hw - 5, hw + 5, -hd - 5, -hd);
-  addCollider(-hw - 5, dx - 1, hd, hd + 0.3); addCollider(dx + 1, hw + 5, hd, hd + 0.3);
+  addCollider(left - 5, left, -hd - 5, hd + 5); RIGHT_WALL.col = [right, right + 5, -hd - 5, hd + 5]; COL.push(RIGHT_WALL.col); // högra gaveln får en dörr till förrådet (Next 24)
+  addCollider(left - 5, right + 5, -hd - 5, -hd);
+  addCollider(left - 5, dx - 1, hd, hd + 0.3); addCollider(dx + 1, right + 5, hd, hd + 0.3);
   DOOR.x = dx; DOOR.z = hd; DOOR.col = [dx - 1, dx + 1, hd, hd + 0.3]; COL.push(DOOR.col); // dörren är stängd tills fältet köps
 
   // sadeltak med takstolar (kastar inga skuggor så att solen lyser in)
@@ -124,18 +125,18 @@ export function buildPremises() {
   for (const sgn of [-1, 1]) {
     const r = new THREE.Mesh(new THREE.PlaneGeometry(P.w + 1, slope + 0.6), roofM);
     r.rotation.order = 'YXZ'; r.rotation.x = -Math.PI / 2 + sgn * -ang;
-    r.position.set(0, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
+    r.position.set(cx, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
     scene.add(r);
   }
   const beam = st === 'wood' ? M(0x4a321e, { roughness: 1 }) : M(0x3d6f9e, { metalness: 0.5, roughness: 0.5 }); // träbjälkar eller blå stålbalkar
-  for (let x = -hw + 2; x < hw; x += 4) {
+  for (let x = left + 2; x < right; x += 4) {
     box(0.18, 0.18, P.d, beam, x, P.wallH - 0.1, 0).castShadow = false;
     for (const sgn of [-1, 1]) {
       const b = box(0.15, 0.15, slope, beam, x, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
       b.rotation.x = sgn * ang; b.castShadow = false;
     }
   }
-  box(P.w, 0.2, 0.2, beam, 0, P.roofH - 0.15, 0).castShadow = false;
+  box(P.w, 0.2, 0.2, beam, cx, P.roofH - 0.15, 0).castShadow = false;
 
   // glödlampor i taket
   // skjulet har glödlampor, större lokaler har lysrörsarmaturer
@@ -145,7 +146,8 @@ export function buildPremises() {
   if (st === 'wood') {
     lights.set({ hemi: 0.1, sun: 0.15, exp: 1.05 }); // mest glödlampor, dagsljus och miljöljus inne
     const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
-    const spots = STATION_X.map((x) => [x, P.lineZ[0] + 1.3]).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
+    const spots = STATION_X.map((x, k) => [x, (P.stationZ?.[k] ?? P.lineZ[0]) + 1.3]).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
+    if (P.opening) spots.push([SHED_EXPANSION.usedSlicer.x, SHED_EXPANSION.usedSlicer.z]);
     for (const [x, lz] of spots) {
       const y = P.wallH - 0.7;
       box(0.02, P.roofH - y - 0.6, 0.02, mat.dark, x, (P.roofH + y) / 2 - 0.3, lz);
@@ -158,7 +160,7 @@ export function buildPremises() {
       // Tidigare blev det 15 skuggkartor och 26 ljus som varje pixel räknade på. Miljöljuset fyller ut i stället.
     }
     // svalt dagsljus som faller in snett genom fönstren i bakväggen och ritar ljusfläckar på golvet
-    for (let x = -hw + 6; x < hw - 3; x += 9) {
+    for (let x = left + 6; x < right - 3; x += 9) {
       const w = new THREE.SpotLight(0xcfe0ff, 1.6, 22, 0.32, 0.6, 1);
       w.position.set(x - 2, 7.5, -hd - 7); w.target.position.set(x + 0.5, 0, 0.6); scene.add(w, w.target);
       w.castShadow = true; w.shadow.mapSize.set(512, 512); w.shadow.bias = -0.002; w.shadow.radius = 3;
@@ -167,7 +169,7 @@ export function buildPremises() {
     }
   }
   const rows = st === 'wood' ? [] : P.lineZ.map((z) => z + 1);
-  for (const lz of rows) for (let x = -hw + 5; x < hw; x += 8) {
+  for (const lz of rows) for (let x = left + 5; x < right; x += 8) {
     box(0.02, 1.6, 0.02, mat.dark, x, P.roofH - 1, lz);
     if (st === 'wood') mesh(new THREE.SphereGeometry(0.14, 10, 8), bulbM, x, P.roofH - 1.9, lz).castShadow = false;
     else box(2.2, 0.08, 0.25, tubeM, x, P.roofH - 1.85, lz).castShadow = false;
@@ -175,19 +177,40 @@ export function buildPremises() {
     pl.position.set(x, P.roofH - 2.1, lz); scene.add(pl);
   }
 
+  if (P.folded) {
+    for (const x of [dx - 1.04, dx + 1.04]) box(0.13, 3.08, 0.13, beam, x, 1.54, hd - 0.05);
+    box(2.2, 0.14, 0.13, beam, dx, 3.05, hd - 0.05);
+  }
   // små fönster och en dörr
   const glass = M(0x9ec8e8, { emissive: 0x6a9cc4, emissiveIntensity: 0.7, roughness: 0.2 });
-  for (let x = -hw + 6; x < hw - 3; x += 9) if (!bay || x + 0.9 < bay[0] || x - 0.9 > bay[1]) box(1.6, 1, 0.05, glass, x, 2.8, -hd + 0.02).castShadow = false;
+  for (let x = left + 6; x < right - 3; x += 9) if (!bay || x + 0.9 < bay[0] || x - 0.9 > bay[1]) {
+    box(1.6, 1, 0.05, glass, x, 2.8, -hd + 0.02).castShadow = false;
+    if (P.folded) {
+      for (const dx of [-0.84, 0, 0.84]) box(0.09, 1.06, 0.1, beam, x + dx, 2.8, -hd + 0.07);
+      for (const dy of [-0.51, 0.51]) box(1.75, 0.09, 0.1, beam, x, 2.8 + dy, -hd + 0.07);
+    }
+  }
   DOOR.mesh = new THREE.Group(); DOOR.mesh.position.set(dx - 1, 0, hd); scene.add(DOOR.mesh); // gångjärn i vänsterkanten
   box(2, 3, 0.06, M(0x3a2616, { roughness: 1 }), 1, 1.5, 0, DOOR.mesh);
   box(0.12, 0.12, 0.12, mat.yel, 1.7, 1.5, -0.1, DOOR.mesh);
+  if (P.opening) {
+    const { x, half, top } = P.opening;
+    // De gamla bärande stolparna och överstycket blir kvar. Resten är samma, obrutna golv.
+    for (const z of [-half, half]) {
+      const post = box(0.27, top, 0.29, beam, x, top / 2, z);
+      post.name = 'Original end wall post';
+      addCollider(x - 0.15, x + 0.15, z - 0.16, z + 0.16);
+    }
+    const header = box(0.25, 0.25, 2 * half + 0.29, beam, x, top, 0);
+    header.name = 'Original end wall header';
+  }
   const shell = scene.children.filter((o) => !shellStart.has(o) && !o.isLight && !o.userData.keep);
   shellObjs.push(...shell); applyClip(shell);
   if (P.style === 'wood') {
     const propStart = new Set(scene.children);
-    buildShedProps(hw, hd);
+    buildShedProps(right, hd, left);
     const props = scene.children.filter((o) => !propStart.has(o) && !o.isLight);
-    useShedModels(shell, props, hw, hd);
+    useShedModels(shell, props, right, hd, P.folded, left);
   }
 
   // namnskylt
@@ -347,6 +370,19 @@ export function drawSign(s) {
   s.sign.material.needsUpdate = true;
 }
 
+export function placeStation(s, tier = s.data.tier) {
+  const { k, line } = s;
+  const bay = PLACE.opening && k === 2 && tier > 0 ? SHED_EXPANSION.usedSlicer : null;
+  s.sx = s.x = bay?.x ?? STATION_X[k];
+  s.z = bay?.z ?? PLACE.stationZ?.[k] ?? line.z;
+  s.sz = s.z + 2.45;
+  s.g.position.set(s.x, 0, s.z - line.z);
+  s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
+  const shelves = line.shelves[k];
+  shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
+  if (PLACE.folded) shelves.visible = tier > 0 && k === 2;
+}
+
 function makeStation(line, k) {
   const d = stationDef(line.i, k), x = STATION_X[k]; // Next 26: namn och steg efter linjens produkt
   const g = new THREE.Group(); g.position.x = x; line.g.add(g);
@@ -359,9 +395,11 @@ function makeStation(line, k) {
     inQ: [], out: [], more: [], rdy: [], insp: [], toss: [], back: [], pin: [], // pin = IN-ytan vid handarbete (Otto) // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
     inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
+  placeStation(s);
   s.sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   // i det trånga skjulet sitter skylten på bakväggen så att den inte skymmer kameran
-  if (PLACE.loadingBay) s.sign.position.set(0, 3.35, -1.38); else s.sign.position.set(0, 4.1, 1.75);
+  if (PLACE.folded) s.sign.position.set(0, 2.62, 0.40);
+  else if (PLACE.loadingBay) s.sign.position.set(0, 3.35, -1.38); else s.sign.position.set(0, 4.1, 1.75);
   g.add(s.sign);
   for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
   box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
@@ -522,8 +560,8 @@ function useDeskModel(parts) {
 
 // Next 7f: byt skjulets procedurella skal och rekvisita mot Blender-modellerna (shed.glb, shed_props.glb).
 // Krockrutorna ligger kvar, bara utseendet byts. Om en fil inte laddar syns de procedurella delarna som förut.
-function useShedModels(shell, props, hw, hd) {
-  loadModel('shed').then((g) => {
+function useShedModels(shell, props, hw, hd, folded, left = -hw) {
+  if (!folded) loadModel('shed').then((g) => {
     const root = prepare(g.scene);
     root.traverse((o) => { if (o.isMesh && o.material.name === 'WindowGlass') o.castShadow = false; }); // dagsljuset går genom glaset
     scene.add(root); shellObjs.push(root); applyClip([root]);
@@ -543,7 +581,7 @@ function useShedModels(shell, props, hw, hd) {
     const root = g.scene;
     const place = {
       Bucket: [hw - 0.7, hd - 0.7, 0], Broom: [hw - 1.45, hd - 0.2, Math.PI], Stool: [hw - 0.7, -0.2, 0],
-      JacketHook: [-hw + 4.6, hd, Math.PI], ShelfCans: [hw, 3.2, -Math.PI / 2], Poster: [hw, 1.6, -Math.PI / 2],
+      JacketHook: [left + 4.6, hd, Math.PI], ShelfCans: [hw, 3.2, -Math.PI / 2], Poster: [hw, 1.6, -Math.PI / 2],
       CrateStack: [hw - 0.6, -hd + 0.5, 0],
     };
     for (const [name, [x, z, ry]] of Object.entries(place)) {
@@ -557,7 +595,7 @@ function useShedModels(shell, props, hw, hd) {
 
 // Rekvisita som gör skjulet levande (Ottos önskemål): skurhink och mopp, kvast, pall, jacka på krok,
 // en affisch och en hylla med burkar. Bara utseende, men hinken och pallen går inte att gå igenom.
-function buildShedProps(hw, hd) {
+function buildShedProps(hw, hd, left = -hw) {
   const cx = hw - 0.7, cz = hd - 0.7; // främre högra hörnet
   const bucketM = M(0x3d7fc0, { roughness: 0.5 }), steel = M(0x9aa0a6, { metalness: 0.6, roughness: 0.4 });
   const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.32, 16, 1, true), M(0x3d7fc0, { roughness: 0.5, side: THREE.DoubleSide }));
@@ -581,7 +619,7 @@ function buildShedProps(hw, hd) {
   cyl(0.05, 0.05, 0.24, M(0xb03a2e, { roughness: 0.4 }), sx, 0.64, sz);
   addCollider(sx - 0.25, sx + 0.25, sz - 0.25, sz + 0.25);
   // jacka på en krok vid dörren
-  const jx = -hw + 4.6, jz = hd - 0.08;
+  const jx = left + 4.6, jz = hd - 0.08;
   box(0.06, 0.06, 0.12, mat.dark, jx, 2.0, jz - 0.04);
   const jacket = box(0.5, 0.7, 0.12, M(0x5c6b3a, { roughness: 1 }), jx, 1.6, jz - 0.1); jacket.rotation.z = 0.05;
   box(0.14, 0.45, 0.1, M(0x5c6b3a, { roughness: 1 }), jx - 0.3, 1.55, jz - 0.1); box(0.14, 0.45, 0.1, M(0x5c6b3a, { roughness: 1 }), jx + 0.3, 1.55, jz - 0.1);

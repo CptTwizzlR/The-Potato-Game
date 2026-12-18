@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
+import { SHED_EXPANSION, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
 
 // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -17,7 +17,7 @@ const consumables = (l) => {
 export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // used = potatis som gått in i produktionen // dagens intäkter och utgifter per kategori
 export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
 export const fresh = () => ({
-  v: 4, premises: 'shed', money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+  v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   time: 0, // spelade sekunder, ger dag och klocka
   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
   stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }

@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
 import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
-import { STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
+import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
-import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
-import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf } from './world.js';
+import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
+import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation } from './world.js';
 import { setTier } from './machines.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
@@ -1299,6 +1299,17 @@ function applyOrders(due) {
       if (!s || o.tier <= s.data.tier) continue;
       settlePeelerRolls(s); settleSeasonSlides(s); settleFryingVisuals(s);
       if (aimedSeasoning(s)) fitLegacySpiceTubs(s);
+      if (PLACE.opening && s.k === 2 && !s.data.tier) {
+        const input = [s.busy, ...s.more, ...s.pin].filter(Boolean);
+        const output = [s.ready, ...s.rdy].filter(Boolean);
+        const old = { x: s.x, z: s.z };
+        s.busy = s.ready = null; s.more = []; s.pin = []; s.rdy = []; s.prog = 0;
+        s.inQ = input.splice(0, TRAY_CAP); s.out = output.splice(0, TRAY_CAP);
+        for (const [i, it] of [...input, ...output].entries()) {
+          it.inside = false; dropNear(it, old.x + (i % 5) * 0.25 - 0.5, old.z + 1.65 + Math.floor(i / 5) * 0.26);
+        }
+        placeStation(s, o.tier); layoutIn(s); layoutOut(s);
+      }
       s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
@@ -2027,6 +2038,14 @@ function work(s, dt) {
 // Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
 // Under de nya startuppdragen får spelaren inte köpa något som förbrukar
 // potatisbudgeten eller pengarna man sparar till korgen.
+export function machineSpaceBlock(k, tier) {
+  if (!PLACE.folded || (PLACE.opening && k === 2 && tier === 1)) return '';
+  return k === 2 && tier === 1 ? 'Extend the shed to fit a used slicer.' : 'Requires a Workshop.';
+}
+export function extensionBlock() {
+  if (G.premises !== SHED_EXPANSION.from) return '';
+  return hasResearch(SHED_EXPANSION.research) ? '' : 'Complete Shed extension under Research → Premises first.';
+}
 export function starterShopStep() {
   if (!G.intro) return null;
   if (G.intro.firstBagMade === false) return 'make';
@@ -2086,7 +2105,9 @@ export function act(type, a = {}) {
       toast(`New parts fitted on the ${T.n.toLowerCase()}`); save(); break;
     }
     case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
-      if (s.k === 6 && productOf(s.line.i) === 'chips') return;
+      if (!s || !TIERS[a.t] || a.t < 1 || (s.k === 6 && productOf(s.line.i) === 'chips')) return;
+      const block = machineSpaceBlock(s.k, a.t);
+      if (block) return toast(block);
       const c = price(buyCost(s.k, a.t));
       if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
       spend('machines', c);
@@ -2121,6 +2142,7 @@ export function act(type, a = {}) {
     case 'packStep': packStep(a.line); break; // ett tryck på E
     case 'crateMode': if (G.lines[a.line]) { G.lines[a.line].crateMode = a.mode; save(); } break;
     case 'buyPacker': {
+      if (PLACE.folded) return toast('Requires a Workshop.');
       const l = G.lines[a.line], c = price(CARTON.packerCost);
       if (!l || l.packer || G.money < c) return;
       spend('machines', c); l.packer = true; l.crateMode = 'pack';
@@ -2166,8 +2188,21 @@ export function act(type, a = {}) {
     }
     case 'move': { // flytta till nästa lokal. Maskinerna följer med; varor i produktion blir potatis igen.
       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
-      if (!nx || G.money < cost) return;
+      if (!nx || G.money < cost || session.moving) return;
+      const block = extensionBlock();
+      if (block) return toast(block);
       spend('building', cost);
+      if (G.premises === SHED_EXPANSION.from) {
+        // Samma lokal efter omladdning: behåll bänkar, varor på golvet, kassa, lådor och position.
+        for (const l of lines) if (l) for (const c of l.cust?.list || []) {
+          if (!c.paid && c.bags.length) { walkinReturn(l, c.bags); c.bags = []; }
+        }
+        G.premises = SHED_EXPANSION.to;
+        save();
+        session.moving = nx.name;
+        setTimeout(() => location.reload(), 650);
+        break;
+      }
       let back = session.carry.length + loose.filter((it) => it.stage === 0).length; // obearbetade potatisar på golvet går också tillbaka
       for (const it of [...session.carry, ...loose]) scene.remove(it.g);
       session.carry.length = 0; loose.length = 0; restored = false; // annars sparas de en gång till (bänkarna och bandet räknades in ovan)
@@ -2199,6 +2234,7 @@ export function act(type, a = {}) {
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
     }
     case 'buyBelt': { // transportband för en linje, levereras och monteras som en maskin
+      if (PLACE.folded) return toast('Requires a Workshop.');
       const li = a.line, cost = price(BELT_COST);
       if (G.lines[li].belt || G.orders.some((o) => o.kind === 'belt' && o.line === li) || G.money < cost) return;
       spend('equipment', cost);
@@ -2289,7 +2325,7 @@ export function act(type, a = {}) {
         save(); break;
       }
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+      const next = r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
       toast(`Research done: ${r.n}!${next}`);
       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.
@@ -2349,6 +2385,7 @@ export function act(type, a = {}) {
       toast(`Ordered a ${SPICE_RACKS[a.id].n.toLowerCase()}`); save(); break;
     }
     case 'buyAnnex': {
+      if (G.premises === SHED_EXPANSION.from) return toast('Extend the shed before adding a stockroom.');
       if (G.annex || annexPending() || G.money < price(ANNEX.price)) return;
       spend('building', price(ANNEX.price));
       G.orders.push({ kind: 'annex', eta: G.time + ANNEX.build });

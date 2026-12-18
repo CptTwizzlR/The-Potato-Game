@@ -2,7 +2,7 @@
 // Partiklarna ligger bara utanför lokalen, så de syns genom fönstren och på fältet.
 import * as THREE from 'three';
 import { scene, lights } from './engine.js';
-import { PLACE } from './config.js';
+import { PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
 import { weatherOf, weather } from './season.js';
 
 const N = 2600, H = 14;
@@ -10,10 +10,10 @@ let pts = null, kind = null, base = null;
 const vel = new Float32Array(N);
 
 function build() {
-  const hw = PLACE.w / 2 + 0.6, hd = PLACE.d / 2 + 0.6, pos = new Float32Array(N * 3);
+  const cx = (ROOM_LEFT + ROOM_RIGHT) / 2, hd = PLACE.d / 2 + 0.6, pos = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) {
     let x, z;
-    do { x = (Math.random() - 0.5) * (PLACE.w + 34); z = -hd - 8 + Math.random() * (PLACE.d + 30); } while (Math.abs(x) < hw && Math.abs(z) < hd);
+    do { x = cx + (Math.random() - 0.5) * (PLACE.w + 34); z = -hd - 8 + Math.random() * (PLACE.d + 30); } while (x > ROOM_LEFT - 0.6 && x < ROOM_RIGHT + 0.6 && Math.abs(z) < hd);
     pos[i * 3] = x; pos[i * 3 + 1] = Math.random() * H; pos[i * 3 + 2] = z;
     vel[i] = 0.7 + Math.random() * 0.6;
   }

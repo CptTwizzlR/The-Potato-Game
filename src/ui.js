@@ -1,10 +1,10 @@
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
-import { starterShopStep, starterResupply, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
+import { starterShopStep, starterResupply, machineSpaceBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
-import { STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
+import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
@@ -253,7 +253,7 @@ function storageUnits() {
   h += shop(Object.entries(SPICE_RACKS).map(([id, r]) => card('srack:' + id, r.n, `${r.d} ${r.jars} jars, ${r.jars * SPICE_JAR} servings.`, `<button data-a="srack" data-t="${id}" ${canBuySpiceRack(id) ? '' : 'disabled'}>🛒 ${money(price(r.price))}</button>`, '', `You have ${rc(id)}`)));
   const ap = annexPending(), ac = price(ANNEX.price);
   h += `<h3>${ANNEX.n}</h3>` + shop([card('annex', ANNEX.n, `An extra room behind a door in the end wall. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks. Rent ${money(ANNEX.rent)} a day.`,
-    G.annex ? owned() : ap ? `<span class="dim">Being built · ${eta(ap)}</span>` : `<button data-a="annex" ${G.money < ac ? 'disabled' : ''}>🛒 Build · ${money(ac)}</button>`, 'Room', '', G.annex ? 'own' : '')]);
+    G.annex ? owned() : G.premises === SHED_EXPANSION.from ? '<small class="dim">Extend the shed first</small>' : ap ? `<span class="dim">Being built · ${eta(ap)}</span>` : `<button data-a="annex" ${G.money < ac ? 'disabled' : ''}>🛒 Build · ${money(ac)}</button>`, 'Room', '', G.annex ? 'own' : '')]);
   return h;
 }
 
@@ -383,25 +383,33 @@ function surfShop() {
   return h;
 }
 function lineShop() {
+  if (G.premises === SHED_EXPANSION.from) {
+    return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>';
+  }
   let h = `<h3>Machines</h3><p class="dim">Installed at the station about ${DELIVERY.machine} seconds after you order. A machine can break each time it handles a potato: ${TIERS.slice(1).map((t) => `${t.n.toLowerCase()} about 1 in ${Math.round(1 / t.brk)}`).join(', ')}. Hand work never breaks.</p>`;
   for (const l of lines) {
     if (!l) continue;
     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
-    const cards = l.st.filter(s => s.k !== 6 || productOf(l.i) !== 'chips').map((s) => {
+    const cards = l.st.filter(s => PLACE.opening ? s.k === 2 : s.k !== 6 || productOf(l.i) !== 'chips').map((s) => {
       const t = s.data.tier, lv = s.data.lvl, pend = pendingMachine(l.i, s.k);
       const now = t ? `${TIERS[t].n}, speed ${lv + 1}${s.broken ? ' · broken' : ''}` : 'Done by hand now';
       let foot;
       if (pend) foot = `<span class="dim">${TIERS[pend.tier].n} on its way · ${eta(pend)}</span>`;
       else {
         foot = [1, 2, 3].filter((k) => k > t).map((k) => {
-          const c = price(buyCost(s.k, k));
+          const c = price(buyCost(s.k, k)), block = machineSpaceBlock(s.k, k);
+          if (block) return k === 1 && s.k === 2 ? `<small class="dim">${block}</small>` : '';
           return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d} · breaks about 1 in ${Math.round(1 / TIERS[k].brk)} potatoes" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
         }).join('');
         if (t && lv < MAX_LEVEL) { const c = price(upgradeCost(s.k, t, lv)); foot += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed ${lv + 2} · ${money(c)}</button>`; }
-        if (!foot) foot = owned();
+        if (!foot) foot = t ? owned() : '<small class="dim">Requires a Workshop</small>';
       }
       return card(s.d.id === 'salj' ? 'truck' : 'm:' + s.d.id, `${s.k + 1}. ${s.d.name}`, now, foot, '', '', t ? 'own' : '');
     });
+    if (PLACE.opening) {
+      h += shop(cards) + '<p class="dim">Load the slicer by hand. Other machines and conveyor belts need a Workshop.</p>';
+      continue;
+    }
     const bp = G.orders.find((o) => o.kind === 'belt' && o.line === l.i), lp = G.lines[l.i].packer, pc = price(CARTON.packerCost);
     cards.push(card('belt', 'Conveyor belt', 'Goods roll from station to station by themselves',
       hasBelt(l) ? owned() : bp ? `<span class="dim">On its way · ${eta(bp)}</span>` : `<button data-a="belt" data-l="${l.i}" ${G.money < price(BELT_COST) ? 'disabled' : ''}>🛒 ${money(price(BELT_COST))}</button>`, '', '', hasBelt(l) ? 'own' : ''));
@@ -434,6 +442,13 @@ function premisesBox() {
   const nx = PREMISES[PLACE.next], idx = Object.keys(PREMISES);
   let h = `<h3>Premises</h3><p class="dim">Now: ${PLACE.name}, room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} a day.</p>`;
   if (!nx) return h + '<p class="dim">This is the biggest factory you can have for now.</p>';
+  if (G.premises === SHED_EXPANSION.from) {
+    const c = price(nx.price), block = extensionBlock();
+    const action = block
+      ? '<button data-a="extensionresearch">View in Research</button>'
+      : `<button data-a="move" ${G.money < c ? 'disabled' : ''}>Extend shed · ${money(c)}</button>`;
+    return h + shop([card('prem:1', 'Extend the shed', nx.d1, action, 'In-place expansion', block)]);
+  }
   const c = price(nx.price);
   return h + shop([card('prem:' + idx.indexOf(PLACE.next), nx.name, `${nx.d1} Your machines, lines and belts come with you.`, `<button data-a="move" ${G.money < c ? 'disabled' : ''}>🛒 Move · ${money(c)}</button>`, 'Bigger')]);
 }
@@ -899,6 +914,7 @@ export function initUI() {
     if (a === 'calmonth') calendarOffset += v;
     if (a === 'caltoday') calendarOffset = 0;
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
+    if (a === 'extensionresearch') { pcTab = 'research'; researchGo('premises'); researchCloseDetails(); researchClick(SHED_EXPANSION.research); }
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
@@ -931,7 +947,7 @@ export function initUI() {
     if (a === 'tool') act('buyTool', { s: target });
     if (a === 'surf') act('buySurf', { s: target, side: b.dataset.t });
     if (a === 'fixtool') act('fixTool', { s: target });
-    if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(`Moving to the ${session.moving.toLowerCase()}…`); } }
+    if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(G.premises === SHED_EXPANSION.to ? 'Extending the shed…' : `Moving to the ${session.moving.toLowerCase()}…`); } }
     if (a === 'belt') act('buyBelt', { line: +b.dataset.l });
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
@@ -1028,6 +1044,17 @@ function goal() {
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket on the office computer (Ordering → Equipment).`];
   if (pointsLeft() && !(me().nodes || []).length) return ['Spend a skill point', 'You have got better at your work. Open Skills on the office computer and unlock something in that skill\'s tree.'];
   if (researchReady() && !research().done.length) return ['Start a research project', 'You have had an idea. Open Research on the office computer and start the project.'];
+  if (G.premises === SHED_EXPANSION.from && !G.equip.carry) {
+    return ['Collect your basket', 'Pick up the parcel at the office computer to unlock the next research idea.'];
+  }
+  if (G.premises === SHED_EXPANSION.from) return extensionBlock()
+    ? ['Make room for a machine', 'Open Research → Premises on the office computer and research Shed extension.']
+    : ['Extend the shed', 'Extend the room under Ordering → Equipment → Premises to make room for a used slicer.'];
+  if (PLACE.opening) {
+    const s = st[2];
+    if (!s.tier) return ['Install a used slicer', 'Order a used slicer under Ordering → Equipment. It fits in the new space.'];
+    return ['Move to a Workshop', 'Feed the slicer by hand. A Workshop has room for more machines and a conveyor.'];
+  }
   if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open Ordering → Equipment. The intake is the cheapest to automate.'];
   if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Sales → Orders), keep the sales counter for cartons and pack them at the packing table.'];
   if (!G.export && G.lines.length >= 2 && ownedRecipes().length >= 3) return ['Start exporting', `Other countries pay much more for the right recipes. Sign an export deal on the office computer (Sales → Export).`];

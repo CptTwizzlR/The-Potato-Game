@@ -138,7 +138,33 @@ export const REPAIR = { open: 1.0, replace: 2.0 }; // sekunder man håller E fö
 // Lokaler. Spelet börjar i träskjulet och byggs ut i steg (Next 5): skjul → verkstad → fabrikshall.
 // Flytten sker via kontorsdatorn och maskinerna följer med. Mått i meter.
 const evenX = (n, step, x0) => Array.from({ length: n }, (_, i) => x0 + i * step);
+export const SHED_EXPANSION = {
+  from: 'starter', to: 'starter_extended', research: 'shedextension',
+  price: 150, researchSeconds: 15, usedSlicer: { x: 13.35, z: -2.35 },
+};
+// Den gamla 34×9-lokalen finns kvar för redan sparade fabriker. Nybyggt behåller sina koordinater vid utbyggnad.
+const starterShed = {
+  name: 'Wooden shed', style: 'wood', next: SHED_EXPANSION.to, folded: true,
+  w: 19, d: 15, x0: -9.5, wallH: 4.5, roofH: 7.5,
+  lineZ: [-4.8], lineCost: [0],
+  stationX: [-6.6, -3.2, 0.3, -6.6, -6.6, -6.6, 5.3],
+  stationZ: [-4.8, -4.8, -4.8, -1.55, 1.0, 3.55, -4.8],
+  entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: true,
+  office: { x: 4.85, z: 4.65 }, start: { x: 2.4, z: 4.7, yaw: Math.PI / 2 },
+  store: { positions: [
+    { x: -0.15, z: 6.55, front: true }, { x: -4.65, z: 6.55, front: true }, { x: 7.85, z: 6.55, front: true },
+    { x: -8.05, z: -6.55, front: false }, { x: -5.7, z: -6.55, front: false }, { x: -3.35, z: -6.55, front: false },
+  ] },
+  spice: { x0: -9.1, slots: 2 }, annexDoor: -2.5,
+  bagShelfZ: 5.55, rent: 25, slots: 6, price: 0,
+};
 export const PREMISES = {
+  starter: starterShed,
+  starter_extended: {
+    ...starterShed, name: 'Extended wooden shed', next: 'workshop', w: 27,
+    opening: { x: 9.5, half: 6.25, top: 3.95 },
+    price: SHED_EXPANSION.price, d1: 'Open the end wall and extend the same room. Makes space for a used slicer.',
+  },
   shed: {
     name: 'Wooden shed', style: 'wood', next: 'workshop',
     // Ottos önskemål: ett trångt skjul där linjen står mot bakväggen och lagret mot framväggen.
@@ -195,13 +221,15 @@ export const autoKey = (n) => slotKey(n) + '-auto';
 
 // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
 function savedPremises() {
-  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && PREMISES[s.premises] && s.premises) || 'shed'; } catch (e) { return 'shed'; }
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
 }
 export const PREMISES_ID = savedPremises();
 export const PLACE = PREMISES[PREMISES_ID];
-PLACE.start = { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
+PLACE.start ??= { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
 PLACE.beltStart = PLACE.stationX[0] - 3.5;
 
+export const ROOM_LEFT = PLACE.x0 ?? -PLACE.w / 2;
+export const ROOM_RIGHT = ROOM_LEFT + PLACE.w;
 export const STATION_X = PLACE.stationX;
 export const LINE_Z = PLACE.lineZ;
 export const LINE_COST = PLACE.lineCost;
@@ -403,7 +431,7 @@ export const BELT_COST = 4000; // transportband för en linje, köps i maskinbut
 // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
 export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
 // Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
-export const bagShelfZ = (i) => (i === LINE_Z.length - 1 ? PLACE.d / 2 - 0.3 - LINE_Z[i] : BAG_SHELF.z);
+export const bagShelfZ = (i) => (i === LINE_Z.length - 1 ? (PLACE.bagShelfZ ?? PLACE.d / 2 - 0.3) - LINE_Z[i] : BAG_SHELF.z);
 export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
 export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
 export const BILLS = {
@@ -523,6 +551,7 @@ export const RESEARCH = [
   { id: 'f7', skill: 'season', lvl: 8, price: 300, days: 3, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
   { id: 'maxi', skill: 'bag', lvl: 3, price: 120, days: 1, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
   { id: 'wholesaleorders', skill: 'sell', lvl: 0, shopBags: WHOLESALE.shopBags, price: 0, seconds: 15, n: 'Wholesale Orders', d: 'Unlock carton orders from outside buyers under Sales → Orders.' },
+  { id: SHED_EXPANSION.research, skill: 'premises', lvl: 0, requiresBasket: true, price: 0, seconds: SHED_EXPANSION.researchSeconds, n: 'Shed extension', d: 'Unlock an in-place extension under Ordering → Equipment → Premises. The extra room fits a hand-fed used slicer.' },
   { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
   { id: 'vodka', skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },

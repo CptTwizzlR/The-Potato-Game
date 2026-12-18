@@ -71,6 +71,7 @@ export function researchNodeExposed(r, state = research()) {
   return !parent || state.done.includes(parent) || savedResearch(r, state);
 }
 export function researchKnownAt(r, state, atLevel) {
+  if (r.requiresBasket) return savedResearch(r, state) || (G.premises === 'starter' && G.equip.carry > 0);
   if (r.shopBags !== undefined) return savedResearch(r, state) || G.shopBagsSold >= r.shopBags;
   return savedResearch(r, state) || (researchNodeExposed(r, state) && (state.seen.includes(r.id) || atLevel >= r.lvl));
 }

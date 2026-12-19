@@ -146,7 +146,7 @@ export const SHED_EXPANSION = {
 const starterShed = {
   name: 'Wooden shed - Plan B', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 6, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 7, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
   // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
@@ -158,16 +158,18 @@ const starterShed = {
   salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2 },
   // Öppningen i den låga skärmen är 1,83 m för personalen, skild från den breda entrén.
   shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.85, staffTo: 3.68 },
-  cartonTable: { x: 6.12, z: -3.68, stack: { x: 7.21, z: -3.85 } },
+  // Kartongbordet fortsätter raden efter Bagging. Lämna arbetsgången framför.
+  cartonTable: { x: 6.55, z: -6.17, stack: { x: 7.60, z: -6.48 } },
   entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: false,
   office: { x: 6.8, z: 0.15 }, // själva bordet är 1,4 m bakom spelarens plats
   start: { x: 0.35, z: 0.85, yaw: Math.PI / 2 },
   store: { positions: [
-    { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -5.75, front: false }, { x: 7.1, z: 5.85, front: true },
+    { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -3.22, front: false }, { x: 7.1, z: 5.85, front: true },
     { x: -4.85, z: 3.70, front: true }, { x: 4.85, z: 4.75, front: true }, { x: -4.80, z: 1.64, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
-  bagShelf: { x: -2.65, z: 3.55 }, rent: 25, slots: 6, price: 0,
+  // Påshyllan står mot framväggen mellan fältdörren och kundentrén.
+  bagShelf: { x: -0.43, z: 6.47 }, rent: 25, slots: 6, price: 0,
 };
 export const PREMISES = {
   starter: starterShed,

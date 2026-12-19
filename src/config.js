@@ -144,9 +144,9 @@ export const SHED_EXPANSION = {
 };
 // Den gamla 34×9-lokalen finns kvar för redan sparade fabriker. Nybyggt behåller sina koordinater vid utbyggnad.
 const starterShed = {
-  name: 'Wooden shed', style: 'wood', next: SHED_EXPANSION.to, folded: true,
+  name: 'Wooden shed - Plan B', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 4, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 5, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
   // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
@@ -155,20 +155,22 @@ const starterShed = {
   stationTurn: [true, true, true, false, false, false, false],
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.
   salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 0.63 },
-  cartonTable: { x: 3.7, z: 0.40 },
+  // Prototypen behåller kunddörren; öppningen i den låga skärmen är 1,83 m.
+  shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.85, staffTo: 3.68 },
+  cartonTable: { x: 6.12, z: -3.68, stack: { x: 7.21, z: -3.85 } },
   entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: true,
-  office: { x: 4.85, z: 4.65 }, start: { x: 2.4, z: 2.2, yaw: Math.PI / 2 },
+  office: { x: 5.05, z: -1.92 }, start: { x: 0.35, z: 0.85, yaw: Math.PI / 2 },
   store: { positions: [
-    { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -4.85, front: true }, { x: 7.1, z: 5.85, front: true },
-    { x: 7.1, z: 0.30, front: true }, { x: 7.1, z: 2.12, front: true }, { x: 7.1, z: 3.98, front: true },
+    { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -5.75, front: false }, { x: 7.1, z: 5.85, front: true },
+    { x: 7.1, z: 1.45, front: true }, { x: 4.85, z: 4.75, front: true }, { x: -4.80, z: 1.64, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -2.5,
-  bagShelf: { x: -1.05, z: 3.1 }, rent: 25, slots: 6, price: 0,
+  bagShelf: { x: -2.65, z: 3.55 }, rent: 25, slots: 6, price: 0,
 };
 export const PREMISES = {
   starter: starterShed,
   starter_extended: {
-    ...starterShed, name: 'Extended wooden shed', next: 'workshop', w: starterShed.w + 8,
+    ...starterShed, name: 'Extended wooden shed - Plan B', next: 'workshop', w: starterShed.w + 8,
     previousFootprint: { w: 27, d: 15 },
     opening: { x: starterShed.x0 + starterShed.w, half: starterShed.d / 2 - 1.25, top: 3.95 },
     price: SHED_EXPANSION.price, d1: 'Open the end wall and extend the same room. Makes space for a used slicer.',
@@ -214,11 +216,13 @@ export const PREMISES = {
     price: 3000, d1: 'Three long lines and room for 16 storage units. Rent $160 per day.',
   },
 };
-// Sparplatser: tre separata sparningar. Plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar där.
+// Prototypen delar varken speldata, dagskopior eller vald plats med det vanliga spelet.
 export const SLOTS = 3;
-export const slotKey = (n) => (n === 1 ? 'potatogame-v4' : 'potatogame-v4-s' + n);
+export const SLOT_SELECTION_KEY = 'potatogame-plan-b-slot';
+const SAVE_PREFIX = 'potatogame-plan-b-v1';
+export const slotKey = (n) => n === 1 ? SAVE_PREFIX : SAVE_PREFIX + '-s' + n;
 function activeSlot() {
-  try { const n = +localStorage.getItem('potatogame-slot'); return n >= 1 && n <= SLOTS ? n : 1; } catch (e) { return 1; }
+  try { const n = +localStorage.getItem(SLOT_SELECTION_KEY); return n >= 1 && n <= SLOTS ? n : 1; } catch (e) { return 1; }
 }
 export const SLOT = activeSlot(); // vald sparplats för den här sidladdningen; byte av plats laddar om sidan
 export const SAVE_KEY = slotKey(SLOT);

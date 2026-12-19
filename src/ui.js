@@ -4,7 +4,7 @@ import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, 
 import { starterShopStep, starterResupply, machineSpaceBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
-import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
+import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
@@ -1584,7 +1584,7 @@ const slotsAll = () => Array.from({ length: SLOTS }, (_, i) => i + 1);
 const gotoSlot = (n, view, wipe) => {
   try {
     if (wipe) { localStorage.removeItem(slotKey(n)); localStorage.removeItem(autoKey(n)); }
-    localStorage.setItem('potatogame-slot', String(n));
+    localStorage.setItem(SLOT_SELECTION_KEY, String(n));
     sessionStorage.setItem('potatogame-view', view);
   } catch (err) { /* lagring saknas */ }
   location.reload(); // config och spelstatus läses om för den nya platsen

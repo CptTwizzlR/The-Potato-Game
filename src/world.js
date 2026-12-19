@@ -71,6 +71,34 @@ function applyClip(objs) {
 }
 export function clipShell(planes) { shellClip = planes; applyClip(shellObjs); }
 
+// Låg avdelare mellan produktion och butik. Samma mått för modellen som för spelarens kollision.
+function buildShopDivider(p, halfDepth) {
+  const d = p.shopDivider;
+  if (!d) return;
+  const g = new THREE.Group(); g.name = 'Plan B · Shop divider'; scene.add(g);
+  const dark = M(0x38584e, { roughness: 0.83 }), trim = M(0x77583e, { roughness: 0.84 });
+  const panel = (x0, x1, z0, z1) => {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, w = x1 - x0, dep = z1 - z0;
+    box(w, 0.86, dep, dark, x, 0.43, z, g);
+    box(w, 0.055, dep, trim, x, 0.887, z, g);
+    addCollider(x0, x1, z0, z1);
+  };
+  panel(d.left, d.staffFrom, d.z - 0.08, d.z + 0.08);
+  panel(d.staffTo, d.right, d.z - 0.08, d.z + 0.08);
+  panel(d.left - 0.08, d.left + 0.08, d.z + 0.08, halfDepth);
+  // Den utbyggda hallen kan nås på östsidan norr om butiken, inte genom kundzonen.
+  if (p.opening) panel(d.right - 0.08, d.right + 0.08, d.z + 0.08, halfDepth);
+  const width = d.staffTo - d.staffFrom;
+  box(width, 0.009, 0.048, trim, (d.staffFrom + d.staffTo) / 2, 0.012, d.z, g);
+  const label = ctex(256, 64, (c, w, h) => {
+    c.fillStyle = '#d7e5dc'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#203b32'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 35px ${FONT}`;
+    c.fillText('STAFF ENTRY', w / 2, h / 2);
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.17), new THREE.MeshBasicMaterial({ map: label }));
+  sign.position.set(d.staffFrom - 0.46, 0.69, d.z - 0.084); sign.rotation.y = Math.PI; g.add(sign);
+}
+
 export function buildPremises() {
   const P = PLACE, left = ROOM_LEFT, right = ROOM_RIGHT, cx = (left + right) / 2, hd = P.d / 2, st = P.style;
   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
@@ -257,6 +285,7 @@ export function buildPremises() {
   scene.add(ring(OFFICE.x, OFFICE.z, 0.6));
   addCollider(OFFICE.x - 0.95, OFFICE.x + 0.95, OFFICE.z + 0.95, OFFICE.z + 1.85);
   buildOfficeExtras();
+  buildShopDivider(P, hd);
 
   // lagret längs bakväggen byggs i storage.js (Next 7d)
 
@@ -325,7 +354,13 @@ export function buildLine(i) {
   for (const a of [-0.62, 0.62]) for (const b of [pz - 0.38, pz + 0.38]) box(0.06, 0.84, 0.06, mat.wood, px + a, 0.42, b, g);
   buildPackTable(line, g, px - 0.3, pz, cardboard); // kartongen som viks och packas steg för steg (benchfx.js)
   line.pack = { pack: true, line, sx: px, sz: z + pz + 1.4, x: px };
-  line.cartonG = new THREE.Group(); line.cartonG.position.set(px + 1.1, 0, pz - 1.1); g.add(line.cartonG);
+  const stack = PLACE.cartonTable?.stack;
+  const [stackX, stackZ] = stack ? [stack.x, stack.z - z] : [px + 1.1, pz - 1.1];
+  line.cartonG = new THREE.Group(); line.cartonG.position.set(stackX, stack ? 0.075 : 0, stackZ); g.add(line.cartonG);
+  if (stack) {
+    box(1.19, 0.075, 0.89, mat.wood, stackX + 0.30, 0.0375, stackZ + 0.22, g);
+    addCollider(stackX - 0.30, stackX + 0.90, z + stackZ - 0.23, z + stackZ + 0.67);
+  }
   line.cartonMat = cardboard;
   // Skylt vid kartongstapeln (Otto): kartongerna säljs bara via kontorsdatorn.
   const sign = ctex(256, 112, (c, w, h) => {
@@ -335,9 +370,10 @@ export function buildLine(i) {
     c.fillStyle = '#555'; c.font = `500 19px ${FONT}`; c.fillText('Sales: Orders or Export', w / 2, 86);
   });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.28), new THREE.MeshBasicMaterial({ map: sign }));
-  sm.position.set(px + 1.4, 1.75, pz - 0.38); g.add(sm);
-  box(0.66, 0.3, 0.02, mat.dark, px + 1.4, 1.75, pz - 0.395, g);
-  box(0.04, 1.75, 0.04, mat.dark, px + 1.4, 0.875, pz - 0.42, g);
+  const signX = stack ? stackX + 0.30 : px + 1.4, signZ = stack ? stackZ - 0.18 : pz - 0.38;
+  sm.position.set(signX, 1.75, signZ); g.add(sm);
+  box(0.66, 0.3, 0.02, mat.dark, signX, 1.75, signZ - 0.015, g);
+  box(0.04, 1.75, 0.04, mat.dark, signX, 0.875, signZ - 0.04, g);
   addCollider(px - 0.75, px + 0.75, z + pz - 0.5, z + pz + 0.5);
   g.add(ring(px, pz + 1.4, 0.55));
 

@@ -146,10 +146,11 @@ export const SHED_EXPANSION = {
 const starterShed = {
   name: 'Wooden shed', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 3, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 4, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
-  stationX: [-7.95, -7.95, -7.95, -4.15, -0.35, 3.45, 4.75],
+  // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
+  stationX: [-9.93, -9.93, -9.93, -4.15, -0.35, 3.45, 4.75],
   stationZ: [4.1, 0.4, -3.30, -6.50, -6.50, -6.50, -4.35],
   stationTurn: [true, true, true, false, false, false, false],
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.

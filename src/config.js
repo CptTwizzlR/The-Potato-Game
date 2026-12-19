@@ -154,8 +154,8 @@ const starterShed = {
   stationZ: [4.1, 0.4, -3.30, -6.50, -6.50, -6.50, -4.35],
   stationTurn: [true, true, true, false, false, false, false],
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.
-  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 0.63 },
-  // Prototypen behåller kunddörren; öppningen i den låga skärmen är 1,83 m.
+  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2 },
+  // Öppningen i den låga skärmen är 1,83 m för personalen, skild från den breda entrén.
   shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.85, staffTo: 3.68 },
   cartonTable: { x: 6.12, z: -3.68, stack: { x: 7.21, z: -3.85 } },
   entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: true,

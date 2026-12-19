@@ -165,26 +165,31 @@ export function buildPremises() {
   const dx = left + 7, dl = dx - 1 - left, dr = right - (dx + 1);
   box(dl, P.wallH, 0.3, wm, left + dl / 2, P.wallH / 2, hd + 0.15);
   if (P.salesWall) {
-    const { doorX, doorHalf } = P.salesWall, lo = doorX - doorHalf, hi = doorX + doorHalf, head = 2.65;
+    const { doorX, doorHalf, doorHead: head = 2.65 } = P.salesWall, lo = doorX - doorHalf, hi = doorX + doorHalf;
     const strip = (a, b) => box(b - a, P.wallH, 0.3, wm, (a + b) / 2, P.wallH / 2, hd + 0.15);
     strip(dx + 1, lo); strip(hi, right);
     box(2 * doorHalf, P.wallH - head, 0.3, wm, doorX, (P.wallH + head) / 2, hd + 0.15);
-    const trim = P.shopDivider ? M(0x315e4c, { roughness: 0.65 }) : mat.wood;
-    for (const x of [lo, hi]) box(0.10, head, 0.40, trim, x, head / 2, hd + 0.15);
-    box(2 * doorHalf + 0.1, 0.10, 0.40, trim, doorX, head, hd + 0.15);
-    // Kundentrén och hela väntgången ligger bakom disken. Fältdörren och spelarens kollision påverkas inte.
+    const trim = P.shopDivider ? M(0x314d41, { roughness: 0.83 }) : mat.wood;
+    const frame = P.shopDivider ? 0.18 : 0.10;
+    for (const x of [lo, hi]) box(frame, head, 0.40, trim, x, head / 2, hd + 0.15);
+    box(2 * doorHalf + frame * (P.shopDivider ? 2 : 1), frame, 0.40, trim, doorX, head, hd + 0.15);
+    // En bred tröskel som i den gamla öppningen, med köstråket kvar i mitten bakom kassan.
     const porchDepth = P.shopDivider ? 5.85 : 4.35;
-    box(1.7, 0.07, porchDepth, mat.wood, doorX, -0.038, hd + porchDepth / 2);
     if (P.shopDivider) {
+      const deck = M(0x7d654c, { roughness: 0.95, metalness: 0 });
+      box(2 * doorHalf + frame, 0.06, 1.65, deck, doorX, -0.013, hd + 0.825);
+      // Stråket lämnar odlingsrutorna fria och har fortfarande plats för kön längs dörrens mittlinje.
+      box(1.35, 0.07, porchDepth - 1.65, deck, doorX + 0.385, -0.018, hd + (porchDepth + 1.65) / 2);
       const entrance = new THREE.Group(); entrance.name = 'Plan B · Customer entrance'; scene.add(entrance);
-      entranceSigns(entrance, 'CUSTOMER ENTRANCE', 2.15, doorX, 2.96, hd - 0.03, hd + 0.33, true, '#315e4c');
-    }
+      entranceSigns(entrance, 'CUSTOMER ENTRANCE', 2.65, doorX, head + 0.39, hd - 0.03, hd + 0.33, true, '#315e4c');
+    } else box(1.7, 0.07, porchDepth, mat.wood, doorX, -0.038, hd + porchDepth / 2);
   } else box(dr, P.wallH, 0.3, wm, right - dr / 2, P.wallH / 2, hd + 0.15);
   box(2, P.wallH - 3, 0.3, wm, dx, 3 + (P.wallH - 3) / 2, hd + 0.15);
   box(0.3, P.wallH, P.d, wm2, left - 0.15, P.wallH / 2, 0);
   box(0.3, P.wallH, P.d, wm2, right + 0.15, P.wallH / 2, 0);
   // gavlar (trianglar ovanför kortväggarna)
-  const gable = new THREE.Shape([new THREE.Vector2(-hd, 0), new THREE.Vector2(hd, 0), new THREE.Vector2(0, P.roofH - P.wallH)]);
+  const roofRun = P.shopDivider ? hd + 0.30 : hd; // till långväggens utsida, inte dess innerkant
+  const gable = new THREE.Shape([new THREE.Vector2(-roofRun, 0), new THREE.Vector2(roofRun, 0), new THREE.Vector2(0, P.roofH - P.wallH)]);
   for (const x of [left - 0.15, right + 0.15]) {
     const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(st === 'wood' ? 0x7c5030 : st === 'metal' ? 0x52657a : 0xb9bcb8, { roughness: 0.95, side: THREE.DoubleSide }));
     gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
@@ -195,19 +200,36 @@ export function buildPremises() {
   DOOR.x = dx; DOOR.z = hd; DOOR.col = [dx - 1, dx + 1, hd, hd + 0.3]; COL.push(DOOR.col); // dörren är stängd tills fältet köps
 
   // sadeltak med takstolar (kastar inga skuggor så att solen lyser in)
-  const slope = Math.hypot(hd, P.roofH - P.wallH), ang = Math.atan2(P.roofH - P.wallH, hd);
-  const roofM = M(st === 'wood' ? 0x5e4128 : st === 'metal' ? 0x46505a : 0x6d7378, { roughness: 1, side: THREE.DoubleSide });
-  for (const sgn of [-1, 1]) {
-    const r = new THREE.Mesh(new THREE.PlaneGeometry(P.w + 1, slope + 0.6), roofM);
-    r.rotation.order = 'YXZ'; r.rotation.x = -Math.PI / 2 + sgn * -ang;
-    r.position.set(cx, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
-    scene.add(r);
+  const slope = Math.hypot(roofRun, P.roofH - P.wallH), ang = Math.atan2(P.roofH - P.wallH, roofRun);
+  if (P.shopDivider) {
+    // De två skivorna delar taknock vid z=0 och följer takstolarnas fall mot takfoten.
+    // Ett riktigt överhäng fortsätter längs samma fall ut förbi ytterväggen.
+    const overhang = 0.26, span = roofRun + overhang, drop = span * Math.tan(ang);
+    const roof = M(0x5e4128, { roughness: 1 }), fascia = M(0x4a321e, { roughness: 1 });
+    for (const side of [-1, 1]) {
+      const panel = box(P.w + 1, 0.085, Math.hypot(span, drop), roof, cx, P.roofH - drop / 2, side * span / 2);
+      panel.name = 'Plan B · Roof panel'; panel.rotation.x = side * ang; panel.castShadow = false;
+      const edge = box(P.w + 1.04, 0.15, 0.07, fascia, cx, P.roofH - drop - 0.022, side * span);
+      edge.name = 'Plan B · Roof eave'; edge.castShadow = false;
+    }
+    const ridge = box(P.w + 1.04, 0.09, 0.22, fascia, cx, P.roofH + 0.016, 0);
+    ridge.name = 'Plan B · Roof ridge'; ridge.castShadow = false;
+  } else {
+    const roofM = M(st === 'wood' ? 0x5e4128 : st === 'metal' ? 0x46505a : 0x6d7378, { roughness: 1, side: THREE.DoubleSide });
+    for (const sgn of [-1, 1]) {
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(P.w + 1, slope + 0.6), roofM);
+      r.rotation.order = 'YXZ'; r.rotation.x = -Math.PI / 2 + sgn * -ang;
+      r.position.set(cx, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
+      scene.add(r);
+    }
   }
   const beam = st === 'wood' ? M(0x4a321e, { roughness: 1 }) : M(0x3d6f9e, { metalness: 0.5, roughness: 0.5 }); // träbjälkar eller blå stålbalkar
   for (let x = left + 2; x < right; x += 4) {
     box(0.18, 0.18, P.d, beam, x, P.wallH - 0.1, 0).castShadow = false;
     for (const sgn of [-1, 1]) {
-      const b = box(0.15, 0.15, slope, beam, x, (P.wallH + P.roofH) / 2, (sgn * hd) / 2);
+      // I Plan B bär takstolen skivan underifrån, utan att sticka igenom utsidan.
+      const below = P.shopDivider ? 0.115 : 0;
+      const b = box(0.15, 0.15, slope, beam, x, (P.wallH + P.roofH) / 2 - below, (sgn * roofRun) / 2);
       b.rotation.x = sgn * ang; b.castShadow = false;
     }
   }
@@ -230,7 +252,8 @@ export function buildPremises() {
     if (P.opening) spots.push([SHED_EXPANSION.usedSlicer.x, SHED_EXPANSION.usedSlicer.z]);
     for (const [x, lz] of spots) {
       const y = P.wallH - 0.7;
-      box(0.02, P.roofH - y - 0.6, 0.02, mat.dark, x, (P.roofH + y) / 2 - 0.3, lz);
+      const hangerTop = P.shopDivider ? P.roofH - Math.abs(lz) * Math.tan(ang) - 0.035 : P.roofH - 0.6;
+      box(0.02, hangerTop - y, 0.02, mat.dark, x, (hangerTop + y) / 2, lz);
       const sh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.26, 16, 1, true), shade); sh.position.set(x, y, lz); scene.add(sh);
       mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbM, x, y - 0.12, lz).castShadow = false;
       // varm ljuskägla under skärmen med mjuka skuggor, plus lite spill uppåt mot taket

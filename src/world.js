@@ -14,6 +14,7 @@ import { lineRecipe } from './recipes.js';
 import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
 import { buildShop } from './shop.js';
+import { stationBounds, stationPoint, stationYaw } from './station-space.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
@@ -146,7 +147,10 @@ export function buildPremises() {
   if (st === 'wood') {
     lights.set({ hemi: 0.1, sun: 0.15, exp: 1.05 }); // mest glödlampor, dagsljus och miljöljus inne
     const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
-    const spots = STATION_X.map((x, k) => [x, (P.stationZ?.[k] ?? P.lineZ[0]) + 1.3]).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
+    const spots = STATION_X.map((x, k) => {
+      const [wx, , wz] = stationPoint({ x, z: P.stationZ?.[k] ?? P.lineZ[0], turn: P.stationTurn?.[k] }, 0, 0, 1.3);
+      return [wx, wz];
+    }).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
     if (P.opening) spots.push([SHED_EXPANSION.usedSlicer.x, SHED_EXPANSION.usedSlicer.z]);
     for (const [x, lz] of spots) {
       const y = P.wallH - 0.7;
@@ -373,10 +377,12 @@ export function drawSign(s) {
 export function placeStation(s, tier = s.data.tier) {
   const { k, line } = s;
   const bay = PLACE.opening && k === 2 && tier > 0 ? SHED_EXPANSION.usedSlicer : null;
-  s.sx = s.x = bay?.x ?? STATION_X[k];
+  s.x = bay?.x ?? STATION_X[k];
   s.z = bay?.z ?? PLACE.stationZ?.[k] ?? line.z;
-  s.sz = s.z + 2.45;
+  s.turn = !bay && !!PLACE.stationTurn?.[k];
+  [s.sx, , s.sz] = stationPoint(s, 0, 0, 2.45);
   s.g.position.set(s.x, 0, s.z - line.z);
+  s.g.rotation.y = stationYaw(s);
   s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
   const shelves = line.shelves[k];
   shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
@@ -410,6 +416,11 @@ function makeStation(line, k) {
   buildBench(s);
   buildSurf(s);
   if (k === 3) buildOilDisplay(s); // Otto: oljans kvalitet i procent
+  if (PLACE.folded && !s.data.tier) {
+    // De dolda maskinskärmarna ska inte bygga osynliga hinder i den trängre gången.
+    if (s.cutBoard) s.cutBoard.d.g.visible = false;
+    if (s.fryBoard) s.fryBoard.d.g.visible = false;
+  }
   setTier(s, s.data.tier);
   return s;
 }
@@ -425,7 +436,11 @@ function buildBench(s) {
   if (id !== 'salj') table(p);
   // Otto: inga låtsaspotatisar på kontrollbordet, bara de riktiga syns
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
-  if (id === 'skiv') buildCutBoard(s); // Otto: whiteboard med snitten (display när maskinen köpts)
+  if (id === 'skiv') {
+    buildCutBoard(s); // vit tavla vid handarbete, display när maskinen köpts
+    // Stativet står framför maskinkroppen i utbyggnaden, inte i vägen för OUT-hyllan.
+    if (PLACE.opening) s.cutBoard.d.g.position.set(0.52, 1.35, 1.18);
+  }
   if (id === 'fry') buildFryBoard(s); // Otto 2026-12-16: regular / deep fried på whiteboard (display när maskinen köpts)
   if (id === 'krydd') buildSpiceDisplay(s); // Otto: skylt och behållare som visar vad som ligger i trumman
 }
@@ -449,7 +464,7 @@ export function buildSurf(s) {
     box(w * 0.9, 0.02, 0.02, M(col), cx, 0.9, z + d / 2 + 0.012, g); // blå IN, grön OUT
     for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.04, 0.87, 0.04, lv > 1 ? mat.wood : mat.steel, cx + a * (w / 2 - 0.04), 0.44, z + b * (d / 2 - 0.04), g);
     if (lv > 2) box(w - 0.1, 0.03, d - 0.1, mat.wood, cx, 0.3, z, g); // hylla under det stora bordet
-    const c = [s.x + cx - w / 2, s.x + cx + w / 2, s.z + z - d / 2, s.z + z + d / 2]; COL.push(c); s.surfCol.push(c);
+    const c = stationBounds(s, cx, z, w, d); COL.push(c); s.surfCol.push(c);
   }
 }
 
@@ -613,7 +628,7 @@ function buildShedProps(hw, hd, left = -hw) {
   box(0.3, 0.16, 0.07, M(0xc9a24a, { roughness: 1 }), 0, 0.1, 0, broom);
   addCollider(cx - 0.3, cx + 0.3, cz - 0.3, cz + 0.3);
   // pall med en termos
-  const sx = hw - 0.7, sz = -0.2;
+  const sx = hw - 0.7, sz = PLACE.folded ? -1.25 : -0.2;
   box(0.4, 0.04, 0.4, mat.wood, sx, 0.5, sz);
   for (const a of [-0.16, 0.16]) for (const c of [-0.16, 0.16]) box(0.04, 0.5, 0.04, mat.wood, sx + a, 0.25, sz + c);
   cyl(0.05, 0.05, 0.24, M(0xb03a2e, { roughness: 0.4 }), sx, 0.64, sz);

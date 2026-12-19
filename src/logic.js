@@ -18,7 +18,7 @@ import { POT, potatoesLoaded } from './models.js';
 import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { leverExit, leverPan } from './benchfx.js';
-import { CHECK_IN, CHECK_SCALE, CHECK_OUT, BAG_OUT, SHOP_STOCK_DX } from './handstations.js';
+import { CHECK_IN, CHECK_SCALE, CHECK_OUT, BAG_OUT, shopStockOffset } from './handstations.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
@@ -328,8 +328,11 @@ function addToCrate(line, it) {
 function placeInCrate(line, g, k) {
   const S = SHOP.shelf, per = S.cols * S.rows, lv = Math.min(S.ys.length - 1, Math.floor(k / per)), j = k % per;
   const col = j % S.cols, row = Math.floor(j / S.cols), cw = (S.w - 0.2) / S.cols;
-  g.position.set(...shopPoint(line, S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[lv] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), S.dz + (row ? 0.15 : -0.15)));
-  g.rotation.set(0.1, shopYaw() + Math.PI + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04); // Otto: framsidan mot kunderna, lutar mot hyllans rygg
+  // Den öppna översta hyllan fylls först. Vänd bakre raden mot personalen.
+  const level = PLACE.shopDivider ? S.ys.length - 1 - lv : lv;
+  const rear = PLACE.shopDivider && level === S.ys.length - 1 && row;
+  g.position.set(...shopPoint(line, S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[level] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), S.dz + (row ? 0.15 : -0.15)));
+  g.rotation.set(0.1, shopYaw() + (rear ? 0 : Math.PI) + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04);
 }
 
 // ---------- kartonger ----------
@@ -811,7 +814,7 @@ export function shopAreas(s) {
   const c = SHOP.counter, h = SHOP.shelf;
   return [
     { part: 'work', xyz: shopPoint(s.line, c.dx + 0.15, c.h + 0.23, c.dz + 0.18), w: 0.53, d: 0.46 },
-    { part: 'in', xyz: shopPoint(s.line, h.dx + SHOP_STOCK_DX, 1.055, h.dz + h.d / 2 + 0.14), w: 0.8, d: 0.34 },
+    { part: 'in', xyz: shopPoint(s.line, h.dx + shopStockOffset(PLACE), 1.055, h.dz + h.d / 2 + 0.14), w: 0.8, d: 0.34 },
   ];
 }
 export function checkingQ(s, part, quiet) {

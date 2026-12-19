@@ -155,7 +155,7 @@ const starterShed = {
   stationTurn: [true, true, true, false, false, false, false],
   rearBenchZ: -7.23, // bänkskivans bakkant 27 cm från väggen, som vid station 1–3
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.
-  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2 },
+  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2, laneX: 4.24 },
   // Öppningen i den låga skärmen är 1,83 m för personalen, skild från den breda entrén.
   shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.85, staffTo: 3.68 },
   // Kartongbordet fortsätter raden efter Bagging. Lämna arbetsgången framför.

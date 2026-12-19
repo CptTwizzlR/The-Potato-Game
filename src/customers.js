@@ -17,11 +17,12 @@ const PAY_AT = [SHOP.counter.dx + 0.15, SHOP.counter.dz - SHOP.counter.d / 2 - 0
 const SPOTS = [[-0.3, -0.75], [-0.35, -1.55], [-0.35, -2.35], [-0.35, -3.15], [-0.35, -3.95], [-0.35, -4.75]];
 const SPAWN = [-0.35, -7.8], EXIT_X = -1.0;
 // Framväggens kunddörr är frikopplad från lastporten. I större lokaler kan kön sakna ytterdörr.
+const doorLane = () => PLACE.salesWall.laneX ?? PLACE.salesWall.doorX;
 const streetEntry = (line) => line.i === 0 && !!(PLACE.salesWall || PLACE.loadingBay);
 function spotsOf(line) {
   if (PLACE.salesWall) {
     return Array.from({ length: WALKIN.queue }, (_, n) => ({
-      x: PLACE.salesWall.doorX, z: PLACE.d / 2 + 0.48 + 0.84 * n,
+      x: doorLane(), z: PLACE.d / 2 + 0.48 + 0.84 * n,
     }));
   }
   const wall = -PLACE.d / 2 + 0.5;
@@ -34,8 +35,8 @@ const salePosition = (line, [dx, dz]) => {
   const [x, , z] = shopPoint(line, dx, 0, dz);
   return { x, z };
 };
-const entrance = (line) => PLACE.salesWall ? { x: PLACE.salesWall.doorX, z: PLACE.d / 2 + 5.35 } : world(line, SPAWN);
-const threshold = () => ({ x: PLACE.salesWall.doorX, z: PLACE.d / 2 - 0.57 });
+const entrance = (line) => PLACE.salesWall ? { x: doorLane(), z: PLACE.d / 2 + 5.35 } : world(line, SPAWN);
+const threshold = () => ({ x: doorLane(), z: PLACE.d / 2 - 0.57 });
 
 function spawn(line) {
   const f = buildCustomer(), sp = streetEntry(line) ? entrance(line) : spotsOf(line).at(-1);

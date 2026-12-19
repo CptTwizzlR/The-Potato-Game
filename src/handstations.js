@@ -9,5 +9,5 @@ export const BAG_SLOT_Z = [0.915, 1.175];
 // Separata platser för två eller fyra portioner, även i den dubbla svetsen.
 export const bagInputSlot = (i) => [BAG_SLOT_X[i % 2], 0.961, BAG_SLOT_Z[Math.floor(i / 2)]];
 
-// Till vänster vid chipshyllan så att packbordet inte blockerar spelaren.
-export const SHOP_STOCK_DX = -0.85;
+// Påfyllningsytan och dess sikte delar läge. I Plan B ryms den innanför hyllans bredd.
+export const shopStockOffset = (place) => place.shopDivider ? -0.22 : -0.85;

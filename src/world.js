@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL, fitStationCol } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, entryOffset, SURFACES, bagShelfX, bagShelfZ, SHELF_W } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, SHOP, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, entryOffset, SURFACES, bagShelfX, bagShelfZ, SHELF_W } from './config.js';
 import { setTier } from './machines.js';
 import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable, attachCartonLabel, cartonLabelMat } from './benchfx.js';
@@ -164,7 +164,7 @@ export function buildPremises() {
     const strip = (a, b) => box(b - a, P.wallH, 0.3, wm, (a + b) / 2, P.wallH / 2, hd + 0.15);
     strip(dx + 1, lo); strip(hi, right);
     box(2 * doorHalf, P.wallH - head, 0.3, wm, doorX, (P.wallH + head) / 2, hd + 0.15);
-    const trim = P.shopDivider ? M(0x314d41, { roughness: 0.83 }) : mat.wood;
+    const trim = P.shopDivider ? M(0x856041, { roughness: 0.83 }) : mat.wood;
     const frame = P.shopDivider ? 0.18 : 0.10;
     for (const x of [lo, hi]) box(frame, head, 0.40, trim, x, head / 2, hd + 0.15);
     box(2 * doorHalf + frame * (P.shopDivider ? 2 : 1), frame, 0.40, trim, doorX, head, hd + 0.15);
@@ -174,9 +174,22 @@ export function buildPremises() {
       const deck = M(0x7d654c, { roughness: 0.95, metalness: 0 });
       box(2 * doorHalf + frame, 0.06, 1.65, deck, doorX, -0.013, hd + 0.825);
       // Stråket lämnar odlingsrutorna fria och har fortfarande plats för kön längs dörrens mittlinje.
-      box(1.35, 0.07, porchDepth - 1.65, deck, doorX + 0.385, -0.018, hd + (porchDepth + 1.65) / 2);
+      const laneX = P.salesWall.laneX ?? doorX;
+      box(1.35, 0.07, porchDepth - 1.65, deck, laneX, -0.018, hd + (porchDepth + 1.65) / 2);
       const entrance = new THREE.Group(); entrance.name = 'Plan B · Customer entrance'; scene.add(entrance);
-      entranceSigns(entrance, 'CUSTOMER ENTRANCE', 2.65, doorX, head + 0.39, hd - 0.03, hd + 0.33, true, '#315e4c');
+      const edge = M(0xa98259, { roughness: 0.85 });
+      box(2 * doorHalf - 0.20, 0.025, 0.56, edge, doorX, 0.003, hd + 0.06, entrance);
+      // En kort, tunn gångmarkering länkar verandan till fria sidan om kassan.
+      box(1.35, 0.006, 1.15, deck, laneX, 0.002, hd - 0.70, entrance);
+      const lampX = hi + 0.31, lampZ = hd + 0.53, lampY = head - 0.43;
+      box(0.15, 0.29, 0.055, mat.dark, lampX, lampY + 0.19, hd + 0.32, entrance);
+      box(0.055, 0.055, 0.21, mat.dark, lampX, lampY + 0.27, lampZ - 0.10, entrance);
+      box(0.27, 0.10, 0.25, mat.dark, lampX, lampY + 0.205, lampZ, entrance);
+      box(0.18, 0.23, 0.16, new THREE.MeshBasicMaterial({ color: 0xffc887 }), lampX, lampY + 0.047, lampZ, entrance);
+      box(0.22, 0.055, 0.19, mat.dark, lampX, lampY - 0.091, lampZ, entrance);
+      const lamp = new THREE.PointLight(0xffc17b, 1.55, 6, 2);
+      lamp.name = 'Plan B · Warm entrance light'; lamp.position.set(lampX - 0.02, lampY - 0.15, lampZ + 0.07); entrance.add(lamp);
+      entranceSigns(entrance, 'CUSTOMER ENTRANCE', 2.65, doorX, head + 0.39, hd - 0.07, hd + 0.38, true, '#315e4c');
     } else box(1.7, 0.07, porchDepth, mat.wood, doorX, -0.038, hd + porchDepth / 2);
   } else box(dr, P.wallH, 0.3, wm, right - dr / 2, P.wallH / 2, hd + 0.15);
   box(2, P.wallH - 3, 0.3, wm, dx, 3 + (P.wallH - 3) / 2, hd + 0.15);
@@ -530,13 +543,15 @@ function makeStation(line, k) {
     inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
   placeStation(s);
-  s.sign = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const compactSales = k === 6 && !!PLACE.shopDivider;
+  s.sign = new THREE.Mesh(new THREE.PlaneGeometry(compactSales ? 1.16 : 2.8, compactSales ? 0.34 : 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   // i det trånga skjulet sitter skylten på bakväggen så att den inte skymmer kameran
   if (PLACE.folded) s.sign.position.set(0, 2.62, 0.40);
   else if (PLACE.loadingBay) s.sign.position.set(0, 3.35, -1.38); else s.sign.position.set(0, 4.1, 1.75);
   if (k === 6 && PLACE.salesWall) {
     // Kassaskylten flyttar med disken utan att ändra linjens lastport eller bandkoordinater.
-    const [x, y, z] = shopPoint(line, 0, 2.62, 0.55);
+    const c = SHOP.counter;
+    const [x, y, z] = compactSales ? shopPoint(line, c.dx, 0.62, c.dz + c.d / 2 + 0.008) : shopPoint(line, 0, 2.62, 0.55);
     s.sign.position.set(x - s.x, y, z - s.z); s.sign.rotation.y = shopYaw();
     // Från gården syns entréskylten, inte stationsskyltens spegelvända baksida.
     if (PLACE.shopDivider) s.sign.material.side = THREE.FrontSide;

@@ -146,7 +146,7 @@ export const SHED_EXPANSION = {
 const starterShed = {
   name: 'Wooden shed - Plan B', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 7, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 8, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
   // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
@@ -168,8 +168,8 @@ const starterShed = {
     { x: -4.85, z: 3.70, front: true }, { x: 4.85, z: 4.75, front: true }, { x: -4.80, z: 1.64, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
-  // Påshyllan står mot framväggen mellan fältdörren och kundentrén.
-  bagShelf: { x: -0.43, z: 6.47 }, rent: 25, slots: 6, price: 0,
+  // Påshyllan står vid framväggen på produktionssidan, utanför kundhörnan.
+  bagShelf: { x: -6.75, z: 6.47 }, rent: 25, slots: 6, price: 0,
 };
 export const PREMISES = {
   starter: starterShed,

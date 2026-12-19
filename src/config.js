@@ -146,25 +146,27 @@ export const SHED_EXPANSION = {
 const starterShed = {
   name: 'Wooden shed - Plan B', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 5, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 6, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
   // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
   stationX: [-9.93, -9.93, -9.93, -4.15, -0.35, 3.45, 4.75],
   stationZ: [4.1, 0.4, -3.30, -6.50, -6.50, -6.50, -4.35],
   stationTurn: [true, true, true, false, false, false, false],
+  rearBenchZ: -7.23, // bänkskivans bakkant 27 cm från väggen, som vid station 1–3
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.
   salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2 },
   // Öppningen i den låga skärmen är 1,83 m för personalen, skild från den breda entrén.
   shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.85, staffTo: 3.68 },
   cartonTable: { x: 6.12, z: -3.68, stack: { x: 7.21, z: -3.85 } },
-  entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: true,
-  office: { x: 5.05, z: -1.92 }, start: { x: 0.35, z: 0.85, yaw: Math.PI / 2 },
+  entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: false,
+  office: { x: 6.8, z: 0.15 }, // själva bordet är 1,4 m bakom spelarens plats
+  start: { x: 0.35, z: 0.85, yaw: Math.PI / 2 },
   store: { positions: [
     { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -5.75, front: false }, { x: 7.1, z: 5.85, front: true },
-    { x: 7.1, z: 1.45, front: true }, { x: 4.85, z: 4.75, front: true }, { x: -4.80, z: 1.64, front: true },
+    { x: -4.85, z: 3.70, front: true }, { x: 4.85, z: 4.75, front: true }, { x: -4.80, z: 1.64, front: true },
   ] },
-  spice: { x0: -9.1, slots: 2 }, annexDoor: -2.5,
+  spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
   bagShelf: { x: -2.65, z: 3.55 }, rent: 25, slots: 6, price: 0,
 };
 export const PREMISES = {
@@ -424,6 +426,8 @@ export const FARM = {
   planter: { price: 450, every: 5 }, harvester: { price: 650, every: 5 }, // maskiner som sätter och skördar själva
   plot: 2, gap: 0.7, // rutans storlek och mellanrum i meter
 };
+// Bara Plan B: preliminära testpriser. Markköpet ändrar varken odlingsrutorna eller skörden.
+export const FARM_SITE = { width: 8, landPrice: 300, shedPrice: 250, shedW: 4, shedD: 3 };
 export const AUTO_BUY = { maxRules: 4, every: 10 }; // inköparen tittar på lagret var 10:e sekund
 
 // Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.

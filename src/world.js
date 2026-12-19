@@ -60,6 +60,16 @@ function sheet(w, h, base, ribs) {
 // och ett hål i skalets väggar där dörren går. clipShell(planes) skär bort det område som ligger på
 // minussidan av alla planen (clipIntersection), också i skjulets Blender-modell som laddas senare.
 export const RIGHT_WALL = { col: null };
+export const WEST_WALL = { col: null, mesh: null };
+// Endast Plan B har en procedurell dörröppning i västgaveln. Byt bara själva väggen, inte intilliggande modeller.
+export function openWestAnnexWall(z0, z1, head) {
+  const full = WEST_WALL.mesh, g = new THREE.Group(), hz = PLACE.d / 2;
+  g.name = 'Plan B · West stockroom doorway'; scene.add(g);
+  const x = full.position.x, h = PLACE.wallH, m = full.material;
+  for (const [a, b] of [[-hz, z0], [z1, hz]]) box(0.3, h, b - a, m, x, h / 2, (a + b) / 2, g);
+  box(0.3, h - head, z1 - z0, m, x, (h + head) / 2, (z0 + z1) / 2, g);
+  full.visible = false;
+}
 const shellObjs = [];
 let shellClip = null;
 function applyClip(objs) {
@@ -114,20 +124,6 @@ function entranceSigns(group, text, width, x, y, innerZ, outerZ, front, color) {
   }
 }
 
-// Plan B: den gamla kundöppningen är kvar som stängd lastport med lastgården på utsidan.
-function closeRearServiceBay(bay, halfDepth) {
-  const group = new THREE.Group();
-  group.name = 'Plan B · Closed loading bay'; scene.add(group);
-  const x = (bay[0] + bay[1]) / 2, w = bay[1] - bay[0] - 0.12, z = -halfDepth - 0.12;
-  const steel = M(0x637277, { roughness: 0.60, metalness: 0.30 });
-  const ribs = M(0x404f54, { roughness: 0.63, metalness: 0.24 });
-  box(w, 3.13, 0.13, steel, x, 1.565, z, group).name = 'Rear loading shutter';
-  for (const yy of [0.24, 0.48, 0.72, 0.96, 1.2, 1.44, 1.68, 1.92, 2.16, 2.4, 2.64, 2.88]) {
-    box(w, 0.022, 0.16, ribs, x, yy, z, group);
-  }
-  entranceSigns(group, 'DELIVERIES ONLY', 2.05, x, 2.61, z + 0.085, z - 0.085, false, '#293a3e');
-}
-
 export function buildPremises() {
   const P = PLACE, left = ROOM_LEFT, right = ROOM_RIGHT, cx = (left + right) / 2, hd = P.d / 2, st = P.style;
   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
@@ -159,7 +155,6 @@ export function buildPremises() {
     // grusplan utanför lastporten
     const yard = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), M(0x6b6458, { roughness: 1 }));
     yard.rotation.x = -Math.PI / 2; yard.position.set((bay[0] + bay[1]) / 2, -0.01, -hd - 3.5); yard.userData.keep = true; scene.add(yard);
-    if (P.shopDivider) closeRearServiceBay(bay, hd);
   } else box(P.w, P.wallH, 0.3, wm, cx, P.wallH / 2, -hd - 0.15);
   // framväggen har en öppning för ytterdörren (Next 8: dörren leder ut till potatisfältet)
   const dx = left + 7, dl = dx - 1 - left, dr = right - (dx + 1);
@@ -185,7 +180,7 @@ export function buildPremises() {
     } else box(1.7, 0.07, porchDepth, mat.wood, doorX, -0.038, hd + porchDepth / 2);
   } else box(dr, P.wallH, 0.3, wm, right - dr / 2, P.wallH / 2, hd + 0.15);
   box(2, P.wallH - 3, 0.3, wm, dx, 3 + (P.wallH - 3) / 2, hd + 0.15);
-  box(0.3, P.wallH, P.d, wm2, left - 0.15, P.wallH / 2, 0);
+  WEST_WALL.mesh = box(0.3, P.wallH, P.d, wm2, left - 0.15, P.wallH / 2, 0);
   box(0.3, P.wallH, P.d, wm2, right + 0.15, P.wallH / 2, 0);
   // gavlar (trianglar ovanför kortväggarna)
   const roofRun = P.shopDivider ? hd + 0.30 : hd; // till långväggens utsida, inte dess innerkant
@@ -194,7 +189,8 @@ export function buildPremises() {
     const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(st === 'wood' ? 0x7c5030 : st === 'metal' ? 0x52657a : 0xb9bcb8, { roughness: 0.95, side: THREE.DoubleSide }));
     gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
   }
-  addCollider(left - 5, left, -hd - 5, hd + 5); RIGHT_WALL.col = [right, right + 5, -hd - 5, hd + 5]; COL.push(RIGHT_WALL.col); // högra gaveln får en dörr till förrådet (Next 24)
+  WEST_WALL.col = [left - 5, left, -hd - 5, P.annexWall === 'west' ? hd + 0.3 : hd + 5]; COL.push(WEST_WALL.col);
+  RIGHT_WALL.col = [right, right + 5, -hd - 5, hd + 5]; COL.push(RIGHT_WALL.col); // högra gaveln får en dörr till förrådet (Next 24)
   addCollider(left - 5, right + 5, -hd - 5, -hd);
   addCollider(left - 5, dx - 1, hd, hd + 0.3); addCollider(dx + 1, right + 5, hd, hd + 0.3);
   DOOR.x = dx; DOOR.z = hd; DOOR.col = [dx - 1, dx + 1, hd, hd + 0.3]; COL.push(DOOR.col); // dörren är stängd tills fältet köps
@@ -246,7 +242,7 @@ export function buildPremises() {
     const spots = STATION_X.map((x, k) => {
       const [wx, , wz] = k === 6 && P.salesWall
         ? shopPoint({ z: P.lineZ[0] }, 0, 0, 1.3)
-        : stationPoint({ x, z: P.stationZ?.[k] ?? P.lineZ[0], turn: P.stationTurn?.[k] }, 0, 0, 1.3);
+        : stationPoint({ x, z: handBenchZ(P, k, P.lineZ[0]), turn: P.stationTurn?.[k] }, 0, 0, 1.3);
       return [wx, wz];
     }).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
     if (P.opening) spots.push([SHED_EXPANSION.usedSlicer.x, SHED_EXPANSION.usedSlicer.z]);
@@ -339,7 +335,7 @@ export function buildPremises() {
     g.fillStyle = '#14161a'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('OFFICE', w / 2, h / 2 + 3);
   });
-  const os = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: ot, side: THREE.DoubleSide }));
+  const os = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: ot, side: P.rearBenchZ ? THREE.FrontSide : THREE.DoubleSide }));
   os.position.set(OFFICE.x, 2.2, OFFICE.z + 1.9); os.rotation.y = Math.PI; scene.add(os);
   scene.add(ring(OFFICE.x, OFFICE.z, 0.6));
   addCollider(OFFICE.x - 0.95, OFFICE.x + 0.95, OFFICE.z + 0.95, OFFICE.z + 1.85);
@@ -482,7 +478,21 @@ export function drawSign(s) {
   s.sign.material.needsUpdate = true;
 }
 
-function alignStationMounts(s) {
+function handBenchZ(p, k, lineZ, tier = 0) {
+  if (!tier && p.rearBenchZ != null && k >= 3 && k <= 5) return p.rearBenchZ;
+  return p.stationZ?.[k] ?? lineZ;
+}
+
+function alignStationMounts(s, tier = s.data.tier) {
+  if (s.lampMount && PLACE.rearBenchZ != null && s.k >= 3 && s.k <= 5) {
+    // De bakre skyltarna och statuslamporna ska sitta på rummets sida när bänken flyttas bak.
+    s.sign.position.z = tier ? 0.40 : 0.54;
+    s.lampMount.position.set(1.40, tier ? 4.20 : 3.22, tier ? -1.25 : 0.55);
+    s.lampMount.scale.y = tier ? 1 : 0.20;
+    s.lamp.position.set(1.40, tier ? 5.50 : 3.02, tier ? -1.25 : 0.63);
+    s.lamp.scale.setScalar(tier ? 1 : 0.42);
+    return;
+  }
   if (!s.lampMount || !PLACE.folded || s.k > 2) return;
   // Väggbänkarna har sitt ankare bakom väggen. Fäst skylten och lampan på rummets sida.
   s.sign.position.z = s.turn ? 0.63 : 0.40;
@@ -493,14 +503,14 @@ export function placeStation(s, tier = s.data.tier) {
   const { k, line } = s;
   const bay = PLACE.opening && k === 2 && tier > 0 ? SHED_EXPANSION.usedSlicer : null;
   s.x = bay?.x ?? STATION_X[k];
-  s.z = bay?.z ?? PLACE.stationZ?.[k] ?? line.z;
+  s.z = bay?.z ?? handBenchZ(PLACE, k, line.z, tier);
   s.turn = !bay && !!PLACE.stationTurn?.[k];
   [s.sx, , s.sz] = k === 6 && PLACE.salesWall
     ? shopPoint(line, 0, 0, 2.35)
     : stationPoint(s, 0, 0, 2.45);
   s.g.position.set(s.x, 0, s.z - line.z);
   s.g.rotation.y = stationYaw(s);
-  alignStationMounts(s);
+  alignStationMounts(s, tier);
   s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
   const shelves = line.shelves[k];
   shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
@@ -532,7 +542,7 @@ function makeStation(line, k) {
     if (PLACE.shopDivider) s.sign.material.side = THREE.FrontSide;
   }
   g.add(s.sign);
-  for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
+  if (!PLACE.rearBenchZ) for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
   s.lampMount = box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
   s.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0x555555 }));
   s.lamp.position.set(1.4, 5.5, -1.25); g.add(s.lamp);
@@ -655,7 +665,7 @@ export function buildOfficeExtras() {
     add(box(0.06, 0.25, 0.06, mat.dark, OFFICE.x + 0.62, 0.98, OFFICE.z + 1.55));
   }
   if (G.office >= 2) {
-    const cx = OFFICE.x + 1.6, cz = OFFICE.z + 1.4;
+    const cx = OFFICE.x + (PLACE.rearBenchZ ? -1.6 : 1.6), cz = OFFICE.z + 1.4;
     add(box(0.9, 0.06, 0.6, mat.wood, cx, 0.75, cz));
     for (const a of [-0.38, 0.38]) for (const b of [-0.24, 0.24]) add(box(0.05, 0.72, 0.05, mat.wood, cx + a, 0.37, cz + b));
     add(box(0.45, 0.3, 0.04, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.7 }), cx, 1.0, cz + 0.2));
@@ -672,11 +682,12 @@ export function buildOfficeExtras() {
 function useDeskModel(parts) {
   loadModel('desk').then((g) => {
     const root = prepare(g.scene);
+    root.name = 'Office computer';
     root.position.set(OFFICE.x, 0, OFFICE.z + 1.4);
     root.rotation.y = Math.PI; // modellens framsida (+Z) ska peka mot spelaren
     const chair = root.getObjectByName('Chair');
     if (chair) {
-      chair.position.set(1.25, 0, 0.55); chair.rotation.y = -0.9; // till höger om bordet, bort från inköparens bord (kontorsnivå 2)
+      chair.position.set(PLACE.rearBenchZ ? -1.23 : 1.25, 0, 0.55); chair.rotation.y = PLACE.rearBenchZ ? 0.9 : -0.9; // till höger om bordet, bort från inköparens bord (kontorsnivå 2)
       const p = new THREE.Vector3(); root.updateMatrixWorld(true); chair.getWorldPosition(p);
       addCollider(p.x - 0.3, p.x + 0.3, p.z - 0.3, p.z + 0.3);
     }

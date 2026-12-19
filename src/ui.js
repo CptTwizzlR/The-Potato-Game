@@ -37,6 +37,7 @@ const $ = (id) => document.getElementById(id);
 
 let toastTimer = 0;
 export function toast(t) {
+  if (session.coopToast) return session.coopToast(t);
   const e = $('toast');
   e.textContent = t;
   e.style.opacity = 1;
@@ -56,6 +57,8 @@ function refillTxt(s) {
 let sig = '', confirmReset = false;
 
 export function openPanel(t) {
+  if (session.coopRole && t === 'menu') return toast('Co-op is not saved. Use Exit Co-op to return to the main menu.');
+  if (session.coopRole === 'guest' && t === 'office') return toast('The host uses the office computer in this preview.');
   session.panel = t; sig = ''; confirmReset = false;
   $('panel').classList.toggle('pc', t === 'office');
   $('panel').classList.toggle('menu', t === 'menu');

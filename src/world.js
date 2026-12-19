@@ -99,6 +99,35 @@ function buildShopDivider(p, halfDepth) {
   sign.position.set(d.staffFrom - 0.46, 0.69, d.z - 0.084); sign.rotation.y = Math.PI; g.add(sign);
 }
 
+// Skyltar som kan läsas från gården och inifrån skjulet, utan spegelvänd baksida.
+function entranceSigns(group, text, width, x, y, innerZ, outerZ, front, color) {
+  const doorSign = ctex(512, 96, (c, w, h) => {
+    c.fillStyle = color; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#ede9d8'; c.lineWidth = 3; c.strokeRect(4, 4, w - 8, h - 8);
+    c.fillStyle = '#fff8e4'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 42px ${FONT}`;
+    c.fillText(text, w / 2, h / 2 + 1);
+  });
+  const mat = new THREE.MeshBasicMaterial({ map: doorSign });
+  for (const [z, yaw] of [[innerZ, front ? Math.PI : 0], [outerZ, front ? 0 : Math.PI]]) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.35), mat);
+    sign.position.set(x, y, z); sign.rotation.y = yaw; group.add(sign);
+  }
+}
+
+// Plan B: den gamla kundöppningen är kvar som stängd lastport med lastgården på utsidan.
+function closeRearServiceBay(bay, halfDepth) {
+  const group = new THREE.Group();
+  group.name = 'Plan B · Closed loading bay'; scene.add(group);
+  const x = (bay[0] + bay[1]) / 2, w = bay[1] - bay[0] - 0.12, z = -halfDepth - 0.12;
+  const steel = M(0x637277, { roughness: 0.60, metalness: 0.30 });
+  const ribs = M(0x404f54, { roughness: 0.63, metalness: 0.24 });
+  box(w, 3.13, 0.13, steel, x, 1.565, z, group).name = 'Rear loading shutter';
+  for (const yy of [0.24, 0.48, 0.72, 0.96, 1.2, 1.44, 1.68, 1.92, 2.16, 2.4, 2.64, 2.88]) {
+    box(w, 0.022, 0.16, ribs, x, yy, z, group);
+  }
+  entranceSigns(group, 'DELIVERIES ONLY', 2.05, x, 2.61, z + 0.085, z - 0.085, false, '#293a3e');
+}
+
 export function buildPremises() {
   const P = PLACE, left = ROOM_LEFT, right = ROOM_RIGHT, cx = (left + right) / 2, hd = P.d / 2, st = P.style;
   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
@@ -130,6 +159,7 @@ export function buildPremises() {
     // grusplan utanför lastporten
     const yard = new THREE.Mesh(new THREE.PlaneGeometry(9, 7), M(0x6b6458, { roughness: 1 }));
     yard.rotation.x = -Math.PI / 2; yard.position.set((bay[0] + bay[1]) / 2, -0.01, -hd - 3.5); yard.userData.keep = true; scene.add(yard);
+    if (P.shopDivider) closeRearServiceBay(bay, hd);
   } else box(P.w, P.wallH, 0.3, wm, cx, P.wallH / 2, -hd - 0.15);
   // framväggen har en öppning för ytterdörren (Next 8: dörren leder ut till potatisfältet)
   const dx = left + 7, dl = dx - 1 - left, dr = right - (dx + 1);
@@ -139,10 +169,16 @@ export function buildPremises() {
     const strip = (a, b) => box(b - a, P.wallH, 0.3, wm, (a + b) / 2, P.wallH / 2, hd + 0.15);
     strip(dx + 1, lo); strip(hi, right);
     box(2 * doorHalf, P.wallH - head, 0.3, wm, doorX, (P.wallH + head) / 2, hd + 0.15);
-    for (const x of [lo, hi]) box(0.10, head, 0.40, mat.wood, x, head / 2, hd + 0.15);
-    box(2 * doorHalf + 0.1, 0.10, 0.40, mat.wood, doorX, head, hd + 0.15);
-    // Dörren är för kunderna. Spelarens ytterdörr till fältet och dess kolliderare är oförändrade.
-    box(1.7, 0.07, 4.35, mat.wood, doorX, -0.038, hd + 2.15);
+    const trim = P.shopDivider ? M(0x315e4c, { roughness: 0.65 }) : mat.wood;
+    for (const x of [lo, hi]) box(0.10, head, 0.40, trim, x, head / 2, hd + 0.15);
+    box(2 * doorHalf + 0.1, 0.10, 0.40, trim, doorX, head, hd + 0.15);
+    // Kundentrén och hela väntgången ligger bakom disken. Fältdörren och spelarens kollision påverkas inte.
+    const porchDepth = P.shopDivider ? 5.85 : 4.35;
+    box(1.7, 0.07, porchDepth, mat.wood, doorX, -0.038, hd + porchDepth / 2);
+    if (P.shopDivider) {
+      const entrance = new THREE.Group(); entrance.name = 'Plan B · Customer entrance'; scene.add(entrance);
+      entranceSigns(entrance, 'CUSTOMER ENTRANCE', 2.15, doorX, 2.96, hd - 0.03, hd + 0.33, true, '#315e4c');
+    }
   } else box(dr, P.wallH, 0.3, wm, right - dr / 2, P.wallH / 2, hd + 0.15);
   box(2, P.wallH - 3, 0.3, wm, dx, 3 + (P.wallH - 3) / 2, hd + 0.15);
   box(0.3, P.wallH, P.d, wm2, left - 0.15, P.wallH / 2, 0);
@@ -469,6 +505,8 @@ function makeStation(line, k) {
     // Kassaskylten flyttar med disken utan att ändra linjens lastport eller bandkoordinater.
     const [x, y, z] = shopPoint(line, 0, 2.62, 0.55);
     s.sign.position.set(x - s.x, y, z - s.z); s.sign.rotation.y = shopYaw();
+    // Från gården syns entréskylten, inte stationsskyltens spegelvända baksida.
+    if (PLACE.shopDivider) s.sign.material.side = THREE.FrontSide;
   }
   g.add(s.sign);
   for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);

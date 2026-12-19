@@ -1,4 +1,4 @@
-// Kunder vid skjulet (Otto 2026-12-15, lanthandel 2026-12-16): folk kommer in genom lastporten, plockar påsar ur chipshyllan och betalar vid disken.
+// Kunder kommer in vid butiken, plockar påsar ur chipshyllan och betalar vid disken.
 // Bättre kvalitet ger tätare kunder (walkinGap), och nattetid kommer färre (walkinRush). Kön är bara körtid (line.cust), inte sparad;
 // köp och betalning går via act('walkinTake'/'walkinReturn') och kassan (act('work')) så att spelstatusen bara ändras i logic.js.
 import { scene } from './engine.js';
@@ -11,13 +11,13 @@ import { updateRegister } from './shop.js';
 import { toast } from './ui.js';
 
 // Platser i förhållande till (CRATE_X, linjens z). Otto 2026-12-16: kunden går först till chipshyllan och plockar
-// påsar, sedan till disken där spelaren tar betalt vid kassaapparaten. Kön står i gången från lastporten.
+// påsar, sedan till disken där spelaren tar betalt vid kassaapparaten. De äldre lokalerna använder lastporten.
 const SHELF_AT = [SHOP.shelf.dx, SHOP.shelf.dz - SHOP.shelf.d / 2 - 0.3];
 const PAY_AT = [SHOP.counter.dx + 0.15, SHOP.counter.dz - SHOP.counter.d / 2 - 0.3];
 const SPOTS = [[-0.3, -0.75], [-0.35, -1.55], [-0.35, -2.35], [-0.35, -3.15], [-0.35, -3.95], [-0.35, -4.75]];
 const SPAWN = [-0.35, -7.8], EXIT_X = -1.0;
-// I skjulet går lastporten rakt bakom disken. I andra lokaler dyker kunderna upp och försvinner i kön.
-const viaBay = (line) => PLACE.loadingBay && line.i === 0;
+// Framväggens kunddörr är frikopplad från lastporten. I större lokaler kan kön sakna ytterdörr.
+const streetEntry = (line) => line.i === 0 && !!(PLACE.salesWall || PLACE.loadingBay);
 function spotsOf(line) {
   if (PLACE.salesWall) {
     return Array.from({ length: WALKIN.queue }, (_, n) => ({
@@ -25,7 +25,7 @@ function spotsOf(line) {
     }));
   }
   const wall = -PLACE.d / 2 + 0.5;
-  return SPOTS.filter(([, dz]) => viaBay(line) || line.z + dz > wall).slice(0, WALKIN.queue).map(p => world(line, p));
+  return SPOTS.filter(([, dz]) => streetEntry(line) || line.z + dz > wall).slice(0, WALKIN.queue).map(p => world(line, p));
 }
 const state = (line) => line.cust || (line.cust = { list: [], next: 8 + Math.random() * 8 });
 const world = (line, p) => ({ x: CRATE_X + p[0], z: line.z + p[1] });
@@ -38,9 +38,9 @@ const entrance = (line) => PLACE.salesWall ? { x: PLACE.salesWall.doorX, z: PLAC
 const threshold = () => ({ x: PLACE.salesWall.doorX, z: PLACE.d / 2 - 0.57 });
 
 function spawn(line) {
-  const f = buildCustomer(), sp = viaBay(line) ? entrance(line) : spotsOf(line).at(-1);
+  const f = buildCustomer(), sp = streetEntry(line) ? entrance(line) : spotsOf(line).at(-1);
   f.g.position.set(sp.x, 0, sp.z);
-  if (!viaBay(line)) f.g.scale.setScalar(0.01);
+  if (!streetEntry(line)) f.g.scale.setScalar(0.01);
   scene.add(f.g);
   const want = WALKIN.want[0] + Math.floor(Math.random() * (WALKIN.want[1] - WALKIN.want[0] + 1));
   state(line).list.push({ ...f, x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
@@ -79,7 +79,7 @@ function leave(line, c, bought) {
     c.path = c.z < PLACE.d / 2 ? [[door.x, door.z], [end.x, end.z]] : [[end.x, end.z]];
   } else {
     const lane = world(line, [EXIT_X, 0]).x;
-    c.path = viaBay(line) ? [[lane, Math.max(c.z, world(line, [0, 0.1]).z)], [lane, end.z]] : [[c.x, c.z - 1]];
+    c.path = streetEntry(line) ? [[lane, Math.max(c.z, world(line, [0, 0.1]).z)], [lane, end.z]] : [[c.x, c.z - 1]];
   }
 }
 
@@ -102,12 +102,12 @@ export function updateCustomers(line, dt) {
   let k = 0;
   for (const c of S.list) {
     c.ph += dt * (c.moving ? 9 : 0);
-    if (!viaBay(line) && c.mode !== 'out' && c.g.scale.x < c.s) c.g.scale.setScalar(Math.min(c.s, c.g.scale.x + dt * 2));
+    if (!streetEntry(line) && c.mode !== 'out' && c.g.scale.x < c.s) c.g.scale.setScalar(Math.min(c.s, c.g.scale.x + dt * 2));
     c.reach = Math.max(0, c.reach - dt * 2.5);
     if (c.mode === 'out') {
       const [tx, tz] = c.path[0];
       if (walk(c, tx, tz, dt)) c.path.shift();
-      if (!viaBay(line)) c.g.scale.setScalar(Math.max(0.01, c.s * (c.path.length ? 1 : 0)));
+      if (!streetEntry(line)) c.g.scale.setScalar(Math.max(0.01, c.s * (c.path.length ? 1 : 0)));
       if (!c.path.length) c.gone = true;
     } else if (c.mode === 'in') {
       const sp = spots[Math.min(k, spots.length - 1)];

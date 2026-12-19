@@ -145,15 +145,18 @@ export const SHED_EXPANSION = {
 // Den gamla 34×9-lokalen finns kvar för redan sparade fabriker. Nybyggt behåller sina koordinater vid utbyggnad.
 const starterShed = {
   name: 'Wooden shed', style: 'wood', next: SHED_EXPANSION.to, folded: true,
-  w: 19, d: 15, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  lineZ: [-4.8], lineCost: [0],
-  stationX: [-6.6, -3.2, 0.3, -6.6, -6.6, -6.6, 5.3],
-  stationZ: [-4.8, -4.8, -4.8, -1.55, 1.0, 3.55, -4.8],
+  w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
+  layoutVersion: 2, previousFootprint: { w: 19, d: 15 },
+  lineZ: [-4.35], lineCost: [0],
+  // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
+  stationX: [-7.95, -7.95, -7.95, -4.4, -0.5, 3.4, 4.75],
+  stationZ: [3.65, -0.35, -4.35, -6.05, -6.05, -6.05, -4.35],
+  stationTurn: [true, true, true, false, false, false, false],
   entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: true,
   office: { x: 4.85, z: 4.65 }, start: { x: 2.4, z: 4.7, yaw: Math.PI / 2 },
   store: { positions: [
-    { x: -0.15, z: 6.55, front: true }, { x: -4.65, z: 6.55, front: true }, { x: 7.85, z: 6.55, front: true },
-    { x: -8.05, z: -6.55, front: false }, { x: -5.7, z: -6.55, front: false }, { x: -3.35, z: -6.55, front: false },
+    { x: -4.65, z: 5.85, front: true }, { x: -0.15, z: 5.85, front: true }, { x: 7.1, z: 5.85, front: true },
+    { x: 7.1, z: 0.30, front: true }, { x: 7.1, z: 2.12, front: true }, { x: 7.1, z: 3.98, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -2.5,
   bagShelfZ: 5.55, rent: 25, slots: 6, price: 0,
@@ -161,8 +164,9 @@ const starterShed = {
 export const PREMISES = {
   starter: starterShed,
   starter_extended: {
-    ...starterShed, name: 'Extended wooden shed', next: 'workshop', w: 27,
-    opening: { x: 9.5, half: 6.25, top: 3.95 },
+    ...starterShed, name: 'Extended wooden shed', next: 'workshop', w: starterShed.w + 8,
+    previousFootprint: { w: 27, d: 15 },
+    opening: { x: starterShed.x0 + starterShed.w, half: starterShed.d / 2 - 1.25, top: 3.95 },
     price: SHED_EXPANSION.price, d1: 'Open the end wall and extend the same room. Makes space for a used slicer.',
   },
   shed: {

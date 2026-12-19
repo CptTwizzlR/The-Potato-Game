@@ -1,3 +1,4 @@
+import { stationPoint, stationYaw } from './station-space.js';
 import { CHECK_IN, CHECK_OUT, BAG_OUT, BAG_SLOT_X, BAG_SLOT_Z, bagInputSlot } from './handstations.js';
 // Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
 // Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
@@ -29,7 +30,7 @@ function bowl(rt, rb, h, color, x, y, z, p) {
 
 const ease = (dt, k) => 1 - Math.exp(-k * dt);
 const tmpV = new THREE.Vector3();
-const world = (s, x, y, z) => tmpV.set(s.x + x, y, s.z + z);
+const world = (s, x, y, z) => tmpV.set(...stationPoint(s, x, y, z));
 
 // ---------- bygg ----------
 
@@ -75,10 +76,10 @@ const toolZ = (id, i) => (id === 'skal' || id === 'krydd' ? DRUM.z + Math.sin(i 
 export const leverLanes = (lv = 0) => TOOLS.skiv.up[lv - 1]?.batch || TOOLS.skiv.batch;
 const PRESS_Z = 1.05, PRESS_Y = 1.235, PAN_Y = 0.946, LANE_GAP = 0.235;
 export const leverLaneX = (i, n) => (i - (n - 1) / 2) * LANE_GAP;
-export const leverExit = (s, i) => [s.x + leverLaneX(i, leverLanes(s.data.tool?.lv)), PRESS_Y - 0.08, s.z + PRESS_Z];
+export const leverExit = (s, i) => stationPoint(s, leverLaneX(i, leverLanes(s.data.tool?.lv)), PRESS_Y - 0.08, PRESS_Z);
 export const leverPan = (s, i) => {
   const n = leverLanes(s.data.tool?.lv);
-  return [s.x + leverLaneX(i % n, n), PAN_Y + Math.floor(i / n) * 0.045, s.z + PRESS_Z + 0.03];
+  return stationPoint(s, leverLaneX(i % n, n), PAN_Y + Math.floor(i / n) * 0.045, PRESS_Z + 0.03);
 };
 export const toolSlot = (id, i, lv = 0) => {
   if (id === 'skiv') return [leverLaneX(i, leverLanes(lv)), PRESS_Y + 0.01, PRESS_Z];
@@ -494,7 +495,7 @@ function animateHandTool(s, H, dt) {
     H.grid.position.y = PRESS_Y + 0.05 + (0.19 - H.a) / 0.74 * 0.24;
     if (s.busy) items.forEach((it, i) => {
       const v = toolSlot(id, i, lv);
-      it.g.position.set(s.x + v[0], v[1], s.z + v[2]);
+      it.g.position.set(...stationPoint(s, ...v));
     });
     for (const it of s.ready ? [s.ready, ...s.rdy] : []) {
       const f = it.sliceFall; if (!f?.to) continue;
@@ -502,10 +503,10 @@ function animateHandTool(s, H, dt) {
       const t = Math.max(0, f.t - 0.09);
       const u = Math.min(1, t / 0.33), pan = f.pan, a = f.from, dest = f.to;
       const v = Math.min(1, Math.max(0, (t - 0.33) / 0.23));
-      const pos = u < 1 ? [a[0], a[1] + (pan[1] - a[1]) * u * u, a[2] + (pan[2] - a[2]) * u]
+      const pos = u < 1 ? [a[0] + (pan[0] - a[0]) * u, a[1] + (pan[1] - a[1]) * u * u, a[2] + (pan[2] - a[2]) * u]
         : [pan[0] + (dest[0] - pan[0]) * v, pan[1] + (dest[1] - pan[1]) * v, pan[2] + (dest[2] - pan[2]) * v];
       it.g.position.set(...pos); it.g.visible = f.t >= 0.09;
-      it.g.rotation.set(u < 1 ? Math.sin(u * Math.PI) * 0.65 : 0, Math.PI / 2, 0);
+      it.g.rotation.set(u < 1 ? Math.sin(u * Math.PI) * 0.65 : 0, stationYaw(s) + Math.PI / 2, 0);
       if (v === 1 || (u === 1 && pan.every((p, i) => Math.abs(p - dest[i]) < 0.001))) delete it.sliceFall;
     }
   } else if (H.kind === 'sealer') {
@@ -514,7 +515,7 @@ function animateHandTool(s, H, dt) {
     H.a += ((down ? 0 : -0.6) - H.a) * ease(dt, down ? 30 : 8);
     for (const bar of H.bars) bar.rotation.x = H.a;
     H.disp.material.emissiveIntensity = s.busy ? 0.9 : 0.4;
-    if (s.busy) items.forEach((it, i) => { const v = toolSlot(id, i); it.g.position.set(s.x + v[0], v[1], s.z + v[2]); });
+    if (s.busy) items.forEach((it, i) => { const v = toolSlot(id, i); it.g.position.set(...stationPoint(s, ...v)); });
     if (down && s.cr !== H.last) { H.last = s.cr; const w = world(s, -0.4, 1.0, 1.05); emit(w.x, w.y, w.z, pm.steam, 2, { s: 0.05, v: 0.2, vy: 0.6, life: 0.5, size: 0.05 }); }
   }
 }
@@ -682,7 +683,7 @@ function animateInspect(s, dt) {
   // kasserade potatisar flyger i en båge ned i hinken
   for (let i = s.toss.length - 1; i >= 0; i--) {
     const f = s.toss[i]; f.t += dt / 0.55;
-    const k = Math.min(1, f.t), x0 = s.x, z0 = s.z + 1.05, x1 = s.x - 1.05, z1 = s.z + 1.65;
+    const k = Math.min(1, f.t), [x0, , z0] = stationPoint(s, 0, 0, 1.05), [x1, , z1] = stationPoint(s, -1.05, 0, 1.65);
     f.it.g.position.set(x0 + (x1 - x0) * k, 0.975 + Math.sin(k * Math.PI) * 0.45 - k * 0.8, z0 + (z1 - z0) * k);
     f.it.g.rotation.x += dt * 8;
     if (k >= 1) { scene.remove(f.it.g); s.toss.splice(i, 1); }

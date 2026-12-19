@@ -1,3 +1,4 @@
+import { stationPoint } from './station-space.js';
 // Spelarfiguren, rörelse och kameralägen (förstaperson, tredjeperson, dokumentär).
 import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
@@ -144,7 +145,12 @@ sliceOutline.rotation.x = -Math.PI / 2; sliceOutline.renderOrder = 4;
 putRing.add(sliceOutline);
 putRing.name = "Interaction aim ring"; putRing.visible = false; scene.add(putRing);
 // punkten man ska titta på för att använda en station: bordet, packbordet eller lasthyllan
-const workPoint = (s) => s.bagShelf ? [s.x, s.sz + 0.85] : s.pack ? [s.x, s.sz - 1.4] : [s.x, s.z + 1.05];
+function workPoint(s) {
+  if (s.bagShelf) return [s.x, s.sz + 0.85];
+  if (s.pack) return [s.x, s.sz - 1.4];
+  const [x, , z] = stationPoint(s, 0, 0, 1.05);
+  return [x, z];
+}
 // tittar spelaren mot bordet? Förstaperson: kamerans riktning, tredjeperson: hållet figuren är vänd åt
 function facing(s) {
   const [wx, wz] = workPoint(s);
@@ -227,10 +233,11 @@ function aimBench(s) {
       const along = dx * fx + dz * fz;
       if (along <= 0) continue;
       off = Math.abs(dx * fz - dz * fx);
-      if (off > Math.min(0.4, a.w / 2 + 0.11)) continue;
+      const width = s.turn ? Math.abs(fz) * a.w + Math.abs(fx) * a.d : a.w;
+      if (off > Math.min(0.4, width / 2 + 0.11)) continue;
       // Brickan under pressen ligger nästan på samma siktlinje i tredjeperson.
       // Luta blicken ned för brickan; annars väljs pressen.
-      if (a.part === 'out' && Math.abs(x - s.x) < (s.k === 1 && !s.data.sout ? 0.22 : 0.1)) off += P.pitch < -0.50 ? -0.04 : 0.17;
+      if (a.part === 'out' && (s.turn ? Math.abs(z - s.z) : Math.abs(x - s.x)) < (s.k === 1 && !s.data.sout ? 0.22 : 0.1)) off += P.pitch < -0.50 ? -0.04 : 0.17;
     }
     const value = off + d * 0.035;
     if (value < score) { score = value; best = { part: a.part, d }; }
@@ -421,7 +428,7 @@ export function updateCamera(dt) {
     tour.t += dt;
     if (tour.t > 8) { tour.t = 0; tour.i = (tour.i + 1) % 7; }
     const s = lines[0].st[tour.i], k = tour.t / 8, c = shots[tour.i % 3];
-    cam.position.set(s.x + c[0] + (c[3] - c[0]) * k, c[1] + (c[4] - c[1]) * k, s.z + c[2] + (c[5] - c[2]) * k);
+    cam.position.set(...stationPoint(s, c[0] + (c[3] - c[0]) * k, c[1] + (c[4] - c[1]) * k, c[2] + (c[5] - c[2]) * k));
     cam.lookAt(s.x, 1.8, s.z);
     document.getElementById('capH').textContent = `${tour.i + 1}. ${s.d.name}`;
     document.getElementById('capP').textContent = s.d.info;

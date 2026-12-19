@@ -1,3 +1,4 @@
+import { stationPoint as xyz, stationArea, stationYaw } from './station-space.js';
 // Modeller och animationer för manuell skalning. Måtten delas med siktet och varornas placering.
 import * as THREE from 'three';
 import { M, mat, box, cyl } from './engine.js';
@@ -12,8 +13,7 @@ const HAND_RESULTS = [[0, 0.115], [-0.112, -0.112], [0.112, -0.112]];
 const SMALL = { n: TOOLS.skal.batch, r: 0.29, orbit: 0.14, w: 0.28, d: 0.68, cols: 1 };
 const LARGE = { n: TOOLS.skal.up[0].batch, r: 0.375, orbit: 0.244, w: 0.46, d: 0.68, cols: 2 };
 const spec = (s) => s.data.tool?.lv ? LARGE : SMALL;
-const xyz = (s, x, y, z) => [s.x + x, y, s.z + z];
-const area = (s, part, p, w = p.w, d = p.d) => ({ part, xyz: xyz(s, p.x, p.y, p.z), w, d });
+const area = (s, part, p, w = p.w, d = p.d) => stationArea(s, part, { ...p, w, d });
 
 export function peelerWorkArea(s) {
   const d = spec(s).r * 1.82;
@@ -194,7 +194,7 @@ export function animateCrankPeeler(s, h, dt) {
     const a = h.ang * 0.36;
     const bob = stepping ? Math.abs(Math.sin(h.ang * 1.5 + i * 0.8)) * 0.054 : 0;
     it.g.position.set(...slot(s, i, a, bob));
-    it.g.rotation.y = a + i;
+    it.g.rotation.y = stationYaw(s) + a + i;
     const m = it.g.children[0];
     if (m && stepping) { m.rotation.x += dt * 6; m.rotation.z += dt * (i % 2 ? 3 : -3); }
   });
@@ -204,7 +204,7 @@ export function animateCrankPeeler(s, h, dt) {
   h.transfer.visible = !!s.data.sout;
   h.catcher.visible = !s.data.sout;
   for (const it of result) roll(s, it, dt);
-  if (turn !== h.last && stepping) emit(s.x + DRUM.x, DRUM.rim, s.z + DRUM.z, pm.peel, 2, {
+  if (turn !== h.last && stepping) emit(...xyz(s, DRUM.x, DRUM.rim, DRUM.z), pm.peel, 2, {
     s: 0.05, v: 0.3, vy: 0.6, g: 9, life: 0.4, size: 0.03,
   });
   h.last = turn;

@@ -1,3 +1,4 @@
+import { stationPoint, stationArea, stationYaw } from './station-space.js';
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
@@ -7,6 +8,7 @@ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation } from './world.js';
 import { setTier } from './machines.js';
+import { COL } from './collision.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
 import { buildSpiceRacks, buildAnnex, markJarTaken } from './storeroom.js';
@@ -281,9 +283,9 @@ export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' &
 export function surfSpot(s, side, i) {
   const S = SURFACES[side < 0 ? 'in' : 'out'][surfLv(s, side < 0 ? 'in' : 'out')], w = S.w || 0.5, d = S.d || 0.4;
   const cols = Math.max(1, Math.floor((w - 0.04) / 0.15)), cx = side * (0.78 + w / 2);
-  return [s.x + cx - w / 2 + 0.09 + (i % cols) * 0.15, 0.93 + Math.floor(i / (cols * Math.max(1, Math.floor((d - 0.04) / 0.15)))) * 0.1, s.z + 1.05 - d / 2 + 0.09 + (Math.floor(i / cols) % Math.max(1, Math.floor((d - 0.04) / 0.15))) * 0.15];
+  return stationPoint(s, cx - w / 2 + 0.09 + (i % cols) * 0.15, 0.93 + Math.floor(i / (cols * Math.max(1, Math.floor((d - 0.04) / 0.15)))) * 0.1, 1.05 - d / 2 + 0.09 + (Math.floor(i / cols) % Math.max(1, Math.floor((d - 0.04) / 0.15))) * 0.15);
 }
-function layoutPin(s) { (s.pin || []).forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, i * 1.3, 0); const p = surfSpot(s, -1, i); it.g.position.set(p[0], p[1], p[2]); }); }
+function layoutPin(s) { (s.pin || []).forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, stationYaw(s) + i * 1.3, 0); const p = surfSpot(s, -1, i); it.g.position.set(p[0], p[1], p[2]); }); }
 
 // ---------- hyllor och bärande ----------
 // Varorna på en hylla läggs i ett litet rutnät.
@@ -511,17 +513,16 @@ const pctList = (its) => its.map((it) => `${itemPct(it)} %`).join(', ');
 // håll E för att bearbeta den, Q tar upp den färdiga varan. Vid maskiner används IN- och OUT-borden.
 const unchecked = (it) => it.stage === 0 && !it.ok;
 // Okontrollerade potatisar som lagts tillbaka ligger till vänster på kontrollbordet.
-const gridSpot = (s, t, i, cols, rows, dx, dz) => [
-  s.x + t.x + (i % cols - (cols - 1) / 2) * dx,
-  t.y,
-  s.z + t.z + (Math.floor(i / cols) - (rows - 1) / 2) * dz,
-];
+const gridSpot = (s, t, i, cols, rows, dx, dz) => stationPoint(s,
+  t.x + (i % cols - (cols - 1) / 2) * dx, t.y,
+  t.z + (Math.floor(i / cols) - (rows - 1) / 2) * dz,
+);
 const backSpot = (s, i) => {
   if (i >= INSPECT.bench && surfLv(s, 'in')) return surfSpot(s, -1, i - INSPECT.bench);
   return aimedChecking(s) ? gridSpot(s, CHECK_IN, i, 3, 4, 0.136, 0.104)
-    : [s.x - 0.62 + (i % 3) * 0.13, 0.93, s.z + 0.95 + Math.floor(i / 3) * 0.14];
+    : stationPoint(s, -0.62 + (i % 3) * 0.13, 0.93, 0.95 + Math.floor(i / 3) * 0.14);
 };
-function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, 0, 0); const p = backSpot(s, i); it.g.position.set(p[0], p[1], p[2]); }); }
+function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0); const p = backSpot(s, i); it.g.position.set(p[0], p[1], p[2]); }); }
 const manualStation = (s) => s && s.k !== undefined && !isAuto(s) && !hasBelt(s.line);
 function dropNear(it, x, z) {
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
@@ -549,6 +550,7 @@ function itemFrom(o) {
 let restored = false; // innan restoreWorld har körts finns inget i scenen att spara
 beforeSave.push(() => {
   if (!restored) return;
+  if (PLACE.layoutVersion) G.shedLayoutVersion = PLACE.layoutVersion;
   const p = G.players[session.pid] || (G.players[session.pid] = { cls: null });
   if (session.started) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
   p.carry = session.carry.map(itemRec);
@@ -586,7 +588,7 @@ function restoreLine(rec, made) {
     for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
     if (s.busy || s.cur) { s.t = o.t || 0; s.prog = o.prog || 0; s.frying = false; }
     if (s.busy && isAuto(s)) for (const it of [s.busy, ...s.more]) it.g.visible = false; // inne i maskinen
-    if (s.cur) { s.cur.g.visible = true; s.cur.g.position.set(s.x, 0.975, s.z + 1.05); } // på vågen
+    if (s.cur) { s.cur.g.visible = true; s.cur.g.rotation.y = stationYaw(s); s.cur.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z)); } // på vågen
     layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
     if (!(s.busy && isAuto(s))) layoutBench(s); else if (s.ready) { const b = s.busy; s.busy = null; layoutBench(s); s.busy = b; }
   });
@@ -598,17 +600,43 @@ function restoreLine(rec, made) {
   }
 }
 
+// En gammal, större startlokal kan ha golvpositioner där det nu står en vägg eller bänk.
+// Justera bara otillgängliga positioner inne i den gamla lokalen. Fältet och förrådsrummet lämnas i fred.
+function oldShedPosition(x, z, radius) {
+  const prior = PLACE.previousFootprint, left = PLACE.x0;
+  if (!prior || G.shedLayoutVersion === PLACE.layoutVersion ||
+    x < left || x > left + prior.w || Math.abs(z) > prior.d / 2) return { x, z };
+  const border = radius + 0.01;
+  const bound = (x, z) => ({
+    x: Math.max(left + border, Math.min(left + PLACE.w - border, x)),
+    z: Math.max(-PLACE.d / 2 + border, Math.min(PLACE.d / 2 - border, z)),
+  });
+  const free = (p) => COL.every(([x0, x1, z0, z1]) => Math.hypot(
+    p.x - Math.max(x0, Math.min(x1, p.x)), p.z - Math.max(z0, Math.min(z1, p.z)),
+  ) > radius);
+  const p = bound(x, z);
+  if (free(p)) return p;
+  for (let r = 0.15; r <= 3; r += 0.15) for (let i = 0; i < 24; i++) {
+    const angle = i * Math.PI / 12, q = bound(p.x + r * Math.cos(angle), p.z + r * Math.sin(angle));
+    if (free(q)) return q;
+  }
+  return { x: PLACE.start.x, z: PLACE.start.z };
+}
+
 // Körs en gång när scenen är byggd: lägger tillbaka det som sparades.
 export function restoreWorld() {
   if (restored) return;
   restored = true;
   const p = G.players[session.pid] || {}, here = !p.at || p.at.prem === G.premises;
-  if (p.at && here) Object.assign(P, { x: p.at.x, z: p.at.z, yaw: p.at.yaw, pitch: p.at.pitch });
+  if (p.at && here) Object.assign(P, oldShedPosition(p.at.x, p.at.z, 0.4), { yaw: p.at.yaw, pitch: p.at.pitch });
   const made = [];
   for (const o of p.carry || []) { const it = itemFrom(o); it.g.visible = false; session.carry.push(it); made.push(it); }
   (G.floor || []).forEach((o, i) => {
     const it = itemFrom(o);
-    if (here) { it.g.visible = true; it.g.position.set(o.x, 0.12, o.z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it); }
+    if (here) {
+      const { x, z } = oldShedPosition(o.x, o.z, 0.12);
+      it.g.visible = true; it.g.position.set(x, 0.12, z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it);
+    }
     else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
     made.push(it);
   });
@@ -695,7 +723,7 @@ export const aimedBench = (s) => !!s?.pack || aimedPeeling(s) || aimedSlicing(s)
 export const aimedWork = (part) => part === 'work' || part === 'cutter';
 const aimSurface = (s, side) => {
   const shape = SURFACES[side][surfLv(s, side)], w = shape.w || 0.5;
-  return { part: side, xyz: [s.x + (side === 'in' ? -1 : 1) * (0.78 + w / 2), 0.94, s.z + 1.05], w, d: shape.d || 0.4 };
+  return stationArea(s, side, { x: (side === 'in' ? -1 : 1) * (0.78 + w / 2), y: 0.94, z: 1.05, w, d: shape.d || 0.4 });
 };
 export function sliceAreas(s) {
   if (!aimedSlicing(s)) return [];
@@ -705,11 +733,11 @@ export function sliceAreas(s) {
     { part: 'cutter', xyz: [s.x, BELT_Y + 0.35, s.z], w: 1.2, d: 0.75 },
   ];
   const hand = crankTool(s);
-  const a = [{ part: 'cutter', xyz: hand ? [s.x, benchSpot(s)[1], s.z + 1.05] : benchSpot(s), w: hand ? toolBatch(s) * 0.235 : 0.46, d: 0.28 }];
+  const a = [stationArea(s, 'cutter', { x: hand ? 0 : -0.12, y: benchSpot(s)[1], z: 1.05, w: hand ? toolBatch(s) * 0.235 : 0.46, d: 0.28 })];
   if (inCap(s)) a.push(aimSurface(s, 'in'));
   if (surfLv(s, 'out')) a.push(aimSurface(s, 'out'));
-  else if (hand) a.push({ part: 'out', xyz: [s.x, leverPan(s, 0)[1], s.z + 1.29], w: toolBatch(s) * 0.235, d: 0.18 });
-  else a.push({ part: 'out', xyz: [s.x + 0.45, 0.975, s.z + 1.12], w: 0.33, d: 0.3 });
+  else if (hand) a.push(stationArea(s, 'out', { x: 0, y: leverPan(s, 0)[1], z: 1.29, w: toolBatch(s) * 0.235, d: 0.18 }));
+  else a.push(stationArea(s, 'out', { x: 0.45, y: 0.975, z: 1.12, w: 0.33, d: 0.3 }));
   return a;
 }
 export function benchAimAreas(s) {
@@ -749,7 +777,6 @@ function loadAimedSlot(s, it) {
   if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
 }
 // Kontrollvåg, påsbord och kassa: skilda arbets- och läggytor utan att ändra innehåll eller tider.
-const stationArea = (s, part, t) => ({ part, xyz: [s.x + t.x, t.y, s.z + t.z], w: t.w, d: t.d });
 export const aimedChecking = (s) => !!s && s.k === 0 && s.d.id === 'in' && manualStation(s);
 export const aimedBagging = (s) => !!s && s.k === 5 && s.d.id === 'pase' && manualStation(s);
 export const aimedShop = (s) => !!s && s.k === 6 && (productOf(s.line.i) === 'chips' || (!hasBelt(s.line) && !isAuto(s)));
@@ -1302,11 +1329,12 @@ function applyOrders(due) {
       if (PLACE.opening && s.k === 2 && !s.data.tier) {
         const input = [s.busy, ...s.more, ...s.pin].filter(Boolean);
         const output = [s.ready, ...s.rdy].filter(Boolean);
-        const old = { x: s.x, z: s.z };
+        const old = { x: s.x, z: s.z, turn: s.turn };
         s.busy = s.ready = null; s.more = []; s.pin = []; s.rdy = []; s.prog = 0;
         s.inQ = input.splice(0, TRAY_CAP); s.out = output.splice(0, TRAY_CAP);
         for (const [i, it] of [...input, ...output].entries()) {
-          it.inside = false; dropNear(it, old.x + (i % 5) * 0.25 - 0.5, old.z + 1.65 + Math.floor(i / 5) * 0.26);
+          it.inside = false; const [x, , z] = stationPoint(old, (i % 5) * 0.25 - 0.5, 0, 1.65 + Math.floor(i / 5) * 0.26);
+          dropNear(it, x, z);
         }
         placeStation(s, o.tier); layoutIn(s); layoutOut(s);
       }
@@ -1850,10 +1878,10 @@ function layoutSlicerOutputs(s) {
   if (!s.ready) return;
   [s.ready, ...s.rdy].forEach((it, i) => {
     const plate = surfLv(s, 'out');
-    const p = plate ? surfSpot(s, 1, i) : crankTool(s) ? leverPan(s, i) : [s.x + 0.42, 0.975 + i * 0.085, s.z + 1.12];
+    const p = plate ? surfSpot(s, 1, i) : crankTool(s) ? leverPan(s, i) : stationPoint(s, 0.42, 0.975 + i * 0.085, 1.12);
     if (it.sliceFall) { it.sliceFall.to = p; return; }
     it.g.visible = true;
-    it.g.rotation.set(0, plate ? i * 1.1 : Math.PI / 2, 0);
+    it.g.rotation.set(0, stationYaw(s) + (plate ? i * 1.1 : Math.PI / 2), 0);
     it.g.position.set(...p);
   });
 }
@@ -1873,7 +1901,7 @@ function layoutPeelerOutputs(s) {
     const p = peelerOutputSpot(s, i);
     if (it.peelRoll) { it.peelRoll.to = p; return; }
     it.g.visible = true;
-    it.g.rotation.set(0, i * 1.1, 0);
+    it.g.rotation.set(0, stationYaw(s) + i * 1.1, 0);
     it.g.position.set(...p);
   });
 }
@@ -1958,16 +1986,16 @@ function finishBatch(s, held = false) {
 // bra läggs på brickan med lite bättre kvalitet. Q tar de kontrollerade, eller en okontrollerad ur lagret.
 export function layoutInsp(s) {
   s.insp.forEach((it, i) => {
-    it.g.visible = true; it.g.rotation.set(0, i * 1.7, 0);
+    it.g.visible = true; it.g.rotation.set(0, stationYaw(s) + i * 1.7, 0);
     if (i >= INSPECT.tray && surfLv(s, 'out')) { const p = surfSpot(s, 1, i - INSPECT.tray); it.g.position.set(p[0], p[1], p[2]); return; } // på OUT-plåten
     if (aimedChecking(s)) it.g.position.set(...gridSpot(s, CHECK_OUT, i, 3, 2, 0.125, 0.155));
-    else it.g.position.set(s.x + 0.36 + (i % 3) * 0.1, 0.9, s.z + 0.97 + Math.floor(i / 3) * 0.13);
+    else it.g.position.set(...stationPoint(s, 0.36 + (i % 3) * 0.1, 0.9, 0.97 + Math.floor(i / 3) * 0.13));
   });
 }
 function startInspection(s, it) {
   it.inside = true; it.w = it.w || Math.round(140 + Math.random() * 160); // gram, visas på vågen
-  it.g.visible = true; it.g.rotation.set(0, 0, 0);
-  it.g.position.set(s.x + CHECK_SCALE.x, CHECK_SCALE.y, s.z + CHECK_SCALE.z);
+  it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
+  it.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z));
   s.cur = it; s.prog = 0;
 }
 function inspect(s, dt) {

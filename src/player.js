@@ -3,6 +3,7 @@ import { stationPoint } from './station-space.js';
 import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide } from './collision.js';
+import { shopPoint } from './shop-space.js';
 import { session, G } from './state.js';
 import { ROOM_LEFT, ROOM_RIGHT, OFFICE, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
 import { lines } from './world.js';
@@ -428,8 +429,14 @@ export function updateCamera(dt) {
     tour.t += dt;
     if (tour.t > 8) { tour.t = 0; tour.i = (tour.i + 1) % 7; }
     const s = lines[0].st[tour.i], k = tour.t / 8, c = shots[tour.i % 3];
-    cam.position.set(...stationPoint(s, c[0] + (c[3] - c[0]) * k, c[1] + (c[4] - c[1]) * k, c[2] + (c[5] - c[2]) * k));
-    cam.lookAt(s.x, 1.8, s.z);
+    const shot = [c[0] + (c[3] - c[0]) * k, c[1] + (c[4] - c[1]) * k, c[2] + (c[5] - c[2]) * k];
+    if (s.k === 6 && PLACE.salesWall) {
+      cam.position.set(...shopPoint(s.line, ...shot));
+      cam.lookAt(...shopPoint(s.line, 0, 1.35, 0.95));
+    } else {
+      cam.position.set(...stationPoint(s, ...shot));
+      cam.lookAt(s.x, 1.8, s.z);
+    }
     document.getElementById('capH').textContent = `${tour.i + 1}. ${s.d.name}`;
     document.getElementById('capP').textContent = s.d.info;
   }

@@ -90,7 +90,7 @@ export const WALKIN = {
   ring: 0.7, // sekunder man håller E vid kassan
   payPatience: 90, // sekunder kunden väntar vid disken innan den lägger tillbaka påsarna och går
 };
-// Säljdisken och chipshyllan vid linjens slut, i förhållande till (CRATE_X, linjens z). Spelaren står på +z-sidan,
+// Säljdisken och chipshyllan i butiksytans lokala koordinater. Spelaren står på den lokala +z-sidan,
 // kunderna på -z-sidan. Hyllan har 3 plan med 2 rader om 5 påsar = CRATE_SIZE.
 export const SHOP = {
   counter: { dx: 0, dz: 0.95, w: 2.0, d: 0.62, h: 1.0 },
@@ -146,20 +146,23 @@ export const SHED_EXPANSION = {
 const starterShed = {
   name: 'Wooden shed', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 2, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 3, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
-  stationX: [-7.95, -7.95, -7.95, -4.4, -0.5, 3.4, 4.75],
-  stationZ: [3.65, -0.35, -4.35, -6.05, -6.05, -6.05, -4.35],
+  stationX: [-7.95, -7.95, -7.95, -4.15, -0.35, 3.45, 4.75],
+  stationZ: [4.1, 0.4, -3.30, -6.50, -6.50, -6.50, -4.35],
   stationTurn: [true, true, true, false, false, false, false],
+  // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.
+  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 0.63 },
+  cartonTable: { x: 3.7, z: 0.40 },
   entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: true,
-  office: { x: 4.85, z: 4.65 }, start: { x: 2.4, z: 4.7, yaw: Math.PI / 2 },
+  office: { x: 4.85, z: 4.65 }, start: { x: 2.4, z: 2.2, yaw: Math.PI / 2 },
   store: { positions: [
-    { x: -4.65, z: 5.85, front: true }, { x: -0.15, z: 5.85, front: true }, { x: 7.1, z: 5.85, front: true },
+    { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -4.85, front: true }, { x: 7.1, z: 5.85, front: true },
     { x: 7.1, z: 0.30, front: true }, { x: 7.1, z: 2.12, front: true }, { x: 7.1, z: 3.98, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -2.5,
-  bagShelfZ: 5.55, rent: 25, slots: 6, price: 0,
+  bagShelf: { x: -1.05, z: 3.1 }, rent: 25, slots: 6, price: 0,
 };
 export const PREMISES = {
   starter: starterShed,
@@ -435,7 +438,8 @@ export const BELT_COST = 4000; // transportband för en linje, köps i maskinbut
 // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
 export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
 // Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
-export const bagShelfZ = (i) => (i === LINE_Z.length - 1 ? (PLACE.bagShelfZ ?? PLACE.d / 2 - 0.3) - LINE_Z[i] : BAG_SHELF.z);
+export const bagShelfX = PLACE.bagShelf?.x ?? CRATE_X + BAG_SHELF.dx;
+export const bagShelfZ = (i) => (i === LINE_Z.length - 1 ? (PLACE.bagShelf?.z ?? PLACE.d / 2 - 0.3) - LINE_Z[i] : BAG_SHELF.z);
 export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
 export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
 export const BILLS = {

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL, fitStationCol } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, entryOffset, SURFACES, BAG_SHELF, bagShelfZ, SHELF_W } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, entryOffset, SURFACES, bagShelfX, bagShelfZ, SHELF_W } from './config.js';
 import { setTier } from './machines.js';
 import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable, attachCartonLabel, cartonLabelMat } from './benchfx.js';
@@ -14,6 +14,7 @@ import { lineRecipe } from './recipes.js';
 import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
 import { buildShop } from './shop.js';
+import { shopPoint, shopYaw } from './shop-space.js';
 import { stationBounds, stationPoint, stationYaw } from './station-space.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
@@ -105,7 +106,16 @@ export function buildPremises() {
   // framväggen har en öppning för ytterdörren (Next 8: dörren leder ut till potatisfältet)
   const dx = left + 7, dl = dx - 1 - left, dr = right - (dx + 1);
   box(dl, P.wallH, 0.3, wm, left + dl / 2, P.wallH / 2, hd + 0.15);
-  box(dr, P.wallH, 0.3, wm, right - dr / 2, P.wallH / 2, hd + 0.15);
+  if (P.salesWall) {
+    const { doorX, doorHalf } = P.salesWall, lo = doorX - doorHalf, hi = doorX + doorHalf, head = 2.65;
+    const strip = (a, b) => box(b - a, P.wallH, 0.3, wm, (a + b) / 2, P.wallH / 2, hd + 0.15);
+    strip(dx + 1, lo); strip(hi, right);
+    box(2 * doorHalf, P.wallH - head, 0.3, wm, doorX, (P.wallH + head) / 2, hd + 0.15);
+    for (const x of [lo, hi]) box(0.10, head, 0.40, mat.wood, x, head / 2, hd + 0.15);
+    box(2 * doorHalf + 0.1, 0.10, 0.40, mat.wood, doorX, head, hd + 0.15);
+    // Dörren är för kunderna. Spelarens ytterdörr till fältet och dess kolliderare är oförändrade.
+    box(1.7, 0.07, 4.35, mat.wood, doorX, -0.038, hd + 2.15);
+  } else box(dr, P.wallH, 0.3, wm, right - dr / 2, P.wallH / 2, hd + 0.15);
   box(2, P.wallH - 3, 0.3, wm, dx, 3 + (P.wallH - 3) / 2, hd + 0.15);
   box(0.3, P.wallH, P.d, wm2, left - 0.15, P.wallH / 2, 0);
   box(0.3, P.wallH, P.d, wm2, right + 0.15, P.wallH / 2, 0);
@@ -148,7 +158,9 @@ export function buildPremises() {
     lights.set({ hemi: 0.1, sun: 0.15, exp: 1.05 }); // mest glödlampor, dagsljus och miljöljus inne
     const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
     const spots = STATION_X.map((x, k) => {
-      const [wx, , wz] = stationPoint({ x, z: P.stationZ?.[k] ?? P.lineZ[0], turn: P.stationTurn?.[k] }, 0, 0, 1.3);
+      const [wx, , wz] = k === 6 && P.salesWall
+        ? shopPoint({ z: P.lineZ[0] }, 0, 0, 1.3)
+        : stationPoint({ x, z: P.stationZ?.[k] ?? P.lineZ[0], turn: P.stationTurn?.[k] }, 0, 0, 1.3);
       return [wx, wz];
     }).concat([[OFFICE.x + 0.3, OFFICE.z + 0.6], [-4, hd - 1.6], [6, hd - 1.6]]);
     if (P.opening) spots.push([SHED_EXPANSION.usedSlicer.x, SHED_EXPANSION.usedSlicer.z]);
@@ -306,13 +318,14 @@ export function buildLine(i) {
   // Stationernas hinder räknas fram ur det som står där (fitStationCol), IN- och OUT-ytorna får egna i buildSurf.
   line.beltCol = [BELT_START - 0.1, BELT_END + 0.5, z - 0.45, z + 0.45];
 
-  // packbord för kartonger bredvid lådan (Next 7). Kartongerna i lagret staplas bredvid.
-  const px = CRATE_X + 2.6, cardboard = M(0xb8895a, { roughness: 1 });
-  box(1.4, 0.06, 0.9, mat.wood, px, 0.85, 2.0, g);
-  for (const a of [-0.62, 0.62]) for (const b of [1.62, 2.38]) box(0.06, 0.84, 0.06, mat.wood, px + a, 0.42, b, g);
-  buildPackTable(line, g, px - 0.3, 2.0, cardboard); // kartongen som viks och packas steg för steg (benchfx.js)
-  line.pack = { pack: true, line, sx: px, sz: line.z + 3.4, x: px };
-  line.cartonG = new THREE.Group(); line.cartonG.position.set(px + 1.1, 0, 0.9); g.add(line.cartonG);
+  // Packbord för kartonger (Next 7). Kartongerna i lagret staplas bredvid.
+  const px = PLACE.cartonTable?.x ?? CRATE_X + 2.6, pz = PLACE.cartonTable ? PLACE.cartonTable.z - z : 2;
+  const cardboard = M(0xb8895a, { roughness: 1 });
+  box(1.4, 0.06, 0.9, mat.wood, px, 0.85, pz, g);
+  for (const a of [-0.62, 0.62]) for (const b of [pz - 0.38, pz + 0.38]) box(0.06, 0.84, 0.06, mat.wood, px + a, 0.42, b, g);
+  buildPackTable(line, g, px - 0.3, pz, cardboard); // kartongen som viks och packas steg för steg (benchfx.js)
+  line.pack = { pack: true, line, sx: px, sz: z + pz + 1.4, x: px };
+  line.cartonG = new THREE.Group(); line.cartonG.position.set(px + 1.1, 0, pz - 1.1); g.add(line.cartonG);
   line.cartonMat = cardboard;
   // Skylt vid kartongstapeln (Otto): kartongerna säljs bara via kontorsdatorn.
   const sign = ctex(256, 112, (c, w, h) => {
@@ -322,14 +335,14 @@ export function buildLine(i) {
     c.fillStyle = '#555'; c.font = `500 19px ${FONT}`; c.fillText('Sales: Orders or Export', w / 2, 86);
   });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.28), new THREE.MeshBasicMaterial({ map: sign }));
-  sm.position.set(px + 1.4, 1.75, 1.62); g.add(sm);
-  box(0.66, 0.3, 0.02, mat.dark, px + 1.4, 1.75, 1.605, g);
-  box(0.04, 1.75, 0.04, mat.dark, px + 1.4, 0.875, 1.58, g);
-  addCollider(px - 0.75, px + 0.75, z + 1.5, z + 2.5);
-  g.add(ring(px, 3.4, 0.55));
+  sm.position.set(px + 1.4, 1.75, pz - 0.38); g.add(sm);
+  box(0.66, 0.3, 0.02, mat.dark, px + 1.4, 1.75, pz - 0.395, g);
+  box(0.04, 1.75, 0.04, mat.dark, px + 1.4, 0.875, pz - 0.42, g);
+  addCollider(px - 0.75, px + 0.75, z + pz - 0.5, z + pz + 0.5);
+  g.add(ring(px, pz + 1.4, 0.55));
 
   // lasthylla för färdiga påsar (Otto): två hyllplan i trä med en skylt, påsarna läggs ut i logic.js
-  const hx = CRATE_X + BAG_SHELF.dx, hz = bagShelfZ(i);
+  const hx = bagShelfX, hz = bagShelfZ(i);
   for (const y of [0.36, 0.92]) box(1.7, 0.04, 0.5, mat.wood, hx, y, hz, g);
   for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, hx + a, 0.725, hz + b, g);
   box(1.7, 0.6, 0.02, mat.wood, hx, 1.15, hz + 0.25, g);
@@ -380,7 +393,9 @@ export function placeStation(s, tier = s.data.tier) {
   s.x = bay?.x ?? STATION_X[k];
   s.z = bay?.z ?? PLACE.stationZ?.[k] ?? line.z;
   s.turn = !bay && !!PLACE.stationTurn?.[k];
-  [s.sx, , s.sz] = stationPoint(s, 0, 0, 2.45);
+  [s.sx, , s.sz] = k === 6 && PLACE.salesWall
+    ? shopPoint(line, 0, 0, 2.35)
+    : stationPoint(s, 0, 0, 2.45);
   s.g.position.set(s.x, 0, s.z - line.z);
   s.g.rotation.y = stationYaw(s);
   s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
@@ -406,12 +421,17 @@ function makeStation(line, k) {
   // i det trånga skjulet sitter skylten på bakväggen så att den inte skymmer kameran
   if (PLACE.folded) s.sign.position.set(0, 2.62, 0.40);
   else if (PLACE.loadingBay) s.sign.position.set(0, 3.35, -1.38); else s.sign.position.set(0, 4.1, 1.75);
+  if (k === 6 && PLACE.salesWall) {
+    // Kassaskylten flyttar med disken utan att ändra linjens lastport eller bandkoordinater.
+    const [x, y, z] = shopPoint(line, 0, 2.62, 0.55);
+    s.sign.position.set(x - s.x, y, z - s.z); s.sign.rotation.y = shopYaw();
+  }
   g.add(s.sign);
   for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
   box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
   s.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0x555555 }));
   s.lamp.position.set(1.4, 5.5, -1.25); g.add(s.lamp);
-  g.add(ring(0, 2.45, 0.55));
+  g.add(k === 6 && PLACE.salesWall ? ring(s.sx - s.x, s.sz - s.z, 0.55) : ring(0, 2.45, 0.55));
   s.mp = new THREE.Group(); g.add(s.mp);
   buildBench(s);
   buildSurf(s);

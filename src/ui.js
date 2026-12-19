@@ -4,12 +4,12 @@ import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, 
 import { starterShopStep, starterResupply, machineSpaceBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
-import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
+import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
-import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
+import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -21,7 +21,7 @@ import { fryItems } from './frypick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
-import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, sk, researchById, research } from './skills.js';
+import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
@@ -252,8 +252,8 @@ function storageUnits() {
   if (rp) h += `<p class="ok">${SPICE_RACKS[rp.id].n} on its way · ${eta(rp)}</p>`;
   h += shop(Object.entries(SPICE_RACKS).map(([id, r]) => card('srack:' + id, r.n, `${r.d} ${r.jars} jars, ${r.jars * SPICE_JAR} servings.`, `<button data-a="srack" data-t="${id}" ${canBuySpiceRack(id) ? '' : 'disabled'}>🛒 ${money(price(r.price))}</button>`, '', `You have ${rc(id)}`)));
   const ap = annexPending(), ac = price(ANNEX.price);
-  h += `<h3>${ANNEX.n}</h3>` + shop([card('annex', ANNEX.n, `An extra room behind a door in the end wall. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks. Rent ${money(ANNEX.rent)} a day.`,
-    G.annex ? owned() : G.premises === SHED_EXPANSION.from ? '<small class="dim">Extend the shed first</small>' : ap ? `<span class="dim">Being built · ${eta(ap)}</span>` : `<button data-a="annex" ${G.money < ac ? 'disabled' : ''}>🛒 Build · ${money(ac)}</button>`, 'Room', '', G.annex ? 'own' : '')]);
+  h += `<h3>${ANNEX.n}</h3>` + shop([card('annex', ANNEX.n, `An extra room behind the door ${annexLocation()}.${PLACE.annexWall === 'west' ? ' Build it before or after the machinery extension.' : ''} Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks. Rent ${money(ANNEX.rent)} a day.`,
+    G.annex ? owned() : ap ? `<span class="dim">Being built · ${eta(ap)}</span>` : annexBlock() ? `<small class="dim">${annexBlock()}</small>` : `<button data-a="annex" ${G.money < ac ? 'disabled' : ''}>🛒 Build · ${money(ac)}</button>`, 'Room', '', G.annex ? 'own' : '')]);
   return h;
 }
 
@@ -270,7 +270,7 @@ function whereTable() {
     const by = {}; for (const f of mine) by[f] = (by[f] || 0) + 1;
     rows.push(`<tr><td>${r.n} <span class="dim">· ${k < PLACE.spice.slots ? PLACE.name : ANNEX.n}</span></td><td>${mine.length} / ${r.jars} jars${mine.length ? ` <span class="dim">(${Object.entries(by).map(([f, n]) => `${n} ${FLAVORS[f].n}`).join(', ')})</span>` : ''}</td></tr>`);
   });
-  return `<h3>Where things are</h3><table class="fin">${rows.join('')}</table><p class="dim">${G.annex ? `${ANNEX.n}: behind the door in the end wall.` : `Need more room? Build a ${ANNEX.n.toLowerCase()} under Ordering → Equipment.`}</p>`;
+  return `<h3>Where things are</h3><table class="fin">${rows.join('')}</table><p class="dim">${G.annex ? `${ANNEX.n}: behind the door ${annexLocation()}.` : `Need more room? Build a ${ANNEX.n.toLowerCase()} under Ordering → Equipment.`}</p>`;
 }
 
 function tabInv() {
@@ -594,6 +594,17 @@ function farmBuy() {
   if (!f) return shop([card('field', 'Potato field', `Grow your own outside the front door. ${FARM.plots} plots and ${FARM.seedPack} seed potatoes included. Each seed gives ${FARM.yield} potatoes after ${Math.round(FARM.grow / 60)} minutes.`, `<button data-a="field" ${G.money < price(FARM.price) ? 'disabled' : ''}>🛒 ${money(price(FARM.price))}</button>`)]);
   const cards = [];
   if (f.plots.length < FARM.plots + FARM.expandPlots) cards.push(card('fexpand', 'Bigger field', `${FARM.expandPlots} more plots`, `<button data-a="fexpand" ${G.money < price(FARM.expandPrice) ? 'disabled' : ''}>🛒 ${money(price(FARM.expandPrice))}</button>`));
+  if (PLACE.shopDivider) {
+    const land = price(FARM_SITE.landPrice), shed = price(FARM_SITE.shedPrice);
+    const farmResearch = (id) => `<button data-a="farmresearch" data-t="${id}">Requires research →</button>`;
+    cards.push(card('farmLand', 'Grass extension', 'Add fenced grass to the left of the field. No additional growing plots.', f.land ? owned() :
+      !hasResearch(FARM_SITE.landResearch) ? farmResearch(FARM_SITE.landResearch) :
+      `<button data-a="fland" ${G.money < land ? 'disabled' : ''}>Buy land · ${money(land)}</button>`, 'Plan B', '', f.land ? 'own' : ''));
+    cards.push(card('farmShelter', 'Field shed', 'A small, empty shelter on the new grass. No storage or production upgrades.', f.shelter ? owned() :
+      !f.land ? '<span class="lock">Requires grass extension</span>' :
+      !hasResearch(FARM_SITE.shedResearch) ? farmResearch(FARM_SITE.shedResearch) :
+        `<button data-a="fshelter" ${G.money < shed ? 'disabled' : ''}>Build shed · ${money(shed)}</button>`, 'Plan B', '', f.shelter ? 'own' : ''));
+  }
   for (const [m, n, d] of [['planter', 'Planter', 'Plants empty plots by itself'], ['harvester', 'Harvester', 'Harvests ripe plots and puts the potatoes in storage']]) {
     cards.push(card(m, n, d, f[m] ? owned() : `<button data-a="fmach" data-t="${m}" ${G.money < price(FARM[m].price) ? 'disabled' : ''}>🛒 ${money(price(FARM[m].price))}</button>`, '', '', f[m] ? 'own' : ''));
   }
@@ -801,7 +812,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -915,6 +926,7 @@ export function initUI() {
     if (a === 'caltoday') calendarOffset = 0;
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
     if (a === 'extensionresearch') { pcTab = 'research'; researchGo('premises'); researchCloseDetails(); researchClick(SHED_EXPANSION.research); }
+    if (a === 'farmresearch') { pcTab = 'research'; researchGo('farm'); researchCloseDetails(); researchClick(b.dataset.t); }
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
@@ -961,6 +973,8 @@ export function initUI() {
     if (a === 'send') act('sendTruck', { m: b.dataset.t });
     if (a === 'field') act('buyField');
     if (a === 'fexpand') act('expandField');
+    if (a === 'fland') act('buyFarmLand');
+    if (a === 'fshelter') act('buyFieldShelter');
     if (a === 'fmach') act('buyFarmMachine', { m: b.dataset.t });
     if (a === 'seeds') act('buySeeds', { v: b.dataset.t });
     if (a === 'fvar') act('fieldVar', { v: b.dataset.t });
@@ -1029,7 +1043,7 @@ function goal() {
     const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E', line = lines[0];
     if (G.intro.firstBagMade === false && line) return ['Make your first bag of chips', firstBagHint(line,q,e)];
     if (!G.intro.russetOrdered) return ['Order 10 Russet potatoes',
-      `Open the office computer by the entrance with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
+      `Open the office computer ${PLACE.shopDivider ? 'beside the shop divider' : 'by the entrance'} with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
     if (!G.sold && line) return ['Sell your first bag', firstBagHint(line,q,e)];
     if (!G.intro.basketOrdered && !G.equip.carry) {
       const cost = price(CARRY[1].price), left = Math.max(0,cost-G.money);
@@ -1584,7 +1598,7 @@ const slotsAll = () => Array.from({ length: SLOTS }, (_, i) => i + 1);
 const gotoSlot = (n, view, wipe) => {
   try {
     if (wipe) { localStorage.removeItem(slotKey(n)); localStorage.removeItem(autoKey(n)); }
-    localStorage.setItem('potatogame-slot', String(n));
+    localStorage.setItem(SLOT_SELECTION_KEY, String(n));
     sessionStorage.setItem('potatogame-view', view);
   } catch (err) { /* lagring saknas */ }
   location.reload(); // config och spelstatus läses om för den nya platsen

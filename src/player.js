@@ -246,7 +246,13 @@ function aimBench(s) {
   return best;
 }
 
-const officeDist = () => Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
+const officeDist = () => {
+  const d = Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
+  if (!PLACE.shopDivider) return d;
+  // Vid den flyttade datorn måste spelaren titta mot bordet, inte mot det närliggande kartongbordet.
+  const dx = OFFICE.x - P.x, dz = OFFICE.z + 1.4 - P.z;
+  return -Math.sin(P.yaw) * dx - Math.cos(P.yaw) * dz > Math.hypot(dx, dz) * 0.55 ? d : Infinity;
+};
 
 let shakerRefillTarget = null;
 

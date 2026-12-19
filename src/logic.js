@@ -3,7 +3,7 @@ import { stationPoint, stationArea, stationYaw } from './station-space.js';
 import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
 import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
-import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
+import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation } from './world.js';
@@ -11,7 +11,7 @@ import { setTier } from './machines.js';
 import { COL } from './collision.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
-import { buildSpiceRacks, buildAnnex, markJarTaken } from './storeroom.js';
+import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken } from './storeroom.js';
 import { showSale } from './shop.js';
 import { shopPoint, shopYaw } from './shop-space.js';
 import { POT, potatoesLoaded } from './models.js';
@@ -129,6 +129,8 @@ export const storeSlots = () => PLACE.slots + (G.annex ? ANNEX.slots : 0);
 export const rackSlots = () => PLACE.spice.slots + (G.annex ? ANNEX.spiceSlots : 0);
 export const pendingRack = () => G.orders.filter((o) => o.kind === 'srack');
 export const annexPending = () => G.orders.find((o) => o.kind === 'annex');
+export const annexLocation = () => PLACE.annexWall === 'west' ? 'in the left wall just past Slicing' : 'in the end wall';
+export const annexBlock = () => G.premises === SHED_EXPANSION.from && PLACE.annexWall !== 'west' ? 'Extend the shed first' : '';
 // Är alla platser upptagna ersätter en ny hylla den minsta som är mindre (som potatisförvaringen).
 export function canBuySpiceRack(id) {
   const r = SPICE_RACKS[id];
@@ -604,13 +606,21 @@ function restoreLine(rec, made) {
 // En äldre planlösning kan ha golvpositioner där det nu står en vägg eller bänk.
 // Justera bara otillgängliga positioner inne i den gamla lokalen. Fältet och förrådsrummet lämnas i fred.
 function oldShedPosition(x, z, radius) {
-  const prior = PLACE.previousFootprint, left = PLACE.x0;
-  if (!prior || G.shedLayoutVersion === PLACE.layoutVersion ||
-    x < left || x > left + prior.w || Math.abs(z) > prior.d / 2) return { x, z };
+  const prior = PLACE.previousFootprint, left = PLACE.x0, hd = PLACE.d / 2;
+  if (!prior || G.shedLayoutVersion === PLACE.layoutVersion) return { x, z };
+  // Äldre Plan B-sparningar kan ha spelare eller varor i gamla förrådet på östsidan.
+  const west = PLACE.annexWall === 'west' && G.annex ? annexBox() : null;
+  const moved = west && x >= ROOM_RIGHT && x < ROOM_RIGHT + 0.3 + ANNEX.w && z >= west.z0 && z <= west.z1;
+  // Plan B v5 hade redan det här skjulets yttermått. Flytta inte någonting alldeles utanför fältdörren.
+  const sameFootprint = PLACE.annexWall === 'west' && G.shedLayoutVersion >= 5;
+  const oldRight = sameFootprint ? ROOM_RIGHT : left + prior.w, oldDepth = sameFootprint ? hd : prior.d / 2;
+  if (!moved && (x < left || x > oldRight || Math.abs(z) > oldDepth)) return { x, z };
   const border = radius + 0.01;
+  const [x0, x1, z0, z1] = moved ? [west.x0, west.x1, west.z0, west.z1] : [left, left + PLACE.w, -hd, hd];
+  if (moved) x = west.x1 - (x - ROOM_RIGHT - 0.3);
   const bound = (x, z) => ({
-    x: Math.max(left + border, Math.min(left + PLACE.w - border, x)),
-    z: Math.max(-PLACE.d / 2 + border, Math.min(PLACE.d / 2 - border, z)),
+    x: Math.max(x0 + border, Math.min(x1 - border, x)),
+    z: Math.max(z0 + border, Math.min(z1 - border, z)),
   });
   const free = (p) => COL.every(([x0, x1, z0, z1]) => Math.hypot(
     p.x - Math.max(x0, Math.min(x1, p.x)), p.z - Math.max(z0, Math.min(z1, p.z)),
@@ -1291,7 +1301,7 @@ function applyOrders(due) {
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
     if (o.kind === 'srack') { installSpiceRack(o.id); toast(`Delivery: ${SPICE_RACKS[o.id].n.toLowerCase()} installed. The shelves hold ${spiceCap()} servings of seasoning.`); }
-    if (o.kind === 'annex') { G.annex = true; buildAnnex(); buildStorage(); buildSpiceRacks(); toast(`The ${ANNEX.n.toLowerCase()} is ready! The door is in the end wall by the sales counter. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks.`); }
+    if (o.kind === 'annex') { G.annex = true; buildAnnex(); buildStorage(); buildSpiceRacks(); toast(`The ${ANNEX.n.toLowerCase()} is ready! The door is ${annexLocation()}. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks.`); }
     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
@@ -2092,7 +2102,7 @@ const STARTER_LOCKED_PURCHASES = new Set([
   'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
   'buyPacker', 'move', 'buyPack', 'buyBelt', 'buyPart', 'upgrade', 'license',
   'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
-  'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmMachine',
+  'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
   'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
 ]);
 export function act(type, a = {}) {
@@ -2354,7 +2364,7 @@ export function act(type, a = {}) {
         save(); break;
       }
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+      const next = r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
       toast(`Research done: ${r.n}!${next}`);
       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.
@@ -2414,7 +2424,8 @@ export function act(type, a = {}) {
       toast(`Ordered a ${SPICE_RACKS[a.id].n.toLowerCase()}`); save(); break;
     }
     case 'buyAnnex': {
-      if (G.premises === SHED_EXPANSION.from) return toast('Extend the shed before adding a stockroom.');
+      const block = annexBlock();
+      if (block) return toast(block + ' before adding a stockroom.');
       if (G.annex || annexPending() || G.money < price(ANNEX.price)) return;
       spend('building', price(ANNEX.price));
       G.orders.push({ kind: 'annex', eta: G.time + ANNEX.build });
@@ -2452,6 +2463,18 @@ export function act(type, a = {}) {
       spend('building', price(FARM.expandPrice));
       for (let k = 0; k < FARM.expandPlots; k++) f.plots.push({ v: null, at: 0 });
       buildFarm(); toast(`The field now has ${f.plots.length} plots`); save(); break;
+    }
+    case 'buyFarmLand': {
+      const f = G.field, c = price(FARM_SITE.landPrice);
+      if (!PLACE.shopDivider || !f || f.land || !hasResearch(FARM_SITE.landResearch) || G.money < c) return;
+      spend('building', c); f.land = true;
+      buildFarm(); toast('Grass extension ready. Your growing plots are unchanged.'); save(); break;
+    }
+    case 'buyFieldShelter': {
+      const f = G.field, c = price(FARM_SITE.shedPrice);
+      if (!PLACE.shopDivider || !f?.land || f.shelter || !hasResearch(FARM_SITE.shedResearch) || G.money < c) return;
+      spend('building', c); f.shelter = true;
+      buildFarm(); toast('Field shed built on the grass extension.'); save(); break;
     }
     case 'buyFarmMachine': {
       const f = G.field, m = FARM[a.m];

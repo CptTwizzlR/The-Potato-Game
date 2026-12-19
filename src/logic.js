@@ -2364,7 +2364,7 @@ export function act(type, a = {}) {
         save(); break;
       }
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+      const next = r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
       toast(`Research done: ${r.n}!${next}`);
       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.
@@ -2466,13 +2466,13 @@ export function act(type, a = {}) {
     }
     case 'buyFarmLand': {
       const f = G.field, c = price(FARM_SITE.landPrice);
-      if (!PLACE.shopDivider || !f || f.land || G.money < c) return;
+      if (!PLACE.shopDivider || !f || f.land || !hasResearch(FARM_SITE.landResearch) || G.money < c) return;
       spend('building', c); f.land = true;
       buildFarm(); toast('Grass extension ready. Your growing plots are unchanged.'); save(); break;
     }
     case 'buyFieldShelter': {
       const f = G.field, c = price(FARM_SITE.shedPrice);
-      if (!PLACE.shopDivider || !f?.land || f.shelter || G.money < c) return;
+      if (!PLACE.shopDivider || !f?.land || f.shelter || !hasResearch(FARM_SITE.shedResearch) || G.money < c) return;
       spend('building', c); f.shelter = true;
       buildFarm(); toast('Field shed built on the grass extension.'); save(); break;
     }

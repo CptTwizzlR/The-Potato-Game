@@ -21,7 +21,7 @@ import { fryItems } from './frypick.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
-import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, sk, researchById, research } from './skills.js';
+import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
 import { qualityParts, qualityPct, gradeOf, gradeBar, recentPct } from './quality.js';
@@ -596,10 +596,13 @@ function farmBuy() {
   if (f.plots.length < FARM.plots + FARM.expandPlots) cards.push(card('fexpand', 'Bigger field', `${FARM.expandPlots} more plots`, `<button data-a="fexpand" ${G.money < price(FARM.expandPrice) ? 'disabled' : ''}>🛒 ${money(price(FARM.expandPrice))}</button>`));
   if (PLACE.shopDivider) {
     const land = price(FARM_SITE.landPrice), shed = price(FARM_SITE.shedPrice);
+    const farmResearch = (id) => `<button data-a="farmresearch" data-t="${id}">Requires research →</button>`;
     cards.push(card('farmLand', 'Grass extension', 'Add fenced grass to the left of the field. No additional growing plots.', f.land ? owned() :
+      !hasResearch(FARM_SITE.landResearch) ? farmResearch(FARM_SITE.landResearch) :
       `<button data-a="fland" ${G.money < land ? 'disabled' : ''}>Buy land · ${money(land)}</button>`, 'Plan B', '', f.land ? 'own' : ''));
     cards.push(card('farmShelter', 'Field shed', 'A small, empty shelter on the new grass. No storage or production upgrades.', f.shelter ? owned() :
       !f.land ? '<span class="lock">Requires grass extension</span>' :
+      !hasResearch(FARM_SITE.shedResearch) ? farmResearch(FARM_SITE.shedResearch) :
         `<button data-a="fshelter" ${G.money < shed ? 'disabled' : ''}>Build shed · ${money(shed)}</button>`, 'Plan B', '', f.shelter ? 'own' : ''));
   }
   for (const [m, n, d] of [['planter', 'Planter', 'Plants empty plots by itself'], ['harvester', 'Harvester', 'Harvests ripe plots and puts the potatoes in storage']]) {
@@ -923,6 +926,7 @@ export function initUI() {
     if (a === 'caltoday') calendarOffset = 0;
     if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
     if (a === 'extensionresearch') { pcTab = 'research'; researchGo('premises'); researchCloseDetails(); researchClick(SHED_EXPANSION.research); }
+    if (a === 'farmresearch') { pcTab = 'research'; researchGo('farm'); researchCloseDetails(); researchClick(b.dataset.t); }
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');

@@ -427,7 +427,10 @@ export const FARM = {
   plot: 2, gap: 0.7, // rutans storlek och mellanrum i meter
 };
 // Bara Plan B: preliminära testpriser. Markköpet ändrar varken odlingsrutorna eller skörden.
-export const FARM_SITE = { width: 8, landPrice: 300, shedPrice: 250, shedW: 4, shedD: 3 };
+export const FARM_SITE = {
+  width: 8, landPrice: 300, shedPrice: 250, shedW: 4, shedD: 3,
+  landResearch: 'grassland', shedResearch: 'fieldshelter', researchSeconds: 15,
+};
 export const AUTO_BUY = { maxRules: 4, every: 10 }; // inköparen tittar på lagret var 10:e sekund
 
 // Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.
@@ -571,6 +574,8 @@ export const RESEARCH = [
   { id: SHED_EXPANSION.research, skill: 'premises', lvl: 0, requiresBasket: true, price: 0, seconds: SHED_EXPANSION.researchSeconds, n: 'Shed extension', d: 'Unlock an in-place extension under Ordering → Equipment → Premises. The extra room fits a hand-fed used slicer.' },
   { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
+  { id: FARM_SITE.landResearch, skill: 'farm', lvl: 0, farmSite: 'field', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Grass extension', d: 'Unlock the land purchase under Ordering → Equipment → Farm. Extend the fence to the left of the field without adding growing plots.' },
+  { id: FARM_SITE.shedResearch, skill: 'farm', lvl: 0, tier: 1, parent: FARM_SITE.landResearch, farmSite: 'land', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Field shed', d: 'Unlock the small shed under Ordering → Equipment → Farm. Build it on the new grass.' },
   { id: 'vodka', skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
 ];
 // Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng som får användas i vilket Skills-träd som helst, money = pengar,

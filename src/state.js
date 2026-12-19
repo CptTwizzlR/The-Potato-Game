@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { SHED_EXPANSION, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
+import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
 
 // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -94,6 +94,10 @@ function load() {
         s.varieties = ['yukon', 'sweet'].filter((v) => (s.tree || []).includes(v));
       }
       if (!s.research) splitTree(s); // före Next 29
+      // Redan köpta tomtuppgraderingar behålls när Research-kraven införs.
+      for (const [owned, id] of [[s.field?.land, FARM_SITE.landResearch], [s.field?.shelter, FARM_SITE.shedResearch]]) {
+        if (owned && !s.research.done.includes(id)) s.research.done.push(id);
+      }
       if (s.qs.some((q) => q <= 2)) s.qs = []; // före Next 19 var kvaliteten en faktor runt 1
       for (const c of Object.values(s.cartons)) if (!c.gs) c.gs = { 1: c.n }; // före Next 19 hade kartonger ingen nivå
       // Godkända kartongordrar behålls. Gamla skåpbilsavtal ligger kvar historiskt men debiteras inte.

@@ -387,6 +387,13 @@ export function drawSign(s) {
   s.sign.material.needsUpdate = true;
 }
 
+function alignStationMounts(s) {
+  if (!s.lampMount || !PLACE.folded || s.k > 2) return;
+  // Väggbänkarna har sitt ankare bakom väggen. Fäst skylten och lampan på rummets sida.
+  s.sign.position.z = s.turn ? 0.63 : 0.40;
+  s.lampMount.position.z = s.lamp.position.z = s.turn ? 0.72 : -1.25;
+}
+
 export function placeStation(s, tier = s.data.tier) {
   const { k, line } = s;
   const bay = PLACE.opening && k === 2 && tier > 0 ? SHED_EXPANSION.usedSlicer : null;
@@ -398,6 +405,7 @@ export function placeStation(s, tier = s.data.tier) {
     : stationPoint(s, 0, 0, 2.45);
   s.g.position.set(s.x, 0, s.z - line.z);
   s.g.rotation.y = stationYaw(s);
+  alignStationMounts(s);
   s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
   const shelves = line.shelves[k];
   shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
@@ -428,9 +436,10 @@ function makeStation(line, k) {
   }
   g.add(s.sign);
   for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
-  box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
+  s.lampMount = box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
   s.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0x555555 }));
   s.lamp.position.set(1.4, 5.5, -1.25); g.add(s.lamp);
+  alignStationMounts(s);
   g.add(k === 6 && PLACE.salesWall ? ring(s.sx - s.x, s.sz - s.z, 0.55) : ring(0, 2.45, 0.55));
   s.mp = new THREE.Group(); g.add(s.mp);
   buildBench(s);

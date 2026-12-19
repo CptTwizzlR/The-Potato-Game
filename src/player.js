@@ -435,7 +435,7 @@ export function updateCamera(dt) {
       cam.lookAt(...shopPoint(s.line, 0, 1.35, 0.95));
     } else {
       cam.position.set(...stationPoint(s, ...shot));
-      cam.lookAt(s.x, 1.8, s.z);
+      cam.lookAt(...stationPoint(s, 0, 1.8, s.turn ? 1.05 : 0));
     }
     document.getElementById('capH').textContent = `${tour.i + 1}. ${s.d.name}`;
     document.getElementById('capP').textContent = s.d.info;

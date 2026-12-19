@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { M, box, cyl, mesh, ctex } from './engine.js';
 import { addCollider } from './collision.js';
 import { loadModel, prepare } from './models.js';
-import { CRATE_X, SHOP } from './config.js';
+import { SHOP } from './config.js';
+import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
 import { SHOP_STOCK_DX } from './handstations.js';
 
 const FONT = '"Barlow Condensed",sans-serif';
@@ -25,7 +26,7 @@ function sign(text, w, h, bg, fg) {
 
 // Disken med kassaapparaten. g är linjens grupp (z = 0 är linjen).
 function counter(line, g) {
-  const C = SHOP.counter, x = CRATE_X + C.dx, z = C.dz, h = C.h;
+  const C = SHOP.counter, x = C.dx, z = C.dz, h = C.h;
   box(C.w, 0.06, C.d, varnish, x, h - 0.03, z, g); // skiva
   box(C.w - 0.08, h - 0.16, C.d - 0.12, dark, x, (h - 0.06) / 2 + 0.05, z, g); // stomme
   box(C.w - 0.04, 0.08, C.d - 0.08, M(0x2e1d10), x, 0.04, z, g); // sockel
@@ -37,7 +38,7 @@ function counter(line, g) {
   }
   // hylla på spelarens sida under skivan
   box(C.w - 0.2, 0.03, 0.3, panel, x, 0.45, z + C.d / 2 - 0.18, g);
-  addCollider(x - C.w / 2 - 0.05, x + C.w / 2 + 0.05, line.z + z - C.d / 2 - 0.05, line.z + z + C.d / 2 + 0.05);
+  addCollider(...shopBounds(line, x - C.w / 2 - 0.05, x + C.w / 2 + 0.05, z - C.d / 2 - 0.05, z + C.d / 2 + 0.05));
 
   // kassaapparaten i mässing, med tangenterna mot spelaren
   const reg = new THREE.Group(); reg.position.set(x + 0.15, h, z + 0.02); g.add(reg);
@@ -110,7 +111,7 @@ function useRegisterModel(line, reg, screen, saleTex) {
 
 // Chipshyllan bredvid disken: öppen mot kunderna, ryggen mot spelaren (som ställer in påsar med Q).
 function shelf(line, g) {
-  const S = SHOP.shelf, x = CRATE_X + S.dx, z = S.dz;
+  const S = SHOP.shelf, x = S.dx, z = S.dz;
   for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
   for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, S.top + 0.02, 0.06, dark, x + a * (S.w / 2 - 0.03), (S.top + 0.02) / 2, z + b * (S.d / 2 - 0.03), g);
   // Otto 2026-12-16: hyllan vänd mot kunderna. Ryggen (fyllningar) mot spelarens sida, kanter som håller påsarna mot kundsidan.
@@ -132,13 +133,15 @@ function shelf(line, g) {
     m.position.set(x, S.top + 0.22, z + (r ? -0.012 : 0.012)); m.rotation.y = r; g.add(m);
   }
   box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
-  addCollider(x - S.w / 2, x + S.w / 2, line.z + z - S.d / 2, line.z + z + S.d / 2);
-  addCollider(dropX - 0.4, dropX + 0.4, line.z + dropZ - 0.155, line.z + dropZ + 0.155);
+  addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2));
+  addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155));
 }
 
 export function buildShop(line, g) {
-  counter(line, g);
-  shelf(line, g);
+  const stand = new THREE.Group(), [x, , z] = shopPoint(line, 0, 0, 0);
+  stand.position.set(x, 0, z - line.z); stand.rotation.y = shopYaw(); g.add(stand);
+  counter(line, stand);
+  shelf(line, stand);
 }
 
 // Visningsfönstret visar senaste köpet (anropas från ringUp i logic.js).

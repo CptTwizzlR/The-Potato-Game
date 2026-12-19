@@ -5,6 +5,7 @@ import { scene } from './engine.js';
 import { buildCustomer } from './customerfx.js';
 import { G, session } from './state.js';
 import { CRATE_X, PLACE, WALKIN, SHOP } from './config.js';
+import { shopPoint, shopYaw } from './shop-space.js';
 import { act, walkinGap, walkinOpen, walkinCanBuy, walkinRush } from './logic.js';
 import { updateRegister } from './shop.js';
 import { toast } from './ui.js';
@@ -18,14 +19,26 @@ const SPAWN = [-0.35, -7.8], EXIT_X = -1.0;
 // I skjulet går lastporten rakt bakom disken. I andra lokaler dyker kunderna upp och försvinner i kön.
 const viaBay = (line) => PLACE.loadingBay && line.i === 0;
 function spotsOf(line) {
+  if (PLACE.salesWall) {
+    return Array.from({ length: WALKIN.queue }, (_, n) => ({
+      x: PLACE.salesWall.doorX, z: PLACE.d / 2 + 0.48 + 0.84 * n,
+    }));
+  }
   const wall = -PLACE.d / 2 + 0.5;
-  return SPOTS.filter(([, dz]) => viaBay(line) || line.z + dz > wall).slice(0, WALKIN.queue);
+  return SPOTS.filter(([, dz]) => viaBay(line) || line.z + dz > wall).slice(0, WALKIN.queue).map(p => world(line, p));
 }
 const state = (line) => line.cust || (line.cust = { list: [], next: 8 + Math.random() * 8 });
 const world = (line, p) => ({ x: CRATE_X + p[0], z: line.z + p[1] });
 
+const salePosition = (line, [dx, dz]) => {
+  const [x, , z] = shopPoint(line, dx, 0, dz);
+  return { x, z };
+};
+const entrance = (line) => PLACE.salesWall ? { x: PLACE.salesWall.doorX, z: PLACE.d / 2 + 5.35 } : world(line, SPAWN);
+const threshold = () => ({ x: PLACE.salesWall.doorX, z: PLACE.d / 2 - 0.57 });
+
 function spawn(line) {
-  const f = buildCustomer(), sp = world(line, viaBay(line) ? SPAWN : spotsOf(line).slice(-1)[0]);
+  const f = buildCustomer(), sp = viaBay(line) ? entrance(line) : spotsOf(line).at(-1);
   f.g.position.set(sp.x, 0, sp.z);
   if (!viaBay(line)) f.g.scale.setScalar(0.01);
   scene.add(f.g);
@@ -59,8 +72,15 @@ function leave(line, c, bought) {
   if (!bought && c.bags.length) { act('walkinReturn', { line: line.i, bags: c.bags }); c.bags = []; } // ställer tillbaka påsarna
   if (line.payer === c) line.payer = null;
   c.mode = 'out'; c.ready = false;
-  const lane = world(line, [EXIT_X, 0]).x, end = world(line, SPAWN).z;
-  c.path = viaBay(line) ? [[lane, Math.max(c.z, world(line, [0, 0.1]).z)], [lane, end]] : [[c.x, c.z - 1]];
+  const end = entrance(line);
+  if (PLACE.salesWall) {
+    // Gå ut bakom disken, genom kunddörren. De som väntar utanför går direkt hem.
+    const door = threshold();
+    c.path = c.z < PLACE.d / 2 ? [[door.x, door.z], [end.x, end.z]] : [[end.x, end.z]];
+  } else {
+    const lane = world(line, [EXIT_X, 0]).x;
+    c.path = viaBay(line) ? [[lane, Math.max(c.z, world(line, [0, 0.1]).z)], [lane, end.z]] : [[c.x, c.z - 1]];
+  }
 }
 
 export function updateCustomers(line, dt) {
@@ -90,15 +110,16 @@ export function updateCustomers(line, dt) {
       if (!viaBay(line)) c.g.scale.setScalar(Math.max(0.01, c.s * (c.path.length ? 1 : 0)));
       if (!c.path.length) c.gone = true;
     } else if (c.mode === 'in') {
-      const sp = world(line, spots[Math.min(k, spots.length - 1)]);
-      if (walk(c, sp.x, sp.z, dt)) face(c, Math.PI, dt); // mot disken
+      const sp = spots[Math.min(k, spots.length - 1)];
+      if (walk(c, sp.x, sp.z, dt)) face(c, PLACE.salesWall ? 0 : Math.PI, dt); // kön vänd mot ingången
       c.wait += dt;
       if (c.wait > WALKIN.patience || !walkinOpen(line)) leave(line, c, false); // tröttnade på att vänta
       k++;
     } else if (c.mode === 'pick') { // plockar påsar ur chipshyllan
-      const sp = world(line, SHELF_AT);
-      if (walk(c, sp.x, sp.z, dt) && !c.done) {
-        face(c, Math.PI, dt);
+      const sp = salePosition(line, SHELF_AT), door = PLACE.salesWall && !c.entered ? threshold() : null;
+      if (door) c.entered = walk(c, door.x, door.z, dt);
+      else if (walk(c, sp.x, sp.z, dt) && !c.done) {
+        face(c, Math.PI + shopYaw(), dt);
         if (c.bags.length < c.want && walkinCanBuy(line)) {
           c.t += dt; c.idle = 0; c.reach = Math.min(1, c.t / WALKIN.take * 2);
           if (c.t >= WALKIN.take) { c.t = 0; const b = act('walkinTake', { line: line.i }); if (b) { c.bags.push(b); hold(c, b.m); } }
@@ -108,9 +129,10 @@ export function updateCustomers(line, dt) {
         if (!c.bags.length && (c.wait > WALKIN.patience || !walkinOpen(line))) leave(line, c, false);
       }
     } else if (c.mode === 'pay') { // väntar vid disken på att spelaren slår in köpet
-      const sp = world(line, PAY_AT), there = walk(c, sp.x, sp.z, dt);
-      if (there) {
-        face(c, Math.PI, dt);
+      const sp = salePosition(line, PAY_AT);
+      if (PLACE.salesWall && !c.payLane) c.payLane = walk(c, sp.x, threshold().z - 0.1, dt);
+      else if (walk(c, sp.x, sp.z, dt)) {
+        face(c, Math.PI + shopYaw(), dt);
         if (!c.ready) {
           c.ready = true; line.payer = c;
           if (session.target !== line.st[6]) toast(`A customer is waiting at the register with ${c.bags.length} bag${c.bags.length > 1 ? 's' : ''}`);

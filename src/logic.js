@@ -3,7 +3,7 @@ import { stationPoint, stationArea, stationYaw } from './station-space.js';
 import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
 import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
-import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
+import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation } from './world.js';
@@ -13,6 +13,7 @@ import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
 import { buildSpiceRacks, buildAnnex, markJarTaken } from './storeroom.js';
 import { showSale } from './shop.js';
+import { shopPoint, shopYaw } from './shop-space.js';
 import { POT, potatoesLoaded } from './models.js';
 import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
@@ -325,8 +326,8 @@ function addToCrate(line, it) {
 function placeInCrate(line, g, k) {
   const S = SHOP.shelf, per = S.cols * S.rows, lv = Math.min(S.ys.length - 1, Math.floor(k / per)), j = k % per;
   const col = j % S.cols, row = Math.floor(j / S.cols), cw = (S.w - 0.2) / S.cols;
-  g.position.set(CRATE_X + S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[lv] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), line.z + S.dz + (row ? 0.15 : -0.15));
-  g.rotation.set(0.1, Math.PI + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04); // Otto: framsidan mot kunderna, lutar mot hyllans rygg
+  g.position.set(...shopPoint(line, S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[lv] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), S.dz + (row ? 0.15 : -0.15)));
+  g.rotation.set(0.1, shopYaw() + Math.PI + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04); // Otto: framsidan mot kunderna, lutar mot hyllans rygg
 }
 
 // ---------- kartonger ----------
@@ -374,7 +375,7 @@ function packStep(line) {
   const pk = packState(line), N = CARTON.size;
   if (!packCanE(line)) return;
   pk.acc = 0;
-  const x = line.pv ? line.pv.x : CRATE_X + 2.3, z = line.z + 2.0;
+  const x = line.pv.x, z = line.z + line.pv.z;
   if (pk.step === 0) { pk.step = 1; emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); return; } // vikt
   pk.step = Math.max(pk.step, N + 1) + 1;
   if (pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // stängd
@@ -412,7 +413,7 @@ function packQ(line) {
     take.push(c[k]);
   }
   for (const it of take) { c.splice(c.indexOf(it), 1); b.push(bagRec(line, it)); scene.remove(it.g); n++; }
-  if (pk.step === 0) emit(line.pv ? line.pv.x : CRATE_X + 2.3, 1.1, line.z + 2.0, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // kartongen viks av sig själv
+  if (pk.step === 0) emit(line.pv.x, 1.1, line.z + line.pv.z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // kartongen viks av sig själv
   pk.step = 1 + b.length; pk.rid = b[0].rid;
   const left = N - b.length;
   toast(`Put ${n} bag${n > 1 ? 's' : ''} of ${recipeById(pk.rid).n} in the carton (${b.length}/${N}).${left ? '' : ' Full: hold E to close and tape it.'}${other ? ' One carton holds one recipe.' : ''}`);
@@ -600,7 +601,7 @@ function restoreLine(rec, made) {
   }
 }
 
-// En gammal, större startlokal kan ha golvpositioner där det nu står en vägg eller bänk.
+// En äldre planlösning kan ha golvpositioner där det nu står en vägg eller bänk.
 // Justera bara otillgängliga positioner inne i den gamla lokalen. Fältet och förrådsrummet lämnas i fred.
 function oldShedPosition(x, z, radius) {
   const prior = PLACE.previousFootprint, left = PLACE.x0;
@@ -656,7 +657,7 @@ function makeBag(rec) {
   return it;
 }
 function layoutShelf(line) {
-  const x0 = CRATE_X + BAG_SHELF.dx;
+  const x0 = bagShelfX;
   line.shelfItems.forEach((it, i) => {
     const t = Math.floor(i / 12), j = i % 12;
     it.g.visible = true; it.g.rotation.set(0, Math.PI, 0);
@@ -799,8 +800,8 @@ export function baggingAreas(s) {
 export function shopAreas(s) {
   const c = SHOP.counter, h = SHOP.shelf;
   return [
-    { part: 'work', xyz: [CRATE_X + c.dx + 0.15, c.h + 0.23, s.z + c.dz + 0.18], w: 0.53, d: 0.46 },
-    { part: 'in', xyz: [CRATE_X + h.dx + SHOP_STOCK_DX, 1.055, s.z + h.dz + h.d / 2 + 0.14], w: 0.8, d: 0.34 },
+    { part: 'work', xyz: shopPoint(s.line, c.dx + 0.15, c.h + 0.23, c.dz + 0.18), w: 0.53, d: 0.46 },
+    { part: 'in', xyz: shopPoint(s.line, h.dx + SHOP_STOCK_DX, 1.055, h.dz + h.d / 2 + 0.14), w: 0.8, d: 0.34 },
   ];
 }
 export function checkingQ(s, part, quiet) {
@@ -1676,7 +1677,7 @@ function ringUp(s, dt) {
   earn(pay); G.sold += n;
   gainXp('sell', SKILL.xpHand);
   if (line.reg) { line.reg.t = 0; showSale(line, pay); } // kassalådan öppnas (shop.js)
-  emit(CRATE_X + SHOP.counter.dx, 1.35, line.z + SHOP.counter.dz, pm.coin, 8, { s: 0.25, v: 1.2, vy: 3, g: 10, life: 0.8, size: 0.07 });
+  emit(...shopPoint(line, SHOP.counter.dx, 1.35, SHOP.counter.dz), pm.coin, 8, { s: 0.25, v: 1.2, vy: 3, g: 10, life: 0.8, size: 0.07 });
   toast(prior < WHOLESALE.shopBags && G.shopBagsSold >= WHOLESALE.shopBags
     ? 'New idea: Wholesale Orders! Start it on the office computer under Research → Selling.'
     : `Sold ${n} bag${n > 1 ? 's' : ''} over the counter: +${money(pay)}`);

@@ -98,7 +98,7 @@ export function bagMat(r) {
     if (r.variety !== 'russet') badge(VARIETIES[r.variety].n.toUpperCase(), 58, h * 0.36, '#2b6a3a');
     if (r.bag === 'maxi') badge('MAXI BAG', w - 58, h * 0.6, '#c0391b');
   };
-  const mk = (back) => M(0xffffff, { map: ctex(256, 384, draw(back)), roughness: 0.3, metalness: 0.35, side: THREE.DoubleSide });
+  const mk = (back) => M(0xffffff, { map: ctex(256, 384, draw(back)), roughness: 0.3, metalness: 0.35, side: THREE.FrontSide });
   cache[key] = [mk(false), mk(true)];
   return cache[key];
 }
@@ -109,6 +109,7 @@ export function bagMesh(r) {
   const a = new THREE.Mesh(FRONT, fm), b = new THREE.Mesh(BACK, bm);
   a.castShadow = b.castShadow = true;
   g.add(a, b);
-  if (r.bag === 'maxi') g.scale.set(1.35, 1.35, 1.35);
+  // Fasta förpackningsmått från svetsen till försäljningen.
+  g.scale.setScalar(r.bag === 'maxi' ? .85 : .74);
   return g;
 }

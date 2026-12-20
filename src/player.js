@@ -2,7 +2,6 @@ import { stationPoint } from './station-space.js';
 // Spelarfiguren, rörelse och kameralägen (förstaperson, tredjeperson, dokumentär).
 import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
-import { fitPortion } from './items.js';
 import { collide, moveWithLoad, clearFraction } from './collision.js';
 import { shopPoint } from './shop-space.js';
 import { session, G } from './state.js';
@@ -40,15 +39,15 @@ cyl(0.3, 0.3, 0.03, mat.yel, 0, 1.8, -0.03, body);
 // HOLD: var varorna ligger: f = avstånd framåt, y = höjd, cols × rows per lager.
 const HOLD = [
   { f: 0.5, y: 1.0, cols: 1, rows: 1, dx: 0, dz: 0 },
-  { f: 0.5, y: 0.93, cols: 3, rows: 2, dx: 0.12, dz: 0.12 },
-  { f: 0.55, y: 0.9, cols: 4, rows: 3, dx: 0.12, dz: 0.11 },
+  { f:.5, y:.842, cols:2, rows:2, dx:.18, dz:.146 },
+  { f:.56, y:.8, cols:3, rows:4, dx:.18, dz:.145 },
 ];
 const plank = M(0xa87b4a, { roughness: 0.9 }), canvas = [M(0x4f6b3a, { roughness: 0.9 }), M(0x7a3b2a, { roughness: 0.9 }), M(0x3b4f6b, { roughness: 0.9 })];
 const holders = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
 { // korg: rund flätad korg med handtag
   holders[1].add(wovenBasket());
   // trälåda: fyra sidor och botten
-  const c = holders[2], W = 0.56, D = 0.44, Hh = 0.2, y = 0.9, z = -0.55;
+  const c = holders[2], W = .58, D = .61, Hh = .24, y = .90, z = -.56;
   box(W, 0.02, D, plank, 0, y - Hh / 2 + 0.01, z, c);
   box(W, Hh, 0.02, plank, 0, y, z - D / 2, c); box(W, Hh, 0.02, plank, 0, y, z + D / 2, c);
   box(0.02, Hh, D, plank, -W / 2, y, z, c); box(0.02, Hh, D, plank, W / 2, y, z, c);
@@ -100,37 +99,66 @@ for (const [from, to] of [[[-0.05, -0.5, -0.3], [FP_HOLD.x - 0.2, FP_HOLD.y - 0.
   box(0.07, 0.1, 0.1, skin, 0, 0.01, len, arm); // handen
 }
 const fpHolders = [null, holders[1].clone(true), holders[2].clone(true)];
-fpHolders.forEach((h, i) => { if (!h) return; h.visible = false; h.position.set(FP_HOLD.x, FP_HOLD.y - (i === 1 ? 0.92 : 0.9) + 0.02, FP_HOLD.z + (i === 1 ? 0.5 : 0.55)); fpG.add(h); });
+fpHolders.forEach((h, i) => { if (!h) return; h.visible = false; h.position.set(FP_HOLD.x, FP_HOLD.y - (i === 1 ? 0.92 : 0.9) + 0.02, FP_HOLD.z + (i === 1 ? 0.5 : 0.56)); fpG.add(h); });
 fpG.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.renderOrder = 2; } });
-// Kamerarelaterade armar och last skalas tillsammans runt ögat. Samma
-// bildutsnitt, men de ryms nu innanför spelarens fria radie vid väggen.
-const fpScale = PLACE.shopDivider ? 0.26 : 1;
-fpG.scale.setScalar(fpScale);
-// En hel låda påsar står två i bredd i sex smala rader.
-const bagGrid = { f: 0.55, cols: 2, rows: 6, dx: 0.255, dz: 0.066 };
-const handGrid = (c, lv) => PLACE.shopDivider && lv === 2 && c.every(it => it.stage === 5) ? bagGrid : HOLD[lv];
-function sizeInHand(it, lv, fp, grid) {
-  if (!PLACE.shopDivider) return;
-  if (grid === bagGrid && it.g.userData.portion) {
-    fitPortion(it.g, 0.24);
-    it.g.scale.z = 0.061 / it.g.userData.portion.z;
-  } else if (lv) fitPortion(it.g, lv === 1 ? 0.103 : 0.115, 0.104);
-  else it.g.scale.setScalar(1);
-  if (fp) it.g.scale.multiplyScalar(fpScale);
+// Rita förgrundens föremål med samma fysiska mått och kameravinkel.
+// Ett eget djupfält hindrar väggar från att skära genom händer och låda.
+const hands = new THREE.Scene();
+hands.environment = scene.environment;
+hands.add(new THREE.HemisphereLight(0xfffaf0,0x765034,1.3));
+export function renderView(renderer) {
+  if (!fpG.visible) { renderer.render(scene,cam); return; }
+  const front = [fpG,...session.carry.filter(it=>it.g.visible).map(it=>it.g)];
+  hands.add(...front);
+  renderer.render(scene,cam);
+  renderer.autoClear=false;
+  renderer.clearDepth();
+  renderer.render(hands,cam);
+  renderer.autoClear=true;
+  scene.add(...front);
+}
+
+function loadSlot(c,lv,i) {
+  const H=HOLD[lv];
+  if (!lv) return [0,H.y,H.f];
+  c=c.slice(0,handCap());
+  // Reservera egna rader för stående påsar. Med elva påsar ryms den
+  // sista potatisen bredvid den udda påsen längst bak i lådan.
+  const bags=c.filter(it=>it.stage===5), food=c.filter(it=>it.stage!==5);
+  const bagRows=Math.ceil(bags.length/2), pitch=.088;
+  const edge=lv===1 ? .166 : .292;
+  if (c[i].stage===5) {
+    const j=bags.indexOf(c[i]);
+    const front=food.length ? edge : bagRows*pitch/2;
+    return [(j%2-.5)*.244, H.y, H.f+front-(Math.floor(j/2)+.5)*pitch];
+  }
+  if (bags.length===11) return [.122,H.y,H.f-.218];
+  const rows=Math.max(1,Math.min(H.rows,Math.floor((2*edge-bagRows*pitch)/H.dz)));
+  const j=food.indexOf(c[i]), per=rows*H.cols;
+  const x=(j%H.cols-(H.cols-1)/2)*H.dx;
+  let y=H.y;
+  for(let n=j-per;n>=0;n-=per)
+    y += food[n].stage<2 ? .12 : food[n].stage===2 ? .17 : .0935;
+  const f=H.f-bagRows*pitch/2+(Math.floor(j/H.cols)%rows-(rows-1)/2)*H.dz;
+  return [x,y,f];
 }
 const tv = new THREE.Vector3();
 function layoutFp() {
-  const c = session.carry, lv = G.equip.carry, H = handGrid(c, lv);
+  const c = session.carry, lv = G.equip.carry;
   fpG.visible = session.mode === 'fp' && c.length > 0 && session.started && !session.panel;
   fpHolders.forEach((h, i) => { if (h) h.visible = i === lv; });
   if (!fpG.visible) return;
+  const grip=lv===0 ? (c[0].stage===5?.14:.109) : lv===1?.342:.335;
+  fpArms.children.forEach((arm,j)=>{
+    arm.position.x=(j ? .65 : -.05)+(j ? 1 : -1)*(grip-.2);
+    arm.position.y=lv ? -.47 : -.412;
+  });
   fpG.position.copy(cam.position); fpG.quaternion.copy(cam.quaternion); fpG.updateMatrixWorld(true);
   c.forEach((it, i) => {
     if (i >= handCap()) return;
-    const col = (i % H.cols) - (H.cols - 1) / 2, row = Math.floor(i / H.cols) % H.rows, layer = Math.floor(i / (H.cols * H.rows));
-    sizeInHand(it, lv, true, H);
-    const base = PLACE.shopDivider && lv ? (lv === 1 ? -0.058 : -0.06) : (lv ? -0.02 : 0.02);
-    tv.set(FP_HOLD.x + col * H.dx, FP_HOLD.y + base + layer * 0.1, FP_HOLD.z + (row - (H.rows - 1) / 2) * H.dz).applyMatrix4(fpG.matrixWorld);
+    const [x,y,f]=loadSlot(c,lv,i);
+    const base=lv ? y-(lv===1?.92:.9)+.02 : .02;
+    tv.set(FP_HOLD.x+x, FP_HOLD.y+base, FP_HOLD.z+HOLD[lv].f-f).applyMatrix4(fpG.matrixWorld);
     it.g.visible = true; it.g.position.copy(tv); it.g.quaternion.copy(cam.quaternion);
   });
 }
@@ -149,18 +177,18 @@ function layoutJar() {
   const fp = session.mode === 'fp';
   tpJar.visible = !!j && !fp;
   fpJar.visible = !!j && fp && session.started && !session.panel;
-  if (fpJar.visible) { fpJar.scale.setScalar(fpScale); fpJar.position.set(-0.32, -0.32, -0.7).multiplyScalar(fpScale).applyMatrix4(cam.matrixWorld); fpJar.quaternion.copy(cam.quaternion); }
+  if (fpJar.visible) { fpJar.position.set(-0.32, -0.32, -0.7).applyMatrix4(cam.matrixWorld); fpJar.quaternion.copy(cam.quaternion); }
 }
 
 // ---------- titta på det du vill ta (Otto: plocka upp exakt det man tittar på) ----------
 const lookRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 6, 24), new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: 0.9 }));
 lookRing.rotation.x = -Math.PI / 2; lookRing.renderOrder = 5; lookRing.visible = false; scene.add(lookRing);
 // Otto 2026-12-16: gul cirkel där Q lägger det man bär (stationens bänk eller avlastningsbordet).
-// Otto 2026-12-16: tydligare ring på bordet: tjockare ring, fylld mitt och en yttre ring som pulserar utåt
+// På arbetsytorna visas bara konturen och modellerna framför den skymmer ringen.
 const putRing = new THREE.Group(), prMat = (o) => new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: o, side: THREE.DoubleSide });
-const prCore = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 32), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.17, 32), prMat(0.6));
+const prCore = new THREE.Mesh(new THREE.RingGeometry(0.132, 0.142, 32), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.17, 32), prMat(0.6));
 for (const m of [prFill, prCore, prWave]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 5; putRing.add(m); }
-const sliceOutline = new THREE.Mesh(new THREE.RingGeometry(0.096, 0.156, 36), new THREE.MeshBasicMaterial({ color: 0xb9470b, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+const sliceOutline = new THREE.Mesh(new THREE.RingGeometry(0.129, 0.145, 36), new THREE.MeshBasicMaterial({ color: 0xb9470b, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
 sliceOutline.rotation.x = -Math.PI / 2; sliceOutline.renderOrder = 4;
 putRing.add(sliceOutline);
 putRing.name = "Interaction aim ring"; putRing.visible = false; scene.add(putRing);
@@ -345,7 +373,7 @@ export function updatePlayer(dt) {
   body.position.set(P.x, P.jy, P.z); body.rotation.y = P.yaw;
   // det man bär hålls framför spelaren, staplat
   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
-  const c = session.carry, lv = G.equip.carry, H = handGrid(c, lv);
+  const c = session.carry, lv = G.equip.carry;
   if (PLACE.shopDivider) {
     const grip = c.length ? [0.42, 0.16, 0.055][lv] : 0;
     armL.rotation.z = grip; armR.rotation.z = -grip;
@@ -358,12 +386,9 @@ export function updatePlayer(dt) {
   c.forEach((it, i) => {
     if (i >= handCap()) { it.g.visible = false; return; } // i ryggsäcken
     if (fp) return; // förstaperson: läggs i korgen i bild efter kameran (layoutFp)
-    const col = (i % H.cols) - (H.cols - 1) / 2, row = Math.floor(i / H.cols) % H.rows, layer = Math.floor(i / (H.cols * H.rows));
-    const f = H.f + (row - (H.rows - 1) / 2) * H.dz, r = col * H.dx;
-    it.g.visible = true; it.g.rotation.set(0, P.yaw, 0);
-    sizeInHand(it, lv, false, H);
-    const base = PLACE.shopDivider && lv ? (lv === 1 ? 0.842 : 0.82) : H.y;
-    it.g.position.set(P.x + fx2 * f + rx2 * r, base + layer * 0.1 + P.jy, P.z + fz2 * f + rz2 * r);
+    const [r,y,f]=loadSlot(c,lv,i);
+    it.g.visible=true; it.g.rotation.set(0,P.yaw,0);
+    it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
   });
 
   // närmaste station eller kontoret
@@ -403,12 +428,18 @@ export function updatePlayer(dt) {
   const ps = can && session.started && target && target !== 'office'
     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, 0.52, target.z] : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus || sackFocus;
-  putRing.scale.setScalar(sliceFocus || sackFocus ? 1.27 : 1);
+  const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
+  const size = area && ps ? Math.max(.07,Math.min(
+    area.w-2*Math.abs(ps[0]-area.xyz[0]),area.d-2*Math.abs(ps[2]-area.xyz[2]))) : .42;
+  putRing.scale.setScalar(Math.min(1.3,size*2.7));
+  prFill.visible=prWave.visible=!area;
+  prCore.material.depthTest=!!area;
+  sliceOutline.material.depthTest=!!area;
   for (const m of [prCore, prFill, prWave]) m.material.color.setHex(sliceFocus ? 0xff8a30 : 0xffd23a);
   session.put = ps; putRing.visible = !!ps;
   if (ps) {
     const t = performance.now() / 1000, w = (t * 1.2) % 1;
-    putRing.position.set(ps[0], ps[1] + 0.012, ps[2]); prCore.scale.setScalar(1 + 0.08 * Math.sin(t * 5.5));
+    putRing.position.set(ps[0], ps[1] + 0.012, ps[2]); prCore.scale.setScalar(area ? 1 : 1 + 0.08 * Math.sin(t * 5.5));
     prWave.scale.setScalar(1 + w * 0.9); prWave.material.opacity = 0.7 * (1 - w); // våg som går utåt
   }
 

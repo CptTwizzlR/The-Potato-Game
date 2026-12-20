@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
 import { addCollider, COL, fitStationCol } from './collision.js';
 import { G } from './state.js';
-import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, SHOP, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, entryOffset, SURFACES, bagShelfX, bagShelfZ, SHELF_W } from './config.js';
+import { FLAVORS, STATIONS, TIERS, STATION_X, LINE_Z, BELT_Y, BELT_START, BELT_END, CRATE_X, OFFICE, PLACE, SHOP, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, entryOffset, bagShelfX, bagShelfZ, SHELF_W } from './config.js';
 import { setTier } from './machines.js';
 import { buildOilDisplay } from './oildisplay.js';
 import { buildTools, buildPackTable, attachCartonLabel, cartonLabelMat } from './benchfx.js';
@@ -15,7 +15,8 @@ import { stationDef } from './products.js';
 import { loadModel, prepare, grab, swapDecoPotatoes } from './models.js';
 import { buildShop } from './shop.js';
 import { shopPoint, shopYaw } from './shop-space.js';
-import { trayShape, stationBounds, stationPoint, stationYaw } from './station-space.js';
+import { workBench, createSteelTray, stationLabel } from './workbench.js';
+import { stationPoint, stationYaw } from './station-space.js';
 
 export const lines = []; // körtidsobjekt per byggd linje
 export const DOOR = { x: 0, z: 0, col: null, mesh: null }; // ytterdörren mot fältet
@@ -412,10 +413,8 @@ export function buildLine(i) {
     if (k < 6) xs.push([STATION_X[k] + entryOffset(k), 'out']);
     for (const [x, kind] of xs) {
       box(SHELF_W, 0.05, 0.8, mat.wood, x, BELT_Y, 0, kg);
-      // färgad kant och skylt: IN (blå) före stationen, OUT (grön) efter
-      const sm = new THREE.Mesh(new THREE.PlaneGeometry(SHELF_W - 0.03, 0.26), new THREE.MeshBasicMaterial({ map: shelfSign(kind, d), side: THREE.DoubleSide }));
-      sm.position.set(x, BELT_Y + 0.16, 0.42); sm.rotation.x = -0.2; kg.add(sm);
-      box(SHELF_W, 0.03, 0.03, M(kind === 'in' ? 0x3f8ee8 : 0x3fbf6a), x, BELT_Y + 0.04, 0.41, kg);
+      createSteelTray(kg, { x, z:0, w:SHELF_W-.07, d:.72, name:'Machine', side:kind }, BELT_Y+.025);
+      stationLabel(kg, kind, kind.toUpperCase(), x, BELT_Y-.025, .4);
       for (const a of [-1, 1]) for (const b of [-0.33, 0.33]) box(0.05, BELT_Y, 0.05, mat.wood, x + a * (SHELF_W / 2 - 0.075), BELT_Y / 2, b, kg);
     }
   });
@@ -424,7 +423,7 @@ export function buildLine(i) {
 
   // Säljdisk med kassaapparat och chipshylla vid bandets slut (Otto 2026-12-16), byggs i shop.js.
   buildShop(line, g);
-  // Stationernas hinder räknas fram ur det som står där (fitStationCol), IN- och OUT-ytorna får egna i buildSurf.
+  // Stationernas hinder räknas fram ur det som står där (fitStationCol).
   line.beltCol = [BELT_START - 0.1, BELT_END + 0.5, z - 0.45, z + 0.45];
 
   // Packbord för kartonger (Next 7). Kartongerna i lagret staplas bredvid.
@@ -632,15 +631,9 @@ function makeStation(line, k) {
   return s;
 }
 
-function table(p) {
-  box(1.5, 0.08, 0.7, mat.wood, 0, 0.88, 1.05, p);
-  for (const a of [-0.65, 0.65]) for (const b of [0.78, 1.32]) box(0.07, 0.86, 0.07, mat.wood, a, 0.43, b, p);
-}
-
 // Handarbetsbänk som syns tills en maskin köps.
 function buildBench(s) {
   const p = s.mp, id = s.d.id;
-  if (id !== 'salj') table(p);
   // Otto: inga låtsaspotatisar på kontrollbordet, bara de riktiga syns
   buildTools(s, FLAVORS[lineRecipe(s.line.i).flavor].c); // skalare, kniv, fritös, kryddströare (benchfx.js)
   if (id === 'skiv') {
@@ -652,27 +645,13 @@ function buildBench(s) {
   if (id === 'krydd') buildSpiceDisplay(s); // Otto: skylt och behållare som visar vad som ligger i trumman
 }
 
-// IN-yta till vänster och OUT-yta till höger om bänken (Otto). Modellen växer med nivån:
-// nivå 1 en plåt på ett litet stativ, nivå 2 ett bord, nivå 3 ett stort bord med kant.
-const steelTop = M(0xb8c0c8, { metalness: 0.6, roughness: 0.35 });
+// En gemensam bänk som växer med brickorna. Ingen separat svävande tilläggsyta.
 export function buildSurf(s) {
   if (s.surfG) s.mp.remove(s.surfG);
   s.surfG = new THREE.Group(); s.mp.add(s.surfG);
-  for (const c of s.surfCol || []) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
-  s.surfCol = [];
-  if (s.d.id === 'salj' || (s.d.id === 'skiv' && s.data.tier)) return;
-  for (const [side, key, col] of [[-1, 'in', 0x3f8ee8], [1, 'out', 0x3fbf6a]]) {
-    const lv = (s.data && s.data[key === 'in' ? 'sin' : 'sout']) || 0;
-    if (!lv) continue;
-    const S = trayShape(s, key, SURFACES[key][lv]), w = S.w, d = S.d, cx = side * (0.78 + w / 2), z = 1.05, g = s.surfG;
-    box(w, 0.03, d, steelTop, cx, 0.89, z, g);
-    for (const a of [-1, 1]) box(w, 0.04, 0.02, steelTop, cx, 0.92, z + a * d / 2, g); // kant så att potatisarna ligger kvar
-    for (const a of [-1, 1]) box(0.02, 0.04, d, steelTop, cx + a * w / 2, 0.92, z, g);
-    box(w * 0.9, 0.02, 0.02, M(col), cx, 0.9, z + d / 2 + 0.012, g); // blå IN, grön OUT
-    for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.04, 0.87, 0.04, lv > 1 ? mat.wood : mat.steel, cx + a * (w / 2 - 0.04), 0.44, z + b * (d / 2 - 0.04), g);
-    if (lv > 2) box(w - 0.1, 0.03, d - 0.1, mat.wood, cx, 0.3, z, g); // hylla under det stora bordet
-    const c = stationBounds(s, cx, z, w, d); c.height = 1.38; COL.push(c); s.surfCol.push(c);
-  }
+  if (s.k >= 6 || s.data.tier) return;
+  workBench(s, s.surfG);
+  fitStationCol(s);
 }
 
 // Paket som väntar vid kontoret ligger på skrivbordets vänstra del (högst 6 syns).
@@ -710,18 +689,6 @@ export function showCartons(line, n) {
     attachCartonLabel(b,0,.032,.205).material=cartonLabelMat(rid);
     attachCartonLabel(b,.08,.18,.108,true).material=cartonLabelMat(rid);
   }
-}
-
-// Skylt på hyllkanten: IN = varor som stationen ska ta, OUT = färdiga varor att hämta.
-const signCache = {};
-function shelfSign(kind, d) {
-  const key = kind + d.id;
-  if (signCache[key]) return signCache[key];
-  return (signCache[key] = ctex(256, 72, (g, w, h) => {
-    g.fillStyle = kind === 'in' ? '#3f8ee8' : '#3fbf6a'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#fff'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(kind === 'in' ? `IN · ${d.name.toUpperCase()}` : 'OUT · TAKE', w / 2, h / 2 + 2);
-  }));
 }
 
 // Next 9: kontorsuppgraderingar syns i världen. Nivå 1 = en andra skärm, nivå 2 = en anställd inköpare vid ett eget bord.

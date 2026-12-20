@@ -149,9 +149,9 @@ const starterShed = {
   layoutVersion: 9, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
-  // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
+  // Skärbänken har marginal mot förrådsdörren även med fem banor och XL-brickor.
   stationX: [-9.93, -9.93, -9.93, -4.15, -0.35, 3.45, 4.75],
-  stationZ: [4.1, 0.4, -3.30, -6.50, -6.50, -6.50, -4.35],
+  stationZ: [4.1, 0.4, -3.18, -6.50, -6.50, -6.50, -4.35],
   stationTurn: [true, true, true, false, false, false, false],
   rearBenchZ: -7.23, // bänkskivans bakkant 27 cm från väggen, som vid station 1–3
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.

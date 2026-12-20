@@ -1,3 +1,4 @@
+import { trayLayout, traySpot, stationArea } from './station-space.js';
 // Manuell kryddning: samma positioner för utrustning, varor och sikte.
 import * as THREE from 'three';
 import { G } from './state.js';
@@ -6,11 +7,10 @@ import { FLAVORS, TOOLS, CONSUME } from './config.js';
 import { M, box, cyl, ctex } from './engine.js';
 import { emit, pm } from './particles.js';
 
-const BOWL = { x: -0.13, z: 1.04, top: 1.11, floor: 0.975 };
-const OUT = { x: 0.52, z: 1.10, y: 0.94, w: 0.44, d: 0.64 };
+const BOWL = { x: 0, z: 1.04, top: 1.11, floor: 0.975 };
 export const TUB_GAP = 0.18;
-const REST = { x: -0.65, y: .948, z: 1.4 };
-const DIAL = { x: -.89, y: 1.12, z: 1.43 };
+const REST = { x: -.62, y: .948, z: 1.12 };
+const DIAL = { x: REST.x-.24, y: 1.12, z: REST.z+.03 };
 const bowls = [
   { n: 1, r: .235, orbit: 0 },
   { n: TOOLS.krydd.batch, r: 0.255, orbit: 0.137 },
@@ -32,8 +32,8 @@ export const seasonControls = (s) => {
   if (carousel) a.push({ part: 'spiceDial', xyz: world(s, DIAL.x, DIAL.y, DIAL.z), w: .085, d: .11 });
   return a;
 };
-export const seasonOutArea = (s) => ({ part: 'out', xyz: world(s, OUT.x, OUT.y, OUT.z), w: OUT.w, d: OUT.d });
-export const seasonOutSpot = (s, i) => world(s, OUT.x + (i % 2 - 0.5) * 0.207, OUT.y, OUT.z + (Math.floor(i / 2) - 1) * 0.202);
+export const seasonOutArea = s => stationArea(s, 'out', trayLayout(s,'out'));
+export const seasonOutSpot = (s,i) => traySpot(s,'out',i);
 export const seasonSlot = (s, i, turn = 0, hop = 0) => {
   const { n, orbit } = spec(s), a = i * (2 * Math.PI / n) + 0.25 + turn;
   return world(s, BOWL.x + Math.cos(a) * orbit, BOWL.floor + hop, BOWL.z + Math.sin(a) * orbit);
@@ -42,15 +42,6 @@ export const seasonSlot = (s, i, turn = 0, hop = 0) => {
 const steel = M(0x9caeb2, { metalness: 0.42, roughness: 0.43 });
 const frame = M(0x344c47, { metalness: 0.23, roughness: 0.6 });
 const bronze = M(0xc89b58, { roughness: 0.46 });
-const label = (tag, ink, x, y, z, p) => {
-  const t = ctex(256,64,(c,w,h)=>{
-    c.fillStyle = '#172921'; c.fillRect(0,0,w,h);
-    c.font = 'bold 31px sans-serif'; c.fillStyle = ink;
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tag,w/2,h/2+1);
-  });
-  const a = new THREE.Mesh(new THREE.PlaneGeometry(0.34,0.085), new THREE.MeshBasicMaterial({ map:t }));
-  a.position.set(x,y,z); a.rotation.x = -0.43; p.add(a);
-};
 function buildBowl(p, v) {
   const g = new THREE.Group(), { x, z, floor, top } = BOWL, { r } = v;
   box(2*r+.045, .045, 2*r+.03, frame, x, .945, z, g);
@@ -100,25 +91,20 @@ function buildShaker(p, n) {
 }
 
 export function buildSeasonWorkspace(s) {
-  const p=s.mp, workspace=new THREE.Group(), out=new THREE.Group();
-  box(.44,.028,.37,steel,REST.x-.035,REST.y-.014,REST.z,workspace);
-  label('REFILL SHAKER','#b6ddff',REST.x,.889,REST.z+.20,workspace);
-  box(OUT.w,.028,OUT.d,steel,OUT.x,OUT.y-.014,OUT.z,out);
-  for(const sign of [-1,1]) box(.015,.05,OUT.d,frame,OUT.x+sign*OUT.w/2,OUT.y+.018,OUT.z,out);
-  box(OUT.w,.045,.02,frame,OUT.x,OUT.y+.016,OUT.z+OUT.d/2,out);
-  label('OUT','#b4f7bd',OUT.x,OUT.y-.025,OUT.z+OUT.d/2+.015,out);
-  workspace.add(out); workspace.visible=false; p.add(workspace);
+  const p=s.mp, workspace=new THREE.Group();
+  box(.445,.028,.37,steel,REST.x-.036,REST.y-.014,REST.z,workspace);
+  workspace.visible=false; p.add(workspace);
   const jar = new THREE.Group(), lid = M(0xf4f3e7);
   cyl(.035,.035,.092,M(0xf2efe6),0,0,0,jar,14);
   cyl(.038,.038,.023,lid,0,.052,0,jar,14);
   p.add(jar); jar.visible=false;
   const shakers = [buildShaker(p,1), buildShaker(p,3)];
-  s.seasonWorkspace={g:workspace,out,bowls:bowls.map(v=>buildBowl(p,v)),shakers,jar,lid,phase:0,dust:0,pourDust:0};
+  s.seasonWorkspace={g:workspace,bowls:bowls.map(v=>buildBowl(p,v)),shakers,jar,lid,phase:0,dust:0,pourDust:0};
 }
 
 export function animateSeasonWorkspace(s, modern, dt) {
   const w=s.seasonWorkspace;
-  w.g.visible=modern; w.out.visible=!s.data.sout;
+  w.g.visible=modern;
   const bowl = modern ? w.bowls[bowls.indexOf(spec(s))] : null;
   const H = modern ? w.shakers[seasonCompartments(s) === 1 ? 0 : 1] : null;
   for (const g of w.bowls) g.visible = g === bowl;
@@ -143,14 +129,15 @@ export function animateSeasonWorkspace(s, modern, dt) {
   if(busy) w.phase+=dt;
   const shake=busy ? Math.sin(w.phase*25) : 0;
   H.g.position.x+=((busy? BOWL.x+.11+shake*.053:REST.x)-H.g.position.x)*u;
-  H.g.position.y+=((busy? 1.32+Math.abs(shake)*.05:REST.y)-H.g.position.y)*u;
+  H.g.position.y+=((busy? 1.54+Math.abs(shake)*.05:REST.y)-H.g.position.y)*u;
   H.g.position.z+=((busy? BOWL.z+.055:REST.z)-H.g.position.z)*u;
   H.g.rotation.z+=((busy? 2.55+shake*.16:0)-H.g.rotation.z)*u;
   if(busy) {
-    w.dust+=dt;
+    if (H.g.rotation.z>2.2) w.dust+=dt;
     if(w.dust>.07) {
       w.dust=0;
-      emit(s.x+BOWL.x+.02,1.26,s.z+BOWL.z+.07,pm.dust[tub.f],5,{s:.09,v:.11,vy:-.8,life:.45,size:.025});
+      const lip=new THREE.Vector3(0,H.h+.05,.04).applyEuler(H.g.rotation).add(H.g.position);
+      emit(s.x+lip.x,lip.y,s.z+lip.z,pm.dust[tub.f],7,{s:.035,v:.18,vy:-.72,life:.29,size:.012});
     }
   }
   if(s.busy) [s.busy,...s.more].forEach((it,i)=>{
@@ -187,7 +174,7 @@ export function animateSeasonOutput(s,dt) {
     if(!f)continue;
     f.t+=dt;
     const u=Math.max(0,Math.min(1,f.t/.46)), t=u*u*(3-2*u);
-    it.g.position.set(f.from[0]+(f.to[0]-f.from[0])*t,f.from[1]+(f.to[1]-f.from[1])*t+.11*Math.sin(Math.PI*u),f.from[2]+(f.to[2]-f.from[2])*t);
+    it.g.position.set(f.from[0]+(f.to[0]-f.from[0])*t,f.from[1]+(f.to[1]-f.from[1])*t+.265*Math.sin(Math.PI*u),f.from[2]+(f.to[2]-f.from[2])*t);
     if(u>=1)delete it.seasonSlide;
   }
 }

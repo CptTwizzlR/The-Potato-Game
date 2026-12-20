@@ -1,3 +1,4 @@
+import { benchLayout, stationBounds } from './station-space.js';
 // Enkel kollision: spelaren är en cirkel, hinder är axelparallella rektanglar i xz-planet.
 import { clamp } from './engine.js';
 
@@ -34,6 +35,18 @@ export function fitStationCol(s) {
   const i = s.col ? COL.indexOf(s.col) : -1;
   if (i >= 0) COL.splice(i, 1);
   s.col = null;
+  if (s.binCol && COL.includes(s.binCol)) COL.splice(COL.indexOf(s.binCol),1);
+  if (s.k < 6 && !s.data.tier) {
+    const {x,z,w,d} = benchLayout(s);
+    s.col = stationBounds(s,x,z,w,d);
+    s.col.height = [1.32,1.35,1.82,1.78,1.48,1.38][s.k];
+    COL.push(s.col);
+    if (!s.k) {
+      s.binCol = stationBounds(s,-1.34,1.21,.40,.40);
+      s.binCol.height=.4; COL.push(s.binCol);
+    }
+    return;
+  }
   if (s.d.id === 'salj') return; // säljbordet och skåpbilen har egna hinder
   // uppdatera från roten: linjens grupp har inte fått sin matris än när stationen byggs (innan första bildrutan)
   let root = s.g; while (root.parent) root = root.parent;
@@ -74,9 +87,9 @@ export function moveWithLoad(p, dx, dz, level, pack, jar) {
     for (let i = 0; i < 4; i++) {
       const x = p.x, z = p.z;
       if (level >= 0) {
-        const reach = level === 2 ? 0.62 : 0.53;
-        for (const side of [-0.16, 0.16]) {
-          pushOffset(p, fx * reach - fz * side, fz * reach + fx * side, 0.20);
+        const reach = level === 2 ? .695 : level === 1 ? .602 : .53;
+        for (const side of [-.18, 0, .18]) {
+          pushOffset(p, fx * reach - fz * side, fz * reach + fx * side, level>0 ? .22 : .2);
         }
       }
       if (pack) pushOffset(p, -fx * 0.26, -fz * 0.26, 0.27);

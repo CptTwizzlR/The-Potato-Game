@@ -2,7 +2,8 @@ import { stationPoint } from './station-space.js';
 // Spelarfiguren, rörelse och kameralägen (förstaperson, tredjeperson, dokumentär).
 import * as THREE from 'three';
 import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
-import { collide } from './collision.js';
+import { fitPortion } from './items.js';
+import { collide, moveWithLoad, clearFraction } from './collision.js';
 import { shopPoint } from './shop-space.js';
 import { session, G } from './state.js';
 import { ROOM_LEFT, ROOM_RIGHT, OFFICE, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
@@ -101,9 +102,25 @@ for (const [from, to] of [[[-0.05, -0.5, -0.3], [FP_HOLD.x - 0.2, FP_HOLD.y - 0.
 const fpHolders = [null, holders[1].clone(true), holders[2].clone(true)];
 fpHolders.forEach((h, i) => { if (!h) return; h.visible = false; h.position.set(FP_HOLD.x, FP_HOLD.y - (i === 1 ? 0.92 : 0.9) + 0.02, FP_HOLD.z + (i === 1 ? 0.5 : 0.55)); fpG.add(h); });
 fpG.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.renderOrder = 2; } });
+// Kamerarelaterade armar och last skalas tillsammans runt ögat. Samma
+// bildutsnitt, men de ryms nu innanför spelarens fria radie vid väggen.
+const fpScale = PLACE.shopDivider ? 0.26 : 1;
+fpG.scale.setScalar(fpScale);
+// En hel låda påsar står två i bredd i sex smala rader.
+const bagGrid = { f: 0.55, cols: 2, rows: 6, dx: 0.255, dz: 0.066 };
+const handGrid = (c, lv) => PLACE.shopDivider && lv === 2 && c.every(it => it.stage === 5) ? bagGrid : HOLD[lv];
+function sizeInHand(it, lv, fp, grid) {
+  if (!PLACE.shopDivider) return;
+  if (grid === bagGrid && it.g.userData.portion) {
+    fitPortion(it.g, 0.24);
+    it.g.scale.z = 0.061 / it.g.userData.portion.z;
+  } else if (lv) fitPortion(it.g, lv === 1 ? 0.103 : 0.115, 0.104);
+  else it.g.scale.setScalar(1);
+  if (fp) it.g.scale.multiplyScalar(fpScale);
+}
 const tv = new THREE.Vector3();
 function layoutFp() {
-  const c = session.carry, lv = G.equip.carry, H = HOLD[lv];
+  const c = session.carry, lv = G.equip.carry, H = handGrid(c, lv);
   fpG.visible = session.mode === 'fp' && c.length > 0 && session.started && !session.panel;
   fpHolders.forEach((h, i) => { if (h) h.visible = i === lv; });
   if (!fpG.visible) return;
@@ -111,7 +128,9 @@ function layoutFp() {
   c.forEach((it, i) => {
     if (i >= handCap()) return;
     const col = (i % H.cols) - (H.cols - 1) / 2, row = Math.floor(i / H.cols) % H.rows, layer = Math.floor(i / (H.cols * H.rows));
-    tv.set(FP_HOLD.x + col * H.dx, FP_HOLD.y + (lv ? -0.02 : 0.02) + layer * 0.1, FP_HOLD.z + (row - (H.rows - 1) / 2) * H.dz).applyMatrix4(fpG.matrixWorld);
+    sizeInHand(it, lv, true, H);
+    const base = PLACE.shopDivider && lv ? (lv === 1 ? -0.058 : -0.06) : (lv ? -0.02 : 0.02);
+    tv.set(FP_HOLD.x + col * H.dx, FP_HOLD.y + base + layer * 0.1, FP_HOLD.z + (row - (H.rows - 1) / 2) * H.dz).applyMatrix4(fpG.matrixWorld);
     it.g.visible = true; it.g.position.copy(tv); it.g.quaternion.copy(cam.quaternion);
   });
 }
@@ -130,7 +149,7 @@ function layoutJar() {
   const fp = session.mode === 'fp';
   tpJar.visible = !!j && !fp;
   fpJar.visible = !!j && fp && session.started && !session.panel;
-  if (fpJar.visible) { fpJar.position.set(-0.32, -0.32, -0.7).applyMatrix4(cam.matrixWorld); fpJar.quaternion.copy(cam.quaternion); }
+  if (fpJar.visible) { fpJar.scale.setScalar(fpScale); fpJar.position.set(-0.32, -0.32, -0.7).multiplyScalar(fpScale).applyMatrix4(cam.matrixWorld); fpJar.quaternion.copy(cam.quaternion); }
 }
 
 // ---------- titta på det du vill ta (Otto: plocka upp exakt det man tittar på) ----------
@@ -147,7 +166,7 @@ putRing.add(sliceOutline);
 putRing.name = "Interaction aim ring"; putRing.visible = false; scene.add(putRing);
 // punkten man ska titta på för att använda en station: bordet, packbordet eller lasthyllan
 function workPoint(s) {
-  if (s.bagShelf) return [s.x, s.sz + 0.85];
+  if (s.bagShelf) return [s.x, s.z];
   if (s.pack) return [s.x, s.sz - 1.4];
   const [x, , z] = stationPoint(s, 0, 0, 1.05);
   return [x, z];
@@ -222,6 +241,7 @@ function aimBench(s) {
   for (const a of benchAimAreas(s)) {
     const [x, y, z] = a.xyz, dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
     if (d > 1.95 || d < 0.1) continue;
+    if (PLACE.shopDivider && s.k === 6 && (P.z < PLACE.shopDivider.z || P.x < PLACE.shopDivider.left)) continue;
     let off;
     if (fp) {
       if (cdir.y >= -0.07) continue;
@@ -301,25 +321,36 @@ export function updatePlayer(dt) {
   const sp = keys.ShiftLeft || keys.ShiftRight || pad.run ? 7 : 4.2;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
   const l = analog ? Math.max(1, Math.hypot(mx, mz)) : Math.hypot(mx, mz) || 1, moving = mx || mz; // spaken ger mjuk fart
-  P.x += ((fx * mz + rx * mx) / l) * sp * dt;
-  P.z += ((fz * mz + rz * mx) / l) * sp * dt;
-  collide(P, 0.4);
+  const dx = (fx * mz + rx * mx) * sp * dt / l, dz = (fz * mz + rz * mx) * sp * dt / l;
+  if (PLACE.shopDivider) {
+    moveWithLoad(P, dx, dz, session.carry.length ? G.equip.carry : -1, G.equip.pack, jarOf());
+  } else {
+    P.x += dx; P.z += dz;
+    collide(P, 0.4);
+  }
 
   const cls = myClass();
   if (playersGltf && cls && cls !== skinCls) applySkin(cls);
 
   // animation: gång och "stamp" när man arbetar
   P.walk += moving ? dt * sp * 2.2 : 0;
-  const sw = moving ? Math.sin(P.walk) * 0.6 : 0;
+  // Kortare steg och armsving intill fasta föremål.
+  const space = PLACE.shopDivider ? clearFraction(P.x, P.z, fx, fz, 0.14) : 1;
+  const behind = PLACE.shopDivider && moving ? clearFraction(P.x, P.z, -fx, -fz, 0.14) : 1;
+  const sw = moving ? Math.sin(P.walk) * Math.min(0.6, space, behind) : 0;
   P.stamp = Math.max(0, P.stamp - dt);
   const st = P.stamp > 0 ? 1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
-  legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = -sw + st; armR.rotation.x = sw + st;
+  legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = Math.min(-sw + st, space * 1.6); armR.rotation.x = Math.min(sw + st, space * 1.6);
   P.vy -= JUMP.g * dt; P.jy = Math.max(0, P.jy + P.vy * dt); if (P.jy === 0) P.vy = Math.max(0, P.vy);
   body.position.set(P.x, P.jy, P.z); body.rotation.y = P.yaw;
   // det man bär hålls framför spelaren, staplat
   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
-  const c = session.carry, lv = G.equip.carry, H = HOLD[lv];
-  if (c.length) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
+  const c = session.carry, lv = G.equip.carry, H = handGrid(c, lv);
+  if (PLACE.shopDivider) {
+    const grip = c.length ? [0.42, 0.16, 0.055][lv] : 0;
+    armL.rotation.z = grip; armR.rotation.z = -grip;
+    if (c.length) armL.rotation.x = armR.rotation.x = [0.98, 0.90, 0.87][lv];
+  } else if (c.length) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
   holders.forEach((h, i) => { h.visible = i === lv && c.length > 0; });
   packs.forEach((m, i) => { m.visible = i === (G.equip.pack || 0); });
   const fx2 = -Math.sin(P.yaw), fz2 = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
@@ -330,7 +361,9 @@ export function updatePlayer(dt) {
     const col = (i % H.cols) - (H.cols - 1) / 2, row = Math.floor(i / H.cols) % H.rows, layer = Math.floor(i / (H.cols * H.rows));
     const f = H.f + (row - (H.rows - 1) / 2) * H.dz, r = col * H.dx;
     it.g.visible = true; it.g.rotation.set(0, P.yaw, 0);
-    it.g.position.set(P.x + fx2 * f + rx2 * r, H.y + layer * 0.1 + P.jy, P.z + fz2 * f + rz2 * r);
+    sizeInHand(it, lv, false, H);
+    const base = PLACE.shopDivider && lv ? (lv === 1 ? 0.842 : 0.82) : H.y;
+    it.g.position.set(P.x + fx2 * f + rx2 * r, base + layer * 0.1 + P.jy, P.z + fz2 * f + rz2 * r);
   });
 
   // närmaste station eller kontoret
@@ -346,7 +379,12 @@ export function updatePlayer(dt) {
     } else if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
   }
   for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
-  for (const u of storeTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // lagret längs väggen
+  for (const u of storeTargets()) {
+    // Två lagerhyllor kan dela gång. Välj den vi är vända mot, inte den bakom ryggen.
+    if (PLACE.shopDivider && (fx * (u.x - P.x) + fz * (u.z - P.z) < 0 || (u.z - u.sz) * (u.z - P.z) <= 0)) continue;
+    const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz);
+    if (d < Math.min(bd, 1.2)) { bd = d; target = u; }
+  }
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
   if (slicePick) target = slicePick.s;
   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
@@ -427,7 +465,19 @@ export function updateCamera(dt) {
     if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, PLACE.d / 2 + 0.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
     else if (ab) { tmp.x = clamp(tmp.x, ab.x0 + 0.4, ab.x1 - 0.4); tmp.z = clamp(tmp.z, ab.z0 + 0.4, ab.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 3.8); }
     else { tmp.x = clamp(tmp.x, ROOM_LEFT + 0.4, ROOM_RIGHT - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
+    // Lämna plats för lampskärmar och takbjälkar.
+    if (PLACE.shopDivider && !out) tmp.y = Math.min(tmp.y, 3.70);
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
+    if (PLACE.shopDivider) {
+      // Kontrollera också den interpolerade vägen när vi byter rum eller svänger snabbt.
+      const eye = 1.78 + P.jy, vx = cam.position.x - P.x, vz = cam.position.z - P.z;
+      const vy = cam.position.y - eye;
+      const f = clearFraction(P.x, P.z, vx, vz, 0.15, eye, vy);
+      if (f < 1) cam.position.set(P.x + vx * f, eye + vy * f, P.z + vz * f);
+      body.visible = Math.hypot(vx, vz) * f > 0.64;
+      // I trånga gångar döljs även det som annars skulle sväva framför en dold figur.
+      if (!body.visible) for (const it of session.carry) it.g.visible = false;
+    }
     const w = Math.max(0, 1 - Math.abs(orbit.yaw) * 1.5) * 2; // svänger man kameran tittar den på figuren
     cam.lookAt(P.x + dx * w, 1.6 + dy * w, P.z + dz * w);
   } else {
@@ -442,6 +492,14 @@ export function updateCamera(dt) {
     } else {
       cam.position.set(...stationPoint(s, ...shot));
       cam.lookAt(...stationPoint(s, 0, 1.8, s.turn ? 1.05 : 0));
+    }
+    if (PLACE.shopDivider) {
+      cam.position.y = Math.min(cam.position.y, 3.70);
+      const anchor = s.k === 6 ? shopPoint(s.line, 0, 1.55, 1.46) : stationPoint(s, 0, 1.7, 1.55);
+      const vx = cam.position.x - anchor[0], vz = cam.position.z - anchor[2], vy = cam.position.y - anchor[1];
+      const f = clearFraction(anchor[0], anchor[2], vx, vz, 0.14, anchor[1], vy);
+      if (f < 1) cam.position.set(anchor[0] + vx * f, anchor[1] + vy * f, anchor[2] + vz * f);
+      cam.lookAt(...(s.k === 6 ? shopPoint(s.line, 0, 1.25, 1) : stationPoint(s, 0, 1.38, 1.05)));
     }
     document.getElementById('capH').textContent = `${tour.i + 1}. ${s.d.name}`;
     document.getElementById('capP').textContent = s.d.info;

@@ -11,3 +11,10 @@ export const stationBounds = (s, x, z, w, d) => {
   const { xyz: [wx, , wz], w: ww, d: wd } = stationArea(s, null, { x, y: 0, z, w, d });
   return [wx - ww / 2, wx + ww / 2, wz - wd / 2, wz + wd / 2];
 };
+
+// Låt skärbordets stora brickor gå på djupet vid förrådsdörren.
+// Modellen, hindret, siktet och varornas rutnät delar samma mått.
+export function trayShape(s, side, shape) {
+  if (!s.turn || s.k !== 2 || side !== 'out' || shape.w <= 0.56) return shape;
+  return { ...shape, w: 0.56, d: shape.cap === 24 ? 1.08 : 0.81, cols: 4 };
+}

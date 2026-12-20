@@ -38,7 +38,7 @@ function counter(line, g) {
   }
   // hylla på spelarens sida under skivan
   box(C.w - 0.2, 0.03, 0.3, panel, x, 0.45, z + C.d / 2 - 0.18, g);
-  addCollider(...shopBounds(line, x - C.w / 2 - 0.05, x + C.w / 2 + 0.05, z - C.d / 2 - 0.05, z + C.d / 2 + 0.05));
+  addCollider(...shopBounds(line, x - C.w / 2 - 0.05, x + C.w / 2 + 0.05, z - C.d / 2 - 0.05, z + C.d / 2 + 0.05), 1.8);
 
   // kassaapparaten i mässing, med tangenterna mot spelaren
   const reg = new THREE.Group(); reg.position.set(x + 0.15, h, z + 0.02); g.add(reg);
@@ -132,6 +132,10 @@ function shelf(line, g) {
     drop.rotation.x = -Math.PI / 2; drop.position.set(dropX, 1.05, dropZ + 0.065);
   } else { drop.rotation.x = -0.54; drop.position.set(dropX, 1.035, dropZ + 0.152); }
   g.add(drop);
+  if (PLACE.shopDivider) {
+    box(0.06, 1, 0.06, dark, dropX + 0.32, 0.5, dropZ + 0.09, g);
+    for (const side of [-1, 1]) box(0.05, 0.08, 0.05, dark, x + 0.56 * side, S.top + 0.04, z, g);
+  }
   // skylt på toppen, läsbar från båda håll
   const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
   for (const r of [0, Math.PI]) {
@@ -139,8 +143,8 @@ function shelf(line, g) {
     m.position.set(x, S.top + 0.22, z + (r ? -0.012 : 0.012)); m.rotation.y = r; g.add(m);
   }
   box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
-  addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2));
-  addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155));
+  addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
+  addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
 }
 
 export function buildShop(line, g) {

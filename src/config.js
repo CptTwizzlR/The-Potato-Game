@@ -146,7 +146,7 @@ export const SHED_EXPANSION = {
 const starterShed = {
   name: 'Wooden shed - Plan B', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 8, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 9, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
   // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
@@ -155,17 +155,17 @@ const starterShed = {
   stationTurn: [true, true, true, false, false, false, false],
   rearBenchZ: -7.23, // bänkskivans bakkant 27 cm från väggen, som vid station 1–3
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.
-  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2, laneX: 4.24 },
-  // Öppningen i den låga skärmen är 1,83 m för personalen, skild från den breda entrén.
-  shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.85, staffTo: 3.68 },
+  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2, laneX: 3.60, exitX: 4.96, pathDepth: 7.65 },
+  // Öppningen i den låga skärmen är 2,21 m för personalen, skild från den breda entrén.
+  shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.66, staffTo: 3.87 },
   // Kartongbordet fortsätter raden efter Bagging. Lämna arbetsgången framför.
   cartonTable: { x: 6.55, z: -6.17, stack: { x: 7.60, z: -6.48 } },
-  entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: false,
+  entry: { std: 1.78, fry: 2.2 }, shelfW: 0.8, loadingBay: false,
   office: { x: 6.8, z: 0.15 }, // själva bordet är 1,4 m bakom spelarens plats
   start: { x: 0.35, z: 0.85, yaw: Math.PI / 2 },
   store: { positions: [
-    { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -3.22, front: false }, { x: 7.1, z: 5.85, front: true },
-    { x: -4.85, z: 3.70, front: true }, { x: 4.85, z: 4.75, front: true }, { x: -4.80, z: 1.64, front: true },
+    { x: -4.76, z: 5.85, front: true }, { x: 7.1, z: -3.22, front: false }, { x: 7.1, z: 5.85, front: true },
+    { x: -4.85, z: 3.70, front: true }, { x: 7.1, z: 3.13, front: false }, { x: -4.80, z: 1.64, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
   // Påshyllan står vid framväggen på produktionssidan, utanför kundhörnan.

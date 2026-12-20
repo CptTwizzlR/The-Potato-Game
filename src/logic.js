@@ -1,4 +1,4 @@
-import { stationPoint, stationArea, stationYaw } from './station-space.js';
+import { trayShape, stationPoint, stationArea, stationYaw } from './station-space.js';
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
@@ -8,14 +8,14 @@ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation } from './world.js';
 import { setTier } from './machines.js';
-import { COL } from './collision.js';
+import { clearFraction, COL } from './collision.js';
 import { buildFarm, plots } from './farm.js';
 import { buildStorage } from './storage.js';
 import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken } from './storeroom.js';
 import { showSale } from './shop.js';
 import { shopPoint, shopYaw } from './shop-space.js';
 import { POT, potatoesLoaded } from './models.js';
-import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
+import { fitPortion, setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { leverExit, leverPan } from './benchfx.js';
 import { CHECK_IN, CHECK_SCALE, CHECK_OUT, BAG_OUT, shopStockOffset } from './handstations.js';
@@ -284,17 +284,40 @@ export const outCount = (s) => (s.ready ? 1 : 0) + (s.rdy ? s.rdy.length : 0);
 export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' && o.line === s.line.i && o.k === s.k && o.side === side);
 // Var en vara ligger på en uppgraderad yta: ett rutnät på plåten till vänster (side -1) eller höger (+1).
 export function surfSpot(s, side, i) {
-  const S = SURFACES[side < 0 ? 'in' : 'out'][surfLv(s, side < 0 ? 'in' : 'out')], w = S.w || 0.5, d = S.d || 0.4;
+  const key = side < 0 ? 'in' : 'out';
+  const S = trayShape(s, key, SURFACES[key][surfLv(s, key)]), w = S.w || 0.5, d = S.d || 0.4;
+  if (PLACE.shopDivider) {
+    const { cols, dx, dz } = trayGrid(S);
+    return stationPoint(s, side * (0.78 + w / 2) - (w - 0.04) / 2 + (i % cols + 0.5) * dx,
+      0.906, 1.05 - (d - 0.04) / 2 + (Math.floor(i / cols) + 0.5) * dz);
+  }
   const cols = Math.max(1, Math.floor((w - 0.04) / 0.15)), cx = side * (0.78 + w / 2);
   return stationPoint(s, cx - w / 2 + 0.09 + (i % cols) * 0.15, 0.93 + Math.floor(i / (cols * Math.max(1, Math.floor((d - 0.04) / 0.15)))) * 0.1, 1.05 - d / 2 + 0.09 + (Math.floor(i / cols) % Math.max(1, Math.floor((d - 0.04) / 0.15))) * 0.15);
 }
-function layoutPin(s) { (s.pin || []).forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, stationYaw(s) + i * 1.3, 0); const p = surfSpot(s, -1, i); it.g.position.set(p[0], p[1], p[2]); }); }
+function trayGrid(shape) {
+  const cols = shape.cols || (shape.cap >= 20 ? 6 : shape.cap >= 8 ? 4 : 3);
+  const rows = Math.max(1, Math.ceil(shape.cap / cols));
+  return { cols, dx: (shape.w - 0.04) / cols, dz: (shape.d - 0.04) / rows };
+}
+function fitTray(s, side, it) {
+  if (!PLACE.shopDivider || !surfLv(s, side)) return;
+  const { dx, dz } = trayGrid(trayShape(s, side, SURFACES[side][surfLv(s, side)]));
+  fitPortion(it.g, dx - 0.006, dz - 0.006);
+}
+function layoutPin(s) {
+  (s.pin || []).forEach((it, i) => {
+    fitTray(s, 'in', it);
+    it.g.visible = true; it.g.rotation.set(0, stationYaw(s) + i * 1.3, 0);
+    it.g.position.set(...surfSpot(s, -1, i));
+  });
+}
 
 // ---------- hyllor och bärande ----------
 // Varorna på en hylla läggs i ett litet rutnät.
 function layoutTray(arr, x, z) {
   arr.forEach((it, i) => {
     it.g.visible = true; it.g.rotation.set(0, 0, 0);
+    if (PLACE.shopDivider) fitPortion(it.g, 0.236);
     it.g.position.set(x - 0.28 + (i % 3) * 0.28, BELT_Y + 0.03, z - 0.15 + Math.floor(i / 3) * 0.3);
   });
 }
@@ -331,6 +354,12 @@ function placeInCrate(line, g, k) {
   // Den öppna översta hyllan fylls först. Vänd bakre raden mot personalen.
   const level = PLACE.shopDivider ? S.ys.length - 1 - lv : lv;
   const rear = PLACE.shopDivider && level === S.ys.length - 1 && row;
+  if (PLACE.shopDivider) {
+    fitPortion(g, cw - 0.012, 0.26);
+    g.position.set(...shopPoint(line, S.dx + cw * (col - (S.cols - 1) / 2), S.ys[level] + 0.02, S.dz + (row ? 0.14 : -0.14)));
+    g.rotation.set(0, shopYaw() + (rear ? 0 : Math.PI), 0);
+    return;
+  }
   g.position.set(...shopPoint(line, S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[level] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), S.dz + (row ? 0.15 : -0.15)));
   g.rotation.set(0.1, shopYaw() + (rear ? 0 : Math.PI) + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04);
 }
@@ -528,11 +557,34 @@ const backSpot = (s, i) => {
   return aimedChecking(s) ? gridSpot(s, CHECK_IN, i, 3, 4, 0.136, 0.104)
     : stationPoint(s, -0.62 + (i % 3) * 0.13, 0.93, 0.95 + Math.floor(i / 3) * 0.14);
 };
-function layoutBack(s) { s.back.forEach((it, i) => { it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0); const p = backSpot(s, i); it.g.position.set(p[0], p[1], p[2]); }); }
+function layoutBack(s) {
+  s.back.forEach((it, i) => {
+    if (PLACE.shopDivider) fitPortion(it.g, 0.102);
+    it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
+    it.g.position.set(...backSpot(s, i));
+  });
+}
 const manualStation = (s) => s && s.k !== undefined && !isAuto(s) && !hasBelt(s.line);
-function dropNear(it, x, z) {
+function dropNear(it, x, z, fromPlayer = false) {
+  if (PLACE.shopDivider) {
+    it.g.scale.setScalar(1);
+    const dx = x - P.x, dz = z - P.z;
+    if (fromPlayer) {
+      const t = clearFraction(P.x, P.z, dx, dz, 0.23);
+      x = P.x + dx * t; z = P.z + dz * t;
+    }
+    const free = (a, b) => !loose.some(o => Math.hypot(a - o.g.position.x, b - o.g.position.z) < 0.42)
+      && COL.every(([x0, x1, z0, z1]) => a <= x0 - 0.21 || a >= x1 + 0.21 || b <= z0 - 0.21 || b >= z1 + 0.21);
+    if (!free(x, z)) {
+      search: for (let r = 0.43; r < 3; r += 0.43) for (let i = 0; i < 16; i++) {
+        const a = x + r * Math.cos(i * Math.PI / 8), b = z + r * Math.sin(i * Math.PI / 8);
+        if (!free(a, b) || (fromPlayer && clearFraction(P.x, P.z, a - P.x, b - P.z, 0.21) < 1)) continue;
+        x = a; z = b; break search;
+      }
+    }
+  }
   it.g.visible = true; it.g.rotation.set(0, Math.random() * 6, 0);
-  it.g.position.set(x, 0.12, z);
+  it.g.position.set(x, PLACE.shopDivider ? 0.005 : 0.12, z);
   loose.push(it);
 }
 // ---------- sparningen minns golvet, inventoryt och var man står (Otto 2026-12-15) ----------
@@ -618,6 +670,10 @@ function oldShedPosition(x, z, radius) {
   const sameFootprint = PLACE.annexWall === 'west' && G.shedLayoutVersion >= 5;
   const oldRight = sameFootprint ? ROOM_RIGHT : left + prior.w, oldDepth = sameFootprint ? hd : prior.d / 2;
   if (!moved && (x < left || x > oldRight || Math.abs(z) > oldDepth)) return { x, z };
+  // Efter flytten av lagerplats fem är gångytan bakom disken endast för kunder.
+  if (!moved && PLACE.shopDivider && x > PLACE.shopDivider.left && x < PLACE.salesWall.doorX + PLACE.salesWall.doorHalf && z >= PLACE.salesWall.z - SHOP.counter.dz) {
+    z = PLACE.salesWall.z - 2.25;
+  }
   const border = radius + 0.01;
   const [x0, x1, z0, z1] = moved ? [west.x0, west.x1, west.z0, west.z1] : [left, left + PLACE.w, -hd, hd];
   if (moved) x = west.x1 - (x - ROOM_RIGHT - 0.3);
@@ -649,14 +705,22 @@ export function restoreWorld() {
     const it = itemFrom(o);
     if (here) {
       const { x, z } = oldShedPosition(o.x, o.z, 0.12);
-      it.g.visible = true; it.g.position.set(x, 0.12, z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it);
+      it.g.visible = true; it.g.position.set(x, PLACE.shopDivider ? 0.005 : 0.12, z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it);
     }
     else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
     made.push(it);
   });
   for (const rec of G.benches || []) restoreLine(here ? rec : { ...rec, st: [], belt: [] }, made);
   // Blender-potatisarna laddas efter scenen: byt klotet mot rätt form när de finns.
-  if (!POT.ready) potatoesLoaded.then(() => { if (POT.ready) for (const it of made) if (it.stage < 2) { const v = it.g.visible, pos = it.g.position.clone(); setStage(it, it.stage); it.g.visible = v; it.g.position.copy(pos); } });
+  if (!POT.ready) potatoesLoaded.then(() => {
+    if (!POT.ready) return;
+    for (const it of made) if (it.stage < 2) setStage(it, it.stage);
+    if (PLACE.shopDivider) for (const line of lines) if (line) for (const s of line.st) {
+      layoutIn(s); layoutOut(s); layoutPin(s);
+      if (s.k === 0) { layoutBack(s); layoutInsp(s); }
+      if (s.k === 1 && aimedPeeling(s)) layoutPeelerOutputs(s);
+    }
+  });
 }
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 // mode: 'station' sköter bara stationerna, 'look' plockar upp eller lägger ned exakt där man tittar (används inte av knapparna sedan 2026-12-16).
@@ -674,6 +738,7 @@ function layoutShelf(line) {
   line.shelfItems.forEach((it, i) => {
     const t = Math.floor(i / 12), j = i % 12;
     it.g.visible = true; it.g.rotation.set(0, Math.PI, 0);
+    if (PLACE.shopDivider) fitPortion(it.g, 0.248, 0.17);
     it.g.position.set(x0 - 0.65 + (j % 6) * 0.26, [0.94, 0.38][t] ?? 0.38, line.z + bagShelfZ(line.i) - 0.1 + Math.floor(j / 6) * 0.18);
   });
 }
@@ -736,7 +801,7 @@ export const aimedPeeling = (s) => !!s && s.k === 1 && s.d.id === 'skal' && manu
 export const aimedBench = (s) => !!s?.pack || aimedPeeling(s) || aimedSlicing(s) || aimedSeasoning(s) || aimedFrying(s) || aimedChecking(s) || aimedBagging(s) || aimedShop(s);
 export const aimedWork = (part) => part === 'work' || part === 'cutter';
 const aimSurface = (s, side) => {
-  const shape = SURFACES[side][surfLv(s, side)], w = shape.w || 0.5;
+  const shape = trayShape(s, side, SURFACES[side][surfLv(s, side)]), w = shape.w || 0.5;
   return stationArea(s, side, { x: (side === 'in' ? -1 : 1) * (0.78 + w / 2), y: 0.94, z: 1.05, w, d: shape.d || 0.4 });
 };
 export function sliceAreas(s) {
@@ -744,7 +809,7 @@ export function sliceAreas(s) {
   if (isAuto(s)) return [
     { part: 'in', xyz: [s.inX, BELT_Y + 0.045, s.z], w: SHELF_W, d: 0.8 },
     { part: 'out', xyz: [s.outX, BELT_Y + 0.045, s.z], w: SHELF_W, d: 0.8 },
-    { part: 'cutter', xyz: [s.x, BELT_Y + 0.35, s.z], w: 1.2, d: 0.75 },
+    { part: 'cutter', xyz: [s.x, BELT_Y + 0.35, s.z + (PLACE.shopDivider ? 1.12 : 0)], w: 1.2, d: 0.75 },
   ];
   const hand = crankTool(s);
   const a = [stationArea(s, 'cutter', { x: hand ? 0 : -0.12, y: benchSpot(s)[1], z: 1.05, w: hand ? toolBatch(s) * 0.235 : 0.46, d: 0.28 })];
@@ -901,7 +966,7 @@ export function layoutFryingOutputs(s) {
   [s.ready, ...s.rdy].forEach((it, i) => {
     const p = fryingOutputSpot(s, i);
     if (it.fryDrain) it.fryDrain.to = p;
-    else setFryDrainPose(it, p, i);
+    else setFryDrainPose(it, p, i, s);
   });
 }
 export function settleFryingVisuals(s) {
@@ -1044,7 +1109,7 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
     if (!c.length) return;
     let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; });
     const it = c.splice(w, 1)[0], p = aim || { x: P.x - Math.sin(P.yaw) * 0.9, z: P.z - Math.cos(P.yaw) * 0.9 };
-    toast(`Put down a ${stageName(it)} · ${itemPct(it)} %`); dropNear(it, p.x, p.z); return;
+    toast(`Put down a ${stageName(it)} · ${itemPct(it)} %`); dropNear(it, p.x, p.z, true); return;
   }
   if (pick && look && loose.includes(look)) { // exakt det man tittar på
     if (invFull()) return fullMsg();
@@ -1132,7 +1197,7 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
     toHand(s.out.shift()); layoutOut(s); return;
   }
   // golvet: lägg ned den sämsta (man plockar upp genom att titta på ett föremål, se ovan)
-  if (put && c.length) { let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; }); const it = c.splice(w, 1)[0]; toast(`Put down a ${stageName(it)} · ${itemPct(it)} %`); dropNear(it, P.x - Math.sin(P.yaw) * 0.9, P.z - Math.cos(P.yaw) * 0.9); }
+  if (put && c.length) { let w = 0; c.forEach((it, k) => { if (it.q < c[w].q) w = k; }); const it = c.splice(w, 1)[0]; toast(`Put down a ${stageName(it)} · ${itemPct(it)} %`); dropNear(it, P.x - Math.sin(P.yaw) * 0.9, P.z - Math.cos(P.yaw) * 0.9, true); }
 }
 
 // ---------- pengar ----------
@@ -1891,6 +1956,7 @@ export function fryBaskets(s) {
 function layoutSlicerOutputs(s) {
   if (!s.ready) return;
   [s.ready, ...s.rdy].forEach((it, i) => {
+    fitTray(s, 'out', it);
     const plate = surfLv(s, 'out');
     const p = plate ? surfSpot(s, 1, i) : crankTool(s) ? leverPan(s, i) : stationPoint(s, 0.42, 0.975 + i * 0.085, 1.12);
     if (it.sliceFall) { it.sliceFall.to = p; return; }
@@ -1913,6 +1979,7 @@ function layoutPeelerOutputs(s) {
   if (!s.ready) return;
   [s.ready, ...s.rdy].forEach((it, i) => {
     const p = peelerOutputSpot(s, i);
+    fitTray(s, 'out', it);
     if (it.peelRoll) { it.peelRoll.to = p; return; }
     it.g.visible = true;
     it.g.rotation.set(0, stationYaw(s) + i * 1.1, 0);
@@ -1930,6 +1997,7 @@ function layoutSeasonOutputs(s) {
   if (!s.ready) return;
   [s.ready, ...s.rdy].forEach((it, i) => {
     const p = seasonOutputSpot(s, i);
+    fitTray(s, 'out', it);
     if (it.seasonSlide) { it.seasonSlide.to = p; return; }
     it.g.visible = true; it.g.position.set(...p); it.g.rotation.set(0, i * 1.15, 0);
   });
@@ -1940,7 +2008,11 @@ function layoutBaggingOutputs(s) {
     const p = surfLv(s, 'out') ? surfSpot(s, 1, i)
       : [s.x + BAG_OUT.x + (i % 2 ? 0.055 : -0.055), BAG_OUT.y, s.z + BAG_OUT.z - 0.205 + i * 0.135];
     it.g.visible = true;
-    it.g.rotation.set(0, 0.16 - (i % 2) * 0.32, 0);
+    if (PLACE.shopDivider) {
+      if (surfLv(s, 'out')) fitTray(s, 'out', it);
+      else fitPortion(it.g, 0.247, 0.126);
+      it.g.rotation.set(0, 0, 0);
+    } else it.g.rotation.set(0, 0.16 - (i % 2) * 0.32, 0);
     it.g.position.set(...p);
   });
 }
@@ -2001,12 +2073,14 @@ function finishBatch(s, held = false) {
 export function layoutInsp(s) {
   s.insp.forEach((it, i) => {
     it.g.visible = true; it.g.rotation.set(0, stationYaw(s) + i * 1.7, 0);
+    if (PLACE.shopDivider) fitPortion(it.g, 0.122);
     if (i >= INSPECT.tray && surfLv(s, 'out')) { const p = surfSpot(s, 1, i - INSPECT.tray); it.g.position.set(p[0], p[1], p[2]); return; } // på OUT-plåten
     if (aimedChecking(s)) it.g.position.set(...gridSpot(s, CHECK_OUT, i, 3, 2, 0.125, 0.155));
     else it.g.position.set(...stationPoint(s, 0.36 + (i % 3) * 0.1, 0.9, 0.97 + Math.floor(i / 3) * 0.13));
   });
 }
 function startInspection(s, it) {
+  if (PLACE.shopDivider) it.g.scale.setScalar(1);
   it.inside = true; it.w = it.w || Math.round(140 + Math.random() * 160); // gram, visas på vågen
   it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
   it.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z));
@@ -2170,7 +2244,10 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
-    case 'q': qAction(s, a.mode, a.look, a.aim, a.slicePart, a.quiet); break;
+    case 'q':
+      // En vara lämnar kamerans koordinater innan den placeras i världen.
+      if (PLACE.shopDivider) for (const it of session.carry) it.g.scale.setScalar(1);
+      qAction(s, a.mode, a.look, a.aim, a.slicePart, a.quiet); break;
     case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
     case 'step': if (s && s.k === 4) pickTub(s, s.data.sel + a.d); break; // styrkorset vänster/höger
     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)

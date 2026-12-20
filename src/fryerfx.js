@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { M, box, ctex } from './engine.js';
 import { G } from './state.js';
-import { TOOLS } from './config.js';
+import { PLACE, TOOLS } from './config.js';
 
 export const FRY_WELL = { x: 0, z: 1.0, up: 1.42, down: 1.13, oil: 1.262 };
 export const FRY_SHIFT = -0.17, FRY_SCALE_X = 1.40, FRY_BASKET_GAP = 0.17;
@@ -59,9 +59,9 @@ export function startFryDrain(s, it, index, to) {
   it.g.scale.setScalar(0.52); it.g.rotation.set(0, 0, 0);
 }
 
-export const setFryDrainPose = (it, p, i) => {
+export const setFryDrainPose = (it, p, i, s) => {
   it.g.visible = true; it.g.position.set(...p);
-  it.g.scale.setScalar(0.68); it.g.rotation.set(0, i * 0.65, 0);
+  it.g.scale.setScalar(PLACE.shopDivider && s?.data.sout ? Math.min(0.68, 0.142 / it.g.userData.portion.x) : 0.68); it.g.rotation.set(0, i * 0.65, 0);
 };
 
 export function animateFryDrain(s, dt) {
@@ -70,7 +70,7 @@ export function animateFryDrain(s, dt) {
     const f = it.fryDrain; if (!f) return;
     f.t += dt;
     const t = Math.max(0, f.t - f.delay);
-    if (t >= 0.50) { setFryDrainPose(it, f.to, i); delete it.fryDrain; return; }
+    if (t >= 0.50) { setFryDrainPose(it, f.to, i, s); delete it.fryDrain; return; }
     const lift = Math.min(1, t / 0.18), tip = Math.max(0, (t - 0.18) / 0.32);
     const y = f.from[1] + (FRY_WELL.up - f.from[1]) * lift;
     it.g.position.set(f.from[0] + (f.to[0] - f.from[0]) * tip,

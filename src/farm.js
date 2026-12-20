@@ -54,7 +54,7 @@ function buildFieldShed() {
   const x = FIELD.x0 + 2.85, z = DOOR.z + 2.3;
   const g = new THREE.Group(); g.name = 'Field shed'; g.position.set(x, 0, z); scene.add(g); FIELD.shelter = g;
   const cladding = M(0x745033, { roughness: 0.94 }), trim = M(0x3d2c20, { roughness: 0.9 });
-  const roof = M(0x4c4940, { roughness: 0.9 }), eaves = 2.05, rise = 0.62, opening = 1.65;
+  const roof = M(0x4c4940, { roughness: 0.9 }), eaves = 2.85, rise = 0.62, opening = 2.18;
   box(w, 0.07, d, trim, 0, 0.036, 0, g);
   box(w, eaves, 0.10, cladding, 0, eaves / 2, -d / 2, g);
   for (const side of [-1, 1]) {
@@ -91,6 +91,7 @@ export function buildFarm() {
     // dörren öppnas
     const i = COL.indexOf(DOOR.col); if (i >= 0) COL.splice(i, 1);
     if (DOOR.mesh) DOOR.mesh.rotation.y = Math.PI / 2;
+    if (PLACE.shopDivider) addCollider(DOOR.x - 1.16, DOOR.x - 0.97, DOOR.z - 2, DOOR.z);
   }
   const hasLand = !!(PLACE.shopDivider && G.field.land);
   if (hasLand && !FIELD.grass) {
@@ -115,11 +116,13 @@ export function buildFarm() {
   }
   if (G.field.planter && !FIELD.planter) {
     FIELD.planter = new THREE.Group(); FIELD.planter.position.set(FIELD.baseX0 + 1.4, 0, DOOR.z + 4); scene.add(FIELD.planter);
+    if (PLACE.shopDivider) addCollider(FIELD.baseX0 + 0.72, FIELD.baseX0 + 2.08, DOOR.z + 3.2, DOOR.z + 4.8);
     box(1.2, 0.6, 1.6, M(0x3f8a3a), 0, 0.6, 0, FIELD.planter); box(1.3, 0.5, 0.5, M(0x8a5a32), 0, 1.1, -0.5, FIELD.planter);
     for (const sx of [-0.6, 0.6]) for (const sz of [-0.55, 0.55]) cyl(0.25, 0.25, 0.15, mat.dark, sx, 0.25, sz, FIELD.planter).rotation.z = Math.PI / 2;
   }
   if (G.field.harvester && !FIELD.harvester) {
     FIELD.harvester = new THREE.Group(); FIELD.harvester.position.set(FIELD.baseX0 + 1.4, 0, DOOR.z + 7); scene.add(FIELD.harvester);
+    if (PLACE.shopDivider) addCollider(FIELD.baseX0 + 0.65, FIELD.baseX0 + 2.15, DOOR.z + 6, DOOR.z + 8.35);
     box(1.3, 0.9, 2, M(0xc0392b), 0, 0.8, 0, FIELD.harvester); box(1.5, 0.3, 0.5, mat.yel, 0, 0.35, 1.1, FIELD.harvester);
     for (const sx of [-0.65, 0.65]) for (const sz of [-0.6, 0.6]) cyl(0.3, 0.3, 0.18, mat.dark, sx, 0.3, sz, FIELD.harvester).rotation.z = Math.PI / 2;
   }

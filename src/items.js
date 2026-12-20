@@ -3,7 +3,7 @@ import { stationPoint, stationYaw } from './station-space.js';
 import * as THREE from 'three';
 import { BENCH_POS, toolSlot } from './benchfx.js';
 import { M, mat, rnd, clamp, ctex } from './engine.js';
-import { BELT_Y, FRY_IDEAL, FRY_ZONE, VARIETIES } from './config.js';
+import { PLACE, BELT_Y, FRY_IDEAL, FRY_ZONE, VARIETIES } from './config.js';
 import { bagMesh } from './bags.js';
 import { RECIPES } from './config.js';
 import { POT, potatoMat, potatoMesh } from './models.js';
@@ -58,11 +58,50 @@ export function fryQuality(t, ideal = FRY_IDEAL, zone = FRY_ZONE) {
 const varMats = {};
 const varMat = (v) => varMats[v] || (varMats[v] = M(VARIETIES[v].c, { roughness: 0.85 }));
 
+// En varas lokala origo ligger på underlaget. Anpassa bara den visade
+// storleken när flera portioner samsas på en bricka eller i en låda.
+export function fitPortion(g, width, depth = width) {
+  const size = g.userData.portion;
+  if (!size) return;
+  g.scale.setScalar(Math.min(1, width / size.x, depth / size.z));
+}
+
+// Mät en gång per modellbyte, utan kamerans eller bänkens transform.
+// Radien behövs eftersom potatis och skivor kan vridas på brickan.
+function measurePortion(g, stage) {
+  const local = new THREE.Matrix4(), v = new THREE.Vector3();
+  let bottom = Infinity, radius = 0, depth = 0, width = 0;
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    local.identity();
+    for (let node = o; node !== g; node = node.parent) {
+      node.updateMatrix();
+      local.premultiply(node.matrix);
+    }
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(local);
+      bottom = Math.min(bottom, v.y);
+      radius = Math.max(radius, v.x * v.x + v.z * v.z);
+      width = Math.max(width, Math.abs(v.x));
+      depth = Math.max(depth, Math.abs(v.z));
+    }
+  });
+  if (!Number.isFinite(bottom)) return;
+  if (stage < 5) for (const child of g.children) {
+    child.position.y -= bottom;
+    if (child.userData.base) child.userData.base.y -= bottom;
+  }
+  if (stage < 5) width = depth = Math.sqrt(radius);
+  g.userData.portion = { x: 2 * width, z: 2 * depth };
+}
+
 export function setStage(it, st) {
+  if (it.stage !== st && PLACE.shopDivider) it.g.scale.setScalar(1);
   it.stage = st;
   const g = it.g;
   while (g.children.length) g.remove(g.children[0]);
-  if (st >= 2 && it.r && it.r.product) { productMesh(it, st); return; } // Next 26: pommes frites och vodka
+  if (st >= 2 && it.r && it.r.product) { productMesh(it, st); if (PLACE.shopDivider) measurePortion(g, st); return; } // Next 26: pommes frites och vodka
   if (st < 2) {
     if (it.shape === undefined) it.shape = Math.floor(Math.random() * 10); // potatisar ser olika ut
     if (POT.ready) { // Blender-potatis: en av tio former, färgad efter sort eller skalad
@@ -99,6 +138,7 @@ export function setStage(it, st) {
     m.position.y = 0.2 * m.scale.y;
     g.add(m);
   }
+  if (PLACE.shopDivider) measurePortion(g, st);
 }
 
 export function placeOnBelt(it, line) {
@@ -118,6 +158,7 @@ export function benchSpot(s, i = 0) {
   return ts ? stationPoint(s, ...ts) : stationPoint(s, b[0] + i * 0.16, b[1], s.d.id === 'fry' ? 1.0 : 1.05);
 }
 export function placeOnBench(it, s, i = 0) {
+  if (PLACE.shopDivider) it.g.scale.setScalar(1);
   const p = benchSpot(s, i);
   it.g.visible = true;
   it.g.rotation.set(0, stationYaw(s), 0);

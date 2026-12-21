@@ -233,7 +233,10 @@ function buildFryer(p) {
   const dark = M(0x1c1e21, { roughness: 0.5 }), steel = mat.steel;
   // stålhus med fötter, bakstänkskydd och krokskena
   // Nedsänkt brunn med fri volym för korgarna.
-  box(.8,.18,.56,steel,0,1.03,FRY.z,p);
+  const enamel = M(0x61733f,{roughness:.43,metalness:.25});
+  box(.8,.18,.56,enamel,0,1.03,FRY.z,p);
+  for (const x of [-.365,.365]) box(.028,.17,.568,steel,x,1.03,FRY.z,p);
+  box(.68,.012,.008,mat.yel,0,.998,FRY.z+.281,p);
   for (const sign of [-1,1]) {
     box(.145,.14,.56,steel,sign*.3275,1.19,FRY.z,p);
     box(.51,.14,.09,steel,0,1.19,FRY.z+sign*.235,p);
@@ -270,7 +273,7 @@ function buildFryer(p) {
   for (const x of [-0.18, 0.18]) box(0.012, 0.012, 0.29, steel, x, 0.15, 0, g);
   for (const x of [-.15,.15]) box(.028,.03,.021,dark,x,.14,-.146,g);
   const rod = box(0.018, 0.018, 0.34, steel, 0, 0.21, 0.29, g); rod.rotation.x = -0.35;
-  box(0.035, 0.035, 0.13, dark, 0, 0.285, 0.5, g).rotation.x = -0.35;
+  box(0.05, 0.05, 0.16, mat.wood, 0, 0.285, 0.5, g).rotation.x = -0.35;
   g.position.set(FRY.x, FRY.up, FRY.z); p.add(g);
   // Next 21: upp till tre smala korgar sida vid sida, var och en med eget handtag
   const small = [-0.17, 0, 0.17].map((x) => {
@@ -289,6 +292,10 @@ function buildFryer(p) {
 function buildSeason(s, p, color) {
   const bw = bowl(0.27, 0.17, 0.13, 0xe6e2d8, -0.2, 0.985, 1.05, p);
   const g = new THREE.Group();
+  // Emaljkanten följer skålens rörelse när spelaren blandar.
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(.27,.009,8,40),M(0x45653c));
+  rim.rotation.x=Math.PI/2; rim.position.y=.065; bw.add(rim);
+  cyl(.056,.056,.055,M(0xffe6b2),0,-.013,0,g);
   s.shaker = cyl(0.055, 0.055, 0.2, M(color), 0, 0, 0, g); // färgen följer receptets krydda
   cyl(0.058, 0.058, 0.04, mat.steel, 0, 0.115, 0, g);
   cyl(0.04, 0.058, 0.02, mat.steel, 0, 0.145, 0, g);

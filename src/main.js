@@ -1,16 +1,17 @@
 // Startpunkt: bygger världen, kopplar in input och kör spelloopen.
 import './style.css';
+import './office.css';
 import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, beltTex, showCartons, showParcels } from './world.js';
-import { updateLine, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld } from './logic.js';
+import { updateLine, ptime, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
 import { setStage } from './items.js';
 import { emit, updateParticles, pm } from './particles.js';
-import { animateHatch } from './machines.js';
+import { animateHatch, animatePotato } from './machines.js';
 import { animateTools, animatePack } from './benchfx.js';
 import { updateCustomers } from './customers.js';
 import { aimedSeasoning } from './seasonfx.js';
@@ -18,14 +19,15 @@ import { updateSpiceDisplay } from './spicedisplay.js';
 import { updateCutBoard } from './cutboard.js';
 import { updateFryBoard } from './fryboard.js';
 import { productOf } from './products.js';
-import { updatePlayer, updateCamera, P } from './player.js';
+import { renderView, updatePlayer, updateCamera, P } from './player.js';
 import { initInput, lockPointer, setMode } from './input.js';
 import { pollGamepad } from './gamepad.js';
 import { updateWeather } from './weather.js';
 import * as THREE from 'three';
 import { updateOilDisplay } from './oildisplay.js';
 const OIL_DARK = new THREE.Color(0x2a1606);
-import { startMenu3D } from './menu3d.js';
+import './start.css';
+import { startFarmMenu, stopFarmMenu } from './menufarm.js';
 import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
 import { myClass } from './logic.js';
 
@@ -59,6 +61,7 @@ function tick(now) {
     if (s.mixer) s.mixer.update(r * dt); // Blender-modellens Run-klipp går i maskinens takt
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
     animateHatch(s, dt, blink);
+    if (s.mixer && s.k<=2) animatePotato(s, s.busy ? Math.min(1,s.t/ptime(s)) : 0);
     animateTools(s, dt); // handverktygen på bänkarna
     if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
     if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)
@@ -99,7 +102,7 @@ function tick(now) {
   frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
   perfT += dt; perfN++;
   if (perfT > 4) { if (perfN / perfT < 40 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } perfT = 0; perfN = 0; }
-  renderer.render(scene, cam);
+  if (session.started) renderView(renderer);
 }
 
 function init() {
@@ -113,7 +116,6 @@ function init() {
   initInput();
   initUI();
   // Startmenyn (Otto): Continue, New game och Load game. Nytt företag väljer klass (kan ändras tills Start) och kamera.
-  startMenu3D($('start')); // svävande 3D-potatis till vänster om menyn
   const goBtn = $('goBtn');
   const cam = 'fp'; // förstaperson som standard (Otto), V / R3 byter i spelet
   const fresh = !myClass() && G.sold === 0 && G.time < 1;
@@ -125,6 +127,7 @@ function init() {
     if (!myClass()) act('chooseClass', { cls: pendingClass() });
     if (!myClass()) return;
     setMode(m); session.prevMode = m;
+    stopFarmMenu();
     $('start').style.display = 'none';
     session.started = true;
     last = performance.now();
@@ -134,6 +137,7 @@ function init() {
       : `You have ${G.stock.potatoes} potatoes. Take one from storage with Q, then check it at the scale.`);
   };
   goBtn.onclick = () => go(cam);
+  startFarmMenu($('start'));
   requestAnimationFrame(tick);
   if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage, rackTargets }; // hjälp vid felsökning
 }

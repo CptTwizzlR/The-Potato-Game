@@ -121,20 +121,20 @@ export function wovenBasket() {
   const g=new THREE.Group();
   g.name='Woven carrying basket';g.position.set(0,.92,-.5);
   const at=(a,v,dr=0)=> {
-    const r=.186+.066*v+.004*Math.sin(12*a)*v+dr;
+    const r=.307+.015*v+.004*Math.sin(12*a)*v+dr;
     return [r*Math.sin(a),-.080+.157*v,r*.84*Math.cos(a)];
   };
   g.add(surface(8,48,(u,v)=>at(u*TAU,v),wicker));
-  const floor=new THREE.Mesh(new THREE.CircleGeometry(.185,32),wicker);
+  const floor=new THREE.Mesh(new THREE.CircleGeometry(.307,32),wicker);
   floor.rotation.x=-Math.PI/2;floor.position.y=-.078;floor.scale.y=.84;g.add(floor);
   for (const [v,r,m] of [[.013,.009,binding],[.19,.006,willow],[.41,.006,willow],[.64,.006,willow],[.86,.006,willow],[1,.013,willow]]) {
     g.add(tube(Array.from({length:48},(_,i)=>at(i*TAU/48,v,.001)),r,m,true,48));
   }
   const arch=Array.from({length:13},(_,i)=>{
-    const a=Math.PI-i*Math.PI/12;return [.237*Math.cos(a),.068+.191*Math.sin(a),.012*Math.sin(a)];
+    const a=Math.PI-i*Math.PI/12;return [.306*Math.cos(a),.068+.055*Math.sin(a),-.265*Math.sin(a)];
   });
   g.add(tube(arch,.014,willow));
-  for(const x of [-.239,.239]){
+  for(const x of [-.306,.306]){
     const band=new THREE.Mesh(new THREE.SphereGeometry(.023,10,6),binding);
     band.position.set(x,.063,0);band.scale.y=1.3;g.add(band);
   }

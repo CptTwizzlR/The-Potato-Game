@@ -4,15 +4,79 @@ import * as THREE from 'three';
 import { scene, M, mat, box, cyl, mesh } from './engine.js';
 import { COL, addCollider } from './collision.js';
 import { G } from './state.js';
-import { FARM, PLACE } from './config.js';
+import { FARM, FARM_SITE, PLACE } from './config.js';
 import { DOOR } from './world.js';
 
 export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
-export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, planter: null, harvester: null };
+export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, baseX0: 0, fence: null, fenceCols: [], grass: null, shelter: null, planter: null, harvester: null };
 const soil = M(0x3a2414, { roughness: 1 }), leaf = M(0x4f9a3a, { roughness: 0.9 }), ripe = M(0x9aa83a, { roughness: 0.9 });
 const step = FARM.plot + FARM.gap;
 
 export const plotPos = (i) => ({ x: DOOR.x - 1 + (i % 3) * step, z: DOOR.z + 3 + Math.floor(i / 3) * step });
+
+const grass = M(0x3f6a28, { roughness: 1 });
+function grassPatch(x0, x1, z0, z1, name) {
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), grass);
+  g.name = name;
+  g.rotation.x = -Math.PI / 2; g.position.set((x0 + x1) / 2, 0.005, (z0 + z1) / 2);
+  g.receiveShadow = true; scene.add(g);
+  return g;
+}
+
+function buildFence(hasLand) {
+  if (FIELD.fence) {
+    scene.remove(FIELD.fence); FIELD.fence.traverse((o) => o.geometry?.dispose());
+    for (const c of FIELD.fenceCols) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
+  }
+  const { baseX0, x0, x1, z1 } = FIELD, z0 = DOOR.z;
+  const g = new THREE.Group(); g.name = 'Farm fence'; scene.add(g); FIELD.fence = g;
+  const wood = mat.wood;
+  const post = (x, z) => box(0.1, 1, 0.1, wood, x, 0.5, z, g);
+  const xRail = (lo, hi, z) => { for (const y of [0.45, 0.8]) box(hi - lo, 0.08, 0.06, wood, (lo + hi) / 2, y, z, g); };
+  for (let x = x0; x <= x1; x += 2) post(x, z1);
+  for (let z = z0 + 1; z < z1; z += 2) { post(x0, z); post(x1, z); }
+  xRail(x0, x1, z1);
+  for (const x of [x0, x1]) for (const y of [0.45, 0.8]) {
+    box(0.06, 0.08, z1 - z0, wood, x, y, (z0 + z1) / 2, g);
+  }
+  const bounds = [[x0 - 1, x0, z0, z1 + 1], [x1, x1 + 1, z0, z1 + 1], [x0 - 1, x1 + 1, z1, z1 + 1]];
+  if (hasLand) {
+    // Tomtens nya kant sluter mot den befintliga fabriksfasaden, inte kundernas gång.
+    for (let x = x0; x <= baseX0; x += 2) post(x, z0);
+    xRail(x0, baseX0, z0);
+    bounds.push([x0 - 1, baseX0, z0 - 1, z0]);
+  }
+  COL.push(...bounds); FIELD.fenceCols = bounds;
+}
+
+function buildFieldShed() {
+  const w = FARM_SITE.shedW, d = FARM_SITE.shedD;
+  const x = FIELD.x0 + 2.85, z = DOOR.z + 2.3;
+  const g = new THREE.Group(); g.name = 'Field shed'; g.position.set(x, 0, z); scene.add(g); FIELD.shelter = g;
+  const cladding = M(0x745033, { roughness: 0.94 }), trim = M(0x3d2c20, { roughness: 0.9 });
+  const roof = M(0x4c4940, { roughness: 0.9 }), eaves = 2.85, rise = 0.62, opening = 2.18;
+  box(w, 0.07, d, trim, 0, 0.036, 0, g);
+  box(w, eaves, 0.10, cladding, 0, eaves / 2, -d / 2, g);
+  for (const side of [-1, 1]) {
+    const edge = (w - opening) / 2;
+    box(0.10, eaves, d, cladding, side * w / 2, eaves / 2, 0, g);
+    box(edge, eaves, 0.10, cladding, side * (w + opening) / 4, eaves / 2, d / 2, g);
+    const run = w / 2 + 0.16, slope = rise / (w / 2);
+    const panel = box(Math.hypot(run, run * slope), 0.085, d + 0.35, roof,
+      side * run / 2, eaves + rise - run * slope / 2, 0, g);
+    panel.rotation.z = -side * Math.atan(slope);
+    for (const f of [-1, 1]) box(0.12, eaves, 0.14, trim, side * (w / 2 - 0.08), eaves / 2, f * d / 2, g);
+    box(0.11, eaves, 0.15, trim, side * opening / 2, eaves / 2, d / 2, g);
+    addCollider(x + side * w / 2 - 0.055, x + side * w / 2 + 0.055, z - d / 2, z + d / 2);
+  }
+  box(opening + 0.2, 0.15, 0.14, trim, 0, eaves - 0.075, d / 2, g);
+  const gable = new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, rise)]);
+  const end = cladding.clone(); end.side = THREE.DoubleSide;
+  for (const side of [-1, 1]) mesh(new THREE.ShapeGeometry(gable), end, 0, eaves, side * d / 2, g);
+  addCollider(x - w / 2, x + w / 2, z - d / 2 - 0.065, z - d / 2 + 0.065);
+  addCollider(x - w / 2, x - opening / 2 + 0.055, z + d / 2 - 0.075, z + d / 2 + 0.075);
+  addCollider(x + opening / 2 - 0.055, x + w / 2, z + d / 2 - 0.075, z + d / 2 + 0.075);
+}
 
 // Bygg fältet om det är köpt. Kan anropas igen när fältet byggs ut.
 export function buildFarm() {
@@ -22,20 +86,21 @@ export function buildFarm() {
     scene.background = new THREE.Color(0x9cc4e4); // himmel syns genom dörren
     scene.fog.color.set(0x9cc4e4);
     const x0 = DOOR.x - 5, x1 = DOOR.x + 11, z1 = DOOR.z + 15;
-    Object.assign(FIELD, { x0, x1, z1 });
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - DOOR.z), M(0x3f6a28, { roughness: 1 }));
-    gr.rotation.x = -Math.PI / 2; gr.position.set((x0 + x1) / 2, 0.005, (DOOR.z + z1) / 2); gr.receiveShadow = true; scene.add(gr);
-    // staket runt fältet
-    const wood = mat.wood;
-    for (let x = x0; x <= x1; x += 2) box(0.1, 1, 0.1, wood, x, 0.5, z1);
-    for (let z = DOOR.z + 1; z <= z1; z += 2) { box(0.1, 1, 0.1, wood, x0, 0.5, z); box(0.1, 1, 0.1, wood, x1, 0.5, z); }
-    box(x1 - x0, 0.08, 0.06, wood, (x0 + x1) / 2, 0.8, z1); box(x1 - x0, 0.08, 0.06, wood, (x0 + x1) / 2, 0.45, z1);
-    for (const x of [x0, x1]) { box(0.06, 0.08, z1 - DOOR.z, wood, x, 0.8, (DOOR.z + z1) / 2); box(0.06, 0.08, z1 - DOOR.z, wood, x, 0.45, (DOOR.z + z1) / 2); }
-    addCollider(x0 - 1, x0, DOOR.z, z1 + 1); addCollider(x1, x1 + 1, DOOR.z, z1 + 1); addCollider(x0 - 1, x1 + 1, z1, z1 + 1);
+    Object.assign(FIELD, { baseX0: x0, x0, x1, z1 });
+    grassPatch(x0, x1, DOOR.z, z1, 'Potato field grass');
     // dörren öppnas
     const i = COL.indexOf(DOOR.col); if (i >= 0) COL.splice(i, 1);
     if (DOOR.mesh) DOOR.mesh.rotation.y = Math.PI / 2;
+    if (PLACE.shopDivider) addCollider(DOOR.x - 1.16, DOOR.x - 0.97, DOOR.z - 2, DOOR.z);
   }
+  const hasLand = !!(PLACE.shopDivider && G.field.land);
+  if (hasLand && !FIELD.grass) {
+    FIELD.x0 = FIELD.baseX0 - FARM_SITE.width;
+    FIELD.grass = grassPatch(FIELD.x0, FIELD.baseX0, DOOR.z, FIELD.z1, 'Grass extension');
+    buildFence(true);
+  }
+  if (!FIELD.fence) buildFence(false);
+  if (hasLand && G.field.shelter && !FIELD.shelter) buildFieldShed();
   while (plots.length < G.field.plots.length) {
     const i = plots.length, { x, z } = plotPos(i);
     const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
@@ -50,12 +115,14 @@ export function buildFarm() {
     plots.push({ plot: true, i, sx: x, sz: z, g, sprouts });
   }
   if (G.field.planter && !FIELD.planter) {
-    FIELD.planter = new THREE.Group(); FIELD.planter.position.set(FIELD.x0 + 1.4, 0, DOOR.z + 4); scene.add(FIELD.planter);
+    FIELD.planter = new THREE.Group(); FIELD.planter.position.set(FIELD.baseX0 + 1.4, 0, DOOR.z + 4); scene.add(FIELD.planter);
+    if (PLACE.shopDivider) addCollider(FIELD.baseX0 + 0.72, FIELD.baseX0 + 2.08, DOOR.z + 3.2, DOOR.z + 4.8);
     box(1.2, 0.6, 1.6, M(0x3f8a3a), 0, 0.6, 0, FIELD.planter); box(1.3, 0.5, 0.5, M(0x8a5a32), 0, 1.1, -0.5, FIELD.planter);
     for (const sx of [-0.6, 0.6]) for (const sz of [-0.55, 0.55]) cyl(0.25, 0.25, 0.15, mat.dark, sx, 0.25, sz, FIELD.planter).rotation.z = Math.PI / 2;
   }
   if (G.field.harvester && !FIELD.harvester) {
-    FIELD.harvester = new THREE.Group(); FIELD.harvester.position.set(FIELD.x0 + 1.4, 0, DOOR.z + 7); scene.add(FIELD.harvester);
+    FIELD.harvester = new THREE.Group(); FIELD.harvester.position.set(FIELD.baseX0 + 1.4, 0, DOOR.z + 7); scene.add(FIELD.harvester);
+    if (PLACE.shopDivider) addCollider(FIELD.baseX0 + 0.65, FIELD.baseX0 + 2.15, DOOR.z + 6, DOOR.z + 8.35);
     box(1.3, 0.9, 2, M(0xc0392b), 0, 0.8, 0, FIELD.harvester); box(1.5, 0.3, 0.5, mat.yel, 0, 0.35, 1.1, FIELD.harvester);
     for (const sx of [-0.65, 0.65]) for (const sz of [-0.6, 0.6]) cyl(0.3, 0.3, 0.18, mat.dark, sx, 0.3, sz, FIELD.harvester).rotation.z = Math.PI / 2;
   }

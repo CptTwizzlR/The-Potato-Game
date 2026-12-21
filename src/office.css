@@ -118,6 +118,7 @@
 #panel.pc .rsToolbar>small,#panel.pc .rsIdle,#panel.pc .rsRunning small,#panel.pc .rsHelp { color:var(--muted); }
 #panel.pc .rsIdle::before { background:#748342; }
 #panel.pc .rsGroups { gap:5px; padding:4px; }
+#panel.pc .rsGroups button:not(.on) { color:var(--ink); }
 #panel.pc .rsGroups button.on { background:#51622c; color:#fff9ed; border-color:#455423; }
 #panel.pc .rsNav .rsArrow { color:var(--ink); background:#eed7b2; border-color:#b99568; }
 #panel.pc .rsStage {

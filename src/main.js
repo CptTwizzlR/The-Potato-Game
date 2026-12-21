@@ -27,6 +27,7 @@ import * as THREE from 'three';
 import { updateOilDisplay } from './oildisplay.js';
 const OIL_DARK = new THREE.Color(0x2a1606);
 import './start.css';
+import { startFarmMenu, stopFarmMenu } from './menufarm.js';
 import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
 import { myClass } from './logic.js';
 
@@ -101,7 +102,7 @@ function tick(now) {
   frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
   perfT += dt; perfN++;
   if (perfT > 4) { if (perfN / perfT < 40 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } perfT = 0; perfN = 0; }
-  renderView(renderer);
+  if (session.started) renderView(renderer);
 }
 
 function init() {
@@ -126,6 +127,7 @@ function init() {
     if (!myClass()) act('chooseClass', { cls: pendingClass() });
     if (!myClass()) return;
     setMode(m); session.prevMode = m;
+    stopFarmMenu();
     $('start').style.display = 'none';
     session.started = true;
     last = performance.now();
@@ -135,6 +137,7 @@ function init() {
       : `You have ${G.stock.potatoes} potatoes. Take one from storage with Q, then check it at the scale.`);
   };
   goBtn.onclick = () => go(cam);
+  startFarmMenu($('start'));
   requestAnimationFrame(tick);
   if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage, rackTargets }; // hjälp vid felsökning
 }

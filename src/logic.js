@@ -20,7 +20,7 @@ import { stockShape } from './potato.js';
 import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
-import { CHECK_SCALE, shopStockOffset } from './handstations.js';
+import { CHECK_SCALE, BAG_TRAY, shopStockOffset } from './handstations.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
@@ -820,7 +820,7 @@ export function baggingAreas(s) {
   return [
     stationArea(s, 'work', crankTool(s)
       ? { x: -0.4, y: 0.963, z: 1.045, w: 0.59, d: 0.51 }
-      : { x: -0.19, y: 0.961, z: 1.05, w: 0.59, d: 0.49 }),
+      : { x: -0.30, y: BAG_TRAY.y + .012, z: BAG_TRAY.z, w: .78, d: .46 }),
     aimSurface(s, 'out'),
     ...(inCap(s) ? [aimSurface(s, 'in')] : []),
   ];
@@ -2088,8 +2088,6 @@ function work(s, dt) {
   }
   s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s))));
   s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
-  s.fxT = (s.fxT || 0) + dt;
-  if (s.fxT > 0.15 && s.k === 5) { s.fxT = 0; emit(bx, 1.2, bz, pm.steam, 2, { s: 0.3, v: 0.6, vy: 0.8, life: 0.5, size: 0.08 }); }
   if (s.prog < 1) return;
   if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
   if (finish(s)) s.full = false;

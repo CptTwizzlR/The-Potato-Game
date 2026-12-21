@@ -2,7 +2,9 @@ import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
 import { stationLabel } from './workbench.js';
 import { cutProgress, peelProgress, POTATO } from './potato.js';
-import { BAG_SLOT_X, BAG_SLOT_Z, bagInputSlot } from './handstations.js';
+import { BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
+import { buildBagging, animateBagging } from './baggingfx.js';
+export { PASE_STEPS, paseStep } from './baggingfx.js';
 // Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
 // Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
 import * as THREE from 'three';
@@ -17,7 +19,7 @@ import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, anim
 
 
 // Var varan ligger på bänken [x, y] (lokalt, z = 1.05). Fritösen: varan ligger i korgen.
-export const BENCH_POS = { skal: [0, 0.92], skiv: [-0.12, 0.975], fry: [FRY.x, FRY.up + 0.005], krydd: [-0.2, 0.93], pase: [-.42,.92] };
+export const BENCH_POS = { skal: [0, 0.92], skiv: [-0.12, 0.975], fry: [FRY.x, FRY.up + 0.005], krydd: [-0.2, 0.93], pase: [BAG_TRAY.x,BAG_TRAY.y] };
 
 // Öppen skål (cylinder utan lock) så att man ser vad som ligger i den.
 const bowlOpen = (...a) => bowl(...a);
@@ -55,7 +57,7 @@ export function buildTools(s, flavorColor) {
   }
   if (id === 'krydd') { buildSeason(s, p, flavorColor); s.handG.push(s.tool.g, s.tool.bowl); s.ht = crankDrum(p, 0xe6e2d8, true); buildSeasonWorkspace(s); }
   if (id === 'pase') {
-    buildBagging(s, p, flavorColor);
+    buildBagging(s, p, drawScale);
     s.handG.push(s.tool.g);
     s.ht = scaleSealer(p);
   }
@@ -348,7 +350,7 @@ export function animateTools(s, dt) {
     if (precise) animateFryDrain(s, dt);
   }
   else if (T.kind === 'krydd') season(s, T, on, dt);
-  else if (T.kind === 'pase') bagging(s, T, on, dt);
+  else if (T.kind === 'pase') animateBagging(s, T);
 }
 
 const tgt = new THREE.Vector3();
@@ -665,109 +667,4 @@ function animateInspect(s, dt) {
     f.it.g.rotation.x += dt * 8;
     if (k >= 1) { scene.remove(f.it.g); s.toss.splice(i, 1); }
   }
-}
-
-// ---------- påsbordet för hand: öppna påsen, skopa i chipsen, väg, vik och svetsa ----------
-// Stegen följer s.prog, så att allt står still där man släpper E.
-export const PASE_STEPS = [[0.2, 'open a bag'], [0.65, 'scoop in the chips'], [0.8, 'weigh the bag'], [1, 'fold and seal the bag']];
-export const paseStep = (p) => PASE_STEPS.findIndex(([e]) => p < e || e === 1);
-const BAG = { x: .045, y: .968, z: 1.05, stackX: -.395, stackZ: .788, h: .3 };
-function buildBagging(s, p, color) {
-  const g = new THREE.Group(); p.add(g);
-  const bagM = M(color, { roughness: 0.35, metalness: 0.25 });
-  // Hög med platta påsar bakom portionen
-  for (let i = 0; i < 6; i++) box(0.25, 0.008, 0.185, bagM, BAG.stackX + rnd2(i) * 0.01, 0.924 + i * 0.008, BAG.stackZ, g).rotation.y = rnd2(i + 4) * 0.08;
-  // köksvåg i mitten med siffror
-  box(0.26, 0.04, 0.24, M(0xe8e4da), BAG.x, 0.94, BAG.z, g);
-  box(0.22, 0.008, 0.2, mat.steel, BAG.x, 0.964, BAG.z, g);
-  const tex = ctex(128, 48, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
-  const disp = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.045), new THREE.MeshBasicMaterial({ map: tex }));
-  disp.position.set(BAG.x, 0.945, BAG.z + 0.123); disp.rotation.x = -0.5; g.add(disp);
-  drawScale(tex, '0 g');
-  // påsen som fylls: kropp med origo i botten, mörk öppning, chipshög som växer och en flik som viks
-  const bag = new THREE.Group(); g.add(bag);
-  const body = new THREE.Group(); bag.add(body);
-  box(0.2, BAG.h, 0.08, bagM, 0, BAG.h / 2, 0, body);
-  box(0.12, 0.08, 0.002, M(0xf3f1ea), 0, BAG.h * 0.55, 0.041, body); // etiketten
-  const mouth = box(0.18, 0.004, 0.06, M(0x1a1a1a), 0, BAG.h + 0.002, 0, body);
-  // chipsen som syns i påsens öppning: små böjda skivor som läggs dit en i taget
-  const heap = new THREE.Group(); heap.position.y = BAG.h - 0.005; body.add(heap);
-  const chipM = M(0xe2b65a, { roughness: 0.55, side: THREE.DoubleSide });
-  for (let i = 0; i < 6; i++) {
-    const c = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), chipM);
-    c.position.set(-0.06 + (i % 3) * 0.055, 0.004 + Math.floor(i / 3) * 0.008, -0.012 + Math.floor(i / 3) * 0.02);
-    c.rotation.set(-Math.PI / 2 + (i % 2 ? 0.5 : -0.4), (i * 1.3) % 3, 0.3 * ((i % 3) - 1)); c.visible = false; heap.add(c);
-  }
-  const flap = new THREE.Group(); flap.position.set(0, BAG.h, 0.04); body.add(flap);
-  box(0.2, 0.07, 0.006, bagM, 0, 0.035, -0.04, flap);
-  const seam = box(0.2, 0.012, 0.012, M(0xc0c4c8, { metalness: 0.7, roughness: 0.3 }), 0, BAG.h - 0.01, 0.045, body); seam.visible = false;
-  // Handsvets med värmebackar framför vågen
-  const sealer = new THREE.Group(); g.add(sealer);
-  box(0.24, 0.025, 0.03, mat.dark, 0, 0, 0, sealer);
-  box(0.22, 0.006, 0.02, M(0xc0392b, { emissive: 0x5a0a00, emissiveIntensity: 0.5 }), 0, -0.015, 0, sealer);
-  box(0.03, 0.03, 0.12, M(0x2b6cb0), 0.1, 0.01, 0.07, sealer);
-  // skopan: skål och handtag, origo i skålen
-  const scoop = new THREE.Group(); g.add(scoop);
-  const cup = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M(0xc8ccd0, { metalness: 0.6, roughness: 0.3, side: THREE.DoubleSide }));
-  scoop.add(cup);
-  box(0.016, 0.016, 0.14, mat.steel, 0, 0.01, 0.1, scoop);
-  const load = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), chipM);
-  load.scale.y = 0.5; load.visible = false; scoop.add(load);
-  s.tool = {
-    kind: 'pase', g, bag, body, mouth, heap, flap, seam, sealer, scoop, load, tex, w: -1, n: -1, puff: false,
-    scoopRest: new THREE.Vector3(-.4,.97,1.26), sealRest: new THREE.Vector3(.04,.938,1.3),
-  };
-  scoop.position.copy(s.tool.scoopRest); sealer.position.copy(s.tool.sealRest);
-}
-const seg = (p, a, b) => Math.min(1, Math.max(0, (p - a) / (b - a)));
-function bagging(s, T, on, dt) {
-  const it = s.busy, p = it ? s.prog : 0, [cx, cy] = BENCH_POS.pase;
-  const open = seg(p, 0, 0.2), fill = seg(p, 0.2, 0.65), weigh = seg(p, 0.65, 0.8), seal = seg(p, 0.8, 1);
-  T.bag.visible = !!it;
-  if (it) {
-    // 1. påsen tas från högen och vecklas ut på vågen
-    const lift = Math.min(1, open * 1.6);
-    T.bag.position.set(BAG.stackX + (BAG.x - BAG.stackX) * lift, BAG.y + Math.sin(lift * Math.PI) * 0.12, BAG.stackZ + (BAG.z - BAG.stackZ) * lift);
-    T.body.scale.set(1, 0.06 + 0.94 * open, 0.25 + 0.75 * open);
-    T.mouth.visible = open > 0.6 && seal < 0.3;
-    // 2. chipsen minskar på bänken och växer i påsen
-    T.heap.children.forEach((c, i) => { c.visible = fill > (i + 0.5) / 7; });
-    T.heap.visible = seal < 0.3;
-    if (T.chipC !== it) { T.chipC = it; if (it.mat) { T.heap.children[0].material.color.copy(it.mat.map ? new THREE.Color(0xffffff) : it.mat.color); T.heap.children[0].material.map = it.mat.map || null; T.heap.children[0].material.needsUpdate = true; } }
-    // chipsen på bänken tas ett i taget i stället för att krympa (Otto: de såg mosade ut)
-    if (it.stage < 5) { const ch = it.g.children, left = Math.ceil(ch.length * (1 - fill)); ch.forEach((c, i) => { c.visible = i < left; }); }
-    // 4. fliken viks ned och svetsen kläms över den
-    T.flap.rotation.x = -seal * 2.6;
-    T.seam.visible = seal > 0.75;
-  }
-  // skopan går tre varv mellan chipsen och påsen
-  let st = T.scoopRest, tilt = 0, loaded = false;
-  if (on && fill > 0 && fill < 1) {
-    const c = (fill * 3) % 1;
-    const at = [cx, cy + 0.06, 1.05], top = [BAG.x - 0.02, BAG.y + BAG.h + 0.1, BAG.z];
-    const k = c < 0.35 ? 0 : c < 0.6 ? (c - 0.35) / 0.25 : c < 0.8 ? 1 : 1 - (c - 0.8) / 0.2;
-    tgt.set(at[0] + (top[0] - at[0]) * k, at[1] + (top[1] - at[1]) * k + Math.sin(k * Math.PI) * 0.08, 1.05);
-    st = tgt; loaded = c > 0.25 && c < 0.7; tilt = c >= 0.6 && c < 0.8 ? 1.9 : c < 0.35 ? 0.5 : 0;
-    if (c >= 0.6 && c < 0.8 && !T.dumped) {
-      T.dumped = true;
-      const w = world(s, BAG.x, BAG.y + BAG.h + 0.05, BAG.z);
-      emit(w.x, w.y, w.z, pm.chip, 3, { s: 0.03, v: 0.2, vy: 0.2, g: 9, life: 0.3, size: 0.025 });
-    }
-    if (c < 0.6) T.dumped = false;
-  }
-  T.scoop.position.lerp(st, ease(dt, on ? 18 : 8));
-  T.scoop.rotation.z += (tilt - T.scoop.rotation.z) * ease(dt, 14);
-  T.load.visible = loaded;
-  // svetstången hämtas och kläms ihop över påsens topp
-  let sp = T.sealRest;
-  if (it && seal > 0) {
-    const down = seal > 0.45 && seal < 0.9 ? 0 : 0.06;
-    tgt.set(BAG.x, BAG.y + BAG.h + 0.02 + down, BAG.z + 0.03); sp = tgt;
-    if (seal > 0.5 && !T.puff) { T.puff = true; const w = world(s, BAG.x, BAG.y + BAG.h + 0.02, BAG.z); emit(w.x, w.y, w.z, pm.steam, 3, { s: 0.05, v: 0.2, vy: 0.6, life: 0.5, size: 0.05 }); }
-  }
-  if (seal < 0.5) T.puff = false;
-  T.sealer.position.lerp(sp, ease(dt, 10));
-  // 3. vågen räknar upp till påsens vikt
-  const grams = it ? Math.round((it.r && it.r.bag === 'maxi' ? 300 : 150) * (weigh > 0 ? Math.min(1, 0.6 + weigh) : fill * 0.6)) : 0;
-  if (grams !== T.w) { T.w = grams; drawScale(T.tex, `${grams} g`); }
 }

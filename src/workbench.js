@@ -61,8 +61,10 @@ export function createSteelTray(p,t,base=TOP) {
   const {x,z,w,d,side}=t;
   const g = mesh(pan(w,d),steel,x,base,z,p);
   g.name='Steel tray '+side+' '+t.name;
-  trim[side] ??= M(colors[side]);
-  box(w-.105,.018,.006,trim[side],0,.047,d/2,g);
+  if (colors[side]) {
+    trim[side] ??= M(colors[side]);
+    box(w-.105,.018,.006,trim[side],0,.047,d/2,g);
+  }
   if (t.drain) for(let j=0;j<12;j++)
     box(w-.05,.008,.012,rail,0,.022,(j-5.5)*(d-.065)/11,g);
 }

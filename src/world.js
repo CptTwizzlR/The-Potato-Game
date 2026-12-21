@@ -24,6 +24,24 @@ export let beltTex = null;
 
 const FONT = '"Barlow Condensed",sans-serif';
 
+// Gemensam emaljskylt för huvudskylten och kontoret i Plan B.
+function enamelPlaque(label, width) {
+  return ctex(width, 160, (g, w, h) => {
+    g.fillStyle = '#f5ebce'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4a533d'; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(11, 11, w - 22, h - 22, 17); g.stroke();
+    g.strokeStyle = '#a08251'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(22, 22, w - 44, h - 44, 11); g.stroke();
+    for (const x of [51, w - 51]) {
+      g.fillStyle = '#977749';
+      g.beginPath(); g.arc(x, h / 2, 6, 0, 2 * Math.PI); g.fill();
+    }
+    g.fillStyle = '#374330'; g.font = '700 77px Georgia,serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label, w / 2, h / 2 + 4, w - 164);
+  });
+}
+
 // Plankor: ljusa och mörka brädor med fogar.
 export function planks(w, h, base, n, vertical) {
   return ctex(w, h, (g) => {
@@ -436,25 +454,11 @@ export function buildPremises() {
   // Huvudskylten i Plan B delar butikshyllans gräddvita emalj och olivgröna text.
   const shopSign = Boolean(P.shopDivider);
   const titleY = P.wallH - 0.8, titleZ = -hd + 0.05;
-  const sg = ctex(1024, 160, (g, w, h) => {
+  const sg = shopSign ? enamelPlaque('THE POTATO GAME', 1024) : ctex(1024, 160, (g, w, h) => {
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    if (!shopSign) {
-      g.fillStyle = '#2a1c10'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#f6c418'; g.font = `700 116px ${FONT}`;
-      g.fillText('THE POTATO GAME', w / 2, h / 2 + 6);
-      return;
-    }
-    g.fillStyle = '#f5ebce'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#4a533d'; g.lineWidth = 5;
-    g.beginPath(); g.roundRect(11, 11, w - 22, h - 22, 17); g.stroke();
-    g.strokeStyle = '#a08251'; g.lineWidth = 2;
-    g.beginPath(); g.roundRect(22, 22, w - 44, h - 44, 11); g.stroke();
-    for (const x of [51, w - 51]) {
-      g.fillStyle = '#977749';
-      g.beginPath(); g.arc(x, h / 2, 6, 0, 2 * Math.PI); g.fill();
-    }
-    g.fillStyle = '#374330'; g.font = '700 77px Georgia,serif';
-    g.fillText('THE POTATO GAME', w / 2, h / 2 + 4, w - 164);
+    g.fillStyle = '#2a1c10'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#f6c418'; g.font = `700 116px ${FONT}`;
+    g.fillText('THE POTATO GAME', w / 2, h / 2 + 6);
   });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(shopSign ? 4.8 : 7, shopSign ? 0.75 : 1.1), new THREE.MeshBasicMaterial({ map: sg }));
   sm.name = 'Workshop title plaque';
@@ -470,13 +474,17 @@ export function buildPremises() {
     box(0.5, 0.03, 0.2, mat.dark, OFFICE.x, 0.9, OFFICE.z + 1.2);
   });
   useDeskModel(deskParts);
-  const ot = ctex(256, 64, (g, w, h) => {
+  const ot = shopSign ? enamelPlaque('OFFICE', 640) : ctex(256, 64, (g, w, h) => {
     g.fillStyle = '#f6c418'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#14161a'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText('OFFICE', w / 2, h / 2 + 3);
   });
   const os = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: ot, side: P.rearBenchZ ? THREE.FrontSide : THREE.DoubleSide }));
-  if (P.shopDivider) for (const side of [-1, 1]) box(0.028, 1.2, 0.028, mat.dark, OFFICE.x + side * 0.57, 1.46, OFFICE.z + 1.92);
+  os.name = 'Office plaque';
+  if (shopSign) {
+    for (const side of [-1, 1]) box(0.028, 1.2, 0.028, mat.dark, OFFICE.x + side * 0.57, 1.46, OFFICE.z + 1.94);
+    box(1.43, 0.38, 0.033, M(0x485240, { roughness: 0.8 }), OFFICE.x, 2.2, OFFICE.z + 1.919);
+  }
   os.position.set(OFFICE.x, 2.2, OFFICE.z + 1.9); os.rotation.y = Math.PI; scene.add(os);
   scene.add(ring(OFFICE.x, OFFICE.z, 0.6));
   addCollider(OFFICE.x - 0.95, OFFICE.x + 0.95, OFFICE.z + 0.95, OFFICE.z + 1.85, 2.4);

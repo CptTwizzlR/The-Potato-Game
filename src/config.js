@@ -642,8 +642,8 @@ export const JUMP = { v: 4.2, g: 14 };
 // cap = så många varor som får plats. OUT rymmer alltid minst en hel sats från handverktyget.
 // w, d = ytans mått i meter (modellen växer med nivån).
 export const SURFACES = {
-  in: [{ n: 'No IN tray', cap: 0, price: 0 }, { n: 'Small IN tray', cap: 3, price: 45, w: 0.5, d: 0.4 }, { n: 'IN table', cap: 8, price: 160, w: 0.8, d: 0.55 }, { n: 'Big IN table', cap: 20, price: 480, w: 1.05, d: 0.65 }],
-  out: [{ n: 'Bench corner', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
+  in: [{ n: 'Starter IN tray', cap: 1, price: 0 }, { n: 'Small IN tray', cap: 3, price: 45, w: 0.5, d: 0.4 }, { n: 'IN table', cap: 8, price: 160, w: 0.8, d: 0.55 }, { n: 'Big IN table', cap: 20, price: 480, w: 1.05, d: 0.65 }],
+  out: [{ n: 'Starter OUT tray', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
 };
 export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
 

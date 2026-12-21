@@ -272,3 +272,31 @@
   #panel.pc .rsNode .rsArt { display:none; }
   #panel.pc .rsNode .rsArt~b,#panel.pc .rsNode .rsArt~small { grid-column:1; justify-self:center; text-align:center; }
 }
+
+/* Gemensamma mått och återkoppling för datorns kontroller. */
+#panel.pc {
+  --office-radius:14px;
+  --office-action:linear-gradient(#748542,#51622c);
+  --office-focus:#a4511a;
+}
+#panel.pc .pcWell, #panel.pc .pcEquipment .pcard, #panel.pc .pcWallet {
+  border-radius:var(--office-radius);
+}
+#panel.pc .pcEquipment .workshopTitle {
+  font-size:22px; letter-spacing:-.03em; margin:12px 0 6px;
+}
+#panel.pc .pcEquipment .tabs.sub {
+  background:var(--well); border:1px solid var(--edge);
+  padding:8px; border-radius:var(--office-radius);
+}
+#panel.pc .pcEquipment .tabs.sub button { flex:1 1 auto; }
+#panel.pc .pcEquipment .tabs.sub button.on, #panel.pc .pcEquipment .pcard button:enabled {
+  background:var(--office-action); color:var(--card); border-color:var(--leaf);
+  box-shadow:0 2px 0 #394920;
+}
+#panel.pc button:focus-visible { outline:3px solid var(--office-focus); outline-offset:2px; }
+@media (prefers-reduced-motion:no-preference) {
+  #panel.pc button { transition:filter .12s, transform .12s; }
+  #panel.pc button:enabled:hover { filter:brightness(1.07); }
+  #panel.pc button:enabled:active { transform:translateY(1px); }
+}

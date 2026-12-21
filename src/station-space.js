@@ -58,8 +58,7 @@ export function trayCell(t,i) {
 }
 export const traySpot = (s,side,i) => stationPoint(s,...trayCell(trayLayout(s,side),i));
 export function benchLayout(s) {
-  const trays = [trayLayout(s,'out')];
-  if (!s.k || s.data.sin) trays.push(trayLayout(s,'in'));
+  const trays = [trayLayout(s,'out'), trayLayout(s,'in')];
   const left = Math.min(-zone[s.k][0],...trays.map(t=>t.x-t.w/2))-EDGE;
   const right = Math.max(...trays.map(t=>t.x+t.w/2))+EDGE;
   const d = Math.max(.91,...trays.map(t=>t.d+2*EDGE));

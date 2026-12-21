@@ -77,7 +77,7 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
 let pcTab = 'order', calendarOffset = 0;
-const sub = { order: 'use', sales: 'daily' }; // underflikar
+const sub = { workshop: 'all', order: 'use', sales: 'daily' }; // underflikar
 const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}" aria-pressed="${sub[tab] === id}">${n}</button>`).join('')}</div>`;
 const intro = (t) => `<p class="intro">${t}</p>`;
 const eta = (o) => { if (o.arrived) return 'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
@@ -172,9 +172,15 @@ function tabOrder() {
   if (sub.order === 'varieties') return h + potatoVarieties();
   if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + partsTable() + seedBuy();
-  // utrustning man behåller
+  // Filtren påverkar bara vyn. Startuppdraget använder sin egen begränsade butik ovan.
+  h += '<div class="pcEquipment"><h3 class="workshopTitle">Workshop</h3>';
+  h += subTabs('workshop', [['all', 'All'], ['gear', 'Carrying & storage'], ['tools', 'Tools'], ['machines', 'Machines'], ['site', 'Expansion']]);
+  const show = group => sub.workshop === 'all' || sub.workshop === group;
+  if (show('gear')) h += equipTable() + storageUnits();
+  if (show('tools')) h += toolShop() + surfShop();
+  if (show('machines')) h += lineShop();
+  if (!show('site')) return h + '</div>';
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
-  h += '<div class="pcEquipment">' + equipTable() + storageUnits() + toolShop() + surfShop() + lineShop();
   const big = [];
   if (G.lines.length < LINE_Z.length) { const c = price(LINE_COST[G.lines.length]); big.push(card('line', `Line ${G.lines.length + 1}`, 'A new production line with its own stations', `<button data-a="line" ${G.money < c ? 'disabled' : ''}>🛒 Build · ${money(c)}</button>`)); }
   big.push(card('office:' + Math.min(lv + 1, 3), nx ? nx.n : OFFICE_LEVELS[lv].n, nx ? `${nx.d}${nx.wage ? ` Wage ${money(nx.wage)} a day.` : ''}` : OFFICE_LEVELS[lv].d,
@@ -846,7 +852,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? carried() : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? carried() : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -858,7 +864,7 @@ function renderOffice() {
   const pts = pointsLeft(me());
   // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
-  const key = pcTab + (sub[pcTab] || '');
+  const key = pcTab + (sub[pcTab] || '') + (pcTab === 'order' && sub.order === 'keep' ? sub.workshop : '');
   $('panel').classList.toggle('pcResearch', pcTab === 'research');
   const title = TABS.find(([id]) => id === pcTab)[1];
   const top = `<header class="pcHead"><div class="pcIdentity"><small>The Potato Game · Potatozon.com</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
@@ -876,11 +882,13 @@ function renderOffice() {
   const previousSkill = previousTree?.dataset.skill, previousScroll = previousTree?.scrollTop;
   const previousStripScroll = previousStrip?.scrollLeft || 0;
   const focused = document.activeElement, a = focused?.dataset.a, t = focused?.dataset.t, v = focused?.dataset.v;
+  const workshopFocus = el.contains(focused) && focused.dataset.k === 'workshop';
   const keepVarFocus = pcTab === 'order' && el.contains(focused) && a === 'var';
   const keepResearchFocus = pcTab === 'research' && el.contains(focused)
     && ['rsstep', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
   else set(el, body);
+  if (workshopFocus && !focused.isConnected) el.querySelector('.pcEquipment [aria-pressed="true"]')?.focus({ preventScroll: true });
   if (keepVarFocus && !focused.isConnected) el.querySelector(`[data-a="var"][data-t="${t}"]`)?.focus({ preventScroll: true });
   const nextTree = el.querySelector('.rsViewport'), nextStrip = el.querySelector('.rsGroups');
   // Börja vid roten i ett nytt träd; en tickande timer ska inte flytta kameran i trädet.
@@ -961,7 +969,10 @@ export function initUI() {
     if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; if (pcTab === 'calendar') calendarOffset = 0; }
     if (a === 'calmonth') calendarOffset += v;
     if (a === 'caltoday') calendarOffset = 0;
-    if (a === 'sub') sub[b.dataset.k] = b.dataset.t;
+    if (a === 'sub') {
+      sub[b.dataset.k] = b.dataset.t;
+      if (b.dataset.k === 'order') sub.workshop = 'all';
+    }
     if (a === 'extensionresearch') { pcTab = 'research'; researchGo('premises'); researchCloseDetails(); researchClick(SHED_EXPANSION.research); }
     if (a === 'farmresearch') { pcTab = 'research'; researchGo('farm'); researchCloseDetails(); researchClick(b.dataset.t); }
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }

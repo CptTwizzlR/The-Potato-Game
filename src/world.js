@@ -410,14 +410,33 @@ export function buildPremises() {
     useShedModels(shell, props, right, hd, P.folded, left);
   }
 
-  // namnskylt
+  // Huvudskylten i Plan B delar butikshyllans gräddvita emalj och olivgröna text.
+  const shopSign = Boolean(P.shopDivider);
+  const titleY = P.wallH - 0.8, titleZ = -hd + 0.05;
   const sg = ctex(1024, 160, (g, w, h) => {
-    g.fillStyle = '#2a1c10'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#f6c418'; g.font = `700 116px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('THE POTATO GAME', w / 2, h / 2 + 6);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (!shopSign) {
+      g.fillStyle = '#2a1c10'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f6c418'; g.font = `700 116px ${FONT}`;
+      g.fillText('THE POTATO GAME', w / 2, h / 2 + 6);
+      return;
+    }
+    g.fillStyle = '#f5ebce'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#4a533d'; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(11, 11, w - 22, h - 22, 17); g.stroke();
+    g.strokeStyle = '#a08251'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(22, 22, w - 44, h - 44, 11); g.stroke();
+    for (const x of [51, w - 51]) {
+      g.fillStyle = '#977749';
+      g.beginPath(); g.arc(x, h / 2, 6, 0, 2 * Math.PI); g.fill();
+    }
+    g.fillStyle = '#374330'; g.font = '700 77px Georgia,serif';
+    g.fillText('THE POTATO GAME', w / 2, h / 2 + 4, w - 164);
   });
-  const sm = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshBasicMaterial({ map: sg }));
-  sm.position.set(0, P.wallH - 0.8, -hd + 0.05); scene.add(sm);
+  const sm = new THREE.Mesh(new THREE.PlaneGeometry(shopSign ? 4.8 : 7, shopSign ? 0.75 : 1.1), new THREE.MeshBasicMaterial({ map: sg }));
+  sm.name = 'Workshop title plaque';
+  if (shopSign) box(4.86, 0.81, 0.065, M(0x485240, { roughness: 0.8 }), 0, titleY, titleZ);
+  sm.position.set(0, titleY, titleZ + (shopSign ? 0.034 : 0)); scene.add(sm);
 
   // kontorshörna: ett enkelt skrivbord som byts mot Blender-modellen desk.glb när den har laddats
   const deskParts = grab(scene, () => {

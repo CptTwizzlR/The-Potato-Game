@@ -582,7 +582,29 @@ export function setBelt(line) {
 
 export function drawSign(s) {
   const d = s.d, t = s.data.tier;
+  const caption = t ? TIERS[t].n + ' · level ' + (s.data.lvl + 1) : 'Manual';
   const tx = ctex(512, 160, (c, w, h) => {
+    if (PLACE.shopDivider) {
+      // Samma dubbla linje och serif som huvudskylten. Numret är en egen, lättläst märkning.
+      c.fillStyle = '#485240'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#f5ebce'; c.fillRect(5, 5, w - 10, h - 10);
+      c.strokeStyle = '#4a533d'; c.lineWidth = 3;
+      c.beginPath(); c.roundRect(11, 11, w - 22, h - 22, 12); c.stroke();
+      c.strokeStyle = '#a08251'; c.lineWidth = 1.5;
+      c.beginPath(); c.roundRect(18, 18, w - 36, h - 36, 8); c.stroke();
+      c.fillStyle = '#485240';
+      c.beginPath(); c.arc(76, 80, 46, 0, 2 * Math.PI); c.fill();
+      c.strokeStyle = '#d7bc82'; c.lineWidth = 1.5;
+      c.beginPath(); c.arc(76, 80, 40, 0, 2 * Math.PI); c.stroke();
+      c.textBaseline = 'middle'; c.textAlign = 'center';
+      c.fillStyle = '#f5ebce'; c.font = '700 58px Georgia,serif';
+      c.fillText(s.k + 1, 76, 83);
+      c.textAlign = 'left'; c.fillStyle = '#374330'; c.font = '700 55px Georgia,serif';
+      c.fillText(d.name, 137, 62, 333);
+      c.fillStyle = '#69543a'; c.font = '700 30px Trebuchet MS,sans-serif';
+      c.fillText(caption, 140, 113, 327);
+      return;
+    }
     c.fillStyle = '#59371f'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#ffefce'; c.fillRect(5, 5, w - 10, h - 10);
     c.fillStyle = '#62733d'; c.fillRect(10, 10, 103, h - 20);
@@ -592,7 +614,7 @@ export function drawSign(s) {
     c.textAlign = 'left'; c.fillStyle = '#422b1b';
     c.font = '900 56px Trebuchet MS,sans-serif'; c.fillText(d.name, 133, 57, 356);
     c.fillStyle = t ? '#51622c' : '#795233'; c.font = 'bold 33px Trebuchet MS,sans-serif';
-    c.fillText(t ? TIERS[t].n + ' · level ' + (s.data.lvl + 1) : 'Manual', 135, 115, 350);
+    c.fillText(caption, 135, 115, 350);
   });
   if (s.sign.material.map) s.sign.material.map.dispose();
   s.sign.material.map = tx;

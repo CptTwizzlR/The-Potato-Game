@@ -26,7 +26,7 @@ import { updateWeather } from './weather.js';
 import * as THREE from 'three';
 import { updateOilDisplay } from './oildisplay.js';
 const OIL_DARK = new THREE.Color(0x2a1606);
-import { startMenu3D } from './menu3d.js';
+import './start.css';
 import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
 import { myClass } from './logic.js';
 
@@ -115,7 +115,6 @@ function init() {
   initInput();
   initUI();
   // Startmenyn (Otto): Continue, New game och Load game. Nytt företag väljer klass (kan ändras tills Start) och kamera.
-  startMenu3D($('start')); // svävande 3D-potatis till vänster om menyn
   const goBtn = $('goBtn');
   const cam = 'fp'; // förstaperson som standard (Otto), V / R3 byter i spelet
   const fresh = !myClass() && G.sold === 0 && G.time < 1;

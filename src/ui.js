@@ -87,7 +87,9 @@ let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
 const usefulVarieties = () => Object.keys(VARIETIES).filter((v) => partOpen('variety', v));
 // Webbshop (Otto 2026-12-13): produktkort med bild, namn, pris och köpknapp.
 const owned = () => '<span class="ok">✓ Owned</span>';
-const card = (img, name, desc, foot, tag = '', note = '', cls = '') => `<div class="pcard ${cls}">${tag ? `<em class="tag">${tag}</em>` : ''}<div class="pimg">${thumb(img)}</div><b>${name}</b><small>${desc}</small>${note ? `<small class="note">${note}</small>` : ''}<div class="pfoot">${foot}</div></div>`;
+const card = (img, name, desc, foot, tag = '', note = '', cls = '') => `<div class="pcard ${cls}">${tag ? `<em class="tag">${tag}</em>` : ''}<div class="pimg">${thumb(img)}</div><div class="pinfo"><b>${name}</b><small>${desc}</small>${note ? `<small class="note">${note}</small>` : ''}<div class="pfoot">${foot}</div></div></div>`;
+const art = (img, cls = '') => `<div class="pcArt ${cls}">${thumb(img)}</div>`;
+const countTag = (value) => `<span class="pcCount">${value}</span>`;
 const shop = (cards) => `<div class="shop">${cards.join('')}</div>`;
 // Next 22: råvaruindex. Text som "index 104 ▲3", gul uppåt och blå nedåt.
 const idxTag = (k) => { const v = rawIndex(k), mv = indexMove(k); return `<span class="idx ${mv > 0 ? 'up' : mv < 0 ? 'dn' : ''}">index ${v} ${arrow(mv)}${mv ? Math.abs(mv) : ''}</span>`; };
@@ -119,12 +121,19 @@ function potatoSection(starter = false) {
   const free = storageCap() - potTotal() - incomingPotatoes(), vs = starter ? ['russet'] : usefulVarieties();
   if (!vs.includes(buyVar)) buyVar = 'russet';
   const sup = SUPPLIERS[G.supplier], variety = starter ? 'russet' : buyVar;
-  return `<h3>Potatoes</h3><p class="dim">From ${sup.n} (change it under Supply chain). Delivered to storage about ${sup.eta} seconds after you order. Free storage: ${free} of ${storageCap()}.</p><p class="dim">Today's price follows the potato index: ${idxTag('potato')}. Buy when it is low, sell chips when it is high.</p>` +
-    (vs.length > 1 ? `<div class="seg tabs">${vs.map((v) => `<button data-a="var" data-t="${v}" class="${buyVar === v ? 'on' : ''}">${VARIETIES[v].n} <span class="dim">(${potStock(v)})</span></button>`).join('')}</div><p class="dim">${VARIETIES[variety].n}: ${VARIETIES[variety].d}.</p>` : '') +
-    shop((starter ? POTATO_PACKS.slice(0, 1) : POTATO_PACKS).map((p, i) => {
-      const c = packCost(p.price, variety, G.supplier), each = c / p.n, base = packCost(POTATO_PACKS[0].price, variety, G.supplier) / POTATO_PACKS[0].n, save = Math.round((1 - each / base) * 100);
-      return card('pot:' + Math.min(i, 2), `${p.n} ${VARIETIES[variety].n}`, `${money(each.toFixed(2))} each`, `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>Order · ${money(c)}</button>`, save > 0 ? `Save ${save} %` : '', p.n > free ? 'No room in storage' : G.money < c ? 'Not enough money' : '');
-    }));
+  const prices = POTATO_PACKS.slice(0, starter ? 1 : undefined).map((p, i) => {
+    const c = packCost(p.price, variety, G.supplier), each = c / p.n, base = packCost(POTATO_PACKS[0].price, variety, G.supplier) / POTATO_PACKS[0].n;
+    const save = Math.round((1 - each / base) * 100), block = p.n > free ? 'No room in storage' : G.money < c ? 'Not enough money' : '';
+    return `<div class="pcPack"><div><b>${p.n} potatoes</b><small>${money(each.toFixed(2))} each${save > 0 ? ` · Save ${save} %` : ''}${block ? ` · ${block}` : ''}</small></div><button class="pcAction" data-a="pot" data-v="${i}" ${block ? 'disabled' : ''}>Order · ${money(c)}</button></div>`;
+  }).join('');
+  const varieties = Object.entries(VARIETIES).map(([v, def]) => {
+    const open = vs.includes(v), selected = variety === v;
+    return `<button class="pcPick${selected ? ' pcSelected' : ''}" data-a="var" data-t="${v}" aria-pressed="${selected}" ${open ? '' : 'disabled'}>
+      ${art('sack:' + v)}<span class="pcPickCopy"><b>${def.n}</b><small>${open ? `${fmt(potStock(v))} in storage` : starter ? 'Locked during starter goals' : 'Locked · See Varieties'}</small></span>${selected ? '<span aria-hidden="true">✓</span>' : !open ? '<span class="pcLock" aria-hidden="true"></span>' : ''}</button>`;
+  }).join('');
+  return `<div class="pcSplit pcPotatoes"><section class="pcWell"><h3>Potatoes</h3>${varieties}<p class="pcLine"><b>Free storage</b>${countTag(`${free} / ${storageCap()}`)}</p></section>
+    <section class="pcWell pcOrderDetail">${art('sack:' + variety,'pcArtHero')}<h3>${VARIETIES[variety].n}</h3><p class="dim">${VARIETIES[variety].d} · ${sup.n}</p><div class="pcPacks">${prices}</div>
+    <small>Delivery about ${sup.eta} s · ${idxTag('potato')}</small></section></div>`;
 }
 
 // Sorter låses upp av verksamhetens mål, inte av färdighetsnivåer i Research.
@@ -142,7 +151,7 @@ function potatoVarieties() {
 
 function tabOrder() {
   const nDel = G.orders.length;
-  let h = intro('The Potatozon shop. Potatoes go straight to storage, everything else arrives as a parcel at the office (pick it up with Q).');
+  let h = intro('Potatoes go straight to storage. Pick up equipment parcels at the office with Q.');
   const starter = starterShopStep();
   if (starter) {
     const resupply = starterResupply(starter), tabs = [['use','Supplies'],['keep','Equipment'],
@@ -154,7 +163,7 @@ function tabOrder() {
       `<button data-a="sub" data-k="order" data-t="${id}" class="${sub.order === id ? 'on' : ''}" aria-pressed="${sub.order === id}" ${unlocked.has(id) ? '' : 'disabled'}>${n}${unlocked.has(id) ? '' : ' · Locked'}</button>`).join('') + '</div>';
     h += '<p class="dim">Other purchases unlock after the starter goals.</p>';
     if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
-    if (sub.order === 'keep') return h + equipTable(true);
+    if (sub.order === 'keep') return h + '<div class="pcEquipment">' + equipTable(true) + '</div>';
     if (starter === 'potatoes' || resupply) return h + potatoSection(true);
     if (starter === 'make') return h + '<h3>Make your first bag of chips</h3><p class="dim">Start with a potato from the storage sacks. Follow the goal through each station. Orders unlock once you seal your first bag.</p>';
     return h + '<h3>Sell your first bag</h3><p class="dim">Head back to the factory. The next goal will guide you through each station.</p>';
@@ -165,7 +174,7 @@ function tabOrder() {
   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + partsTable() + seedBuy();
   // utrustning man behåller
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
-  h += equipTable() + storageUnits() + toolShop() + surfShop() + lineShop();
+  h += '<div class="pcEquipment">' + equipTable() + storageUnits() + toolShop() + surfShop() + lineShop();
   const big = [];
   if (G.lines.length < LINE_Z.length) { const c = price(LINE_COST[G.lines.length]); big.push(card('line', `Line ${G.lines.length + 1}`, 'A new production line with its own stations', `<button data-a="line" ${G.money < c ? 'disabled' : ''}>🛒 Build · ${money(c)}</button>`)); }
   big.push(card('office:' + Math.min(lv + 1, 3), nx ? nx.n : OFFICE_LEVELS[lv].n, nx ? `${nx.d}${nx.wage ? ` Wage ${money(nx.wage)} a day.` : ''}` : OFFICE_LEVELS[lv].d,
@@ -176,7 +185,7 @@ function tabOrder() {
     ns ? `<button data-a="newssub" ${G.money < price(ns.price) ? 'disabled' : ''}>🛒 ${money(price(ns.price))}</button>` : owned(), 'News', ns ? `Now: ${nc.n}` : '', ns ? '' : 'own'));
   h += '<h3>Factory and office</h3>' + shop(big);
   h += '<h3>Farm</h3>' + farmBuy();
-  return h + premisesBox();
+  return h + premisesBox() + '</div>';
 }
 function equipTable(starter = false) {
   // Varje nivå har ett eget kort: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
@@ -277,7 +286,12 @@ function whereTable() {
 function tabInv() {
   const inc = incomingPotatoes(), pct = Math.round((potTotal() / storageCap()) * 100);
   const row = (a, b) => `<tr><td>${a}</td><td>${b}</td></tr>`;
-  let h = intro('Everything you own and where it is. Buy more room under Ordering.');
+  const count = carried(), cap = carryCap(), pack = G.equip.pack || 0, carry = G.equip.carry;
+  const over = cap ? Math.min(100, 100 * count / cap) : 0;
+  const tile = (key, label, value) => `<div class="pcTile">${art(key)}<b>${label}</b>${countTag(value)}</div>`;
+  let h = `<div class="pcSplit"><section class="pcWell"><h3>In storage</h3><div class="pcTiles">${tile('sack:russet','Potatoes',potTotal())}${tile('spice','Seasoning',spiceTotal())}${tile('carton','Cartons',cartonTotal())}${tile('oil','Frying oil',G.stock.oil)}${tile('filter','Oil filters',G.stock.filters)}${tile('seeds','Seed potatoes',Object.values(G.seeds).reduce((a,b) => a + b, 0))}</div></section>
+    <section class="pcWell pcCarry"><h3>Carrying</h3>${carry || pack ? art(carry ? 'carry:' + carry : 'pack:' + pack, 'pcArtHero') : '<div class="pcEmptyHands">No basket or crate equipped</div>'}<b>${CARRY[carry].n}${pack ? ' + ' + BACKPACKS[pack].n : ''}</b>
+    <p>${countTag(`${count} / ${cap}`)} items</p><div class="pb" role="progressbar" aria-label="Carrying capacity" aria-valuenow="${Math.round(over)}"><i style="width:${over}%"></i></div></section></div>`;
   h += `<h3>Potatoes</h3><table class="fin">${row('In storage', `${potTotal()} of ${storageCap()}`)}` +
     Object.keys(VARIETIES).filter((v) => potStock(v) > 0).map((v) => row(`<span class="dim">· ${VARIETIES[v].n}</span>`, potStock(v))).join('') +
     row('On the way', inc) + (G.stock.rejects ? row('Sorted out (rejects bin)', G.stock.rejects) : '') + `</table><div class="pb"><i style="width:${pct}%"></i></div>` +
@@ -757,14 +771,22 @@ function bagPrint(recipe) {
 function tabShopSales() {
   const { n, cash, recipes } = G.shopSales;
   const waiting = lines.reduce((acc, l) => acc + (l ? customersWaiting(l) : 0), 0);
-  let h = '<h3>Shop sales today</h3><p class="dim">Only purchases made at your shop counter appear here. Stock the chips shelf and ring up each customer at the register.</p>';
-  h += `<div class="kpis"><div><small>Bags sold today</small><b>${fmt(n)}</b></div><div><small>Shop revenue</small><b>${money(cash)}</b></div><div><small>Customers in the shop</small><b>${fmt(waiting)}</b></div></div>`;
-  if (!n) return h + '<p class="dim">No counter sales yet today.</p>';
-  return h + `<div class="pcSales"><h4>Sold over the counter</h4>${Object.entries(recipes).sort((a,b) => b[1] - a[1]).map(([rid, count]) => {
+  const stock = Object.create(null);
+  for (const line of G.lines) for (const bag of line.shelf || []) {
+    if (line.crateMode !== 'pack') stock[bag.rid] = (stock[bag.rid] || 0) + 1;
+  }
+  const total = Object.values(stock).reduce((a,b) => a+b, 0);
+  const packArt = (rid) => {
     const r = recipeById(rid);
-    const art = !r.product || r.product === 'chips' ? `<img alt="" src="${bagPrint(r)}">` : '';
-    return `<div class="pcSold">${art}<b>${r.n}</b><span>${fmt(count)} sold</span></div>`;
-  }).join('')}</div>`;
+    return !r.product || r.product === 'chips' ? `<img alt="" src="${bagPrint(r)}">` : '';
+  };
+  const display = Object.keys(stock).slice(0,3);
+  const hero = (display.length ? display : ['classic']).map(packArt).join('') || art('carton');
+  const list = (entries, unit) => entries.map(([rid, count]) => `<div class="pcSold">${packArt(rid)}<b>${recipeById(rid).n}</b><span>${fmt(count)} ${unit}</span></div>`).join('');
+  return `<div class="pcSplit"><section class="pcWell pcShopHero"><h3>Shop counter</h3><div class="pcBagFan">${hero}</div><b>${total ? 'Ready for customers' : 'Shelf empty'}</b><p>${countTag(`${total} ready`)}</p><p class="dim">Stock the chips shelf and ring up each customer at the register.</p></section>
+    <section class="pcWell"><h3>On the shelf</h3>${total ? list(Object.entries(stock),'in stock') : '<p class="dim">No bags stocked for the shop.</p>'}
+    <h3>Today’s sales</h3><p class="pcLine"><b>Shop revenue</b>${countTag(money(cash))}</p><p class="pcLine"><b>Bags sold</b>${countTag(fmt(n))}</p><p class="pcLine"><b>Customers in the shop</b>${countTag(fmt(waiting))}</p>
+    ${n ? '<h4>Sold over the counter</h4>' + list(Object.entries(recipes).sort((a,b) => b[1] - a[1]),'sold') : '<p class="dim">No counter sales yet today.</p>'}</section></div>`;
 }
 function orderBuyers() {
   const rows = Object.entries(BUYERS).map(([id, b]) => {
@@ -824,7 +846,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales] : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? carried() : 0, sub.order, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -854,10 +876,12 @@ function renderOffice() {
   const previousSkill = previousTree?.dataset.skill, previousScroll = previousTree?.scrollTop;
   const previousStripScroll = previousStrip?.scrollLeft || 0;
   const focused = document.activeElement, a = focused?.dataset.a, t = focused?.dataset.t, v = focused?.dataset.v;
+  const keepVarFocus = pcTab === 'order' && el.contains(focused) && a === 'var';
   const keepResearchFocus = pcTab === 'research' && el.contains(focused)
     && ['rsstep', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
   else set(el, body);
+  if (keepVarFocus && !focused.isConnected) el.querySelector(`[data-a="var"][data-t="${t}"]`)?.focus({ preventScroll: true });
   const nextTree = el.querySelector('.rsViewport'), nextStrip = el.querySelector('.rsGroups');
   // Börja vid roten i ett nytt träd; en tickande timer ska inte flytta kameran i trädet.
   if (nextTree && nextTree !== previousTree) {

@@ -8,6 +8,7 @@ import { G } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
 import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch } from './skills.js';
 import { price, act } from './logic.js';
+import { thumb } from './thumbs.js';
 
 let cur = 0; // vilket träd som visas (index i SKILL_ORDER)
 let sel = null; // vald nod, eller 'root'
@@ -139,11 +140,18 @@ const graphPoint = (p, h) => `style="--gx:${p.x / 10}%;--gy:${100 * p.y / h}%"`;
 function researchMeter(semantic = false) {
   return `<span class="rsMeter" ${semantic ? 'role="progressbar" aria-label="Research progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"' : 'aria-hidden="true"'}><span></span></span>`;
 }
+const researchThumb = (r) => {
+  const projects = { thin:'cut:thin', crinkle:'cut:crinkle', fries:'cut:thin', maxi:'carton', exportcontacts:'truck', wholesaleorders:'carton', ownparts:'part:gear' };
+  const work = { wash:'m:in', peel:'tool:skal', slice:'tool:skiv', fry:'m:fry', season:'spice', bag:'m:pase', sell:'carton', farm:'field', premises:'prem:0', repair:'tool:skiv' };
+  return projects[r.id] || work[r.skill] || 'news';
+};
+const researchArt = (key, className = '') => `<span class="rsArt ${className}">${thumb(key)}</span>`;
+
 function researchNodeHTML(r, st, p, h) {
   const sel = r.id === researchSelected, active = st === 'active';
   const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : `Level ${r.lvl}` }[st];
   const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
-  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}><b>${st === 'locked' ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
+  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
 }
 function researchDetailsHTML(r, st, current) {
   const details = st !== 'locked'
@@ -152,10 +160,10 @@ function researchDetailsHTML(r, st, current) {
   const cta = st === 'available' ? researchStart(r, current)
     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';
-  return `<section class="rsDetails${st === 'locked' ? ' mystery' : ''}" aria-label="Selected node"><div class="rsDetailHead"><small>Selected node</small><button aria-label="Close node details" data-a="rsclose" data-t="${r.id}">×</button></div>${details}${cta}</section>`;
+  return `<section class="rsDetails${st === 'locked' ? ' mystery' : ''}" aria-label="Selected node"><div class="rsDetailHead"><small>Selected node</small><button aria-label="Close node details" data-a="rsclose" data-t="${r.id}">×</button></div>${st === 'locked' ? '' : researchArt(researchThumb(r), 'rsArtDetail')}${details}${cta}</section>`;
 }
 function researchTreeRoot(skill, p, h) {
-  return `<div class="rsNode rsRoot" ${graphPoint(p, h)}><b>${researchGroupName(skill)}</b><small>Start</small></div>`;
+  return `<div class="rsNode rsRoot" ${graphPoint(p, h)}>${researchArt(researchThumb({ skill }))}<b>${researchGroupName(skill)}</b><small>Start</small></div>`;
 }
 const edge = (d, state = '') => `<path class="${state}" d="${d}"/>`;
 function slicingLayout(projects, status) {

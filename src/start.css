@@ -1,0 +1,48 @@
+/* Plan B: den illustrerade gården ersätter den gamla mörka startscenen. */
+#start {
+  grid-template-columns:minmax(0,480px) 1fr;
+  align-items:safe center; justify-items:start; gap:0;
+  padding:clamp(16px,5vw,68px);
+  background:#a96e3e url('/art/workshop-menu.webp') center / cover no-repeat;
+  color:#422b1b; font-family:'Arial Rounded MT Bold','Trebuchet MS',system-ui,sans-serif;
+}
+#start .card {
+  grid-column:1; width:100%; max-width:480px; border:2px solid #6b4329;
+  border-radius:23px; padding:clamp(14px,3vw,26px);
+  color:#422b1b; background:#fff1d8f6; backdrop-filter:none;
+  box-shadow:0 6px #65391e,0 16px 38px #25140877,inset 0 0 0 3px #f7d8a7;
+}
+#start h1 {
+  font:900 clamp(34px,6.6vw,67px)/.93 'Arial Rounded MT Bold','Trebuchet MS',system-ui,sans-serif;
+  letter-spacing:-.05em; max-width:9ch; color:#422b1b;
+}
+#start h3 { font-family:inherit; }
+#start p,#start .dim,#start .ctrl,#start ul { color:#634831; }
+#start p { font-size:14px; margin:9px 0; }
+#start #chip { display:block; width:71px; height:45px; margin-bottom:5px; filter:drop-shadow(0 3px 1px #70432255); }
+#start button {
+  min-height:43px; font-family:inherit; border:1px solid #b99568; border-radius:11px;
+  color:#422b1b; background:#eed7b2; box-shadow:0 2px #b58b56;
+}
+#start .menu button,#start .menu { gap:3px; }
+#start .menu button { min-height:52px; font-size:18px; padding:8px 13px; }
+#start button:hover:not(:disabled) { background:#f6e2bf; }
+#start button.on,#start .menu button.main,#start #goBtn,#start .menu:not(:has(.main)) button[data-v="new"] {
+  color:#fff9ed; border-color:#4b5c29; background:linear-gradient(#667a38,#4f622a); box-shadow:0 2px #415022;
+}
+#start button.on:hover:not(:disabled),#start .menu button.main:hover,#start #goBtn:hover:not(:disabled),#start .menu:not(:has(.main)) button[data-v="new"]:hover {
+  color:#fff9ed; background:#586f30;
+}
+#start .menu button small,#start .classes button small { color:#695037; font-size:12px; }
+#start .menu button.main small,#start button.on small,#start .menu:not(:has(.main)) button[data-v="new"] small { color:#f6ecd1; }
+#start .menu button:disabled,#start #goBtn:disabled {
+  color:#695037; border-color:#c3a78a; background:#eddfc5; box-shadow:none; opacity:1;
+}
+#start .slots button.warn { color:#fff8e9; background:#8b3f2a; }
+#start button:focus-visible { outline:2px solid #a45c17; outline-offset:3px; }
+@media(max-width:680px) {
+  #start { grid-template-columns:minmax(0,1fr); align-content:end; padding:24vh 12px 17px; background-position:65% center; }
+  #start .card { max-width:100%; }
+  #start h1 { max-width:100%; }
+}
+#start details.ctrl { color:#634831; }

@@ -150,7 +150,7 @@ export const SHED_EXPANSION = {
 const starterShed = {
   name: 'Wooden shed - Plan B', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 9, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 10, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
   // Skärbänken har marginal mot förrådsdörren även med fem banor och XL-brickor.

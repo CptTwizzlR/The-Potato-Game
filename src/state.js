@@ -1,6 +1,7 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
 import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
+import { initPotatoBins } from './potatobins.js';
 
 // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -130,7 +131,7 @@ function load() {
   return fresh();
 }
 
-export const G = load();
+export const G = initPotatoBins(load());
 for (const l of G.lines) {
   consumables(l);
   const k = l.st[4];

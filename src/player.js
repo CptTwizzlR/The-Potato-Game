@@ -319,7 +319,7 @@ let shakerRefillTarget = null;
 function updateInventoryTransfer(dt, target, look, can) {
   const p = session.inventoryTransfer;
   if (!p) return;
-  const same = p.s === target && p.part === session.sliceAim;
+  const same = p.s === target && (p.part === 'storeReturn' || p.part === session.sliceAim);
   const now = same && inventoryTransferAt(target, p.part);
   if (!can || !keys[p.code] || !now?.count || now.taking !== p.taking || look) {
     session.inventoryTransfer = null; return;
@@ -335,16 +335,17 @@ function updateInventoryTransfer(dt, target, look, can) {
   if ((carried() - before) * (p.taking ? 1 : -1) !== 1 || ++p.n >= p.total || !next?.count || next.taking !== p.taking) session.inventoryTransfer = null;
 }
 
-function sackInView(s) {
-  if (s?.id !== 'sack' || !s.store) return false;
+function storageInView(s) {
+  if (!s?.store) return false;
   if (session.mode === 'fp') {
     cam.getWorldDirection(cdir);
-    tdir.set(s.x - cam.position.x, 0.52 - cam.position.y, s.z - cam.position.z).normalize();
+    tdir.set(s.x - cam.position.x, storageHighlightY(s) - cam.position.y, s.z - cam.position.z).normalize();
     return cdir.dot(tdir) > 0.83;
   }
   const dx = s.x - P.x, dz = s.z - P.z;
   return -Math.sin(P.yaw) * dx - Math.cos(P.yaw) * dz > Math.hypot(dx, dz) * 0.6;
 }
+const storageHighlightY = (s) => s.id === 'shelf' ? 0.95 : s.id === 'pallet' ? 0.55 : 0.52;
 export function updatePlayer(dt) {
   let mx = 0, mz = 0;
   const can = !session.panel && session.mode !== 'tour';
@@ -416,12 +417,19 @@ export function updatePlayer(dt) {
     } else if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
   }
   for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
+  let storageAim = null;
   for (const u of storeTargets()) {
-    // Två lagerhyllor kan dela gång. Välj den vi är vända mot, inte den bakom ryggen.
-    if (PLACE.shopDivider && (fx * (u.x - P.x) + fz * (u.z - P.z) < 0 || (u.z - u.sz) * (u.z - P.z) <= 0)) continue;
-    const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz);
-    if (d < Math.min(bd, 1.2)) { bd = d; target = u; }
+    const cx = u.x - P.x, cz = u.z - P.z, ahead = fx * cx + fz * cz;
+    // Träff nära mitten skiljer på tätt placerade säckar när spelaren inte flyttar fötterna.
+    if (PLACE.shopDivider && (ahead <= 0 || (u.z - u.sz) * cz <= 0)) continue;
+    const d = Math.hypot(Math.max(0, Math.abs(cx) - u.w / 2), P.z - u.sz);
+    if (d >= 1.2) continue;
+    const lateral = Math.abs(fx * cz - fz * cx);
+    if (PLACE.shopDivider && lateral > u.w / 2 + 0.14) continue;
+    const fit = PLACE.shopDivider ? lateral / Math.max(0.35, ahead) : d;
+    if (!storageAim || fit < storageAim.fit) storageAim = { target: u, fit, d };
   }
+  if (storageAim && storageAim.d < bd) { bd = storageAim.d; target = storageAim.target; }
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
   if (slicePick) target = slicePick.s;
   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
@@ -436,9 +444,9 @@ export function updatePlayer(dt) {
   if (lk && lk.jar) { lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.09, lk.g.position.z); lookRing.lookAt(cam.position); lookRing.scale.setScalar(0.75); } // ring runt burken, vänd mot kameran
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   updateInventoryTransfer(dt, target, lk, can && session.started);
-  const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && sackInView(target);
+  const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
   const ps = can && session.started && target && target !== 'office'
-    ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, 0.52, target.z] : putSpot(target, lk)) : null;
+    ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus || sackFocus;
   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
   const size = area && ps ? Math.max(.07,Math.min(

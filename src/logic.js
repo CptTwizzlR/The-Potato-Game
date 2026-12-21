@@ -12,7 +12,8 @@ import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, plac
 import { setTier } from './machines.js';
 import { clearFraction, COL } from './collision.js';
 import { buildFarm, plots } from './farm.js';
-import { buildStorage } from './storage.js';
+import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
+import { buildStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken } from './storeroom.js';
 import { showSale } from './shop.js';
 import { shopPoint, shopYaw } from './shop-space.js';
@@ -565,6 +566,7 @@ function itemRec(it) {
   if (it.extraPortion) o.extra = 1;
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
+  if (it.stage === 0 && it.stockDay) o.sd = it.stockDay;
   if (it.w) o.w = it.w;
   if (it.mat && it.stage >= 2 && it.stage < 5) o.c = it.mat.color.getHex(); // friteringens färg
   return o;
@@ -572,6 +574,7 @@ function itemRec(it) {
 function itemFrom(o) {
   const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
   if (o.extra) it.extraPortion = true;
+  if (o.sd) it.stockDay = o.sd;
   if (o.w) it.w = o.w;
   if (o.c !== undefined) { it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.setHex(o.c); }
   scene.add(it.g); setStage(it, o.st);
@@ -635,6 +638,9 @@ function restoreLine(rec) {
 function oldShedPosition(x, z, radius) {
   const prior = PLACE.previousFootprint, left = PLACE.x0, hd = PLACE.d / 2;
   if (!prior || G.shedLayoutVersion === PLACE.layoutVersion) return { x, z };
+  // Från v9 flyttades bara lagerraden. Rör inte äldre föremål vid butik, fält eller förråd på nytt.
+  if (G.shedLayoutVersion === 9 && !storeTargets().some((u) =>
+    u.k < 3 && Math.abs(x - u.x) < u.w / 2 + radius && Math.abs(z - u.z) < 0.53 + radius)) return { x, z };
   // Äldre Plan B-sparningar kan ha spelare eller varor i gamla förrådet på östsidan.
   const west = PLACE.annexWall === 'west' && G.annex ? annexBox() : null;
   const moved = west && x >= ROOM_RIGHT && x < ROOM_RIGHT + 0.3 + ANNEX.w && z >= west.z0 && z <= west.z1;
@@ -1004,18 +1010,27 @@ function aimedBenchQ(s, part, quiet) {
     stageAimedInput(s, it); loadAimedSlot(s, it); layoutBench(s);
   }
 }
-const storageVariety = () => {
-  const preferred = lineRecipe(0).variety;
-  return potStock(preferred) > 0 ? preferred : Object.keys(VARIETIES).find((v) => potStock(v) > 0);
-};
-export function storageTakeCount() {
-  const v = storageVariety();
-  return v ? Math.max(0, Math.min(potStock(v), carryCap() - carried())) : 0;
+const returnablePotato = (it) => it.stage === 0 && !it.extraPortion;
+const returnRoom = (k) => Math.max(0, Math.min(binRoom(G, k), storageCap() - potTotal() - incomingPotatoes()));
+function storePotato(s, quiet) {
+  const c = session.carry;
+  const i = c.findIndex(returnablePotato);
+  if (i < 0) return toast('Only whole, unpeeled potatoes can go back into storage.');
+  if (!returnRoom(s.k)) return toast(binRoom(G, s.k) ? 'The remaining space is reserved for deliveries.' : 'This container is full.');
+  const it = c.splice(i, 1)[0], v = it.r?.variety || 'russet';
+  binItems(G, s.k).unshift({ v, q: it.q, ok: !!it.ok, bad: !!it.bad, sh: it.shape, day: it.stockDay === gameDay() ? undefined : it.stockDay });
+  if (it.stockDay === gameDay()) G.today.used = Math.max(0, (G.today.used || 0) - 1);
+  syncPotatoTotals(G);
+  scene.remove(it.g);
+  save();
+  if (!quiet) toast(`Returned one ${VARIETIES[v].n} potato to ${STORAGE_UNITS[s.id].n.toLowerCase()} ${s.k + 1}.`);
 }
 
 // En förhandsvisning av samma kapacitet och varor som Q får flytta. Ändrar inte spelstatus.
 export function inventoryTransferAt(s, part) {
-  if (s?.store) return { taking: true, count: storageTakeCount() };
+  if (s?.store) return part === 'storeReturn'
+    ? { taking: false, count: Math.min(returnRoom(s.k), session.carry.filter(returnablePotato).length) }
+    : { taking: true, count: Math.max(0, Math.min(binItems(G, s.k).length, carryCap() - carried())) };
   if (!s || s === 'office' || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
   const room = Math.max(0, carryCap() - carried()), c = session.carry;
   const result = (taking, count) => ({ taking, count: Math.max(0, count) });
@@ -1066,17 +1081,16 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
   }
   // Lagerplatser har också ett k-index, men är inte arbetsstationer.
   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
-  if (s && s.store) { // Otto: potatisarna hämtas från lagret och bärs till vågen
+  if (s?.store) {
+    if (slicePart === 'storeReturn') return storePotato(s, quiet);
     if (invFull()) return fullMsg();
-    const v = storageVariety();
-    if (!v) return toast('No potatoes in storage. Order more at the office computer.');
+    if (!binItems(G, s.k).length) return toast('This container is empty. Try another one or order more potatoes.');
     const first = G.intro?.firstPotatoTaken === false;
-    const it = newPotato(lines[0], v, first);
+    const it = newPotato(lines[0], lineRecipe(0).variety, first, s.k);
     if (!it) return;
-    if (it.bad) it.q *= INSPECT.badQ;
     toHand(it);
     if (first) { G.intro.firstPotatoTaken = true; save(); }
-    if (!quiet) toast(`Took an unchecked potato from the ${STORAGE_UNITS[s.id].n.toLowerCase()}. Check it at the scale.`);
+    if (!quiet) toast(`Took one ${VARIETIES[it.r.variety].n} potato from ${STORAGE_UNITS[s.id].n.toLowerCase()} ${s.k + 1}.`);
     return;
   }
   if (aimedChecking(s)) return checkingQ(s, slicePart, quiet);
@@ -1219,7 +1233,7 @@ export function canBuyStorage(id) {
   return G.storage.some((x) => STORAGE_UNITS[x].cap < u.cap);
 }
 function installStorage(id) {
-  if (G.storage.length < storeSlots()) G.storage.push(id);
+  if (G.storage.length < storeSlots()) { G.storage.push(id); G.potatoBins.push([]); }
   else {
     let k = -1;
     G.storage.forEach((x, i) => { if (STORAGE_UNITS[x].cap < STORAGE_UNITS[id].cap && (k < 0 || STORAGE_UNITS[x].cap < STORAGE_UNITS[G.storage[k]].cap)) k = i; });
@@ -1476,32 +1490,38 @@ export function canGoBankrupt() {
   return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !s.out.length)));
 }
 
-// q = leverantörens kvalitet. Lagret håller en medelkvalitet per sort.
-const addPotatoes = (v, n, q) => {
-  if (q !== undefined && n > 0) { const have = potStock(v); G.pq[v] = (potatoQ(v) * have + q * n) / (have + n); }
-  if (v === 'russet') G.stock.potatoes += n; else G.stock.pv[v] = potStock(v) + n;
+// Leveranser och skörd fyller lediga platser. Maskinintaget hämtar vald sort från första behållaren som har den.
+const addPotatoes = (v, n, q = 1) => {
+  const have = potStock(v);
+  G.pq[v] = (potatoQ(v) * have + q * n) / (have + n);
+  distributePotatoes(G, Array.from({ length: n }, () => ({ v, base: q })));
+  syncPotatoTotals(G);
 };
 export const potatoQ = (v) => G.pq[v] || 1;
 const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
-// hand = spelaren tar potatisen ur säcken (Q). Annars läggs den på bandet eller intagsmaskinens OUT-bord.
 const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
-// En potatis ur lagret. Okontrollerad kan den vara dålig (ruttnen, grön), vilket syns först i kvaliteten.
-function newPotato(line, v, guaranteedGood = false) {
-  const plan = planOf(line.i); // varan följer linjens plan, med den potatissort man faktiskt tog
-  v = v || plan.variety;
+function newPotato(line, v = planOf(line.i).variety, guaranteedGood = false, k) {
+  const bin = k === undefined ? G.potatoBins.find((items) => items.some((it) => it.v === v)) : binItems(G, k);
+  if (!bin?.length) return null;
+  const index = bin.findIndex((it) => it.v === v);
+  const [stock] = bin.splice(Math.max(0, index), 1);
+  v = stock.v;
+  syncPotatoTotals(G);
+  // En redan hanterad potatis behåller kvalitet, skal och resultat från vågen.
+  const rolled = stock.q !== undefined;
+  const bad = rolled ? stock.bad : !guaranteedGood && Math.random() < INSPECT.bad;
+  const q = rolled ? stock.q : stock.base * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD) * (bad ? INSPECT.badQ : 1);
   const r = itemRecipe(line.i, v);
-  if (potStock(v) <= 0) return null;
-  addPotatoes(v, -1); G.today.used = (G.today.used || 0) + 1;
-  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q: potatoQ(v) * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD), fl: r.flavor, r, bad: !guaranteedGood && Math.random() < INSPECT.bad };
-  it.shape = stockShape(potStock(v));
-  scene.add(it.g);
-  setStage(it, 0);
+  const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q, fl: r.flavor, r, bad,
+    ok: !!stock.ok, shape: stock.sh ?? stockShape(potStock(v)), stockDay: stock.day || gameDay() };
+  if (!stock.day || stock.day === gameDay()) G.today.used = (G.today.used || 0) + 1;
+  scene.add(it.g); setStage(it, 0);
   return it;
 }
 function spawnPotato(line, hand) {
   if (!canSpawn(line, hand)) return false;
   const it = newPotato(line);
-  if (it.bad) it.q *= INSPECT.badQ; // ingen kontroll: den dåliga följer med
+  if (!it) return false;
   if (hand) { toHand(it); return true; }
   return release(line.st[0], it);
 }
@@ -2288,7 +2308,7 @@ export function act(type, a = {}) {
         back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + onBench(st), 0);
         G.benches.push({ i: l.i, st: [], crate: l.crate.concat(l.cust?.list.filter(c => !c.paid).flatMap(c => c.bags.map(b => b.c)) || []), box: boxOf(l) });
       }
-      G.stock.potatoes += back;
+      if (back) addPotatoes('russet', back, potatoQ('russet'));
       G.premises = PLACE.next;
       save();
       session.moving = nx.name;

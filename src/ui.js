@@ -9,6 +9,7 @@ import { save, autosaves, restoreAutosave } from './state.js';
 import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
+import { binItems } from './potatobins.js';
 import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
@@ -273,12 +274,18 @@ function storageUnits() {
   return h;
 }
 
-// Next 24: vad som ligger var. Potatisarna fyller förvaringen i platsordning, precis som de syns i 3D.
+// Visa innehållet per fysisk behållare, även när två är av samma typ.
+function binVarieties(items) {
+  const counts = {};
+  for (const { v } of items) counts[v] = (counts[v] || 0) + 1;
+  return Object.entries(counts).map(([v, n]) => `${n} ${VARIETIES[v].n}`).join(', ');
+}
 function whereTable() {
-  let left = potTotal();
-  const fill = G.storage.map((id) => { const n = Math.min(left, STORAGE_UNITS[id].cap); left -= n; return n; });
   const place = (k) => (k < PLACE.slots ? PLACE.name : ANNEX.n);
-  const rows = G.storage.map((id, k) => `<tr><td>${STORAGE_UNITS[id].n} <span class="dim">· ${place(k)}</span></td><td>${fill[k]} / ${STORAGE_UNITS[id].cap}</td></tr>`);
+  const rows = G.storage.map((id, k) => {
+    const items = binItems(G, k);
+    return `<tr><td>${STORAGE_UNITS[id].n} ${k + 1} <span class="dim">· ${place(k)}</span></td><td>${items.length} / ${STORAGE_UNITS[id].cap}${items.length ? ` <span class="dim">(${binVarieties(items)})</span>` : ''}</td></tr>`;
+  });
   let jl = 0; const fl = FLAVORS.map((f, i) => i).filter((i) => !FLAVORS[i].none);
   const jarsAll = fl.flatMap((f) => Array(Math.ceil(spiceOf(f) / SPICE_JAR)).fill(f));
   G.spiceRacks.forEach((id, k) => {
@@ -876,7 +883,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? carried() : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1380,8 +1387,8 @@ function promptText() {
   const transfer = inventoryTransferAt(s, session.sliceAim), running = session.inventoryTransfer;
   if (running && running.s === s) {
     const pct = Math.round((running.progress ?? running.n / running.total) * 100);
-    const title = s.store ? 'Picking up potatoes' : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
-    return `<b>Hold Q</b> · ${title} <span class="dim">(${running.n}/${running.total})</span><div class="pb" role="progressbar" aria-label="${title}" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
+    const title = s.store ? (running.taking ? 'Picking up potatoes' : 'Putting back potatoes') : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
+    return `<b>Hold ${running.part === 'storeReturn' ? 'E' : 'Q'}</b> · ${title} <span class="dim">(${running.n}/${running.total})</span><div class="pb" role="progressbar" aria-label="${title}" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
   }
   if (transfer?.count && !s.store) {
     const verb = transfer.taking ? 'take' : 'load', label = transfer.taking ? 'OUT' : 'IN';
@@ -1441,11 +1448,11 @@ function stationPrompt(s) {
   }
   if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
   if (s.store) {
-    const u = STORAGE_UNITS[s.id], n = potTotal();
-    if (!n) return `${u.n}: empty. Order potatoes at the office computer.`;
-    const count = inventoryTransferAt(s, null).count, stock = `<span class="dim">(${n} in storage)</span>`;
-    if (!count) return `Your hands are full ${stock}`;
-    return count > 1 ? `<b>Q</b> take one · <b>Hold Q</b> take ${count} potatoes ${stock}` : `<b>Q</b> take one potato ${stock}`;
+    const u = STORAGE_UNITS[s.id], items = binItems(G, s.k), n = items.length, put = inventoryTransferAt(s, 'storeReturn').count, take = inventoryTransferAt(s, null).count;
+    const stock = `<span class="dim">${n} / ${u.cap}${n ? ` · ${binVarieties(items)}` : ' · Empty'}</span>`;
+    const actions = [take ? '<b>Q</b> take' + (take > 1 ? ' · <b>Hold Q</b> take more' : '') : '',
+      put ? '<b>E</b> put back' + (put > 1 ? ' · <b>Hold E</b> put back more' : '') : ''].filter(Boolean).join(' · ');
+    return actions ? `${stock} · ${actions}` : stock;
   }
   if (s.spiceRack) { // Next 24: kryddburkar på hyllan
     const j = jarOf(), f = wantedSpice(0), n = spiceTotal();
@@ -1620,7 +1627,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if (s === 'office') return 'Office';
-  if (s.store) return 'Potato storage';
+  if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
   if (s.pack) return 'Packing table';
   if (s.bagShelf) return 'Bag shelf';
   if (s.spiceRack) return 'Seasoning shelf';

@@ -3,6 +3,7 @@ import { trayLayout, traySpot, stationArea } from './station-space.js';
 // Handfritösens korgar och dräneringsbricka. Här finns bara mått, modeller och animation.
 import { G } from './state.js';
 import { TOOLS } from './config.js';
+import { resetChips, spillChips } from './chipfx.js';
 
 export const FRY_WELL = { x: 0, z: 1.0, up: 1.42, down: 1.155, oil: 1.262 };
 export const FRY_SHIFT = 0, FRY_SCALE_X = 1.40, FRY_BASKET_GAP = 0.158;
@@ -27,6 +28,7 @@ export function startFryDrain(s, it, index, to) {
   const rig = s.tool, from = fryBasketSpot(s, index);
   from[1] = (fryerCount(s) > 1 ? rig?.small[index]?.y : rig?.y) ?? FRY_WELL.up;
   it.fryDrain = { t: 0, delay: index * 0.04, from, to };
+  spillChips(it, 0);
   it.g.visible = true; it.g.position.set(...from);
   it.g.rotation.set(0, 0, 0);
 }
@@ -34,6 +36,7 @@ export function startFryDrain(s, it, index, to) {
 export const setFryDrainPose = (it, p, i, s) => {
   it.g.visible = true; it.g.position.set(...p);
   it.g.rotation.set(0,0,0);
+  resetChips(it);
 };
 
 export function animateFryDrain(s, dt) {
@@ -51,5 +54,6 @@ export function animateFryDrain(s, dt) {
       y + (f.to[1] - y) * MathUtils.smoothstep(tip,.65,1) + Math.sin(tip * Math.PI) * 0.33,
       f.from[2] + (f.to[2] - f.from[2]) * across);
     it.g.rotation.z = -Math.sin(tip * Math.PI) * 0.48;
+    spillChips(it, tip);
   });
 }

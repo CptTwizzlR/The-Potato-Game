@@ -1,6 +1,7 @@
 import { trayLayout, traySpot, stationPoint, stationArea, stationYaw } from './station-space.js';
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
+import { resetChips } from './chipfx.js';
 import { scene, rnd, M } from './engine.js';
 import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
@@ -508,7 +509,7 @@ const itemRecipe = (li, v) => PRODUCT_RECIPES[productOf(li)] || recipeFor({ ...p
 // Otto 2026-12-15: kryddburken man bär räknas mot inventoryt (en plats).
 export const carried = () => session.carry.length + (me().jar ? 1 : 0);
 const invFull = () => carried() >= carryCap();
-function toHand(it) { session.carry.push(it); }
+function toHand(it) { resetChips(it); session.carry.push(it); }
 // Sortera själv (Otto): på bänken läggs den bästa först, på golvet släpps den sämsta först.
 function takeFor(s, reject = () => false) {
   let i = -1;
@@ -921,7 +922,7 @@ export function layoutFryingOutputs(s) {
 export function settleFryingVisuals(s) {
   if (!aimedFrying(s)) return;
   for (const it of [s.busy, ...s.more, s.ready, ...s.rdy]) if (it) {
-    if (it.fryDrain) { it.g.position.set(...it.fryDrain.to); delete it.fryDrain; }
+    if (it.fryDrain) { setFryDrainPose(it, it.fryDrain.to, 0, s); delete it.fryDrain; }
   }
 }
 export function fryingQ(s, part, quiet) {
@@ -1945,7 +1946,7 @@ const seasonOutputSpot = (s, i) => surfLv(s, 'out') ? surfSpot(s, 1, i) : season
 function settleSeasonSlides(s) {
   if (!aimedSeasoning(s) || !s.ready) return;
   for (const it of [s.ready, ...s.rdy]) if (it.seasonSlide) {
-    it.g.position.set(...it.seasonSlide.to); delete it.seasonSlide;
+    it.g.position.set(...it.seasonSlide.to); resetChips(it); delete it.seasonSlide;
   }
 }
 function layoutSeasonOutputs(s) {

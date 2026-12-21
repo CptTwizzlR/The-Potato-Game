@@ -6,6 +6,7 @@ import { productOf } from './products.js';
 import { FLAVORS, TOOLS, CONSUME } from './config.js';
 import { M, box, cyl, ctex } from './engine.js';
 import { emit, pm } from './particles.js';
+import { mixChips, resetChips } from './chipfx.js';
 
 const BOWL = { x: 0, z: 1.04, top: 1.11, floor: 0.975 };
 export const TUB_GAP = 0.18;
@@ -99,7 +100,7 @@ export function buildSeasonWorkspace(s) {
   cyl(.038,.038,.023,lid,0,.052,0,jar,14);
   p.add(jar); jar.visible=false;
   const shakers = [buildShaker(p,1), buildShaker(p,3)];
-  s.seasonWorkspace={g:workspace,bowls:bowls.map(v=>buildBowl(p,v)),shakers,jar,lid,phase:0,dust:0,pourDust:0};
+  s.seasonWorkspace={g:workspace,bowls:bowls.map(v=>buildBowl(p,v)),shakers,jar,lid,phase:0,mix:0,dust:0,pourDust:0};
 }
 
 export function animateSeasonWorkspace(s, modern, dt) {
@@ -126,7 +127,9 @@ export function animateSeasonWorkspace(s, modern, dt) {
   H.angle+=Math.atan2(Math.sin(a-H.angle),Math.cos(a-H.angle))*(1-Math.exp(-dt*13));
   H.rotor.rotation.y=H.angle; H.dial.rotation.x=-H.angle;
   const u=1-Math.exp(-dt*16);
-  if(busy) w.phase+=dt;
+  w.mix += ((busy ? 1 : 0) - w.mix) * (1 - Math.exp(-dt * (busy ? 12 : 14)));
+  if(w.mix < .004) w.mix = 0;
+  if(busy || w.mix) w.phase+=dt;
   const shake=busy ? Math.sin(w.phase*25) : 0;
   H.g.position.x+=((busy? BOWL.x+.11+shake*.053:REST.x)-H.g.position.x)*u;
   H.g.position.y+=((busy? 1.54+Math.abs(shake)*.05:REST.y)-H.g.position.y)*u;
@@ -141,9 +144,10 @@ export function animateSeasonWorkspace(s, modern, dt) {
     }
   }
   if(s.busy) [s.busy,...s.more].forEach((it,i)=>{
-    const hop=busy ? Math.abs(Math.sin(w.phase*11+i))*.038 : 0;
-    it.g.position.set(...seasonSlot(s,i,busy? w.phase*.62 : 0,hop));
-    it.g.rotation.y=i+(busy? w.phase:0);
+    const turn = w.mix * Math.sin(w.phase * 4 + i * .8) * .23;
+    it.g.position.set(...seasonSlot(s,i,turn));
+    it.g.rotation.set(0,i*.7,0);
+    if(w.mix) mixChips(it,w.phase,w.mix,i); else resetChips(it);
   });
 }
 
@@ -163,9 +167,10 @@ export function animateShakerRefill(s, pour, f, dt) {
 }
 
 export function startSeasonSlide(s,it,index,to) {
-  const from=seasonSlot(s,index,(s.seasonWorkspace?.phase||0)*.62);
-  it.seasonSlide={from,to,t:-index*.045};
-  it.g.position.set(...from);
+  const from=it.g.position.toArray(), { phase = 0, mix = 0 } = s.seasonWorkspace || {};
+  it.seasonSlide={from,to,t:-index*.045,phase,mix,index,yaw:it.g.rotation.y};
+  it.g.rotation.set(0,it.g.rotation.y,0);
+  if(mix) mixChips(it,phase,mix,index);
   it.g.visible=true;
 }
 export function animateSeasonOutput(s,dt) {
@@ -175,6 +180,8 @@ export function animateSeasonOutput(s,dt) {
     f.t+=dt;
     const u=Math.max(0,Math.min(1,f.t/.46)), t=u*u*(3-2*u);
     it.g.position.set(f.from[0]+(f.to[0]-f.from[0])*t,f.from[1]+(f.to[1]-f.from[1])*t+.265*Math.sin(Math.PI*u),f.from[2]+(f.to[2]-f.from[2])*t);
-    if(u>=1)delete it.seasonSlide;
+    it.g.rotation.y=f.yaw * (1-t);
+    if(u>=1) { resetChips(it); delete it.seasonSlide; }
+    else if(f.mix) mixChips(it,f.phase+u*.44,f.mix*(1-t),f.index);
   }
 }

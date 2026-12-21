@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { M } from './engine.js';
 import { VARIETIES } from './config.js';
+import { pileSlice } from './chipfx.js';
 
 export const POTATO = { length: .17, height: .12, width: .124, cuts: 8 };
 const { length, height, width, cuts } = POTATO;
@@ -118,10 +119,7 @@ export function addSlices(it, material, fried) {
   potato(it.shape).slices.forEach(({geo}, k) => {
     const m = new THREE.Mesh(geo, material), p = stackPose(k);
     m.rotation.z = p.angle; m.position.set(p.x,p.y,p.z);
-    if (fried) {
-      // Avdunstning gör skivorna tunnare. Behåll diametern även under kryddningen.
-      m.scale.x = .55; m.position.y *= .55;
-    }
+    if (fried) pileSlice(m, k, it.shape, p);
     m.castShadow = true; m.receiveShadow = true;
     m.userData.base = m.position.clone(); m.userData.rot = m.rotation.clone();
     it.g.add(m);

@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { M } from './engine.js';
 
 const LOOKS = [
-  { id: 'raincoat', top: 0xc98b37, trim: 0x7d4d28, pants: 0x374852, hair: 'beanie', hat: 0x3e6257, detail: 'zip', h: 1.01, w: 1.02 },
+  { id: 'raincoat', top: 0xc89446, trim: 0x91602f, pants: 0x3b514e, hair: 'beanie', hat: 0x58683f, detail: 'duffle', boots: 0x51392b, h: 1.01, w: 1.02 },
   { id: 'denim', top: 0x527a90, trim: 0x335365, pants: 0x634a41, hair: 'short', detail: 'jacket', h: 1.05, w: .95 },
-  { id: 'knitwear', top: 0xc2a381, trim: 0x8e695b, pants: 0x445752, hair: 'curly', detail: 'knit', h: .95, w: 1.04 },
+  { id: 'knitwear', top: 0xa9604a, trim: 0x733e34, pants: 0x4c5c58, hair: 'curly', detail: 'scarf', boots: 0x4f3932, h: .95, w: 1.04 },
   { id: 'windbreaker', top: 0x718758, trim: 0x4d603e, pants: 0x313e52, hair: 'cap', hat: 0xba6c46, detail: 'zip', h: .98, w: 1.08 },
   { id: 'overshirt', top: 0x985e56, trim: 0x6a4440, pants: 0x484755, hair: 'bun', detail: 'jacket', h: 1.03, w: .96 },
   { id: 'sweater', top: 0x557c74, trim: 0x355d56, pants: 0x555043, hair: 'swept', detail: 'knit', h: .93, w: 1.03 },
@@ -74,6 +74,36 @@ function makeHead(g,look,skin,hair) {
   return head;
 }
 
+// Breda färgfält och få delar gör kläderna läsbara på håll.
+function duffle(g, l) {
+  softBox(g,.437,.149,.29,.037,l.top,0,.892,0,true);
+  shape(g,ball,l.trim,0,1.372,.144,.158,.121,.078);
+  shape(g,ball,l.top,0,1.382,.162,.146,.1,.076);
+  softBox(g,.041,.403,.016,.006,l.trim,0,1.11,-.144);
+  for (const y of [1.32,1.216,1.112]) {
+    softBox(g,.11,.015,.014,.004,0x684933,0,y,-.149);
+    softBox(g,.041,.024,.024,.008,0xe6c184,.022,y,-.158).rotation.z = .14;
+  }
+  for(const x of [-.124,.124]) {
+    softBox(g,.105,.094,.018,.006,l.trim,x,1.005,-.149);
+    softBox(g,.113,.023,.022,.005,l.top,x,1.047,-.154);
+  }
+}
+
+function scarf(g, l) {
+  const wool=0xe6c894, muted=0xb08e58;
+  shape(g,ball,muted,0,1.457,-.005,.147,.062,.141);
+  shape(g,ball,wool,0,1.473,-.01,.142,.046,.138);
+  const tail=new THREE.Group();tail.position.set(-.089,1.36,-.148);tail.rotation.z=-.13;g.add(tail);
+  softBox(tail,.082,.241,.024,.01,wool,0,-.014,0);
+  for(const y of [-.036,-.104])softBox(tail,.082,.018,.005,.002,muted,0,y,-.012);
+  for(const y of [1.079,1.033]){
+    softBox(g,.384,.016,.012,.003,0xdfa98b,0,y,-.14);
+    softBox(g,.384,.016,.012,.003,0xdfa98b,0,y,.14);
+  }
+  softBox(g,.406,.042,.28,.011,l.trim,0,.898,0);
+}
+
 export function buildCustomer() {
   const look=LOOKS[next++%LOOKS.length], skin=pick(SKIN), hair=pick(HAIR);
   const g=new THREE.Group(), rig=new THREE.Group();g.add(rig);
@@ -81,7 +111,9 @@ export function buildCustomer() {
   softBox(rig,.43,.58,.278,.047,look.top,0,1.14,0,true);
   softBox(rig,.406,.095,.252,.024,look.trim,0,.886,0);
   shape(rig,ball,skin,0,1.459,0,.067,.108,.068);
-  if(look.detail==='knit'){
+  if(look.detail==='duffle')duffle(rig,look);
+  else if(look.detail==='scarf')scarf(rig,look);
+  else if(look.detail==='knit'){
     for(const y of [1.046,1.085])softBox(rig,.358,.019,.012,.004,look.trim,0,y,-.141);
     softBox(rig,.17,.028,.027,.009,look.trim,0,1.428,-.119);
   } else {
@@ -97,7 +129,7 @@ export function buildCustomer() {
   const legs=[-1,1].map(side=>{
     const g=new THREE.Group();g.position.set(side*.117,.83,0);rig.add(g);
     softBox(g,.174,.653,.181,.035,look.pants,0,-.337,.01,true);
-    softBox(g,.181,.12,.263,.029,shoe,0,-.725,-.046);
+    softBox(g,.181,.12,.263,.029,look.boots || shoe,0,-.725,-.046);
     softBox(g,.187,.034,.269,.012,sole,0,-.803,-.047);
     return g;
   });
@@ -106,6 +138,7 @@ export function buildCustomer() {
     softBox(g,.15,.397,.166,.035,look.top,side*.046,-.158,.006,true).rotation.z=side*.06;
     softBox(g,.128,.26,.139,.028,look.top,side*.067,-.443,.003);
     softBox(g,.135,.052,.145,.018,look.trim,side*.067,-.564,.002);
+    if(look.detail==='duffle')softBox(g,.137,.019,.147,.006,0xd7b276,side*.067,-.552,.003);
     const hand=new THREE.Group();hand.position.set(side*.067,-.61,-.006);g.add(hand);
     shape(hand,ball,skin,0,-.011,0,.052,.061,.041);
     g.hand=hand;

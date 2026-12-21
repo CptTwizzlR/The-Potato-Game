@@ -7,7 +7,7 @@ import { makeBoard, drawListBoard, makePhos, phosStand, drawPhos } from './pickb
 
 export function buildFryBoard(s) {
   const b = makeBoard(0.26, 0.19, 256);
-  b.g.position.set(-0.58, 0.92, 0.72); b.g.rotation.y = 0.35;
+  b.g.position.set(-.458,1.26,.885); b.g.rotation.y = .14; b.g.scale.setScalar(.62);
   s.mp.add(b.g); // följer bänken: döljs när en maskin köps
   const d = makePhos(0.42, 0.24);
   d.g.position.set(-1.45, 1.35, 1.75); d.g.rotation.y = 0.35;

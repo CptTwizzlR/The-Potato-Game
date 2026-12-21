@@ -1,5 +1,9 @@
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
+// Provbalans i Plan B. Avbetalningen är räntefri och har ingen förfallodag.
+export const SHED_DEED = { total: 10_000_000, payments: [25, 100, 1_000, 10_000, 100_000, 1_000_000], milestones: [100, 500, 1000] };
+export const loanMoney = (n) => `$${n.toLocaleString('en-US')}`;
+
 // Kryddor. v = värdefaktor på påspriset.
 export const FLAVORS = [
   { id: 'salt', n: 'Salted', c: '#2a6fdb', v: 1 },
@@ -144,31 +148,37 @@ export const SHED_EXPANSION = {
 };
 // Den gamla 34×9-lokalen finns kvar för redan sparade fabriker. Nybyggt behåller sina koordinater vid utbyggnad.
 const starterShed = {
-  name: 'Wooden shed', style: 'wood', next: SHED_EXPANSION.to, folded: true,
+  name: 'Wooden shed - Plan B', style: 'wood', next: SHED_EXPANSION.to, folded: true,
   w: 18, d: 13.6, x0: -9.5, wallH: 4.5, roofH: 7.5,
-  layoutVersion: 4, previousFootprint: { w: 19, d: 15 },
+  layoutVersion: 9, previousFootprint: { w: 19, d: 15 },
   lineZ: [-4.35], lineCost: [0],
   // Följ gången från säckarna: upp längs vänsterväggen och sedan åt höger längs bakväggen.
-  // De vridna bänkskivorna ligger 0,7 m framför sina ankare; ryggen ska stå nära vänsterväggen.
+  // Skärbänken har marginal mot förrådsdörren även med fem banor och XL-brickor.
   stationX: [-9.93, -9.93, -9.93, -4.15, -0.35, 3.45, 4.75],
-  stationZ: [4.1, 0.4, -3.30, -6.50, -6.50, -6.50, -4.35],
+  stationZ: [4.1, 0.4, -3.18, -6.50, -6.50, -6.50, -4.35],
   stationTurn: [true, true, true, false, false, false, false],
+  rearBenchZ: -7.23, // bänkskivans bakkant 27 cm från väggen, som vid station 1–3
   // Försäljning vid framväggen, mittemot produktionen. En egen kunddörr håller gången bakom disken fri.
-  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 0.63 },
-  cartonTable: { x: 3.7, z: 0.40 },
-  entry: { std: 1.55, fry: 2.2 }, shelfW: 0.8, loadingBay: true,
-  office: { x: 4.85, z: 4.65 }, start: { x: 2.4, z: 2.2, yaw: Math.PI / 2 },
+  salesWall: { x: 2.35, z: 6.05, doorX: 3.24, doorHalf: 2.5, doorHead: 3.2, laneX: 3.60, exitX: 4.96, pathDepth: 7.65 },
+  // Öppningen i den låga skärmen är 2,21 m för personalen, skild från den breda entrén.
+  shopDivider: { left: -1.15, right: 8.5, z: 2.45, staffFrom: 1.66, staffTo: 3.87 },
+  // Kartongbordet fortsätter raden efter Bagging. Lämna arbetsgången framför.
+  cartonTable: { x: 6.55, z: -6.17, stack: { x: 7.60, z: -6.48 } },
+  entry: { std: 1.78, fry: 2.2 }, shelfW: 0.8, loadingBay: false,
+  office: { x: 6.8, z: 0.15 }, // själva bordet är 1,4 m bakom spelarens plats
+  start: { x: 0.35, z: 0.85, yaw: Math.PI / 2 },
   store: { positions: [
-    { x: -4.65, z: 5.85, front: true }, { x: 7.1, z: -4.85, front: true }, { x: 7.1, z: 5.85, front: true },
-    { x: 7.1, z: 0.30, front: true }, { x: 7.1, z: 2.12, front: true }, { x: 7.1, z: 3.98, front: true },
+    { x: -4.76, z: 5.85, front: true }, { x: 7.1, z: -3.22, front: false }, { x: 7.1, z: 5.85, front: true },
+    { x: -4.85, z: 3.70, front: true }, { x: 7.1, z: 3.13, front: false }, { x: -4.80, z: 1.64, front: true },
   ] },
-  spice: { x0: -9.1, slots: 2 }, annexDoor: -2.5,
-  bagShelf: { x: -1.05, z: 3.1 }, rent: 25, slots: 6, price: 0,
+  spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
+  // Påshyllan står vid framväggen på produktionssidan, utanför kundhörnan.
+  bagShelf: { x: -6.75, z: 6.47 }, rent: 25, slots: 6, price: 0,
 };
 export const PREMISES = {
   starter: starterShed,
   starter_extended: {
-    ...starterShed, name: 'Extended wooden shed', next: 'workshop', w: starterShed.w + 8,
+    ...starterShed, name: 'Extended wooden shed - Plan B', next: 'workshop', w: starterShed.w + 8,
     previousFootprint: { w: 27, d: 15 },
     opening: { x: starterShed.x0 + starterShed.w, half: starterShed.d / 2 - 1.25, top: 3.95 },
     price: SHED_EXPANSION.price, d1: 'Open the end wall and extend the same room. Makes space for a used slicer.',
@@ -214,11 +224,13 @@ export const PREMISES = {
     price: 3000, d1: 'Three long lines and room for 16 storage units. Rent $160 per day.',
   },
 };
-// Sparplatser: tre separata sparningar. Plats 1 använder den gamla nyckeln så att tidigare sparningar finns kvar där.
+// Prototypen delar varken speldata, dagskopior eller vald plats med det vanliga spelet.
 export const SLOTS = 3;
-export const slotKey = (n) => (n === 1 ? 'potatogame-v4' : 'potatogame-v4-s' + n);
+export const SLOT_SELECTION_KEY = 'potatogame-plan-b-slot';
+const SAVE_PREFIX = 'potatogame-plan-b-v1';
+export const slotKey = (n) => n === 1 ? SAVE_PREFIX : SAVE_PREFIX + '-s' + n;
 function activeSlot() {
-  try { const n = +localStorage.getItem('potatogame-slot'); return n >= 1 && n <= SLOTS ? n : 1; } catch (e) { return 1; }
+  try { const n = +localStorage.getItem(SLOT_SELECTION_KEY); return n >= 1 && n <= SLOTS ? n : 1; } catch (e) { return 1; }
 }
 export const SLOT = activeSlot(); // vald sparplats för den här sidladdningen; byte av plats laddar om sidan
 export const SAVE_KEY = slotKey(SLOT);
@@ -420,6 +432,11 @@ export const FARM = {
   planter: { price: 450, every: 5 }, harvester: { price: 650, every: 5 }, // maskiner som sätter och skördar själva
   plot: 2, gap: 0.7, // rutans storlek och mellanrum i meter
 };
+// Bara Plan B: preliminära testpriser. Markköpet ändrar varken odlingsrutorna eller skörden.
+export const FARM_SITE = {
+  width: 8, landPrice: 300, shedPrice: 250, shedW: 4, shedD: 3,
+  landResearch: 'grassland', shedResearch: 'fieldshelter', researchSeconds: 15,
+};
 export const AUTO_BUY = { maxRules: 4, every: 10 }; // inköparen tittar på lagret var 10:e sekund
 
 // Utan band bär spelaren varorna mellan stationerna. Bättre bärredskap köps på datorn.
@@ -549,7 +566,7 @@ export const RESEARCH = [
   { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
   { id: 'crinkle', skill: 'slice', lvl: 4, price: 80, days: 1, seconds: 15, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
   { id: 'fries', skill: 'slice', lvl: 5, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
-  { id: 'kettle', skill: 'fry', lvl: 4, price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+  { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
   { id: 'f1', skill: 'season', lvl: 1, price: 30, days: 1, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
   { id: 'f2', skill: 'season', lvl: 2, price: 40, days: 1, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
   { id: 'f3', skill: 'season', lvl: 3, price: 60, days: 1, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
@@ -563,6 +580,8 @@ export const RESEARCH = [
   { id: SHED_EXPANSION.research, skill: 'premises', lvl: 0, requiresBasket: true, price: 0, seconds: SHED_EXPANSION.researchSeconds, n: 'Shed extension', d: 'Unlock an in-place extension under Ordering → Equipment → Premises. The extra room fits a hand-fed used slicer.' },
   { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
+  { id: FARM_SITE.landResearch, skill: 'farm', lvl: 0, farmSite: 'field', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Grass extension', d: 'Unlock the land purchase under Ordering → Equipment → Farm. Extend the fence to the left of the field without adding growing plots.' },
+  { id: FARM_SITE.shedResearch, skill: 'farm', lvl: 0, tier: 1, parent: FARM_SITE.landResearch, farmSite: 'land', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Field shed', d: 'Unlock the small shed under Ordering → Equipment → Farm. Build it on the new grass.' },
   { id: 'vodka', skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
 ];
 // Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng som får användas i vilket Skills-träd som helst, money = pengar,
@@ -627,8 +646,8 @@ export const JUMP = { v: 4.2, g: 14 };
 // cap = så många varor som får plats. OUT rymmer alltid minst en hel sats från handverktyget.
 // w, d = ytans mått i meter (modellen växer med nivån).
 export const SURFACES = {
-  in: [{ n: 'No IN tray', cap: 0, price: 0 }, { n: 'Small IN tray', cap: 3, price: 45, w: 0.5, d: 0.4 }, { n: 'IN table', cap: 8, price: 160, w: 0.8, d: 0.55 }, { n: 'Big IN table', cap: 20, price: 480, w: 1.05, d: 0.65 }],
-  out: [{ n: 'Bench corner', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
+  in: [{ n: 'Starter IN tray', cap: 1, price: 0 }, { n: 'Small IN tray', cap: 3, price: 45, w: 0.5, d: 0.4 }, { n: 'IN table', cap: 8, price: 160, w: 0.8, d: 0.55 }, { n: 'Big IN table', cap: 20, price: 480, w: 1.05, d: 0.65 }],
+  out: [{ n: 'Starter OUT tray', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
 };
 export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
 

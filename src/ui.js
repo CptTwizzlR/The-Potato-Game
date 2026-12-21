@@ -18,6 +18,7 @@ import { placePick, syncPick, showPrompt } from './pick.js';
 import { cutItems } from './cutpick.js';
 import { tubItems } from './spicepick.js';
 import { fryItems } from './frypick.js';
+import { bagMat } from './bags.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
@@ -77,7 +78,7 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
 let pcTab = 'order', calendarOffset = 0;
 const sub = { order: 'use', sales: 'daily' }; // underflikar
-const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}" aria-pressed="${sub[tab] === id}">${n}</button>`).join('')}</div>`;
 const intro = (t) => `<p class="intro">${t}</p>`;
 const eta = (o) => { if (o.arrived) return 'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
@@ -122,7 +123,7 @@ function potatoSection(starter = false) {
     (vs.length > 1 ? `<div class="seg tabs">${vs.map((v) => `<button data-a="var" data-t="${v}" class="${buyVar === v ? 'on' : ''}">${VARIETIES[v].n} <span class="dim">(${potStock(v)})</span></button>`).join('')}</div><p class="dim">${VARIETIES[variety].n}: ${VARIETIES[variety].d}.</p>` : '') +
     shop((starter ? POTATO_PACKS.slice(0, 1) : POTATO_PACKS).map((p, i) => {
       const c = packCost(p.price, variety, G.supplier), each = c / p.n, base = packCost(POTATO_PACKS[0].price, variety, G.supplier) / POTATO_PACKS[0].n, save = Math.round((1 - each / base) * 100);
-      return card('pot:' + Math.min(i, 2), `${p.n} ${VARIETIES[variety].n}`, `${money(each.toFixed(2))} each`, `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>🛒 ${money(c)}</button>`, save > 0 ? `Save ${save} %` : '', p.n > free ? 'No room in storage' : '');
+      return card('pot:' + Math.min(i, 2), `${p.n} ${VARIETIES[variety].n}`, `${money(each.toFixed(2))} each`, `<button data-a="pot" data-v="${i}" ${G.money < c || p.n > free ? 'disabled' : ''}>Order · ${money(c)}</button>`, save > 0 ? `Save ${save} %` : '', p.n > free ? 'No room in storage' : G.money < c ? 'Not enough money' : '');
     }));
 }
 
@@ -150,7 +151,7 @@ function tabOrder() {
     if (resupply) unlocked.add('use');
     if (!unlocked.has(sub.order)) sub.order = starter === 'basket' ? 'keep' : 'use';
     h += '<div class="seg tabs sub">' + tabs.map(([id,n]) =>
-      `<button data-a="sub" data-k="order" data-t="${id}" class="${sub.order === id ? 'on' : ''}" ${unlocked.has(id) ? '' : 'disabled'}>${n}${unlocked.has(id) ? '' : ' · Locked'}</button>`).join('') + '</div>';
+      `<button data-a="sub" data-k="order" data-t="${id}" class="${sub.order === id ? 'on' : ''}" aria-pressed="${sub.order === id}" ${unlocked.has(id) ? '' : 'disabled'}>${n}${unlocked.has(id) ? '' : ' · Locked'}</button>`).join('') + '</div>';
     h += '<p class="dim">Other purchases unlock after the starter goals.</p>';
     if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
     if (sub.order === 'keep') return h + equipTable(true);
@@ -744,6 +745,14 @@ function tabMarket() {
   return h;
 }
 
+// Samma påstryck som på chipspåsen i 3D. Dela bilddata mellan omritningar.
+const bagPrints = new WeakMap();
+function bagPrint(recipe) {
+  const { image } = bagMat(recipe)[0].map;
+  if (!bagPrints.has(image)) bagPrints.set(image, image.toDataURL('image/png'));
+  return bagPrints.get(image);
+}
+
 // Kassan och externa kartongordrar visas var för sig.
 function tabShopSales() {
   const { n, cash, recipes } = G.shopSales;
@@ -751,8 +760,11 @@ function tabShopSales() {
   let h = '<h3>Shop sales today</h3><p class="dim">Only purchases made at your shop counter appear here. Stock the chips shelf and ring up each customer at the register.</p>';
   h += `<div class="kpis"><div><small>Bags sold today</small><b>${fmt(n)}</b></div><div><small>Shop revenue</small><b>${money(cash)}</b></div><div><small>Customers in the shop</small><b>${fmt(waiting)}</b></div></div>`;
   if (!n) return h + '<p class="dim">No counter sales yet today.</p>';
-  return h + '<table class="fin parts">' + Object.entries(recipes).sort((a,b) => b[1] - a[1]).map(([rid, count]) =>
-    `<tr><td><b>${recipeById(rid).n}</b></td><td>${fmt(count)} sold over the counter</td></tr>`).join('') + '</table>';
+  return h + `<div class="pcSales"><h4>Sold over the counter</h4>${Object.entries(recipes).sort((a,b) => b[1] - a[1]).map(([rid, count]) => {
+    const r = recipeById(rid);
+    const art = !r.product || r.product === 'chips' ? `<img alt="" src="${bagPrint(r)}">` : '';
+    return `<div class="pcSold">${art}<b>${r.n}</b><span>${fmt(count)} sold</span></div>`;
+  }).join('')}</div>`;
 }
 function orderBuyers() {
   const rows = Object.entries(BUYERS).map(([id, b]) => {
@@ -826,7 +838,8 @@ function renderOffice() {
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
   const key = pcTab + (sub[pcTab] || '');
   $('panel').classList.toggle('pcResearch', pcTab === 'research');
-  const top = `<div class="pcHead"><b>Potatozon.com</b><span>${PLACE.name} · Day ${gameDay()} · ${money(G.money)}</span></div><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
+  const title = TABS.find(([id]) => id === pcTab)[1];
+  const top = `<header class="pcHead"><div class="pcIdentity"><small>The Potato Game · Potatozon.com</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
     `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
   let el = $('pBody').querySelector('.pcBody');

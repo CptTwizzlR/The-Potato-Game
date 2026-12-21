@@ -1,5 +1,6 @@
 // Startpunkt: bygger världen, kopplar in input och kör spelloopen.
 import './style.css';
+import './office.css';
 import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';

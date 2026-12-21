@@ -1,5 +1,5 @@
 // Produktbilder till webbshoppen i Ordering (Otto 2026-12-13): små renderingar av spelets egna
-// 3D-modeller, färgade som grön fosfor med scanlines så att de passar CRT-skärmen.
+// 3D-modeller i färg mot transparent bakgrund.
 // Bilderna ritas en gång med en egen liten renderare och sparas som data-URL:er.
 import * as THREE from 'three';
 import { M, mat, box, cyl } from './engine.js';
@@ -174,19 +174,6 @@ function building(size) {
 }
 function newLine() { const g = beltLine(); const m = box(0.5, 0.6, 0.5, M(0x7b8a94, { metalness: 0.5 }), -0.6, 1.1, 0, g); m.scale.set(1, 1, 1); return g; }
 
-// Fosforfilter: ljusstyrka -> grön, var tredje rad mörkare.
-function phosphor(src) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d'); x.drawImage(src, 0, 0);
-  const d = x.getImageData(0, 0, W, H), p = d.data;
-  for (let i = 0; i < p.length; i += 4) {
-    const y = Math.floor(i / 4 / W), l = Math.min(1, Math.pow((0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 255, 0.7) * 1.2), s = y % 3 === 0 ? 0.55 : 1;
-    p[i] = 40 * l * s + 10 * l * l * 255 / 40; p[i + 1] = 255 * Math.pow(l, 0.85) * s; p[i + 2] = 150 * l * s;
-  }
-  x.putImageData(d, 0, 0);
-  return c.toDataURL('image/png');
-}
-
 let R, S, C;
 function shot(key, obj, yaw = 0.6) {
   if (!obj) return;
@@ -196,7 +183,7 @@ function shot(key, obj, yaw = 0.6) {
   const r = Math.max(sz.x, sz.y * 1.3, sz.z) * 0.95 + 0.05;
   C.position.set(c.x + r * 0.15, c.y + r * 0.55, c.z + r * 1.25); C.lookAt(c);
   R.render(S, C);
-  IMG[key] = phosphor(R.domElement);
+  IMG[key] = R.domElement.toDataURL('image/png');
   S.remove(obj);
 }
 
@@ -205,10 +192,11 @@ export async function makeThumbs(onDone) {
   if (ready || busy) return; busy = true;
   try {
     R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    R.outputEncoding = THREE.sRGBEncoding;
     R.setSize(W, H, false); R.setPixelRatio(1); R.setClearColor(0x000000, 0);
     S = new THREE.Scene(); C = new THREE.PerspectiveCamera(32, W / H, 0.05, 100);
-    S.add(new THREE.HemisphereLight(0xffffff, 0x334433, 1.1));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(2, 4, 3); S.add(sun);
+    S.add(new THREE.HemisphereLight(0xffffff, 0x665040, 0.9));
+    const sun = new THREE.DirectionalLight(0xfff1de, 1.05); sun.position.set(2, 4, 3); S.add(sun);
     const glb = {};
     await Promise.all(['washer', 'peeler', 'slicer', 'fryer', 'seasoner', 'bagger', 'van'].map((n) => loadModel(n).then((g) => { glb[n] = g; }).catch(() => {})));
     const model = (n) => (glb[n] ? prepare(glb[n].scene.clone(true)) : null);

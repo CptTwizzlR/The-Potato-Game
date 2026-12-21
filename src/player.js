@@ -67,10 +67,15 @@ const packs = [null, [0.34, 0.4, 0.16], [0.4, 0.52, 0.2], [0.46, 0.7, 0.26]].map
 // Next 7f: klassfigurerna från Blender (players.glb: Worker, Manager, Farmer med LegL/R, ArmL/R, Head).
 // Den procedurella gubben syns tills modellen har laddats och klassen är vald.
 const procParts = body.children.slice();
-let playersGltf = null, skinCls = null, skin3d = null;
+let playersGltf = null, workshopWorker = null, skinCls = null, skin3d = null;
 loadModel('players').then((g) => { playersGltf = g; }).catch((e) => console.warn('players.glb kunde inte laddas, behåller den enkla gubben', e));
+loadModel('worker_plan_b').then((g) => {
+  workshopWorker = g.scene.getObjectByName('Worker') || null;
+  if (workshopWorker && skinCls === 'worker') skinCls = null;
+}).catch(() => {}); // den tidigare Worker-modellen fungerar även om testmodellen saknas
 function applySkin(cls) {
-  const name = cls.charAt(0).toUpperCase() + cls.slice(1), src = playersGltf.scene.getObjectByName(name);
+  const name = cls.charAt(0).toUpperCase() + cls.slice(1);
+  const src = cls === 'worker' && workshopWorker ? workshopWorker : playersGltf?.scene.getObjectByName(name);
   skinCls = cls;
   if (!src) return;
   const fig = prepare(src.clone(true)); fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0);
@@ -82,12 +87,19 @@ function applySkin(cls) {
   for (const c of procParts) c.visible = false;
   body.add(fig); skin3d = fig;
   legL = n('LegL'); legR = n('LegR'); armL = n('ArmL'); armR = n('ArmR');
+  setFirstPersonClothes(src === workshopWorker);
 }
 
 // ---------- förstaperson: händer och korg/låda syns nedtill i bild (Otto) ----------
 // Gruppen följer kameran. Varorna läggs i korgen/lådan i kamerans koordinater.
 const fpG = new THREE.Group(); scene.add(fpG);
 const fpArms = new THREE.Group(); fpG.add(fpArms);
+const defaultTrim = M(0xf6c418, { emissive: 0x6a5000 });
+const workerClothes = [M(0xd8bd8b, { roughness: .91 }), M(0x856548, { roughness: .91 }), M(0x474035, { roughness: .93 })];
+const setFirstPersonClothes = (workshop) => {
+  const clothes = workshop ? workerClothes : [suit, defaultTrim, skin];
+  for (const arm of fpArms.children) arm.children.forEach((piece, i) => { piece.material = clothes[i]; });
+};
 const FP_HOLD = { x: 0.3, y: -0.3, z: -0.85 }; // korgens mitt framför kameran, nere till höger så att prompten inte skymmer
 // två armar från bildens underkant till korgens sidor
 for (const [from, to] of [[[-0.05, -0.5, -0.3], [FP_HOLD.x - 0.2, FP_HOLD.y - 0.05, FP_HOLD.z]], [[0.65, -0.5, -0.3], [FP_HOLD.x + 0.2, FP_HOLD.y - 0.05, FP_HOLD.z]]]) {
@@ -95,7 +107,7 @@ for (const [from, to] of [[[-0.05, -0.5, -0.3], [FP_HOLD.x - 0.2, FP_HOLD.y - 0.
   arm.lookAt(new THREE.Vector3(...to));
   const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
   box(0.1, 0.1, len - 0.06, suit, 0, 0, (len - 0.06) / 2, arm); // ärmen
-  box(0.11, 0.11, 0.04, M(0xf6c418, { emissive: 0x6a5000 }), 0, 0, len - 0.1, arm); // reflexband
+  box(0.11, 0.11, 0.04, defaultTrim, 0, 0, len - 0.1, arm); // reflexband
   box(0.07, 0.1, 0.1, skin, 0, 0.01, len, arm); // handen
 }
 const fpHolders = [null, holders[1].clone(true), holders[2].clone(true)];
@@ -358,7 +370,7 @@ export function updatePlayer(dt) {
   }
 
   const cls = myClass();
-  if (playersGltf && cls && cls !== skinCls) applySkin(cls);
+  if (cls && cls !== skinCls && (playersGltf || (cls === 'worker' && workshopWorker))) applySkin(cls);
 
   // animation: gång och "stamp" när man arbetar
   P.walk += moving ? dt * sp * 2.2 : 0;

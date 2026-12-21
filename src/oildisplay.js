@@ -42,7 +42,7 @@ export function updateOilDisplay(s, auto, show, now) {
   if (auto !== d.auto) {
     d.auto = auto;
     // maskinen: på frontpanelen. Handfritösen (Otto): liten, inbyggd i stänkskyddet till höger om korgen
-    if (auto) d.g.position.set(-0.55, 1.0, 1.2); else d.g.position.set(0.29, 1.46, 0.765);
+    if (auto) d.g.position.set(-0.55, 1.0, 1.2); else d.g.position.set(.448,1.46,.79);
     d.g.rotation.set(0, 0, 0);
     d.g.scale.setScalar(auto ? 2.2 : 0.5);
   }

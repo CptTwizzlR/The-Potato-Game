@@ -6,18 +6,20 @@ import * as THREE from 'three';
 import { scene, renderer, M, mat, box, cyl, ctex } from './engine.js';
 import { COL } from './collision.js';
 import { G } from './state.js';
-import { ROOM_RIGHT, PLACE, SPICE_RACKS, SPICE_JAR, ANNEX, FLAVORS } from './config.js';
-import { RIGHT_WALL, clipShell, planks } from './world.js';
+import { ROOM_LEFT, ROOM_RIGHT, PLACE, SPICE_RACKS, SPICE_JAR, ANNEX, FLAVORS } from './config.js';
+import { RIGHT_WALL, WEST_WALL, openWestAnnexWall, clipShell, planks } from './world.js';
 
-const hw = () => ROOM_RIGHT, hd = () => PLACE.d / 2;
+const hd = () => PLACE.d / 2;
 
-// Förrådsrummets yta: x0–x1 bakom högra gaveln, z0–z1 runt dörren men inom lokalens djup.
+// Förrådsrummets yta: Plan B delar västgaveln; övriga layouter delar östgaveln.
 export function annexBox() {
   const d = Math.min(ANNEX.d, PLACE.d), z0 = Math.max(-hd(), Math.min(hd() - d, PLACE.annexDoor - d / 2));
-  return { x0: hw() + 0.3, x1: hw() + 0.3 + ANNEX.w, z0, z1: z0 + d, door: PLACE.annexDoor };
+  const side = PLACE.annexWall === 'west' ? -1 : 1, wall = side < 0 ? ROOM_LEFT : ROOM_RIGHT;
+  const near = wall + side * 0.3, far = near + side * ANNEX.w;
+  return { x0: Math.min(near, far), x1: Math.max(near, far), z0, z1: z0 + d, door: PLACE.annexDoor, near, far, side, wall };
 }
 // Är punkten inne i förrådsrummet? Används av kameran i tredjeperson.
-export const inAnnex = (x, z) => { if (!G.annex) return false; const b = annexBox(); return x > b.x0 - 0.3 && x < b.x1 && z > b.z0 && z < b.z1; };
+export const inAnnex = (x, z) => { if (!G.annex) return false; const b = annexBox(); return x > b.x0 - (b.side > 0 ? 0.3 : 0) && x < b.x1 + (b.side < 0 ? 0.3 : 0) && z > b.z0 && z < b.z1; };
 
 // Platser för potatisförvaring i förrådsrummet: längs rummets bakvägg, i köpordning efter lokalens egna platser.
 export function annexUnitSpot(x, w) {
@@ -153,40 +155,47 @@ export function buildAnnex() {
   if (annexBuilt || !G.annex) return;
   annexBuilt = true;
   const b = annexBox(), W = b.x1 - b.x0, D = b.z1 - b.z0, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, H = Math.min(PLACE.wallH, 4.2);
-  const dz0 = b.door - ANNEX.doorW / 2, dz1 = b.door + ANNEX.doorW / 2, dh = 2.6, gx = hw();
+  const doorW = PLACE.annexDoorW ?? ANNEX.doorW, dz0 = b.door - doorW / 2, dz1 = b.door + doorW / 2, dh = 2.6, gx = b.wall;
   const wood = PLACE.style === 'wood';
   // golv och väggar
   const ft = wood ? planks(256, 256, 1, 8, false) : null; if (ft) { ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(W / 4, D / 4); }
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.3, D), M(wood ? 0xffffff : 0x8c8c88, { roughness: 1, map: ft }));
-  fl.rotation.x = -Math.PI / 2; fl.position.set(cx - 0.15, 0.002, cz); fl.receiveShadow = true; scene.add(fl);
+  fl.rotation.x = -Math.PI / 2; fl.position.set(cx - b.side * 0.15, 0.002, cz); fl.receiveShadow = true; scene.add(fl);
   const wt = wood ? planks(256, 256, 3, 10, true) : null; if (wt) { wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(2, 1); }
   const wm = M(wood ? 0xffffff : PLACE.style === 'metal' ? 0x5d7184 : 0xc9ccc8, { roughness: 0.95, map: wt });
-  box(0.3, H, D + 0.6, wm, b.x1 + 0.15, H / 2, cz); // bortre gaveln
-  box(W + 0.3, H, 0.3, wm, cx, H / 2, b.z0 - 0.15); // bakvägg
-  box(W + 0.3, H, 0.3, wm, cx, H / 2, b.z1 + 0.15); // framvägg
+  box(0.3, H, D + 0.6, wm, b.far + b.side * 0.15, H / 2, cz); // bortre gaveln
+  box(W + 0.3, H, 0.3, wm, cx + (b.side < 0 ? 0.15 : 0), H / 2, b.z0 - 0.15); // bakvägg
+  box(W + 0.3, H, 0.3, wm, cx + (b.side < 0 ? 0.15 : 0), H / 2, b.z1 + 0.15); // framvägg
   const roof = box(W + 0.9, 0.2, D + 0.9, M(wood ? 0x4a3020 : 0x4f5a64, { roughness: 1 }), cx, H + 0.1, cz); roof.receiveShadow = true;
   for (let x = b.x0 + 1.5; x < b.x1; x += 3) box(0.15, 0.15, D, M(0x5a3a22, { roughness: 1 }), x, H - 0.1, cz).castShadow = false; // takbjälkar
   // dörröppningen i gaveln: hål i skalet, karm och en uppställd dörr
-  clipShell([
+  if (b.side < 0) openWestAnnexWall(dz0, dz1, dh);
+  else clipShell([
     new THREE.Plane(new THREE.Vector3(-1, 0, 0), gx - 0.25), new THREE.Plane(new THREE.Vector3(1, 0, 0), -(gx + 0.6)),
     new THREE.Plane(new THREE.Vector3(0, 0, -1), dz0), new THREE.Plane(new THREE.Vector3(0, 0, 1), -dz1),
     new THREE.Plane(new THREE.Vector3(0, -1, 0), 0.02), new THREE.Plane(new THREE.Vector3(0, 1, 0), -dh),
   ]);
-  renderer.localClippingEnabled = true;
+  if (b.side > 0) renderer.localClippingEnabled = true;
   const frame = M(0x2a1c10, { roughness: 1 });
-  for (const z of [dz0, dz1]) box(0.45, dh, 0.12, frame, gx + 0.15, dh / 2, z);
-  box(0.45, 0.14, dz1 - dz0 + 0.12, frame, gx + 0.15, dh + 0.07, b.door);
-  const door = box(0.06, dh - 0.1, ANNEX.doorW - 0.1, M(0x3a2616, { roughness: 1 }), gx + 0.3 + (ANNEX.doorW - 0.1) / 2, (dh - 0.1) / 2, dz0 + 0.05);
+  for (const z of [dz0, dz1]) box(0.45, dh, 0.12, frame, gx + b.side * 0.15, dh / 2, z);
+  box(0.45, 0.14, dz1 - dz0 + 0.12, frame, gx + b.side * 0.15, dh + 0.07, b.door);
+  const door = box(0.06, dh - 0.1, doorW - 0.1, M(0x3a2616, { roughness: 1 }), b.near + b.side * (doorW - 0.1) / 2, (dh - 0.1) / 2, dz0 + 0.05);
   door.rotation.y = Math.PI / 2; // uppställd mot rummets bakvägg
   // skylt ovanför dörren, på fabrikssidan
   const t = ctex(256, 64, (c, w, h) => { c.fillStyle = '#f6c418'; c.fillRect(0, 0, w, h); c.fillStyle = '#14161a'; c.font = '700 40px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('STORE ROOM', w / 2, h / 2 + 2); });
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: t }));
-  sign.position.set(gx - 0.06, dh + 0.45, b.door); sign.rotation.y = -Math.PI / 2; scene.add(sign);
+  sign.position.set(gx - b.side * 0.06, dh + 0.45, b.door); sign.rotation.y = -b.side * Math.PI / 2; scene.add(sign);
   // en glödlampa i taket
   cyl(0.06, 0.06, 0.12, M(0xfff2c8, { emissive: 0xffd890, emissiveIntensity: 1.5 }), cx, H - 0.5, cz);
   if (annexLight.spot) annexLight.spot.intensity = 2.2;
   // krockrutor: gaveln får en dörröppning, rummet får väggar
-  const i = COL.indexOf(RIGHT_WALL.col); if (i >= 0) COL.splice(i, 1);
-  COL.push([gx, gx + 0.3, -hd() - 5, dz0], [gx, gx + 0.3, dz1, hd() + 5]);
-  COL.push([b.x1, b.x1 + 5, b.z0 - 5, b.z1 + 5], [gx, b.x1 + 5, b.z0 - 5, b.z0], [gx, b.x1 + 5, b.z1, b.z1 + 5]);
+  const i = COL.indexOf(b.side < 0 ? WEST_WALL.col : RIGHT_WALL.col); if (i >= 0) COL.splice(i, 1);
+  if (b.side < 0) {
+    COL.push([b.near - 0.075, gx + 0.075, -hd() - 5, dz0 + 0.06], [b.near - 0.075, gx + 0.075, dz1 - 0.06, hd() + 0.3]);
+    COL.push([b.near - doorW + 0.1, b.near, dz0 + 0.02, dz0 + 0.08]);
+    COL.push([b.x0 - 5, b.x0, b.z0 - 5, b.z1 + 5], [b.x0 - 5, gx, b.z0 - 5, b.z0], [b.x0 - 5, gx, b.z1, b.z1 + 5]);
+  } else {
+    COL.push([gx, b.near, -hd() - 5, dz0], [gx, b.near, dz1, hd() + 5]);
+    COL.push([b.x1, b.x1 + 5, b.z0 - 5, b.z1 + 5], [gx, b.x1 + 5, b.z0 - 5, b.z0], [gx, b.x1 + 5, b.z1, b.z1 + 5]);
+  }
 }

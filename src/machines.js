@@ -1,10 +1,11 @@
+import { cutProgress, peelProgress, potato, skinFor, stockShape } from './potato.js';
 // 3D-modeller för maskinerna. Byggs när en maskin köps och ersätter handarbetsbänken.
 // s.sp får snurrande delar: [objekt, axel, hastighet].
 import * as THREE from 'three';
 import { M, mat, mesh, box, cyl, rnd } from './engine.js';
 import { FLAVORS } from './config.js';
 import { G } from './state.js';
-import { lineRecipe } from './recipes.js';
+import { lineRecipe, potStock } from './recipes.js';
 import { addCollider, fitStationCol } from './collision.js';
 import { drawSign, buildSurf } from './world.js';
 import { loadModel, prepare } from './models.js';
@@ -153,6 +154,8 @@ function animateModelHatch(s, dt) {
 // Byt maskinnivå på en station (0 = handarbete).
 export function setTier(s, t) {
   s.data.tier = t;
+  if (s.cutter) { s.g.remove(s.cutter.g); s.cutter=null; }
+  s.washFeed=null;
   if (s.mg) { s.g.remove(s.mg); s.mg = null; }
   s.sp.length = 0; s.band = null; s.oil = null; s.door = null; s.parts = {}; s.mixer = null; s.hatchAct = null;
   if (t > 0) { s.mg = new THREE.Group(); s.g.add(s.mg); BUILDERS[s.d.id](s.mg, s); addHatch(s, s.mg); useMachineModel(s); }
@@ -185,6 +188,17 @@ function useMachineModel(s) {
     const flavor = s.band ? s.band.material.color.getHex() : null;
     for (const c of mg.children) c.visible = false;
     mg.add(root);
+    // Blenderfilerna innehåller statiska exempel som annars överlappar
+    // varandra och syns även när maskinen är tom.
+    if (s.k<=2) root.traverse(o=>{
+      if (/^Potato[.0-9]*$/.test(o.name)) o.visible=false;
+    });
+    if (s.k===0) {
+      const feed=s.washFeed=new THREE.Mesh(potato(0).whole,skinFor());
+      feed.position.set(-.7,3.43,0);
+      mg.add(feed);
+    }
+    if (s.k===2) buildCutter(s,root);
     s.sp.length = 0; s.door = null; s.oil = null; s.band = null;
     s.parts = {};
     for (const id of s.d.parts) { const n = root.getObjectByName('Part_' + id); if (n) s.parts[id] = n; }
@@ -204,4 +218,53 @@ function useMachineModel(s) {
       s.hk = s.open ? 1 : 0;
     }
   }).catch((e) => console.warn(`${file}.glb kunde inte laddas, behåller den procedurella maskinen`, e));
+}
+
+
+// Främre inspektionslucka på skärmaskinens röda trumma. Enbart den vara
+// som faktiskt bearbetas syns, även när maskinen stannar för reparation.
+function buildCutter(s,root) {
+  root.traverse(o=>{
+    if (/^(ChipSlice|Window)[.0-9]*$/.test(o.name)) o.visible=false;
+  });
+  const g=new THREE.Group(), knife=new THREE.Group();
+  g.position.set(.25,1.845,.748); s.g.add(g);
+  box(.54,.32,.022,mat.dark,0,.145,-.113,g);
+  for(const sign of [-1,1]) {
+    box(.02,.31,.215,mat.steel,sign*.26,.145,0,g);
+    box(.54,.02,.215,mat.steel,0,.145+sign*.155,0,g);
+  }
+  box(.006,.072,.16,mat.steel,0,.036,0,knife);
+  box(.013,.082,.018,mat.dark,0,.113,-.072,knife);
+  g.add(knife);
+  s.cutter={g,knife};
+}
+// En potatis i taget. Använd samma lagerplats som när maskinen tar varan.
+export function animatePotato(s,progress) {
+  if (s.washFeed) {
+    const v=lineRecipe(s.line.i).variety, n=potStock(v);
+    s.washFeed.visible=n>0;
+    if (n>0) {
+      s.washFeed.geometry=potato(stockShape(n-1)).whole;
+      s.washFeed.material=skinFor(v);
+    }
+    return;
+  }
+  if (s.k===1 && s.busy?.stage===0) {
+    const it=s.busy;
+    it.g.visible=true;
+    it.g.position.set(s.x-.74+1.48*progress,1.89+.065*Math.abs(Math.sin(progress*12)),s.z+.12);
+    it.g.rotation.set(0,progress*8,0);
+    peelProgress(it,progress);
+    return;
+  }
+  if (!s.cutter) return;
+  const {knife,g}=s.cutter, it=s.busy;
+  knife.visible=!!it && it.stage===1;
+  if (!knife.visible) return;
+  it.g.visible=true;
+  it.g.position.set(s.x+g.position.x-.12,g.position.y,s.z+g.position.z);
+  it.g.rotation.set(0,0,0);
+  cutProgress(it,progress,{x:.24,y:0,z:0},knife);
+  knife.position.x-=.12;
 }

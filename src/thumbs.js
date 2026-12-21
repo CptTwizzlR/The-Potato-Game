@@ -1,25 +1,26 @@
 // Produktbilder till webbshoppen i Ordering (Otto 2026-12-13): små renderingar av spelets egna
-// 3D-modeller, färgade som grön fosfor med scanlines så att de passar CRT-skärmen.
+// 3D-modeller i färg mot transparent bakgrund.
 // Bilderna ritas en gång med en egen liten renderare och sparas som data-URL:er.
 import * as THREE from 'three';
 import { M, mat, box, cyl } from './engine.js';
 import { loadModel, prepare, potatoMat, potatoMesh } from './models.js';
 import { partMesh } from './machines.js';
-import { PARTS } from './config.js';
+import { PARTS, VARIETIES } from './config.js';
+import { potatoSack, wovenBasket } from './inventoryfx.js';
 
-const W = 200, H = 150;
+const W = 256, H = 192;
 const IMG = {}; // nyckel -> data-URL
 let ready = false, busy = false;
 export const thumbsReady = () => ready;
 
 // <img> för ett kort, eller en tom ruta medan bilderna ritas.
-export const thumb = (k) => (IMG[k] ? `<img src="${IMG[k]}" alt="">` : '<i class="noimg"></i>');
+export const thumb = (k) => (IMG[k] ? `<img src="${IMG[k]}" alt="" width="${W}" height="${H}">` : '<i class="noimg" aria-hidden="true"></i>');
 
-const wood = M(0xb5884e, { roughness: 0.9 }), jute = M(0xb39a6a, { roughness: 1 }), wicker = M(0xc49a5c, { roughness: 0.95 });
+const wood = M(0xb5884e, { roughness: 0.9 });
 const red = M(0xc0392b), green = M(0x4f9a3c, { roughness: 1 }), soil = M(0x5a3d22, { roughness: 1 }), card = M(0xc8a06a, { roughness: 0.9 });
 
-function potato(g, i, x, y, z, s = 1) {
-  const pm = potatoMat(0x9a6a3a);
+function potato(g, i, x, y, z, s = 1, col = 0x9a6a3a) {
+  const pm = potatoMat(col);
   const o = pm ? potatoMesh(i, pm) : new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), mat.potato);
   o.position.set(x, y, z); o.scale.multiplyScalar(s); o.rotation.set(i, i * 2, 0); g.add(o); return o;
 }
@@ -28,11 +29,28 @@ function pile(n, r = 0.3) {
   for (let i = 0; i < n; i++) { const a = i * 2.4, d = r * Math.sqrt(i / n); potato(g, i, Math.cos(a) * d, 0.1 + (n - i) * 0.012, Math.sin(a) * d); }
   return g;
 }
-function sack(cap = 1) {
-  const g = new THREE.Group();
-  const s = cyl(0.3, 0.36, 0.7, jute, 0, 0.35, 0, g, 16); s.scale.z = 0.85;
-  cyl(0.14, 0.3, 0.14, jute, 0, 0.77, 0, g, 16);
-  if (cap) for (let i = 0; i < 4; i++) potato(g, i, -0.12 + i * 0.08, 0.86, (i % 2) * 0.06);
+function sack(col) {
+  const g = potatoSack(false, 1);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4, r = 0.23 * Math.sqrt(i / 9);
+    potato(g, i, Math.cos(a) * r, 0.47 + (9 - i) * 0.01, Math.sin(a) * r, 0.74, col);
+  }
+  potato(g, 9, 0.39, 0.06, 0.2, 0.9, col);
+  potato(g, 4, 0.49, 0.06, 0.07, 0.72, col);
+  return g;
+}
+function cutSample(kind) {
+  const g = new THREE.Group(), flesh = M(0xf1cf79, { roughness: 0.85 });
+  for (let i = 0; i < 5; i++) {
+    const x = (i - 2) * 0.11, z = (i % 2) * 0.095;
+    const c = cyl(0.135, 0.15, kind === 'thin' ? 0.015 : 0.037, flesh, x, i * 0.025 + 0.045, z, g, 32);
+    c.scale.z = 0.78;
+    c.rotation.z = (i - 2) * 0.07;
+    if (kind === 'crinkle') for (let j = -2; j <= 2; j++) {
+      const ridge = box(0.18 - Math.abs(j) * 0.025, 0.012, 0.019, flesh, x, c.position.y + 0.022 + j * 0.002, z + j * 0.034, g);
+      ridge.rotation.z = c.rotation.z;
+    }
+  }
   return g;
 }
 function crate(w = 0.6, h = 0.35, d = 0.45, m = wood) {
@@ -43,11 +61,9 @@ function crate(w = 0.6, h = 0.35, d = 0.45, m = wood) {
   return g;
 }
 function basket() {
-  const g = new THREE.Group();
-  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.23, 0.22, 18, 1, true), wicker); b.material.side = THREE.DoubleSide; b.position.y = 0.11; g.add(b);
-  cyl(0.23, 0.23, 0.02, wicker, 0, 0.01, 0, g, 18);
-  const h = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.02, 6, 20, Math.PI), wicker); h.position.y = 0.2; g.add(h);
-  for (let i = 0; i < 3; i++) potato(g, i, -0.1 + i * 0.1, 0.2, 0);
+  const g = wovenBasket();
+  g.position.set(0, 0, 0);
+  for (let i = 0; i < 5; i++) potato(g, i, -0.115 + (i % 3) * 0.1, 0.086, (i < 3 ? 0.06 : -0.06), 0.78);
   return g;
 }
 function backpack(sz) {
@@ -174,19 +190,6 @@ function building(size) {
 }
 function newLine() { const g = beltLine(); const m = box(0.5, 0.6, 0.5, M(0x7b8a94, { metalness: 0.5 }), -0.6, 1.1, 0, g); m.scale.set(1, 1, 1); return g; }
 
-// Fosforfilter: ljusstyrka -> grön, var tredje rad mörkare.
-function phosphor(src) {
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d'); x.drawImage(src, 0, 0);
-  const d = x.getImageData(0, 0, W, H), p = d.data;
-  for (let i = 0; i < p.length; i += 4) {
-    const y = Math.floor(i / 4 / W), l = Math.min(1, Math.pow((0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 255, 0.7) * 1.2), s = y % 3 === 0 ? 0.55 : 1;
-    p[i] = 40 * l * s + 10 * l * l * 255 / 40; p[i + 1] = 255 * Math.pow(l, 0.85) * s; p[i + 2] = 150 * l * s;
-  }
-  x.putImageData(d, 0, 0);
-  return c.toDataURL('image/png');
-}
-
 let R, S, C;
 function shot(key, obj, yaw = 0.6) {
   if (!obj) return;
@@ -196,7 +199,7 @@ function shot(key, obj, yaw = 0.6) {
   const r = Math.max(sz.x, sz.y * 1.3, sz.z) * 0.95 + 0.05;
   C.position.set(c.x + r * 0.15, c.y + r * 0.55, c.z + r * 1.25); C.lookAt(c);
   R.render(S, C);
-  IMG[key] = phosphor(R.domElement);
+  IMG[key] = R.domElement.toDataURL('image/png');
   S.remove(obj);
 }
 
@@ -205,10 +208,11 @@ export async function makeThumbs(onDone) {
   if (ready || busy) return; busy = true;
   try {
     R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    R.outputEncoding = THREE.sRGBEncoding;
     R.setSize(W, H, false); R.setPixelRatio(1); R.setClearColor(0x000000, 0);
     S = new THREE.Scene(); C = new THREE.PerspectiveCamera(32, W / H, 0.05, 100);
-    S.add(new THREE.HemisphereLight(0xffffff, 0x334433, 1.1));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(2, 4, 3); S.add(sun);
+    S.add(new THREE.HemisphereLight(0xffffff, 0x665040, 0.9));
+    const sun = new THREE.DirectionalLight(0xfff1de, 1.05); sun.position.set(2, 4, 3); S.add(sun);
     const glb = {};
     await Promise.all(['washer', 'peeler', 'slicer', 'fryer', 'seasoner', 'bagger', 'van'].map((n) => loadModel(n).then((g) => { glb[n] = g; }).catch(() => {})));
     const model = (n) => (glb[n] ? prepare(glb[n].scene.clone(true)) : null);
@@ -218,7 +222,11 @@ export async function makeThumbs(onDone) {
     [6, 12, 20].forEach((n, i) => shot('pot:' + i, pile(n, 0.18 + i * 0.08)));
     shot('carry:1', basket()); shot('carry:2', (() => { const g = crate(); for (let i = 0; i < 5; i++) potato(g, i, -0.2 + i * 0.1, 0.3, 0); return g; })());
     [1, 2, 3].forEach((i) => shot('pack:' + i, backpack(i - 1)));
-    shot('stor:sack', sack()); shot('stor:pallet', pallet()); shot('stor:shelf', shelf());
+    for (const [v, def] of Object.entries(VARIETIES)) shot('sack:' + v, sack(v === 'russet' ? 0x996028 : def.c), 0.22);
+    IMG['stor:sack'] = IMG['sack:russet'];
+    for (const id of ['thin', 'crinkle']) shot('cut:' + id, cutSample(id), 0.3);
+    shot('carton', box(0.65, 0.45, 0.5, card, 0, 0.225, 0));
+    shot('stor:pallet', pallet()); shot('stor:shelf', shelf());
     shot('srack:small', spiceRack(2)); shot('srack:rack', spiceRack(4)); shot('annex', annexRoom());
     shot('spice', shaker(0xd94f2b)); shot('oil', oilCan()); shot('filter', filter()); shot('seeds', seeds());
     for (const id of Object.keys(PARTS)) { const g = partMesh(id, M(0xb8bec4, { metalness: 0.7, roughness: 0.35 })); g.rotation.x = -0.4; shot('part:' + id, g, 0.3); }

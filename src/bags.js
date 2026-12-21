@@ -27,80 +27,109 @@ function side(sign) {
 }
 const FRONT = side(1), BACK = side(-1);
 
-// Mönster per snitt. Ritas över smakens färg.
-function pattern(c, w, h, cut) {
+// Lanthandelns påsar: samma gräddfärgade tryck, men varje smak har sin egen färg.
+const PALETTE = {
+  salt: '#305f8c', sourcream: '#466c50', paprika: '#a44130', dill: '#69517e',
+  bbq: '#794936', vinegar: '#27666b', chili: '#657638', truffle: '#3b362e',
+  unsalted: '#6c655a', cheese: '#9a551b',
+};
+const PAPER = '#faebc8', INK = '#41291e';
+const cache = new Map();
+
+function label(c, text, y, size, color, max = 204, font = FONT) {
+  c.fillStyle = color; c.font = `700 ${size}px ${font}`;
+  c.fillText(text, 128, y, max);
+}
+
+// Handritad chipsillustration; räfflorna följer formen i stället för att gå utanför.
+function chip(c, x, y, r, angle, cut, light) {
   c.save();
-  c.globalAlpha = 0.18; c.strokeStyle = '#fff'; c.lineWidth = 6;
-  if (cut === 'thin') { // tunna diagonala ränder
-    for (let x = -h; x < w + h; x += 26) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x + h, h); c.stroke(); }
-  } else if (cut === 'crinkle') { // sicksack som de räfflade chipsen
-    c.lineWidth = 7;
-    for (let y = 30; y < h; y += 34) { c.beginPath(); for (let x = 0; x <= w; x += 16) c.lineTo(x, y + ((x / 16) % 2 ? 9 : -9)); c.stroke(); }
-  } else { // vanligt snitt: små prickar
-    c.fillStyle = '#fff';
-    for (let y = 18; y < h; y += 28) for (let x = (y / 28) % 2 ? 14 : 0; x < w; x += 28) { c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill(); }
+  c.translate(x, y); c.rotate(angle); c.scale(1.25, cut === 'thin' ? 0.63 : 0.8);
+  c.beginPath();
+  for (let i = 0; i <= 60; i++) {
+    const a = i / 60 * Math.PI * 2;
+    const d = r * (1 + 0.07 * Math.cos(a * 3) + 0.055 * Math.sin(a * (cut === 'crinkle' ? 12 : 5)));
+    c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d);
+  }
+  c.closePath();
+  const gold = c.createLinearGradient(-r, -r, r, r);
+  gold.addColorStop(0, light ? '#ffe4a0' : '#f2be5b'); gold.addColorStop(1, light ? '#d4912e' : '#b56b24');
+  c.fillStyle = gold; c.fill();
+  c.strokeStyle = '#9b571e'; c.lineWidth = 2; c.stroke();
+  c.clip();
+  if (cut === 'crinkle') {
+    c.strokeStyle = '#9b571e70'; c.lineWidth = 2;
+    for (let i = -4; i <= 4; i++) {
+      const o = i * r * 0.2;
+      c.beginPath(); c.moveTo(o - 5, -r); c.quadraticCurveTo(o + 4, 0, o - 2, r); c.stroke();
+    }
+  }
+  for (let i = 0; i < 36; i++) {
+    const ax = Math.sin(i * 19.33) * r, ay = Math.cos(i * 7.59) * r;
+    c.fillStyle = i % 2 ? '#914e1e44' : '#fff3bf99';
+    c.fillRect(ax, ay, 1 + i % 3, 1 + i % 2);
   }
   c.restore();
 }
 
-// Ett chips på påsen, vågigt om snittet är crinkle.
-function chip(c, x, y, r, cut, col) {
-  c.fillStyle = col; c.beginPath();
-  for (let i = 0; i <= 48; i++) {
-    const a = (i / 48) * Math.PI * 2, rr = r * (1 + (cut === 'crinkle' ? 0.07 * Math.sin(a * 12) : 0.03 * Math.sin(a * 5)));
-    c.lineTo(x + Math.cos(a) * rr * 1.25, y + Math.sin(a) * rr * 0.85);
+function ornaments(c, w, h, color) {
+  c.fillStyle = color;
+  for (const y of [0, h - 34]) {
+    c.fillRect(0, y, w, 34);
+    for (let x = 1; x < w; x += 5) {
+      c.fillStyle = '#ffffff22'; c.fillRect(x, y + 3, 2, 24);
+      c.fillStyle = '#210e172d'; c.fillRect(x + 2, y + 3, 1, 24);
+    }
+    c.fillStyle = '#ffedca99'; c.fillRect(0, y === 0 ? 33 : y, w, 1);
+    c.fillStyle = color;
   }
-  c.fill();
-  if (cut === 'crinkle') { c.strokeStyle = 'rgba(150,90,20,.45)'; c.lineWidth = 2; for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(x - r, y + k * r * 0.3); c.lineTo(x + r, y + k * r * 0.3); c.stroke(); } }
 }
 
-function words(r) {
-  const f = FLAVORS[r.flavor];
-  const cut = r.cut === 'crinkle' ? 'CRINKLE CUT' : r.cut === 'thin' ? 'THIN CUT' : 'CLASSIC CUT';
-  return { flavor: f.n.toUpperCase(), cut };
-}
-
-const cache = {};
-// Materialen för ett recept: [framsida, baksida]. Samma recept delar material.
+// Materialen delas av alla påsar med samma tryck; datorns Sales använder samma framsida.
 export function bagMat(r) {
-  const key = [r.variety, r.cut, r.fry, r.flavor, r.bag].join('|');
-  if (cache[key]) return cache[key];
-  const f = FLAVORS[r.flavor] || FLAVORS[0], wd = words(r);
+  const f = FLAVORS[r.flavor] || FLAVORS[0], key = [r.variety, r.cut, r.fry, f.id, r.bag].join('|');
+  if (cache.has(key)) return cache.get(key);
+  const color = PALETTE[f.id] || PALETTE.salt;
+  const cut = r.cut === 'crinkle' ? 'CRINKLE CUT' : r.cut === 'thin' ? 'THIN CUT' : 'CLASSIC CUT';
+  const flavor = f.n.toUpperCase(), serif = 'Georgia,serif';
+  const specs = [r.fry === 'kettle' && 'DEEP FRIED', r.variety !== 'russet' && VARIETIES[r.variety]?.n.toUpperCase(), r.bag === 'maxi' && 'MAXI BAG'].filter(Boolean).join('  ·  ');
   const draw = (back) => (c, w, h) => {
-    c.fillStyle = f.c; c.fillRect(0, 0, w, h);
-    pattern(c, w, h, r.cut);
-    // svetsade kanter upptill och nedtill (räfflade, lite ljusare)
-    const sh = Math.round((SEAL / H) * h) + 4;
-    for (const y0 of [0, h - sh]) {
-      c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(0, y0, w, sh);
-      c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 2;
-      for (let x = 2; x < w; x += 6) { c.beginPath(); c.moveTo(x, y0 + 2); c.lineTo(x, y0 + sh - 2); c.stroke(); }
-    }
+    c.fillStyle = color; c.fillRect(0, 0, w, h);
+    c.fillStyle = PAPER;
+    c.beginPath(); c.roundRect(15, 52, 226, 273, [72, 72, 21, 21]); c.fill();
+    c.strokeStyle = color; c.lineWidth = 1.5;
+    c.beginPath(); c.roundRect(23, 60, 210, 257, [63, 63, 14, 14]); c.stroke();
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    if (back) { // baksidan: namnet och lite text
-      c.fillStyle = '#fff'; c.font = `700 34px ${FONT}`; c.fillText(wd.flavor, w / 2, h * 0.3, w - 60);
-      c.font = `600 24px ${FONT}`; c.fillText(wd.cut, w / 2, h * 0.4, w - 30);
-      c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(30, h * 0.52, w - 60, h * 0.28);
-      c.fillStyle = '#333'; c.font = `600 17px ${FONT}`;
-      ['Potatoes, oil,', `${f.none ? 'no salt' : f.n.toLowerCase() + ' seasoning'}.`, 'Made in a shed', 'with love.'].forEach((l, i) => c.fillText(l, w / 2, h * 0.56 + i * 22));
-      return;
+    label(c, 'THE POTATO SHED', 91, 16, color, 173);
+    label(c, back ? 'FROM THE SHED' : 'POTATO', 128, back ? 24 : 38, INK, 183, serif);
+    label(c, back ? cut : 'CHIPS', 164, back ? 19 : 38, INK, 180, serif);
+    if (back) {
+      label(c, 'Made in small batches', 205, 18, INK);
+      label(c, f.none ? 'Potatoes & oil' : 'Potatoes, oil & seasoning', 231, 15, INK);
+    } else {
+      chip(c, 97, 219, 28, -.28, r.cut, false);
+      chip(c, 151, 218, 29, .39, r.cut, false);
+      chip(c, 130, 232, 33, -.16, r.cut, true);
     }
-    // framsidan: märket, chips, smaken och snittet
-    c.fillStyle = '#f6c418'; c.beginPath(); c.ellipse(w / 2, h * 0.17, w * 0.38, 34, 0, 0, 7); c.fill();
-    c.fillStyle = '#7a1d12'; c.font = `700 40px ${FONT}`; c.fillText('POTATO', w / 2, h * 0.17 + 2);
-    chip(c, w * 0.42, h * 0.5, 46, r.cut, '#f2c35a'); chip(c, w * 0.6, h * 0.54, 40, r.cut, '#e8a93c');
-    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(0, h * 0.68, w, h * 0.2);
-    c.fillStyle = '#fff'; c.font = `700 ${wd.flavor.length > 12 ? 30 : wd.flavor.length > 8 ? 38 : 46}px ${FONT}`; c.fillText(wd.flavor, w / 2, h * 0.74, w - 56);
-    c.font = `700 28px ${FONT}`; c.fillStyle = '#f6c418'; c.fillText(wd.cut, w / 2, h * 0.835, w - 56);
-    // märken: kettle, sort och maxi
-    const badge = (txt, x, y, bg) => { c.fillStyle = bg; c.beginPath(); c.arc(x, y, 27, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = `700 15px ${FONT}`; txt.split(' ').forEach((t, i, a) => c.fillText(t, x, y + (i - (a.length - 1) / 2) * 15)); };
-    if (r.fry === 'kettle') badge('DEEP FRIED', w - 58, h * 0.36, '#3b2412');
-    if (r.variety !== 'russet') badge(VARIETIES[r.variety].n.toUpperCase(), 58, h * 0.36, '#2b6a3a');
-    if (r.bag === 'maxi') badge('MAXI BAG', w - 58, h * 0.6, '#c0391b');
+    c.fillStyle = color;
+    c.beginPath(); c.roundRect(25, 262, 206, 43, 7); c.fill();
+    label(c, flavor, 285, flavor.length > 16 ? 21 : 29, PAPER, 189);
+    label(c, back ? (specs || 'SHOP BATCH') : cut, 340, 16, PAPER, 218);
+    if (!back && specs) {
+      c.fillStyle = color; c.fillRect(26, 34, 204, 18);
+      label(c, specs, 44, 13, PAPER, 200);
+    }
+    ornaments(c, w, h, color);
+    // Diskret pappersfiber, deterministiskt över alla klienter.
+    for (let i = 0; i < 3200; i++) {
+      c.fillStyle = i & 1 ? '#fff9e414' : '#42231612';
+      c.fillRect((i * 109 + (i >> 2) * 91) % w, (i * 137 + (i % 19) * 89) % h, 1 + i % 2, 1);
+    }
   };
-  const mk = (back) => M(0xffffff, { map: ctex(256, 384, draw(back)), roughness: 0.3, metalness: 0.35, side: THREE.DoubleSide });
-  cache[key] = [mk(false), mk(true)];
-  return cache[key];
+  const mk = (back) => M(0xffffff, { map: ctex(256, 384, draw(back)), roughness: 0.68, metalness: 0.035, side: THREE.FrontSide });
+  const result = [mk(false), mk(true)];
+  cache.set(key, result);
+  return result;
 }
 
 // En påse som grupp (fram- och baksida). Maxipåsen är större.
@@ -109,6 +138,7 @@ export function bagMesh(r) {
   const a = new THREE.Mesh(FRONT, fm), b = new THREE.Mesh(BACK, bm);
   a.castShadow = b.castShadow = true;
   g.add(a, b);
-  if (r.bag === 'maxi') g.scale.set(1.35, 1.35, 1.35);
+  // Fasta förpackningsmått från svetsen till försäljningen.
+  g.scale.setScalar(r.bag === 'maxi' ? .85 : .74);
   return g;
 }

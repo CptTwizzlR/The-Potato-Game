@@ -72,13 +72,13 @@ export const lights = {
 
 export const M = (c, o) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.55, metalness: 0.15 }, o || {}));
 export const mat = {
-  steel: M(0xc3cad1, { metalness: 0.75, roughness: 0.32 }),
-  dark: M(0x2e3236, { roughness: 0.7 }),
+  steel: M(0xcacbc1, { metalness: 0.63, roughness: 0.41 }),
+  dark: M(0x384135, { roughness: 0.61 }),
   yel: M(0xf6c418),
   blk: M(0x1c1e21),
   wall: M(0xcfd2cd, { roughness: 0.9 }),
   wallLow: M(0x4a5056, { roughness: 0.8 }),
-  wood: M(0xb5884e, { roughness: 0.9 }),
+  wood: M(0xb97e42, { roughness: 0.78, metalness: 0 }),
   potato: M(0x8b5a2b, { roughness: 0.95 }),
 };
 

@@ -75,7 +75,7 @@ export function researchKnownAt(r, state, atLevel) {
     && (r.farmSite === 'land' ? !!G.field?.land : !!G.field));
   if (r.requiresBasket) return savedResearch(r, state) || (G.premises === 'starter' && G.equip.carry > 0);
   if (r.shopBags !== undefined) return savedResearch(r, state) || G.shopBagsSold >= r.shopBags;
-  return savedResearch(r, state) || (researchNodeExposed(r, state) && (state.seen.includes(r.id) || atLevel >= r.lvl));
+  return savedResearch(r, state) || (researchNodeExposed(r, state) && (state.seen.includes(r.id) || atLevel >= r.lvl || (r.chipPotatoes != null && G.chipPotatoes >= r.chipPotatoes)));
 }
 export const researchVisible = (r) => researchKnownAt(r, research(), bestLevel(r.skill));
 // Är en receptdel upplåst? Grunddelarna har alla, resten kommer från Research.

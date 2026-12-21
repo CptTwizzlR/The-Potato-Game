@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
 import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
+import { SHED_DEED } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
-import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation } from './world.js';
+import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL } from './collision.js';
 import { buildFarm, plots } from './farm.js';
@@ -560,6 +561,7 @@ function dropNear(it, x, z, fromPlayer = false) {
 // at.prem = lokalen; efter en flytt gäller inte den gamla positionen.
 function itemRec(it) {
   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
+  if (it.extraPortion) o.extra = 1;
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
   if (it.w) o.w = it.w;
@@ -568,6 +570,7 @@ function itemRec(it) {
 }
 function itemFrom(o) {
   const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
+  if (o.extra) it.extraPortion = true;
   if (o.w) it.w = o.w;
   if (o.c !== undefined) { it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.setHex(o.c); }
   scene.add(it.g); setStage(it, o.st);
@@ -1537,7 +1540,7 @@ export const fryIdealAt = (s, r) => fryIdeal(cutAt(s, r));
 const HAND_Q = { 1: 'cleanpeel', 2: 'evenslices', 4: 'evencoating', 5: 'tightseal' }; // kvalitetsnoderna per station
 // Next 29: en extra vara likadan som it (Steady hand, Less air). Får den inte plats blir det ingen.
 function extraItem(s, it) {
-  const x = { g: new THREE.Group(), x: it.x, inside: false, q: it.q, fl: it.fl, r: it.r, ok: it.ok, shape: it.shape };
+  const x = { g: new THREE.Group(), x: it.x, inside: false, q: it.q, fl: it.fl, r: it.r, ok: it.ok, shape: it.shape, extraPortion: true };
   scene.add(x.g); setStage(x, it.stage);
   if (it.mat && x.mat) x.mat.color.copy(it.mat.color);
   const bench = !isAuto(s) && !hasBelt(s.line);
@@ -1591,6 +1594,11 @@ function finish(s, manualQ, batchIndex = 0) {
   if (!auto && k === 5 && sk('lessair') && (s.data.la = (s.data.la || 0) + 1) % sk('lessair') === 0) extraItem(s, it); // Less air
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
   if (auto) maybeBreak(s);
+  // Räkna den verkliga potatisen när den lämnar fritösen, inte försäljning, pommes eller bonusportioner.
+  if (k === 3 && itemProduct(it) === 'chips' && !it.extraPortion) {
+    G.chipPotatoes++;
+    if (auto && SHED_DEED.milestones.includes(G.chipPotatoes)) toast(`Milestone: ${G.chipPotatoes} potatoes turned into chips!`);
+  }
   if (k === 5 && itemProduct(it) === 'chips' && G.intro?.firstBagMade === false) {
     G.intro.firstBagMade = true;
     save();
@@ -1808,6 +1816,7 @@ function fryMsg(it, tt, ideal, z = FRY_ZONE) {
   return (tt < ideal - z ? 'Pale and soggy…' : tt > ideal + z ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
 }
 function liftBasket(s) {
+  const before = G.chipPotatoes;
   const tt = s.t, ideal = fryIdealAt(s, s.busy && s.busy.r), first = s.busy, rest = s.more || [];
   const z = fryZone(s), q = fryQuality(tt, ideal, z) * toolQ(s), precise = aimedFrying(s);
   if (!finish(s, q)) { if (!s.full) { s.full = true; toast('No room after the fryer'); } return; }
@@ -1822,7 +1831,10 @@ function liftBasket(s) {
   }
   if (s.more.length) { s.busy = s.more.shift(); s.t = tt; }
   if (rest.length) wearTool(s, 1 + rest.length);
-  toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : ''));
+  const milestone = SHED_DEED.milestones.find(n => n > before && n <= G.chipPotatoes);
+  toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : '') +
+    (milestone ? ` · Milestone: ${milestone} potatoes turned into chips!` : ''));
+  if (milestone) save();
 }
 
 // Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)
@@ -2124,6 +2136,23 @@ export function act(type, a = {}) {
     }
   }
   switch (type) {
+    case 'startShedDeed':
+      if (G.shedDeed) return;
+      G.shedDeed = { total: SHED_DEED.total, remaining: SHED_DEED.total };
+      updateShedDeedSign(); save(); break;
+    case 'payShedDeed': {
+      const deed = G.shedDeed;
+      if (!deed || deed.remaining <= 0 || starterShopStep()) return;
+      if (!a.full && !SHED_DEED.payments.includes(a.amount)) return;
+      const payment = a.full ? deed.remaining : Math.min(a.amount, deed.remaining);
+      if (G.money < payment) return toast(`You need ${money(payment)} in cash.`);
+      spend('shedDeed', payment);
+      deed.remaining -= payment;
+      updateShedDeedSign();
+      toast(deed.remaining ? `Paid ${money(payment)} towards the shed. ${money(deed.remaining)} left.`
+        : 'Paid in full! The shed is yours. Look for the new sign by the door.');
+      save(); break;
+    }
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;
     case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna

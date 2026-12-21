@@ -1,6 +1,6 @@
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS } from './config.js';
+import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
 
 // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
 export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
@@ -23,6 +23,7 @@ export const fresh = () => ({
   stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
   today: newLedger(1), days: [], // days = sammanfattning av tidigare dagar
   earned: 0, bankrupt: false,
+  shedDeed: { total: SHED_DEED.total, remaining: SHED_DEED.total }, chipPotatoes: 0,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
   equip: { carry: 0 },
   recipes: ['classic'], custom: [], found: ['classic'], soldR: {}, checked: 0, varieties: [], // upptäckta recept och sålda påsar per recept (Otto 2026-12-14)
@@ -103,6 +104,9 @@ function load() {
       // Godkända kartongordrar behålls. Gamla skåpbilsavtal ligger kvar historiskt men debiteras inte.
       if (s.orderRepPeak === undefined) s.orderRepPeak = s.rep ?? WHOLESALE.repStart;
       if (!s.shopSales) s.shopSales = emptyShopSales();
+      // Befintliga fabriker får välja att testa avbetalningen. Tidigare produktion uppskattas inte.
+      s.shedDeed ??= null;
+      s.chipPotatoes = Number.isSafeInteger(s.chipPotatoes) && s.chipPotatoes >= 0 ? s.chipPotatoes : 0;
       // Före livstidsräknaren känner vi bara dagens säkra butiksköp.
       if (s.shopBagsSold === undefined) s.shopBagsSold = Object.entries(s.shopSales.recipes || {})
         .reduce((n, [id, count]) => n + (PRODUCTS[id] && id !== 'chips' ? 0 : count), 0);

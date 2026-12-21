@@ -1,5 +1,8 @@
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
+// Provbalans i Plan B. Avbetalningen är räntefri och har ingen förfallodag.
+export const SHED_DEED = { total: 500, payments: [25, 100], milestones: [100, 500, 1000] };
+
 // Kryddor. v = värdefaktor på påspriset.
 export const FLAVORS = [
   { id: 'salt', n: 'Salted', c: '#2a6fdb', v: 1 },
@@ -562,7 +565,7 @@ export const RESEARCH = [
   { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
   { id: 'crinkle', skill: 'slice', lvl: 4, price: 80, days: 1, seconds: 15, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
   { id: 'fries', skill: 'slice', lvl: 5, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
-  { id: 'kettle', skill: 'fry', lvl: 4, price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+  { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
   { id: 'f1', skill: 'season', lvl: 1, price: 30, days: 1, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
   { id: 'f2', skill: 'season', lvl: 2, price: 40, days: 1, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
   { id: 'f3', skill: 'season', lvl: 3, price: 60, days: 1, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },

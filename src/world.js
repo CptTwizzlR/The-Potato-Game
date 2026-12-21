@@ -149,6 +149,26 @@ function entranceSigns(group, text, width, x, y, innerZ, outerZ, front, color) {
   }
 }
 
+let deedSign;
+const deedSignMaterial = (paid) => new THREE.MeshBasicMaterial({ map: ctex(512, 120, (c, w, h) => {
+  c.fillStyle = '#f5ebce'; c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#4a533d'; c.lineWidth = 5;
+  c.beginPath(); c.roundRect(8, 8, w - 16, h - 16, 11); c.stroke();
+  c.fillStyle = '#374330'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = '700 19px Georgia,serif'; c.fillText('THE POTATO SHED', w / 2, 34);
+  c.font = '700 44px Georgia,serif'; c.fillText(paid ? 'PAID IN FULL' : 'ON INSTALLMENTS', w / 2, 78, w - 52);
+}) });
+export function updateShedDeedSign() {
+  if (!deedSign) return;
+  deedSign.visible = !!G.shedDeed;
+  const paid = G.shedDeed?.remaining === 0;
+  if (deedSign.userData.paid === paid) return;
+  const material = deedSign.material;
+  deedSign.material = deedSignMaterial(paid);
+  deedSign.userData.paid = paid;
+  material.map?.dispose(); material.dispose();
+}
+
 export function buildPremises() {
   const P = PLACE, left = ROOM_LEFT, right = ROOM_RIGHT, cx = (left + right) / 2, hd = P.d / 2, st = P.style;
   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
@@ -409,6 +429,11 @@ export function buildPremises() {
     const props = scene.children.filter((o) => !propStart.has(o) && !o.isLight);
     useShedModels(shell, props, right, hd, P.folded, left);
   }
+
+  // På väggen intill fältdörren, utanför skalet som Blender-modellen kan ersätta.
+  deedSign = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.24));
+  deedSign.name = 'Shed deed plaque'; deedSign.position.set(dx - 1.65, 1.63, hd - 0.07);
+  deedSign.rotation.y = Math.PI; scene.add(deedSign); updateShedDeedSign();
 
   // Huvudskylten i Plan B delar butikshyllans gräddvita emalj och olivgröna text.
   const shopSign = Boolean(P.shopDivider);

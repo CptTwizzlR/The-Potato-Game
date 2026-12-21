@@ -30,7 +30,7 @@ import { customersWaiting } from './customers.js';
 import { QUALITY, BUYERS, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT, SPICE_JAR, SPICE_RACKS, ANNEX, PRODUCTS } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { rawIndex, indexMove, indexHistory, indexName, flavorKey, rawSellMult, arrow, INDEX_KEYS } from './rawindex.js';
-import { EVENTS } from './config.js';
+import { EVENTS, SHED_DEED } from './config.js';
 import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
 import { orderBuyerOpen, wholesaleOpen } from './sales.js';
 
@@ -70,7 +70,7 @@ export function closePanel() {
   $('panel').style.display = 'none';
 }
 
-const CAT = { export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment', fines: 'Contract penalties', licences: 'Licences' };
+const CAT = { shedDeed: 'Shed repayment', export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment', fines: 'Contract penalties', licences: 'Licences' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
@@ -348,10 +348,33 @@ function tabNews() {
   return h;
 }
 
+const nextChipMilestone = () => SHED_DEED.milestones.find(n => n > G.chipPotatoes);
+function shedGoalsHTML() {
+  const d = G.shedDeed, next = nextChipMilestone();
+  const blocked = !!starterShopStep(), paid = d ? d.total - d.remaining : 0;
+  const payment = (n, full = false) => `<button data-a="paydeed" data-v="${n}" data-t="${full ? 'full' : 'part'}"
+    ${blocked || G.money < n ? 'disabled' : ''}>${full ? 'Pay balance' : 'Pay'} ${money(n)}</button>`;
+  return `<div class="pcSplit"><section class="pcWell"><h3>Shed deed</h3>${!d
+    ? `<p>You started before this goal was added. Try a ${money(SHED_DEED.total)} balance, with no interest or due date.</p><button data-a="startdeed">Try the shed goal</button>`
+    : `<p class="pcLine"><b>${d.remaining ? 'Remaining balance' : 'Paid in full'}</b>${countTag(money(d.remaining))}</p>
+      <progress style="width:100%;accent-color:#65723e" aria-label="Shed balance paid" value="${paid}" max="${d.total}"></progress>
+      <p class="dim">${d.remaining ? `${money(paid)} of ${money(d.total)} paid · No interest or due date.` : 'The shed is yours. Keep building at your own pace.'}</p>
+      ${d.remaining ? (blocked ? '<p class="dim">Finish the starter goals before making a payment.</p>'
+        : SHED_DEED.payments.filter(n => n < d.remaining).map(n => payment(n)).join(' ') + ' ' + payment(d.remaining, true)) : ''}`}
+    </section><section class="pcWell"><h3>Potato milestones</h3>
+      <p class="pcLine"><b>Potatoes turned into chips</b>${countTag(fmt(G.chipPotatoes))}</p>
+      ${next ? `<progress style="width:100%;accent-color:#65723e" aria-label="Potato milestone progress" value="${G.chipPotatoes}" max="${next}"></progress><p>Next milestone: ${fmt(next)} potatoes</p>`
+        : '<p class="ok">All potato milestones reached.</p>'}
+      <p class="dim">Each potato counts once when it comes out of the fryer, by hand or machine. Milestones are separate from the debt.</p>
+      <p>${G.chipPotatoes >= SHED_DEED.milestones[0] ? 'The first milestone makes Deep frying available to research.' : `The first ${SHED_DEED.milestones[0]} potatoes can reveal a Frying research project.`}</p>
+      <button data-a="chipresearch">View Frying research</button>
+    </section></div>`;
+}
+
 function tabFin() {
   const bills = dailyBills(), billSum = Object.values(bills).reduce((a, b) => a + b, 0);
   const t = G.today, res = t.income - sumOut(t);
-  let h = intro('Money in and out. Bills are paid automatically when the day ends.');
+  let h = shedGoalsHTML() + intro('Money in and out. Bills are paid automatically when the day ends.');
   h += `<div class="kpis"><div><small>Money now</small><b>${money(G.money)}</b></div><div><small>Tonight's bills</small><b class="neg">−${money(billSum)}</b></div><div><small>After the bills</small><b class="${G.money - billSum < 0 ? 'neg' : 'ok'}">${money(G.money - billSum)}</b></div><div><small>Today so far</small><b class="${res - billSum < 0 ? 'neg' : 'ok'}">${money(res - billSum)}</b></div></div>`;
   if (G.days.length) h += `<h3>Result per day</h3>${dayBars()}`;
   h += `<h3>Today (day ${t.day})</h3><table class="fin"><tr><td>Income</td><td>${money(t.income)}</td></tr>` +
@@ -852,7 +875,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? carried() : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? carried() : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -975,6 +998,9 @@ export function initUI() {
     }
     if (a === 'extensionresearch') { pcTab = 'research'; researchGo('premises'); researchCloseDetails(); researchClick(SHED_EXPANSION.research); }
     if (a === 'farmresearch') { pcTab = 'research'; researchGo('farm'); researchCloseDetails(); researchClick(b.dataset.t); }
+    if (a === 'startdeed') act('startShedDeed');
+    if (a === 'paydeed') act('payShedDeed', { amount: v, full: b.dataset.t === 'full' });
+    if (a === 'chipresearch') { pcTab = 'research'; researchGo('fry'); researchCloseDetails(); researchClick('kettle'); }
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
@@ -1638,6 +1664,10 @@ export function updateHUD(dt) {
   $('hQ').textContent = G.qs.length ? `${recentPct()} % · grade ${gradeOf(recentPct())}` : '–'; // Next 19
   const [a, b] = goal();
   $('gTitle').textContent = a; $('gTxt').textContent = b;
+  const deed = G.shedDeed;
+  const longGoal = deed ? (deed.remaining ? `Shed debt: ${money(deed.remaining)}` : 'Shed paid in full') : '';
+  const count = G.chipPotatoes ? `${fmt(G.chipPotatoes)} potatoes processed` : '';
+  $('gLong').textContent = [longGoal, count].filter(Boolean).join(' · ');
   const broken = [];
   for (const l of lines) if (l) for (const s of l.st) if (s.broken) broken.push(`<div>Stopped: ${s.d.name}, line ${l.i + 1} · broken ${PARTS[s.part].n.toLowerCase()}${partsInStock(s.part) ? '' : ' (none in storage)'}</div>`);
   if (G.money < 0) broken.unshift(`<div>Cash is negative. Rent and bills keep coming every day.</div>`);

@@ -30,7 +30,7 @@ import { customersWaiting } from './customers.js';
 import { QUALITY, BUYERS, SEASON, BACKPACKS, TOOLS, CRANK, INSPECT, SPICE_JAR, SPICE_RACKS, ANNEX, PRODUCTS } from './config.js';
 import { seasonOf, weather, canPlant, forecastDays, potatoSeason, demandSeason, badHarvest, yearOf } from './season.js';
 import { rawIndex, indexMove, indexHistory, indexName, flavorKey, rawSellMult, arrow, INDEX_KEYS } from './rawindex.js';
-import { EVENTS, SHED_DEED } from './config.js';
+import { EVENTS, SHED_DEED, loanMoney } from './config.js';
 import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
 import { orderBuyerOpen, wholesaleOpen } from './sales.js';
 
@@ -352,15 +352,16 @@ const nextChipMilestone = () => SHED_DEED.milestones.find(n => n > G.chipPotatoe
 function shedGoalsHTML() {
   const d = G.shedDeed, next = nextChipMilestone();
   const blocked = !!starterShopStep(), paid = d ? d.total - d.remaining : 0;
+  const installments = SHED_DEED.payments.filter((n, i) => n < (d?.remaining ?? 0) && (i < 2 || n <= G.money));
   const payment = (n, full = false) => `<button data-a="paydeed" data-v="${n}" data-t="${full ? 'full' : 'part'}"
-    ${blocked || G.money < n ? 'disabled' : ''}>${full ? 'Pay balance' : 'Pay'} ${money(n)}</button>`;
-  return `<div class="pcSplit"><section class="pcWell"><h3>Inherited bank loan</h3><p class="dim">A distant relative left you the shed. With the keys came an old loan statement from Bramble County Bank.</p>${!d
-    ? `<p>This save predates the loan. If you want to try it, start with a ${money(SHED_DEED.total)} balance. No interest or due date.</p><button data-a="startdeed">Try the inherited loan</button>`
-    : `<p class="pcLine"><b>${d.remaining ? 'Remaining balance' : 'Paid in full'}</b>${countTag(money(d.remaining))}</p>
+    ${blocked || G.money < n ? 'disabled' : ''}>${full ? 'Pay balance' : 'Pay'} ${loanMoney(n)}</button>`;
+  return `<div class="pcSplit"><section class="pcWell"><small class="dim">MAIN GOAL</small><h3>Pay off the inherited bank loan</h3><p class="dim">A distant relative left you the shed. With the keys came an old loan statement from Bramble County Bank.</p>${!d
+    ? `<p>This save predates the loan. If you want to try it, start with a ${loanMoney(SHED_DEED.total)} balance. No interest or due date.</p><button data-a="startdeed">Start the main goal</button>`
+    : `<p class="pcLine"><b>${d.remaining ? 'Remaining balance' : 'Paid in full'}</b>${countTag(loanMoney(d.remaining))}</p>
       <progress style="width:100%;accent-color:#65723e" aria-label="Shed balance paid" value="${paid}" max="${d.total}"></progress>
-      <p class="dim">${d.remaining ? `${money(paid)} of ${money(d.total)} paid · No interest or due date.` : 'The bank has closed the loan. Keep building at your own pace.'}</p>
+      <p class="dim">${d.remaining ? `${loanMoney(paid)} of ${loanMoney(d.total)} paid · No interest or due date.` : 'The bank has closed the loan. Keep building at your own pace.'}</p>
       ${d.remaining ? (blocked ? '<p class="dim">Finish the starter goals before making a payment.</p>'
-        : SHED_DEED.payments.filter(n => n < d.remaining).map(n => payment(n)).join(' ') + ' ' + payment(d.remaining, true)) : ''}`}
+        : installments.map(n => payment(n)).join(' ') + ' ' + payment(d.remaining, true)) : ''}`}
     </section><section class="pcWell"><h3>Potato milestones</h3>
       <p class="pcLine"><b>Potatoes turned into chips</b>${countTag(fmt(G.chipPotatoes))}</p>
       ${next ? `<progress style="width:100%;accent-color:#65723e" aria-label="Potato milestone progress" value="${G.chipPotatoes}" max="${next}"></progress><p>Next milestone: ${fmt(next)} potatoes</p>`
@@ -1665,9 +1666,8 @@ export function updateHUD(dt) {
   const [a, b] = goal();
   $('gTitle').textContent = a; $('gTxt').textContent = b;
   const deed = G.shedDeed;
-  const longGoal = deed ? (deed.remaining ? `Bank loan: ${money(deed.remaining)}` : 'Bank loan paid in full') : '';
-  const count = G.chipPotatoes ? `${fmt(G.chipPotatoes)} potatoes processed` : '';
-  $('gLong').textContent = [longGoal, count].filter(Boolean).join(' · ');
+  $('gLong').textContent = deed ? (deed.remaining ? `Main goal · Pay off ${loanMoney(deed.remaining)}` : 'Main goal complete · Paid in full')
+    : 'Main goal · Start the bank loan in Finances';
   const broken = [];
   for (const l of lines) if (l) for (const s of l.st) if (s.broken) broken.push(`<div>Stopped: ${s.d.name}, line ${l.i + 1} · broken ${PARTS[s.part].n.toLowerCase()}${partsInStock(s.part) ? '' : ' (none in storage)'}</div>`);
   if (G.money < 0) broken.unshift(`<div>Cash is negative. Rent and bills keep coming every day.</div>`);

@@ -106,6 +106,12 @@ function load() {
       if (!s.shopSales) s.shopSales = emptyShopSales();
       // Befintliga fabriker får välja att testa avbetalningen. Tidigare produktion uppskattas inte.
       s.shedDeed ??= null;
+      // Behåll inbetalda dollar när testlånet byter storlek, även om den lilla piloten var slutbetald.
+      const deed = s.shedDeed;
+      if (deed && deed.total < SHED_DEED.total) {
+        const paid = Math.max(0, Math.min(deed.total, deed.total - deed.remaining));
+        s.shedDeed = { total: SHED_DEED.total, remaining: SHED_DEED.total - paid };
+      }
       s.chipPotatoes = Number.isSafeInteger(s.chipPotatoes) && s.chipPotatoes >= 0 ? s.chipPotatoes : 0;
       // Före livstidsräknaren känner vi bara dagens säkra butiksköp.
       if (s.shopBagsSold === undefined) s.shopBagsSold = Object.entries(s.shopSales.recipes || {})

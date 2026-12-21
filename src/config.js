@@ -1,7 +1,8 @@
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
 // Provbalans i Plan B. Avbetalningen är räntefri och har ingen förfallodag.
-export const SHED_DEED = { total: 500, payments: [25, 100], milestones: [100, 500, 1000] };
+export const SHED_DEED = { total: 10_000_000, payments: [25, 100, 1_000, 10_000, 100_000, 1_000_000], milestones: [100, 500, 1000] };
+export const loanMoney = (n) => `$${n.toLocaleString('en-US')}`;
 
 // Kryddor. v = värdefaktor på påspriset.
 export const FLAVORS = [

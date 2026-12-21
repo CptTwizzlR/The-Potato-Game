@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { scene, rnd, M } from './engine.js';
 import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
-import { SHED_DEED } from './config.js';
+import { SHED_DEED, loanMoney } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
@@ -2145,12 +2145,12 @@ export function act(type, a = {}) {
       if (!deed || deed.remaining <= 0 || starterShopStep()) return;
       if (!a.full && !SHED_DEED.payments.includes(a.amount)) return;
       const payment = a.full ? deed.remaining : Math.min(a.amount, deed.remaining);
-      if (G.money < payment) return toast(`You need ${money(payment)} in cash.`);
+      if (G.money < payment) return toast(`You need ${loanMoney(payment)} in cash.`);
       spend('shedDeed', payment);
       deed.remaining -= payment;
       updateShedDeedSign();
-      toast(deed.remaining ? `Paid ${money(payment)} to the bank. ${money(deed.remaining)} left.`
-        : 'The bank loan is paid in full! Look for the new sign by the door.');
+      toast(deed.remaining ? `Paid ${loanMoney(payment)} to the bank. ${loanMoney(deed.remaining)} left.`
+        : 'Main goal complete: the bank loan is paid in full! You can keep running your factory.');
       save(); break;
     }
     case 'work': work(s, a.dt); break;

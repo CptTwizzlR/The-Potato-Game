@@ -2149,8 +2149,8 @@ export function act(type, a = {}) {
       spend('shedDeed', payment);
       deed.remaining -= payment;
       updateShedDeedSign();
-      toast(deed.remaining ? `Paid ${money(payment)} towards the shed. ${money(deed.remaining)} left.`
-        : 'Paid in full! The shed is yours. Look for the new sign by the door.');
+      toast(deed.remaining ? `Paid ${money(payment)} to the bank. ${money(deed.remaining)} left.`
+        : 'The bank loan is paid in full! Look for the new sign by the door.');
       save(); break;
     }
     case 'work': work(s, a.dt); break;

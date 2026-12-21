@@ -70,7 +70,7 @@ export function closePanel() {
   $('panel').style.display = 'none';
 }
 
-const CAT = { shedDeed: 'Shed repayment', export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment', fines: 'Contract penalties', licences: 'Licences' };
+const CAT = { shedDeed: 'Bank loan repayment', export: 'Export', wages: 'Wages', potatoes: 'Potatoes', machines: 'Machines', building: 'Building', rent: 'Rent', electricity: 'Electricity', water: 'Water', upkeep: 'Machine upkeep', recipes: 'Recipes', research: 'Research', supplies: 'Seasoning and oil', parts: 'Spare parts', equipment: 'Equipment', fines: 'Contract penalties', licences: 'Licences' };
 const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 
 // Kontorsdatorn: all management sker här, flik för flik.
@@ -354,11 +354,11 @@ function shedGoalsHTML() {
   const blocked = !!starterShopStep(), paid = d ? d.total - d.remaining : 0;
   const payment = (n, full = false) => `<button data-a="paydeed" data-v="${n}" data-t="${full ? 'full' : 'part'}"
     ${blocked || G.money < n ? 'disabled' : ''}>${full ? 'Pay balance' : 'Pay'} ${money(n)}</button>`;
-  return `<div class="pcSplit"><section class="pcWell"><h3>Shed deed</h3>${!d
-    ? `<p>You started before this goal was added. Try a ${money(SHED_DEED.total)} balance, with no interest or due date.</p><button data-a="startdeed">Try the shed goal</button>`
+  return `<div class="pcSplit"><section class="pcWell"><h3>Inherited bank loan</h3><p class="dim">A distant relative left you the shed. With the keys came an old loan statement from Bramble County Bank.</p>${!d
+    ? `<p>This save predates the loan. If you want to try it, start with a ${money(SHED_DEED.total)} balance. No interest or due date.</p><button data-a="startdeed">Try the inherited loan</button>`
     : `<p class="pcLine"><b>${d.remaining ? 'Remaining balance' : 'Paid in full'}</b>${countTag(money(d.remaining))}</p>
       <progress style="width:100%;accent-color:#65723e" aria-label="Shed balance paid" value="${paid}" max="${d.total}"></progress>
-      <p class="dim">${d.remaining ? `${money(paid)} of ${money(d.total)} paid · No interest or due date.` : 'The shed is yours. Keep building at your own pace.'}</p>
+      <p class="dim">${d.remaining ? `${money(paid)} of ${money(d.total)} paid · No interest or due date.` : 'The bank has closed the loan. Keep building at your own pace.'}</p>
       ${d.remaining ? (blocked ? '<p class="dim">Finish the starter goals before making a payment.</p>'
         : SHED_DEED.payments.filter(n => n < d.remaining).map(n => payment(n)).join(' ') + ' ' + payment(d.remaining, true)) : ''}`}
     </section><section class="pcWell"><h3>Potato milestones</h3>
@@ -1665,7 +1665,7 @@ export function updateHUD(dt) {
   const [a, b] = goal();
   $('gTitle').textContent = a; $('gTxt').textContent = b;
   const deed = G.shedDeed;
-  const longGoal = deed ? (deed.remaining ? `Shed debt: ${money(deed.remaining)}` : 'Shed paid in full') : '';
+  const longGoal = deed ? (deed.remaining ? `Bank loan: ${money(deed.remaining)}` : 'Bank loan paid in full') : '';
   const count = G.chipPotatoes ? `${fmt(G.chipPotatoes)} potatoes processed` : '';
   $('gLong').textContent = [longGoal, count].filter(Boolean).join(' · ');
   const broken = [];

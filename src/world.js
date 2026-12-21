@@ -150,23 +150,21 @@ function entranceSigns(group, text, width, x, y, innerZ, outerZ, front, color) {
 }
 
 let deedSign;
-const deedSignMaterial = (paid) => new THREE.MeshBasicMaterial({ map: ctex(512, 120, (c, w, h) => {
+const deedSignMaterial = () => new THREE.MeshBasicMaterial({ map: ctex(512, 120, (c, w, h) => {
   c.fillStyle = '#f5ebce'; c.fillRect(0, 0, w, h);
   c.strokeStyle = '#4a533d'; c.lineWidth = 5;
   c.beginPath(); c.roundRect(8, 8, w - 16, h - 16, 11); c.stroke();
   c.fillStyle = '#374330'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.font = '700 19px Georgia,serif'; c.fillText('THE POTATO SHED', w / 2, 34);
-  c.font = '700 44px Georgia,serif'; c.fillText(paid ? 'PAID IN FULL' : 'ON INSTALLMENTS', w / 2, 78, w - 52);
+  c.font = '700 44px Georgia,serif'; c.fillText('PAID IN FULL', w / 2, 78, w - 52);
 }) });
 export function updateShedDeedSign() {
   if (!deedSign) return;
-  deedSign.visible = !!G.shedDeed;
-  const paid = G.shedDeed?.remaining === 0;
-  if (deedSign.userData.paid === paid) return;
-  const material = deedSign.material;
-  deedSign.material = deedSignMaterial(paid);
-  deedSign.userData.paid = paid;
-  material.map?.dispose(); material.dispose();
+  deedSign.visible = G.shedDeed?.remaining === 0;
+  if (deedSign.visible && !deedSign.material.map) {
+    deedSign.material.dispose();
+    deedSign.material = deedSignMaterial();
+  }
 }
 
 export function buildPremises() {

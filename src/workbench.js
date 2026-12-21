@@ -67,13 +67,31 @@ export function createSteelTray(p,t,base=TOP) {
     box(w-.05,.008,.012,rail,0,.022,(j-5.5)*(d-.065)/11,g);
 }
 
+// Limträ och olivgrönt underrede. Ådringen delas av alla arbetsbänkar.
+const oak = M(0xffffff,{roughness:.72,metalness:0,map:ctex(512,256,c=>{
+  for(let i=0;i<8;i++){
+    c.fillStyle=['#cd9257','#daab70','#d49d60'][i%3];
+    c.fillRect(0,i*32,512,32);
+    c.fillStyle='#af7844'; c.fillRect(0,i*32,512,1);
+    for(let k=1;k<7;k++){
+      c.strokeStyle='rgba(99,51,13,.13)'; c.beginPath();
+      for(let x=0;x<=512;x+=8)c.lineTo(x,i*32+k*4+Math.sin(x*.027+i+k*.25)*1.6);
+      c.stroke();
+    }
+  }
+})});
+const enamel = M(0x536539,{roughness:.5,metalness:.25});
 export function workBench(s,p) {
   const {x,z,w,d,trays,front}=benchLayout(s);
-  box(w,.092,d,mat.wood,x,TOP-.046,z,p);
-  box(w-.04,.065,d-.044,mat.wood,x,TOP-.1245,z,p);
+  box(w,.092,d,oak,x,TOP-.046,z,p);
+  box(w-.04,.065,d-.044,enamel,x,TOP-.1245,z,p);
+  for (const i of [-1,1]) {
+    box(.065,.075,d-.16,enamel,x+i*(w/2-.09),.24,z,p);
+  }
+  box(w-.18,.075,.065,enamel,x,.24,z-d/2+.09,p);
   for (const i of [-1,1]) for (const j of [-1,1]) {
     const a=x+i*(w/2-.09), b=z+j*(d/2-.09);
-    box(.083,.78,.083,mat.wood,a,.438,b,p);
+    box(.083,.78,.083,enamel,a,.438,b,p);
     box(.092,.048,.092,rail,a,.024,b,p);
   }
   for (const t of trays) {

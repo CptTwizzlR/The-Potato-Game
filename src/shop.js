@@ -138,7 +138,7 @@ function displayShelf(g, S) {
       box(.106, .09, .106, trim, px, .055, pz, bay);
     }
     for (const y of ys) box(.045, .12, d - .07, olive, px, y + .02, z, bay);
-    box(.062, .27, .08, olive, x + .59 * sx, top + .14, z, bay);
+    box(.062, .14, .029, olive, x + .59 * sx, top + .037, z, bay);
   }
   box(w, .068, d, displayFinish, x, top - .015, z, bay);
   for (const y of ys) {

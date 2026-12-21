@@ -27,13 +27,32 @@ const FONT = '"Barlow Condensed",sans-serif';
 // Plankor: ljusa och mörka brädor med fogar.
 export function planks(w, h, base, n, vertical) {
   return ctex(w, h, (g) => {
-    const tones = ['#8a5a32', '#9a6a3c', '#7c5030', '#a37445', '#865833'];
+    // Rita längs fiberriktningen. Samma bräda får samma ådring efter omladdning.
+    if (vertical) g.transform(0, 1, 1, 0, 0, 0);
+    const length = vertical ? h : w, step = (vertical ? w : h) / n;
+    const tones = ['#ad7044', '#ba8051', '#9c6039', '#b57949', '#a96b40'];
+    g.fillStyle = '#653d25';
+    g.fillRect(0, 0, length, step * n);
     for (let i = 0; i < n; i++) {
+      const y = i * step;
       g.fillStyle = tones[(i * 7 + base) % tones.length];
-      if (vertical) g.fillRect((i * w) / n, 0, w / n - 2, h); else g.fillRect(0, (i * h) / n, w, h / n - 2);
+      g.fillRect(0, y, length, step - 1.6);
+      g.fillStyle = 'rgba(255,215,155,.34)';
+      g.fillRect(0, y, length, 1.5);
+      const knot = length * (.18 + ((i * 37 + base * 11) % 65) / 100);
+      for (let k = 1; k < 10; k++) {
+        g.strokeStyle = k % 3 ? 'rgba(70,32,12,.13)' : 'rgba(255,227,169,.19)';
+        g.beginPath();
+        for (let x = 0; x <= length; x += 2) {
+          const bend = Math.exp(-(((x - knot) / 36) ** 2));
+          const ripple = Math.sin(x / length * Math.PI * 4 + i + k * .4);
+          g.lineTo(x, y + step * (k / 11 + .022 * ripple + .085 * bend * Math.sin((k - 5) * .75)));
+        }
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(81,39,18,.27)';
+      g.beginPath(); g.ellipse(knot, y + step * .46, 9, 2.6, 0, 0, Math.PI * 2); g.fill();
     }
-    g.fillStyle = 'rgba(0,0,0,.18)';
-    for (let i = 0; i < 30; i++) g.fillRect(Math.random() * w, Math.random() * h, 3, 1);
   });
 }
 
@@ -135,14 +154,14 @@ export function buildPremises() {
   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
 
   // golv: plankor i skjulet, betong i verkstaden och hallen
-  const ft = st === 'wood' ? planks(256, 256, 1, 8, false) : concrete(256, 256, st === 'factory');
+  const ft = st === 'wood' ? planks(512, 512, 1, 8, false) : concrete(256, 256, st === 'factory');
   ft.wrapS = ft.wrapT = THREE.RepeatWrapping; ft.repeat.set(P.w / 4, P.d / 4);
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.d), M(0xffffff, { map: ft, roughness: 0.95 }));
   fl.position.x = cx; fl.name = 'Workshop floor';
   fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
 
   // väggar: stående bräder, plåt eller paneler
-  const wt = st === 'wood' ? planks(256, 256, 3, 10, true) : st === 'metal' ? sheet(256, 256, '#5d7184', 16) : sheet(256, 256, '#c9ccc8', 4);
+  const wt = st === 'wood' ? planks(512, 512, 3, 10, true) : st === 'metal' ? sheet(256, 256, '#5d7184', 16) : sheet(256, 256, '#c9ccc8', 4);
   wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(P.w / 5, 1);
   const wm = M(0xffffff, { map: wt, roughness: 0.95 });
   const wt2 = wt.clone(); wt2.needsUpdate = true; wt2.repeat.set(P.d / 5, 1);
@@ -262,8 +281,8 @@ export function buildPremises() {
   const tubeM = M(0xffffff, { emissive: 0xeef4ff, emissiveIntensity: 1.6 });
   // skjulet: dämpat dagsljus, varma glödlampor med skärm över varje station och en över gången
   if (st === 'wood') {
-    lights.set({ hemi: 0.1, sun: 0.15, exp: 1.05 }); // mest glödlampor, dagsljus och miljöljus inne
-    const shade = M(0x2f3a2a, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
+    lights.set({ hemi: 0.27, sun: 0.21, exp: 1.09 }); // mest glödlampor, dagsljus och miljöljus inne
+    const shade = M(0x59683c, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
     const spots = STATION_X.map((x, k) => {
       const [wx, , wz] = k === 6 && P.salesWall
         ? shopPoint({ z: P.lineZ[0] }, 0, 0, 1.3)
@@ -278,14 +297,14 @@ export function buildPremises() {
       const sh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.26, 16, 1, true), shade); sh.position.set(x, y, lz); scene.add(sh);
       mesh(new THREE.SphereGeometry(0.09, 10, 8), bulbM, x, y - 0.12, lz).castShadow = false;
       // varm ljuskägla under skärmen med mjuka skuggor, plus lite spill uppåt mot taket
-      const sl = new THREE.SpotLight(0xffcf96, 2.2, 11, 1.15, 0.75, 2);
+      const sl = new THREE.SpotLight(0xffdeac, 2.05, 11, 1.15, 0.75, 2);
       sl.position.set(x, y - 0.2, lz); sl.target.position.set(x, 0, lz); scene.add(sl, sl.target);
       // Prestanda (Otto: spelet laggade): lamporna kastar inte egna skuggor och har inget extra punktljus.
       // Tidigare blev det 15 skuggkartor och 26 ljus som varje pixel räknade på. Miljöljuset fyller ut i stället.
     }
     // svalt dagsljus som faller in snett genom fönstren i bakväggen och ritar ljusfläckar på golvet
     for (let x = left + 6; x < right - 3; x += 9) {
-      const w = new THREE.SpotLight(0xcfe0ff, 1.6, 22, 0.32, 0.6, 1);
+      const w = new THREE.SpotLight(0xfff1d6, 2.1, 22, 0.32, 0.6, 1);
       w.position.set(x - 2, 7.5, -hd - 7); w.target.position.set(x + 0.5, 0, 0.6); scene.add(w, w.target);
       w.castShadow = true; w.shadow.mapSize.set(512, 512); w.shadow.bias = -0.002; w.shadow.radius = 3;
       Object.assign(w.shadow.camera, { near: 4, far: 24 });
@@ -491,13 +510,16 @@ export function setBelt(line) {
 export function drawSign(s) {
   const d = s.d, t = s.data.tier;
   const tx = ctex(512, 160, (c, w, h) => {
-    c.fillStyle = '#1c1e21'; c.fillRect(0, 0, w, h);
-    c.fillStyle = '#f6c418'; c.fillRect(0, 0, 110, h);
-    c.fillStyle = '#1c1e21'; c.font = `700 100px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(s.k + 1, 55, h / 2 + 4);
-    c.textAlign = 'left'; c.fillStyle = '#f3f1ea'; c.font = `700 64px ${FONT}`; c.fillText(d.name.toUpperCase(), 130, 58);
-    c.fillStyle = t ? '#43d17a' : '#b9b6ac'; c.font = '600 34px Barlow,sans-serif';
-    c.fillText(t ? TIERS[t].n + ' · level ' + (s.data.lvl + 1) : 'Manual', 132, 122);
+    c.fillStyle = '#59371f'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#ffefce'; c.fillRect(5, 5, w - 10, h - 10);
+    c.fillStyle = '#62733d'; c.fillRect(10, 10, 103, h - 20);
+    c.fillStyle = '#fff6dc'; c.font = '900 85px Trebuchet MS,sans-serif';
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(s.k + 1, 61, 83);
+    c.textAlign = 'left'; c.fillStyle = '#422b1b';
+    c.font = '900 56px Trebuchet MS,sans-serif'; c.fillText(d.name, 133, 57, 356);
+    c.fillStyle = t ? '#51622c' : '#795233'; c.font = 'bold 33px Trebuchet MS,sans-serif';
+    c.fillText(t ? TIERS[t].n + ' · level ' + (s.data.lvl + 1) : 'Manual', 135, 115, 350);
   });
   if (s.sign.material.map) s.sign.material.map.dispose();
   s.sign.material.map = tx;
@@ -580,6 +602,18 @@ export function placeStation(s, tier = s.data.tier) {
   }
 }
 
+// En gemensam mjuk kontaktskugga följer bänken vid ombyggnad.
+const benchShade = new THREE.MeshBasicMaterial({
+  transparent: true, depthWrite: false, toneMapped: false,
+  map: ctex(128, 128, c => {
+    const grad = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grad.addColorStop(0, 'rgba(48,22,6,.58)');
+    grad.addColorStop(.58, 'rgba(48,22,6,.35)');
+    grad.addColorStop(1, 'rgba(48,22,6,0)');
+    c.fillStyle = grad; c.fillRect(0, 0, 128, 128);
+  })
+});
+const shadePlane = new THREE.PlaneGeometry(3.6, 2.45);
 function makeStation(line, k) {
   const d = stationDef(line.i, k), x = STATION_X[k]; // Next 26: namn och steg efter linjens produkt
   const g = new THREE.Group(); g.position.x = x; line.g.add(g);
@@ -593,8 +627,15 @@ function makeStation(line, k) {
     inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
   placeStation(s);
+  if (PLACE.style === 'wood' && k < 6) {
+    const shade = new THREE.Mesh(shadePlane, benchShade);
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.y = .008;
+    shade.raycast = () => {};
+    g.add(shade);
+  }
   const compactSales = k === 6 && !!PLACE.shopDivider;
-  s.sign = new THREE.Mesh(new THREE.PlaneGeometry(compactSales ? 1.16 : 2.8, compactSales ? 0.34 : 0.87), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  s.sign = new THREE.Mesh(new THREE.PlaneGeometry(compactSales ? 1.16 : 2.8, compactSales ? 0.34 : 0.87), new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide }));
   // i det trånga skjulet sitter skylten på bakväggen så att den inte skymmer kameran
   if (PLACE.folded) s.sign.position.set(0, 2.62, 0.40);
   else if (PLACE.loadingBay) s.sign.position.set(0, 3.35, -1.38); else s.sign.position.set(0, 4.1, 1.75);

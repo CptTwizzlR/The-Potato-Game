@@ -109,16 +109,93 @@ function useRegisterModel(line, reg, screen, saleTex) {
   }).catch((e) => console.warn('register.glb kunde inte laddas, behåller den procedurella kassaapparaten', e));
 }
 
-// Chipshyllan bredvid disken: öppen mot kunderna, ryggen mot spelaren (som ställer in påsar med Q).
+// En öppen lanthandelshylla: riktiga lagervaror ska synas från både kassan och kundgången.
+let displayFinish;
+function displayShelf(g, S) {
+  const { dx: x, dz: z, w, d, ys, top } = S;
+  const bay = new THREE.Group(); bay.name = 'Open chips display'; g.add(bay);
+  const olive = M(0x485240, { roughness: 0.83 });
+  const trim = M(0x68735b, { roughness: 0.76 });
+  const pin = M(0xc9a768, { metalness: 0.48, roughness: 0.55 });
+  const enamel = M(0xf5ebce, { roughness: 0.56 });
+  if (!displayFinish) {
+    const map = ctex(256, 64, (c, tw, th) => {
+      c.fillStyle = '#b9804c'; c.fillRect(0, 0, tw, th);
+      for (let i = 0; i < 61; i++) {
+        const y = (i * 23) % 64;
+        c.strokeStyle = i % 4 === 0 ? '#ffe0a541' : '#61402324';
+        c.beginPath(); c.moveTo(0, y);
+        c.bezierCurveTo(68, y + Math.sin(i) * 5, 147, y + Math.cos(i * 2) * 7, tw, y); c.stroke();
+      }
+    });
+    displayFinish = M(0xffffff, { map, roughness: 0.78 });
+  }
+  for (const sx of [-1, 1]) {
+    const px = x + sx * (w / 2 - .045);
+    for (const sz of [-1, 1]) {
+      const pz = z + sz * (d / 2 - .045);
+      box(.09, top, .09, olive, px, top / 2, pz, bay);
+      box(.106, .09, .106, trim, px, .055, pz, bay);
+    }
+    for (const y of ys) box(.045, .12, d - .07, olive, px, y + .02, z, bay);
+    box(.062, .27, .08, olive, x + .59 * sx, top + .14, z, bay);
+  }
+  box(w, .068, d, displayFinish, x, top - .015, z, bay);
+  for (const y of ys) {
+    box(w - .08, .04, d - .035, displayFinish, x, y, z, bay);
+    for (const sz of [-1, 1]) {
+      const pz = z + sz * (d / 2 - .014);
+      box(w - .10, .061, .031, olive, x, y + .025, pz, bay);
+      box(w - .10, .009, .032, trim, x, y + .056, pz, bay);
+      for (const sx of [-1, 1]) box(.018, .013, .013, pin, x + sx * (w / 2 - .14), y + .028, pz + sz * .014, bay);
+    }
+  }
+  // Den grunda påfyllningsytan är kvar där Q placerar påsarna.
+  const dropZ = z + d / 2 + .14, dropX = x + shopStockOffset(PLACE);
+  box(.8, .055, .31, displayFinish, dropX, 1.02, dropZ, bay);
+  for (const side of [-1, 1]) box(.06, 1, .06, olive, dropX + .32 * side, .5, dropZ + .09, bay);
+  const drop = new THREE.Mesh(new THREE.PlaneGeometry(.53, .10), new THREE.MeshBasicMaterial({
+    map: sign('STOCK BAGS', 512, 96, '#eee0bf', '#424b37'),
+  }));
+  drop.name = 'Stock Bags label';
+  drop.position.set(dropX, 1.05, dropZ + .065); drop.rotation.x = -Math.PI / 2; bay.add(drop);
+
+  // Dubbelsidig emaljskylt utan ryggskiva som döljer varorna.
+  const plaque = ctex(512, 128, (c, tw, th) => {
+    c.fillStyle = '#f5ebce'; c.fillRect(0, 0, tw, th);
+    c.strokeStyle = '#4a533d'; c.lineWidth = 4;
+    c.beginPath(); c.roundRect(9, 9, tw - 18, th - 18, 12); c.stroke();
+    c.fillStyle = '#69543a'; c.textAlign = 'center';
+    c.font = '700 17px Georgia,serif'; c.fillText('THE POTATO SHED', tw / 2, 37);
+    c.fillStyle = '#374330'; c.font = '700 42px Georgia,serif'; c.fillText('POTATO CHIPS', tw / 2, 94);
+  });
+  box(1.38, .34, .042, olive, x, top + .22, z, bay);
+  box(1.34, .301, .047, enamel, x, top + .22, z, bay);
+  const plaqueMat = new THREE.MeshBasicMaterial({ map: plaque });
+  for (const dir of [-1, 1]) {
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, .286), plaqueMat);
+    board.position.set(x, top + .22, z + dir * .024);
+    board.rotation.y = dir < 0 ? Math.PI : 0;
+    bay.add(board);
+  }
+}
+
+// Chipshyllan bredvid disken; mått, kollision och påfyllningssikte delas mellan utförandena.
 function shelf(line, g) {
   const S = SHOP.shelf, x = S.dx, z = S.dz;
+  if (PLACE.shopDivider) {
+    displayShelf(g, S);
+    const dropZ = z + S.d / 2 + 0.14, dropX = x + shopStockOffset(PLACE);
+    addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
+    addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
+    return;
+  }
   for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
   for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, S.top + 0.02, 0.06, dark, x + a * (S.w / 2 - 0.03), (S.top + 0.02) / 2, z + b * (S.d / 2 - 0.03), g);
   // Otto 2026-12-16: hyllan vänd mot kunderna. Ryggen (fyllningar) mot spelarens sida, kanter som håller påsarna mot kundsidan.
-  const backH = PLACE.shopDivider ? S.ys.at(-1) : S.top;
+  const backH = S.top;
   box(S.w, backH, 0.03, dark, x, backH / 2, z + S.d / 2 - 0.015, g);
   for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, backH - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, backH / 2, z + S.d / 2 + 0.005, g);
-  if (PLACE.shopDivider) box(S.w, 0.065, 0.035, varnish, x, backH + 0.058, z + S.d / 2 - 0.02, g);
   for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
   // Spelarens sida: en liten påfyllningsyta visar var de färdiga påsarna läggs in.
   const dropZ = z + S.d / 2 + 0.14, dropX = x + shopStockOffset(PLACE);
@@ -128,14 +205,7 @@ function shelf(line, g) {
     map: sign('STOCK BAGS', 512, 96, '#315e4c', '#f3e3b5'),
   }));
   drop.name = 'Stock Bags label';
-  if (PLACE.shopDivider) {
-    drop.rotation.x = -Math.PI / 2; drop.position.set(dropX, 1.05, dropZ + 0.065);
-  } else { drop.rotation.x = -0.54; drop.position.set(dropX, 1.035, dropZ + 0.152); }
-  g.add(drop);
-  if (PLACE.shopDivider) {
-    box(0.06, 1, 0.06, dark, dropX + 0.32, 0.5, dropZ + 0.09, g);
-    for (const side of [-1, 1]) box(0.05, 0.08, 0.05, dark, x + 0.56 * side, S.top + 0.04, z, g);
-  }
+  drop.rotation.x = -0.54; drop.position.set(dropX, 1.035, dropZ + 0.152); g.add(drop);
   // skylt på toppen, läsbar från båda håll
   const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
   for (const r of [0, Math.PI]) {

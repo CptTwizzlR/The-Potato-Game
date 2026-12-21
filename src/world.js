@@ -324,6 +324,60 @@ export function buildPremises() {
     for (const x of [dx - 1.04, dx + 1.04]) box(0.13, 3.08, 0.13, beam, x, 1.54, hd - 0.05);
     box(2.2, 0.14, 0.13, beam, dx, 3.05, hd - 0.05);
   }
+  // Två spröjsade fönster mellan skyltarna. Målad utsikt på den slutna bakväggen.
+  if (P.shopDivider && st === 'wood') {
+    const view = ctex(512,320,c => {
+      const sky = c.createLinearGradient(0,0,0,235);
+      sky.addColorStop(0,'#83c8ed'); sky.addColorStop(1,'#ffefbe');
+      c.fillStyle=sky; c.fillRect(0,0,512,320);
+      const oval=(x,y,w,h,color)=>{
+        c.fillStyle=color; c.beginPath(); c.ellipse(x,y,w,h,0,0,Math.PI*2); c.fill();
+      };
+      for (const x of [88,390]) {
+        oval(x,85,65,11,'#fff8df'); oval(x-16,76,23,17,'#fff8df');
+      }
+      oval(390,300,460,149,'#96b495');
+      oval(70,324,420,150,'#bfd075');
+      oval(400,374,480,148,'#e6bb53');
+      for (const x of [25,75,120,335,385,470]) {
+        const y=224+12*Math.sin(x);
+        c.fillStyle='#77532e'; c.fillRect(x-4,y-42,8,56);
+        oval(x,y-48,26,38,'#527c43'); oval(x-8,y-57,20,28,'#84a444');
+      }
+      for(let x=0;x<512;x+=56){
+        c.fillStyle='#f9edc9'; c.fillRect(x,263,7,45);
+      }
+      c.fillRect(0,275,512,6); c.fillRect(0,292,512,5);
+    });
+    const pane = new THREE.MeshBasicMaterial({map:view,toneMapped:false});
+    const frame = M(0x754421,{roughness:.8,metalness:0});
+    const clay = M(0xb85932), green = M(0x658442);
+    for(const x of [-2.25,1.55]) {
+      const z=-hd+.045;
+      mesh(new THREE.PlaneGeometry(1.48,.93),pane,x,1.99,z).castShadow=false;
+      for(const i of [-1,0,1]) box(i ? .085:.037,1,.08,frame,x+i*.74,1.99,z+.045);
+      for(const i of [-1,0,1]) box(1.56,i ? .076:.036,.08,frame,x,1.99+i*.465,z+.05);
+      box(1.7,.075,.29,mat.wood,x,1.49,z+.112);
+      const px=x+.51;
+      cyl(.102,.07,.155,clay,px,1.605,z+.14,scene,12);
+      for(let i=-1;i<=1;i++) {
+        const leaf=mesh(new THREE.SphereGeometry(1,8,5),green,px+i*.055,1.738,z+.14);
+        leaf.scale.set(.045,.109,.029); leaf.rotation.z=-i*.75;
+      }
+    }
+    // Kakel bakom fritösen och kryddskålen. En enda textur för båda stänkskydden.
+    const tile = M(0xffffff,{metalness:0,roughness:.45,map:ctex(384,128,c=>{
+      c.fillStyle='#b79873'; c.fillRect(0,0,384,128);
+      for(let y=0;y<4;y++) for(let i=-1;i<6;i++) {
+        c.fillStyle=['#f5e8cb','#eee0bd','#f9efd6'][(i+2*y+3)%3];
+        c.fillRect(64*i+(y%2)*32+1,32*y+1,62,30);
+      }
+    })});
+    for(const x of [-4.15,-.35]){
+      box(2.04,.68,.03,tile,x,1.26,-hd+.02);
+      box(2.08,.044,.058,frame,x,1.61,-hd+.03);
+    }
+  }
   // små fönster och en dörr
   const glass = M(0x9ec8e8, { emissive: 0x6a9cc4, emissiveIntensity: 0.7, roughness: 0.2 });
   for (let x = left + 6; x < right - 3; x += 9) if (!bay || x + 0.9 < bay[0] || x - 0.9 > bay[1]) {

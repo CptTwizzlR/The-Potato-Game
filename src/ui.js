@@ -1168,6 +1168,7 @@ export function fryingAimPrompt(s, part) {
   const title = stageNameOf(productOf(s.line.i), 2);
   if (part === 'in') {
     const count = s.pin.length, max = inCap(s);
+    if (!max) return 'No IN tray installed. Aim at the station instead.';
     const verb = count >= max ? 'IN tray is full' : fit ? '<b>Q</b> queue portions on the IN tray' : `Bring a ${title} to the IN tray`;
     return `${verb} <span class="dim">(${count}/${max})</span>`;
   }
@@ -1197,6 +1198,7 @@ function slicingPrompt(s, part) {
   const out = auto ? s.out.length : outCount(s);
   if (part === 'in') {
     const count = (auto ? s.inQ : s.pin).length, max = auto ? TRAY_CAP : inCap(s);
+    if (!max) return 'No IN tray installed. Aim at the station instead.';
     const verb = count >= max ? 'IN tray is full' : fit ? '<b>Q</b> put potatoes on the IN tray' : 'Bring peeled potatoes to the IN tray';
     return `${verb} <span class="dim">(${count}/${max})</span>`;
   }
@@ -1221,6 +1223,7 @@ function peelingPrompt(s, part) {
   const out = outCount(s), ready = peeledReady(s);
   if (part === 'in') {
     const count = s.pin.length, max = inCap(s);
+    if (!max) return 'No IN tray installed. Aim at the station instead.';
     const verb = count >= max ? 'IN tray is full' : fit ? '<b>Q</b> put potatoes on the IN tray' : 'Bring potatoes to the IN tray';
     return `${verb} <span class="dim">(${count}/${max})</span>`;
   }
@@ -1289,6 +1292,7 @@ export function checkingAimPrompt(s, part) {
     : 'OUT · Checked potatoes go here';
   if (part === 'in' || part === 'queue') {
     const n = part === 'queue' ? Math.min(raw, inMax - inN) : 1;
+    if (!inMax) return 'No IN tray installed. Aim at the scale instead.';
     const hint = inN >= inMax ? 'IN tray is full. Check potatoes at the scale.' : raw
       ? `<b>Q</b> load ${n} unchecked ${n === 1 ? 'potato' : 'potatoes'}` : 'IN · Bring unchecked potatoes from storage';
     return `${hint} <span class="dim">(${inN}/${inMax})</span>`;
@@ -1307,6 +1311,7 @@ export function baggingAimPrompt(s, part) {
     : 'OUT · Sealed bags go here';
   if (part === 'in') {
     const n = s.pin.length, max = inCap(s);
+    if (!max) return 'No IN tray installed. Aim at the packing station instead.';
     const hint = n >= max ? 'The IN tray is full' : fit ? `<b>Q</b> queue ${Math.min(fit, max - n)} ${Math.min(fit, max - n) === 1 ? 'portion' : 'portions'}` : 'IN · Bring seasoned chips';
     return `${hint} <span class="dim">(${n}/${max})</span>`;
   }
@@ -1576,11 +1581,42 @@ function renderSideHud() {
   const h = carry + news + deals + orders;
   if (h !== sideSig) { sideSig = h; $('side').innerHTML = h; }
 }
+// Följ etikettens faktiska höjd när väder eller uppdrag bryts över flera rader.
+const hudLayout = new ResizeObserver(() => {
+  const below = $('stats').getBoundingClientRect().bottom + 9;
+  $('rcol').style.setProperty('--hudBelow', below + 'px');
+  $('alerts').style.setProperty('--alertsTop', below + $('goal').offsetHeight + 8 + 'px');
+});
+hudLayout.observe($('stats'));
+hudLayout.observe($('goal'));
+
+function stationLabel(s) {
+  if (!s || session.look) return '';
+  if (s === 'office') return 'Office';
+  if (s.store) return 'Potato storage';
+  if (s.pack) return 'Packing table';
+  if (s.bagShelf) return 'Bag shelf';
+  if (s.spiceRack) return 'Seasoning shelf';
+  return s.d?.name || '';
+}
+
 export function updateHUD(dt) {
-  const pt = promptText() + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
+  const hint = promptText();
+  const label = hint && stationLabel(session.target);
+  const pt = (label ? '<span class="stationLabel">' + label + '</span>' : '') + hint + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
   if (pt !== lastPrompt) {
     lastPrompt = pt;
+    $('cross').classList.toggle('engaged', !!label);
     showPrompt($('prompt'), pt.trim() ? glyphs(pt) : '');
+    const meter = $('prompt').querySelector('.pb > i');
+    if (meter) {
+      const percent = Math.max(0, Math.min(100, parseFloat(meter.style.width) || 0));
+      const bar = meter.parentElement;
+      bar.setAttribute('role', 'progressbar');
+      bar.setAttribute('aria-valuenow', String(percent));
+      if (!bar.hasAttribute('aria-label')) bar.setAttribute('aria-label', label || 'Progress');
+      bar.dataset.pct = Math.round(percent) + '%';
+    }
     placePick(); // väljaren följer instruktionsrutans överkant
   }
   syncPick(pt.trim() ? pickData(session.target) : null, pad.active); // väljaren vid skär- och kryddstationen

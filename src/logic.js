@@ -1,3 +1,6 @@
+import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
+import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
+import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
 import { safeRecipeName } from './coop-office.js';
 import { officeFurniture } from './office-space.js';
 import { progressAtXp } from './skill-progression.js';
@@ -129,13 +132,13 @@ export function refillFlavor(s) {
   const j = jarOf();
   if (!j || j.n <= 0) return null;
   const h = s.data.tubs[refillTubIndex(s, j.f)];
-  return h.f !== j.f || h.n < seasonCapacity(s) ? j.f : null;
+  return h.f !== j.f || h.n < seasonCapacity(s) || validBlendRatio(h.ratio)!==validBlendRatio(j.ratio) ? j.f : null;
 }
 // En installerad maskin eller ett band fortsätter använda den tidigare kapaciteten.
 function fitLegacySpiceTubs(s) {
   for (const t of s.data.tubs) {
     const excess = t.n - CONSUME.hopper;
-    if (excess > 0) { G.stock.spice[t.f] = spiceOf(t.f) + excess; t.n -= excess; }
+    if (excess > 0) { stashSeasoning(G.stock,t.f,excess,t.ratio); t.n -= excess; }
   }
 }
 // Den krydda man borde hämta till en linje: linjens valda smak om den finns på hyllan, annars den man har mest av.
@@ -179,14 +182,14 @@ function installSpiceRack(id) {
 function jarBack() {
   const p = me(), j = p.jar;
   if (!j) return;
-  G.stock.spice[j.f] = spiceOf(j.f) + j.n; p.jar = null;
+  stashSeasoning(G.stock,j.f,j.n,j.ratio); p.jar = null;
 }
 function takeJar(f, spot) {
-  const p = me(), n = Math.min(SPICE_JAR, spiceOf(f));
-  if (n <= 0) return;
+  const p=me(), jar=scoopSeasoning(G.stock,f,SPICE_JAR);
+  if(!jar)return;
   if (spot !== undefined) markJarTaken(spot);
-  G.stock.spice[f] -= n; p.jar = { f, n };
-  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). At the seasoning bench, aim at the shaker and hold E. At a machine, hold E at the drum.`);
+  p.jar=jar;
+  toast(`Took a jar of ${FLAVORS[f].n} (${jar.n} servings${jar.ratio==null?'':` · ${jar.ratio}/${100-jar.ratio} blend`}). At the seasoning bench, aim at the shaker and hold E. At a machine, hold E at the drum.`);
   save();
 }
 function lookJarQ(look) {
@@ -216,15 +219,104 @@ function rackQ() {
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
 // Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
 export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
-export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
+const fryTechAt = s => aimedFrying(s) && productOf(s.line.i)==='chips' && !session.coopRole;
+const fryCrumbs = s => fryTechAt(s) ? Math.min(FRY_TECH.crumbsMax,Math.max(0,+s.data.fryCrumbs||0)) : 0;
+const fryerWorn = s => Math.min(1,(s?.data?.oil||0)+(s?fryCrumbs(s):0));
+export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone(fryerWorn(s)) * (sk('perfecttiming') || 1); // Perfect timing
+const mayFilter = s => G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters;
+const frySetting = (s,id) => fryTechAt(s) && s.data.fryTech?.[id] && !!sk(id);
+export function fryTechniqueView(s){
+  if(!fryTechAt(s))return null;
+  const idle=!s.busy && !s.frying && !s.fryRedip,
+    n=s.busy?1+s.more.length:0,
+    checking=!!s.fryCheck,
+    ideal=s.busy?fryIdealAt(s,s.busy.r):0,
+    greenStart=ideal-fryZone(s),
+    ready=s.ready,
+    canDip=!!(sk('fry_second_dip') && (s.fryRedip || idle && ready?.fryResult && !ready.fryResult.used && !ready.fryDrain && !ready.fryRest)),
+    canSwap=!!(sk('fry_basket_swap')&&toolBatch(s)>=2&&!s.frying&&!s.fryRedip&&ready&&[ready,...s.rdy].some(it=>it.fryDrain||it.fryRest>0)
+      && n<toolBatch(s)&&handFor(s)>=0);
+  return { idle,loaded:n>0,frying:!!s.frying,checking,canDip,canSwap,
+    canShake:!!(sk('fry_basket_shake')&&n&&!s.fryShaken&&!checking),
+    canPeek:!!(sk('fry_check_chip')&&s.frying&&!checking&&!s.fryPeekUsed),
+    canSkim:!!(idle&&sk('fry_quick_skim')&&fryCrumbs(s)>0),
+    bubbles:!!(sk('fry_bubbles')&&s.frying&&s.t>=greenStart-FRY_TECH.bubbleLead&&s.t<greenStart),
+    skim:fryCrumbs(s), redip:s.fryRedip,
+    immersed:s.fryImmersed || n,
+    oil:sk('fry_oil_check')?fryingOilGuide(s.data.oil,fryCrumbs(s),CONSUME.oilWear*(sk('oilwhisperer')||1),mayFilter(s)):null,
+    filter: !!(idle && sk('fry_filter_control') && fryerWorn(s)>.15 && mayFilter(s)),
+    clear:s.fryFilter?Math.round(100*Math.min(1,(s.svc||0))):0,
+    settings:[
+      ['fry_tilt_drain','Tilt Drain',true],
+      ['fry_split_load','Split Load',toolBatch(s)>=2],
+      ['fry_pull_rest','Pull and Rest',true],
+      ['fry_full_flush','Full Flush on next oil change',true],
+    ].filter(([id,,equipped])=>equipped&&sk(id)).map(([id,label])=>({id,label,on:!!frySetting(s,id)})),
+  };
+}
+export function fryShortcut(s,part,step){
+  const view=fryTechniqueView(s);
+  return view?fryPressMode(part,step,view):null;
+}
+function fryTechniqueAction(s, name, setting) {
+  if(!fryTechAt(s)||session.target!==s)return false;
+  const v=fryTechniqueView(s);
+  if(name==='setting'&&session.panel===s&&!s.frying&&!s.fryRedip&&v.settings.some(x=>x.id===setting)){
+    s.data.fryTech ||= {};
+    s.data.fryTech[setting]=!s.data.fryTech[setting];
+    save();return true;
+  }
+  if(name==='armFilter'&&session.panel===s&&(v.filter||s.fryFilter)){
+    s.fryFilter=!s.fryFilter;s.svc=0;s.fryFilterHeld=false;
+    toast(s.fryFilter?'Hold E to filter, then release when clear.':'Filter cancelled.');
+    return true;
+  }
+  if(name!==fryPressMode(session.sliceAim,name==='peek'||name==='basketSwap'?1:-1,v))return false;
+  if(name==='shake'){
+    s.fryShaken=true;s.fryShake=FRY_TECH.shakeSeconds;
+    toast('Basket Shake: slices loosened.');
+  }else if(name==='peek'){
+    s.fryCheck=FRY_TECH.peekSeconds;s.fryPeekUsed=true;
+    toast(s.t<fryIdealAt(s,s.busy.r)-fryZone(s)?'Still pale · keep holding to lower it again':'The chips are changing colour.');
+  }else if(name==='skim'){
+    s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.skimMax);
+    toast('Skimmed the loose crumbs.');
+    save();
+  }else if(name==='basketSwap'){
+    const it=takeFor(s);if(!it)return false;
+    it.inside=true;loadAimedSlot(s,it);layoutBench(s);
+    toast('Basket Swap: the next portion is loaded.');
+    save();
+  }else if(name==='secondDip'){
+    if(s.fryRedip) return liftSecondDip(s);
+    s.fryRedip={it:s.ready,t:0};s.svc=0;
+    toast('Second Dip: lift the portion again before it darkens.');
+  }else return false;
+  return true;
+}
+function liftSecondDip(s) {
+  const d=s.fryRedip, result=d?.it.fryResult;
+  s.fryRedip=null;
+  if(!result || d.it!==s.ready) return false;
+  const t=fryDipTime(result.t,d.t,result.ideal);
+  d.it.q=result.base*fryQuality(t,result.ideal,fryZone(s));
+  d.it.mat.color.copy(fryColor(t,result.ideal)).convertSRGBToLinear();
+  result.used=true;
+  s.data.oil=Math.min(1,(s.data.oil||0)+CONSUME.oilWear*.25);
+  layoutFryingOutputs(s);
+  toast(fryMsg(d.it,t,result.ideal,fryZone(s)));
+  save();return true;
+}
+
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
 export function serviceKind(s, tubIndex = null) {
-  if (!s || s.k === undefined || s.frying) return null;
+  if (!s || s.k === undefined || s.frying || s.fryRedip) return null;
   if (s.busy && !isAuto(s) && !(tubIndex !== null && aimedSeasoning(s) && !s.prog)) return null; // ladda kar före bearbetning, även med chips i skålen
   if (s.k === 4 && productOf(s.line.i) !== 'chips') return null; // Next 26: frysen och pannan har ingen krydda
   if (s.k === 3 && productOf(s.line.i) === 'vodka') return null; // jäskaret har ingen olja
   if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
-  if (s.k === 3 && s.data.oil > 0.15) {
+  if (s.k === 3 && fryerWorn(s) > 0.15) {
+    if (fryTechAt(s) && s.fryFilter && sk('fry_filter_control') && mayFilter(s)) return 'filterControl';
     if (G.stock.oil > 0) return 'oil';
     if (G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters) return 'filter';
   }
@@ -248,13 +340,20 @@ function service(s, dt, tubIndex = null) {
   }
   s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
   P.stamp = P.stamp || 0.25;
+  if (kind==='filterControl'){
+    s.fryFilterHeld=true;
+    s.svc=Math.min(1.30,(s.svc||0)+dt/CONSUME.serviceHold);
+    return;
+  }
   s.svc = (s.svc || 0) + (dt * workSpeed()) / (kind === 'refill' ? CONSUME.refillHold : CONSUME.serviceHold);
   if (s.svc < 1) return;
   s.svc = 0;
   if (kind === 'refill') {
     const j = jarOf(), f = j.f, i = s.svcTub, h = s.data.tubs[i];
-    const back = h.f !== f && h.n ? h.n : 0, old = h.f;
-    if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka på hyllan
+    const ratio=validBlendRatio(j.ratio), replace=h.f!==f||validBlendRatio(h.ratio)!==ratio;
+    const back=replace&&h.n?h.n:0, old=h.f;
+    if(replace){if(back)stashSeasoning(G.stock,h.f,back,h.ratio); h.f=f;h.n=0;h.ratio=ratio;}
+
     const cap = seasonCapacity(s), n = Math.min(cap - h.n, j.n);
     j.n -= n; h.n += n;
     s.data.sel = i; // karet man fyllde blir det valda
@@ -264,14 +363,41 @@ function service(s, dt, tubIndex = null) {
     const vessel = aimedSeasoning(s) ? (seasonCompartments(s) > 1 ? `compartment ${i + 1}` : 'the shaker') : `tub ${i + 1}`;
     toast(`Filled ${vessel} with ${FLAVORS[f].n} (${h.n}/${cap}).${left}${back ? ` The remaining ${FLAVORS[old].n} seasoning went back to the shelf.` : ''}`);
   } else if (kind === 'oil') {
-    G.stock.oil--; s.data.oil = 0; s.data.filters = 0; toast('Fresh oil in the fryer');
+    const flush=frySetting(s,'fry_full_flush');
+    G.stock.oil--; s.data.oil = 0; s.data.filters = 0;
+    if(flush) s.data.fryCrumbs=0; else if(fryTechAt(s))s.data.fryCrumbs=fryCrumbs(s)*.40;
+    toast(flush?'Full Flush: fresh oil and a clean fryer bottom.':'Fresh oil in the fryer');
   } else {
     G.stock.filters--; s.data.filters = (s.data.filters || 0) + 1; s.data.oil = Math.max(0, s.data.oil - CONSUME.filterCut);
+    if(fryTechAt(s))s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.filterClarity);
     toast(`Oil filtered (${s.data.filters}/${CONSUME.maxFilters} before it must be changed)`);
   }
   save();
 }
 
+function tickFryTechniques(s,dt) {
+  if(s.fryCheck>0)s.fryCheck=Math.max(0,s.fryCheck-dt);
+  if(s.fryShake>0)s.fryShake=Math.max(0,s.fryShake-dt);
+  for(const it of [s.ready,...s.rdy])if(it?.fryRest>0)it.fryRest=Math.max(0,it.fryRest-dt);
+  if (s.fryRedip) {
+    s.fryRedip.t+=dt;
+    if(s.fryRedip.t>=FRY_TECH.dipLimit)liftSecondDip(s);
+    else s.fryRedip.it.g.position.set(...stationPoint(s,0,FRY_WELL.down+.04,FRY_WELL.z));
+  }
+  if(!s.fryFilter)return;
+  if(s.fryFilterHeld){s.fryFilterHeld=false;return;}
+  if(!s.svc)return;
+  const clarity=Math.min(1,s.svc);
+  s.svc=0;
+  if(!mayFilter(s)||s.busy||s.frying){s.fryFilter=false;return;}
+  if(clarity<.25){toast('Keep holding the filter until the oil starts clearing.');return;}
+  G.stock.filters--;s.data.filters=(s.data.filters||0)+1;
+  s.data.oil=Math.max(0,(s.data.oil||0)-CONSUME.filterCut*clarity);
+  s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.filterClarity*clarity);
+  s.fryFilter=false;
+  toast(clarity>=1?'Filter Control: the oil is clear.':'Filter Control: stopped before the oil was clear.');
+  save();
+}
 export function breakPart(s, part) {
   s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
 }
@@ -673,6 +799,8 @@ export function itemRec(it) {
   if (it.trimmed) o.trim = it.trimmed;
   if (it.sliceRecovered) o.sr = 1;
   if (it.sliceBoost) o.sb = it.sliceBoost;
+  if (it.stage === 4 && it.seasoningRec) o.seasoningRec = it.seasoningRec;
+  if(it.stage===3 && it.fryResult) o.fr=[it.fryResult.t,it.fryResult.ideal,it.fryResult.base,!!it.fryResult.used];
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
   if (it.stage === 0 && it.stockDay) o.sd = it.stockDay;
@@ -693,6 +821,11 @@ export function itemFrom(o) {
   if (o.trim) it.trimmed = o.trim;
   if (o.sr) it.sliceRecovered = true;
   if (o.sb) it.sliceBoost = o.sb;
+  if (o.st===4 && o.seasoningRec && Number.isFinite(o.seasoningRec.q0)
+    && Number.isFinite(o.seasoningRec.dose) && Number.isFinite(o.seasoningRec.coverage)) it.seasoningRec = o.seasoningRec;
+  if(o.st===3&&Array.isArray(o.fr)&&o.fr.length===4&&o.fr.slice(0,3).every(n=>Number.isFinite(n)&&n>=0&&n<=60)){
+    it.fryResult={t:o.fr[0],ideal:o.fr[1],base:o.fr[2],used:o.fr[3]===true};
+  }
   if (o.sd) it.stockDay = o.sd;
   if (o.w) it.w = o.w;
   if (o.c !== undefined) {
@@ -1089,7 +1222,10 @@ export function settleFryingVisuals(s) {
 }
 export function fryingQ(s, part, quiet) {
   if (part === 'out') {
+    if(s.fryRedip)return liftSecondDip(s);
     if (!s.ready) return toast('There is nothing to collect from the drain tray yet.');
+    if (s.ready.fryRest>0) return toast('Let the chips finish on the warm drain tray.');
+    if (s.ready.fryDrain?.extra>0) return toast('Let the tilted basket finish draining first.');
     if (invFull()) return fullMsg();
     delete s.ready.fryDrain;
     toHand(s.ready); s.ready = s.rdy.shift() || null;
@@ -1463,7 +1599,7 @@ export function orderName(o) {
     case 'potatoes': return `${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes`;
     case 'machine': return `${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine`;
     case 'part': return `${o.n} × ${PARTS[o.part].n.toLowerCase()}`;
-    case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
+    case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning${validBlendRatio(o.ratio)==null?'':` · ${o.ratio}/${100-o.ratio} blend`}` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
     case 'seeds': return `${o.n} ${VARIETIES[o.v].n} seed potatoes`;
     case 'carry': return CARRY[o.lv].n;
     case 'pack': return BACKPACKS[o.lv].n;
@@ -1524,7 +1660,7 @@ function applyOrders(due) {
     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'supply') {
-      if (o.item === 'spice') { G.stock.spice[o.f] = spiceOf(o.f) + o.n; toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
+      if (o.item === 'spice') { stashSeasoning(G.stock,o.f,o.n,o.ratio); toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
       else if (o.item === 'oil') { G.stock.oil++; toast('Delivery: a can of frying oil'); }
       else { G.stock.filters++; toast('Delivery: an oil filter'); }
     }
@@ -1722,11 +1858,92 @@ function spawnPotato(line, hand) {
 // Kryddningen (Otto 2026-12-14): det som ligger i trumman bestämmer smaken. Är trumman tom blir chipsen osaltade.
 // En ny kombination är ett upptäckt recept.
 function seasonItem(s, it) {
-  const h = tubOf(s), f = h.n > 0 ? h.f : UNSALTED; // det valda karet
-  if (h.n > 0 && !(Math.random() < (sk('spicesaver') || 0))) h.n--; // Spice saver
+  const h = tubOf(s), blend = s.seasoningRound?.blend;
+  const f = blend ? SEASONING_BLEND.flavor : h.n > 0 ? h.f : UNSALTED;
+  if (h.n > 0 && (blend || !(Math.random() < (sk('spicesaver') || 0)))) h.n--;
+  if(blend) s.data.tubs[blend.other].n--;
+  if(!blend && f===SEASONING_BLEND.flavor && validBlendRatio(h.ratio)!=null){
+    const taste=blendFeedback(h.ratio), quality=.92+.08*taste.score/100;
+    it.q*=quality;
+    if(it.seasoningRec)it.seasoningRec.q0*=quality;
+  }
   const base = it.r ? partsOf(it.r) : planOf(s.line.i);
   it.r = recipeFor({ ...base, flavor: f }); it.fl = f;
   if (!owns(it.r.id)) discover(it.r);
+}
+const seasoningQ = (rec) => .70 + .30 * (.55 * seasoningAmount(rec.dose).score + .45 * rec.coverage) / 100;
+export const timedSeasoning = (s) => aimedSeasoning(s) && !session.coopRole && !starterShopStep();
+export const seasoningOut = (s) => s?.ready && !s.ready.seasonSlide ? s.ready : null;
+function seasoningAdjust(s,type) {
+  if(!timedSeasoning(s) || session.target!==s || session.sliceAim!=='out' || !sk('taste_test'))return;
+  const it=seasoningOut(s), rec=it?.seasoningRec;
+  if(!rec)return;
+  const amount=seasoningAmount(rec.dose);
+  if(type==='taste')return toast(`${amount.label==='balanced'?'The total dose is right':amount.label==='low'?'Too little seasoning':'Too much seasoning'} · ${rec.coverage}% even coating`);
+  if(type==='pinch' && sk('pinch_finish') && !rec.fixed && amount.label!=='high'){
+    if(amount.label==='low')rec.dose=Math.min(SEASONING.doseCenter,rec.dose+.12);
+    else if(rec.coverage<100)rec.coverage=Math.min(100,rec.coverage+Math.round(100/(rec.points||3)));
+    else return;
+  } else if(type==='blend' && sk('blend_back') && !rec.fixed && amount.label==='high'){
+    const i=session.carry.findIndex(x=>x.stage===3 && !x.bad && itemProduct(x)==='chips');
+    if(i===-1)return toast('Bring one unseasoned portion of fried chips to blend in.');
+    const [spare]=session.carry.splice(i,1); scene.remove(spare.g);
+    rec.dose=Math.max(SEASONING.doseCenter,rec.dose-.20);
+    rec.q0=(rec.q0+spare.q)/2;
+  } else return;
+  rec.fixed=true; it.q=rec.q0*seasoningQ(rec); save();
+  toast(`Adjusted the batch · ${seasoningAmount(rec.dose).score}% dose · ${rec.coverage}% coverage`);
+}
+function seasoningPartner(s){
+  if(!sk('double_season') || !partOpen('flavor',SEASONING_BLEND.flavor))return -1;
+  const h=tubOf(s), first=FLAVORS[h.f]?.id, n=s.busy?1+s.more.length:1;
+  const other=first==='sour-cream-base'?'onion-base':first==='onion-base'?'sour-cream-base':null;
+  if(!other)return -1;
+  return s.data.tubs.slice(0,seasonCompartments(s)).findIndex(t=>FLAVORS[t.f]?.id===other&&t.n>=n);
+}
+export function seasoningChoice(s) {
+  return { two:!!sk('two_pass_sweep'), partner:seasoningPartner(s), blend:!!s?.seasonBlendWanted };
+}
+function seasoningTap(s){
+  const round=s?.seasoningRound;
+  if(!round || round.phase!=='sweep' || !timedSeasoning(s) || session.target!==s || !aimedWork(session.sliceAim))return;
+  if(round.taps>=round.points.length)return;
+  round.taps++;
+  round.hits=seasoningHit(round.elapsed/SEASONING.sweepSecs,round.points,round.width,round.hits);
+}
+function tickSeasoningRound(s,dt){
+  const r=s.seasoningRound;
+  if(!r)return;
+  if(!s.busy || !timedSeasoning(s) || s.data.sel!==r.sel){s.seasoningRound=null;s.prog=0;return;}
+  if(r.phase==='dose' && !r.held){
+    r.doses.push(s.prog);
+    if(r.blend && sk('separate_doses') && r.doses.length===1){s.prog=0;r.phase='dose2';if(!r.warned)toast('Now hold and release to add the second seasoning.');r.warned=true;}
+    else { r.phase='sweep';r.elapsed=0; }
+  } else if(r.phase==='sweep'){
+    r.elapsed+=dt;
+    if(r.elapsed>=SEASONING.sweepSecs || r.taps>=r.points.length){
+      const n=1+s.more.length;
+      const valid=tubOf(s).n>=n && (!r.blend || s.data.tubs[r.blend.other].n>=n);
+      if(!valid || outCap(s)-outCount(s)<n){s.seasoningRound=null;s.prog=0;toast('Make room and refill before trying again.');return;}
+      const dose=r.doses.reduce((a,b)=>a+b,0)/r.doses.length,
+        coverage=seasoningCoverage(r.hits,r.points.length);
+      const items=[s.busy,...s.more];
+      for(const it of items){
+        const rec={dose,coverage,points:r.points.length,q0:it.q*toolQ(s)};
+        if(r.blend){
+          const first=FLAVORS[tubOf(s).f]?.id==='sour-cream-base';
+          const a=r.doses.length<2?50:Math.round(100*r.doses[first?0:1]/Math.max(.01,r.doses[0]+r.doses[1]));
+          const taste=blendFeedback(Math.max(1,Math.min(99,a)));
+          rec.q0*=.92+.08*taste.score/100;
+        }
+        it.seasoningRec=rec;
+      }
+      finishBatch(s,true);
+      s.seasoningRound=null; s.seasonBlendWanted=false; s.prog=0;
+      toast(`Seasoned · ${seasoningAmount(dose).score}% dose · ${coverage}% coverage`);save();return;
+    }
+  }
+  r.held=false;
 }
 // Next 23: en ny upptäckt hamnar i trädet på datorn. Vissa ger en bonus (DISCOVERY i config).
 function discover(r) {
@@ -1823,7 +2040,7 @@ function finish(s, manualQ, batchIndex = 0) {
     setStage(it, k);
   }
   it.inside = false;
-  if (!auto) it.q *= sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
+  if (!auto) it.q *= it.seasoningRec && k===4 ? seasoningQ(it.seasoningRec) * (sk(HAND_Q[k]) || 1) : sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
   gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
   if (bench) {
     if (s.ready) s.rdy.push(it); else s.ready = it;
@@ -2004,6 +2221,7 @@ export function updateLine(line, dt) {
   for (let k = 1; k < 6; k++) {
     const s = S[k];
     if (session.heldStation === s) continue;
+    if(k===3 && fryTechAt(s))tickFryTechniques(s,dt);
     if (k === 2 && knifeBoard(s) && s.busy && s.prog > 0 && s.prog < 1) {
       s.slicePause = (s.slicePause || 0) + dt;
       if (s.slicePause > (sk('steadystart') || 0.6)) { s.prog = 0; s.slicePause = 0; }
@@ -2034,9 +2252,13 @@ export function updateLine(line, dt) {
     else if (k === 3 && isTank(s)) { if (s.tankMsg && !s.data.tank) s.tankMsg = false; tankDone(s); }
     else if (s.busy && !isAuto(s) && s.frying) {
       // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
-      if (s.held) { s.t += dt; for (const it of [s.busy, ...s.more]) it.mat.color.copy(fryColor(s.t, fryIdealAt(s, it.r))).convertSRGBToLinear(); } // Otto: alla korgar har samma tid
+      if (s.held) {
+        if(!s.fryCheck)s.t +=dt;
+        for(const it of [s.busy,...s.more].slice(0,s.fryImmersed||Infinity))it.mat.color.copy(fryColor(s.t,fryIdealAt(s,it.r))).convertSRGBToLinear();
+      } // Otto: alla korgar har samma tid
       else liftBasket(s);
     }
+    if(k===4 && s.seasoningRound)tickSeasoningRound(s,dt);
     s.held = false;
   }
   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
@@ -2117,6 +2339,7 @@ function fryMsg(it, tt, ideal, z = FRY_ZONE) {
   return (tt < ideal - z ? 'Pale and soggy…' : tt > ideal + z ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
 }
 function liftBasket(s) {
+  if(fryTechAt(s))return liftTechniqueBasket(s);
   const before = G.chipPotatoes;
   const tt = s.t, ideal = fryIdealAt(s, s.busy && s.busy.r), first = s.busy, rest = s.more || [];
   const z = fryZone(s), q = fryQuality(tt, ideal, z) * toolQ(s), precise = aimedFrying(s);
@@ -2136,6 +2359,45 @@ function liftBasket(s) {
   toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : '') +
     (milestone ? ` · Milestone: ${milestone} potatoes turned into chips!` : ''));
   if (milestone) save();
+}
+
+function liftTechniqueBasket(s) {
+  const before=G.chipPotatoes, tt=s.t, precise=aimedFrying(s), tech=fryTechAt(s);
+  const loaded=[s.busy,...s.more], cut=s.fryImmersed||loaded.length;
+  const batch=loaded.slice(0,cut), waiting=loaded.slice(cut), z=fryZone(s);
+  if(precise && outCap(s)-outCount(s)<batch.length){if(!s.full)toast('No room after the fryer');s.full=true;return;}
+  const drained=[], held=[];
+  let restApplied=false;
+  s.more=[];
+  for(const [i,it] of batch.entries()){
+    if(held.length){held.push(it);continue;}
+    const ideal=fryIdealAt(s,it.r), effective=restedFryTime(tt,ideal,z,frySetting(s,'fry_pull_rest')), resting=effective!==tt, q0=it.q*toolQ(s);
+    const tilt=frySetting(s,'fry_tilt_drain'),
+      drainQ=tilt && Math.abs(effective-ideal)<=z ? 1.015 : 1;
+    s.busy=it;s.t=effective;
+    if(!finish(s,fryQuality(effective,ideal,z)*toolQ(s)*drainQ)){s.t=tt;held.push(it);continue;}
+    if(tech && effective<ideal-z){
+      it.fryResult={t:effective,ideal,base:q0,used:false};
+    }
+    if(resting){it.fryRest=FRY_TECH.restSeconds;restApplied=true;}
+    if(precise)startFryDrain(s,it,i,fryingOutputSpot(s,outCount(s)-1),tilt);
+    drained.push(it);
+  }
+  if(!drained.length && !s.full){s.full=true;toast('No room after the fryer');}
+  if(drained.length)s.full=false;
+  if(tech && drained.length)s.data.fryCrumbs=Math.min(FRY_TECH.crumbsMax,fryCrumbs(s)+drained.length*(FRY_TECH.crumbLoad+(s.fryShaken?0:FRY_TECH.crumbUnshaken)));
+  if(batch.length>1)wearTool(s,drained.length);
+  const left=[...held,...waiting];
+  s.busy=left.shift()||null;s.more=left;s.t=held.length?tt:0;s.frying=held.length>0;
+  if(!held.length){s.fryImmersed=0;s.fryShaken=false;s.fryCheck=0;s.fryPeekUsed=false;}
+  if(!drained.length)return;
+  layoutBench(s);
+  const first=drained[0], ideal=fryIdealAt(s,first.r);
+  const milestone=SHED_DEED.milestones.find(n=>n>before&&n<=G.chipPotatoes);
+  toast((restApplied?'Pull and Rest: finishing on the warm tray.':fryMsg(first,tt,ideal,z))
+    +(drained.length>1?` (${drained.length} baskets)`:'')
+    +(milestone?` · Milestone: ${milestone} potatoes turned into chips!`:''));
+  if(milestone)save();
 }
 
 // Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)
@@ -2518,6 +2780,21 @@ function work(s, dt) {
     const t = toolOf(s), dur = s.d.hold * stepTime(s.k, busyR(s)) * (t ? toolDef(s).time * n / toolSpeed(s) : 1);
     P.stamp = P.stamp || 0.25;
     s.wt = 0.12;
+    if(timedSeasoning(s)){
+      if(!s.seasoningRound){
+        s.prog=0;
+        const other=s.seasonBlendWanted?seasoningPartner(s):-1;
+        s.seasoningRound={phase:'dose',held:false,sel:s.data.sel,elapsed:0,taps:0,hits:[],doses:[],
+          points:sk('two_pass_sweep')&&s.seasonTwoPass?SEASONING.twoZones:SEASONING.zones,
+          width:sk('even_sweep')?SEASONING.evenWindow:SEASONING.window,blend:other===-1?null:{other}};
+      }
+      const r=s.seasoningRound;
+      if(r.phase==='sweep')return;
+      if(r.phase==='dose2')r.phase='dose';
+      r.held=true;
+      s.prog=Math.min(1,s.prog+dt*.70/dur);
+      return;
+    }
     s.prog = Math.min(1, s.prog + dt * workSpeed() * skillSpeed('season') / dur);
     if (s.prog >= 1) { finishBatch(s, true); save(); }
     return;
@@ -2526,7 +2803,8 @@ function work(s, dt) {
   P.stamp = P.stamp || 0.25;
   const [bx, , bz] = stationPoint(s, 0, 0, 1.05);
   if (s.k === 3) {
-    if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
+    if (s.fryRedip || s.fryFilter) return;
+    if (!s.frying) { s.frying = true; s.t = 0; s.fryImmersed=frySetting(s,'fry_split_load')?Math.ceil((1+s.more.length)/2):1+s.more.length; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
     s.held = true;
     return;
   }
@@ -2591,7 +2869,7 @@ export function starterResupply(step) {
 const STARTER_LOCKED_PURCHASES = new Set([
   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
   'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
-  'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
+  'startResearch', 'testRecipe', 'seasoningLabTest', 'seasoningLabSave', 'line', 'buySpiceRack', 'buyAnnex',
   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
   'buySeeds', 'newsSub', 'upgradeOffice', 'buyFloor', 'addRule', 'addContract',
 ]);
@@ -2925,7 +3203,7 @@ export function applyCoopStationVisuals(dt = 0) {
     }
   }
 }
-const COOP_SHARED = ['stock','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
   'export','licenses','annex','earned','grown','loose','beltTiles'];
 export function coopSnapshot() {
@@ -2933,6 +3211,8 @@ export function coopSnapshot() {
     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
       custom:G.custom.map(r=>({...r,n:safeRecipeName(r.n)||'House recipe'})) },
     spiceSlots: spiceRackLayout(),
+    seasoningLabPos:labTarget?[labTarget.x,labTarget.z]:null,
+    seasoningTests:session.seasoningTests||{},
     researchSummary: coopResearchSummary(),
     plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode, packer:!!G.lines[0].packer,
     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
@@ -2968,6 +3248,8 @@ function applyCoopSnapshot(b) {
   if(changed('spiceRacks',G.spiceRacks))buildSpiceRacks();
   if(changed('furnitureLayout',G.furniturePositions))applyFurnitureLayout();
   if(officeLevel!==G.office)buildOfficeExtras();
+  mountSeasoningLab(b.seasoningLabPos);
+  session.seasoningTests={[session.pid]:b.seasoningTests?.[session.pid]};
   applySpiceRackLayout(b.spiceSlots);
   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
   if (floor !== G.flooring) updateMainFloor();
@@ -3203,6 +3485,15 @@ export function act(type, a = {}) {
       return true;
     case 'coopSync': if (session.coopRole === 'guest') applyCoopSnapshot(a.snapshot); break;
     case 'work': work(s, a.dt); break;
+    case 'seasoningTap': seasoningTap(s);break;
+    case 'seasoningRescue': seasoningAdjust(s,a.mode);break;
+    case 'seasoningMode': {
+      if(!timedSeasoning(s)||session.target!==s||!aimedWork(session.sliceAim)||s.seasoningRound)return;
+      if(a.mode==='passes'&&sk('two_pass_sweep'))s.seasonTwoPass=!s.seasonTwoPass;
+      if(a.mode==='blend'&&seasoningPartner(s)>=0)s.seasonBlendWanted=!s.seasonBlendWanted;
+      break;
+    }
+    case 'fryTechnique': fryTechniqueAction(s,a.name,a.setting);break;
     case 'crank': crank(s, a.now); break;
     case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;
     case 'peelTechnique': peelTechnique(s, a.step); break;
@@ -3263,19 +3554,48 @@ export function act(type, a = {}) {
     case 'repair': repairStep(s, a.dt); break;
     case 'service': service(s, a.dt, a.refillTub ?? null); break;
     case 'stopShakerRefill': stopShakerRefill(s); break;
+    case 'seasoningLabTest': {
+      if (!labTarget || session.panel !== labTarget || Math.hypot(P.x-labTarget.sx,P.z-labTarget.sz)>2.35
+        || !hasResearch('seasoning_ingredients') || !hasResearch('f1')) return;
+      const test = blendFeedback(Number(a.ratio),sk('balance_check')?2:sk('taste_test')?1:0);
+      const ingredients=FLAVORS.flatMap((f,i)=>f.ingredient?[i]:[]);
+      if(!test || ingredients.length!==2) return;
+      if(ingredients.some(f=>spiceOf(f)<SEASONING.sampleServings)) return toast('Order Sour Cream and Onion under Seasoning first.');
+      for(const f of ingredients)G.stock.spice[f]=spiceOf(f)-SEASONING.sampleServings;
+      session.seasoningTests ||= {}; session.seasoningTests[session.pid] = test; save(); break;
+    }
+    case 'seasoningLabSave': {
+      if (!labTarget || session.panel !== labTarget || Math.hypot(P.x-labTarget.sx,P.z-labTarget.sz)>2.35
+        || !hasResearch('seasoning_ingredients') || !hasResearch('f1')) return;
+      const test=session.seasoningTests?.[session.pid];
+      if (!test || test.a !== Number(a.ratio)) return toast('Test the new ratio before saving.');
+      G.seasoningBlueprints ||= {};
+      G.seasoningBlueprints[SEASONING_BLEND.id]={ ratio:test.a, score:test.score };
+      toast('Sour Cream & Onion saved. Order it under Ordering → Seasoning → My Recipes.');
+      save(); break;
+    }
     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
       const it = a.item, f = +a.f || 0;
       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
-      if (!c || G.money < c || (it === 'spice' && !FLAVORS[f])) return;
+      if (!c || G.money < c || (it === 'spice' && !partOpen('flavor',f))) return;
+      if (it === 'spice' && f === SEASONING_BLEND.flavor && hasResearch('seasoning_lab') && !G.seasoningLegacyBlend && !savedSeasoningBlend(G)) return toast('Save this blend at the Seasoning Lab before ordering.');
       if (it === 'spice' && spiceRoom() < CONSUME.spicePack) return toast(`No room on the spice shelves (${spiceTotal()} of ${spiceCap()} servings, ${incomingSpice()} on the way). Buy a spice rack under Ordering → Equipment.`); // Next 24
       spend('supplies', c);
-      G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
+      const blend=it==='spice'&&f===SEASONING_BLEND.flavor?savedSeasoningBlend(G):null;
+      G.orders.push({ kind: 'supply', item: it, f, ...(blend?{ratio:blend.ratio}:{}), n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
     case 'q':
       qAction(s, a.mode, a.look, a.aim, a.slicePart, a.quiet); break;
     case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
-    case 'step': if (s && s.k === 4) pickTub(s, s.data.sel + a.d); break; // styrkorset vänster/höger
+    case 'step': if(s?.k===4){
+      const n=seasonCompartments(s);
+      if(n>1 && sk('feel_the_dial') && a.d===1 && session.sliceAim==='spiceDial'){
+        const hop=Array.from({length:n-1},(_,i)=>i+1).find(i=>s.data.tubs[(s.data.sel+i)%n]?.n>0);
+        pickTub(s,s.data.sel+(hop||1));
+      }else pickTub(s,s.data.sel+a.d);
+      break;
+    } else break; // styrkorset vänster/höger
     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
       const line = a.line;
       if (!packCanE(line)) return;
@@ -3493,6 +3813,12 @@ export function act(type, a = {}) {
       const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
       if (!r || researchRemaining(R0.active) > 0) return;
       R0.done.push(r.id); R0.active = null;
+      if (r.id === 'seasoning_lab') {
+        if(hasResearch('f1'))G.seasoningLegacyBlend=true; // Gamla upplåsningar behåller butiksköpet.
+        const lab = mountSeasoningLab();
+        toast(lab ? 'Seasoning Lab ready! Look for the workbench near the office.' : 'Seasoning Lab unlocked. It needs a free spot near the office.');
+        save(); break;
+      }
       if (r.id === 'prototype_bench') {
         mountPrototypeBench();
         toast('Prototype Bench ready! Use it in the Workshop to open Experimental research.');

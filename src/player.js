@@ -1,3 +1,4 @@
+import { labTarget } from './seasoning-lab.js';
 import { officeDistance } from './office-space.js';
 import { FLOORING, floorLevel } from './config.js';
 import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
@@ -414,12 +415,12 @@ export function updatePlayer(dt) {
   // närmaste station eller kontoret
   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
-  if(prototypeTarget){
-    const d=Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz);
+  for(const workbench of [prototypeTarget,labTarget].filter(Boolean)){
+    const d=Math.hypot(P.x-workbench.sx,P.z-workbench.sz);
     if(d<1.65 && d<bd){
-      const vx=prototypeTarget.x-P.x,vz=prototypeTarget.z-P.z;
-      if(fx*vx+fz*vz>Math.hypot(vx,vz)*.50){bd=d;target=prototypeTarget;}
-      if(d<nd){nd=d;near=prototypeTarget;}
+      const vx=workbench.x-P.x,vz=workbench.z-P.z;
+      if(fx*vx+fz*vz>Math.hypot(vx,vz)*.50){bd=d;target=workbench;}
+      if(d<nd){nd=d;near=workbench;}
     }
   }
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) {
@@ -465,7 +466,7 @@ export function updatePlayer(dt) {
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   updateInventoryTransfer(dt, target, lk, can && session.started);
   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
-  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench
+  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab
     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus || sackFocus;
   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
@@ -488,7 +489,7 @@ export function updatePlayer(dt) {
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench)) { /* lagret och lasthyllan: bara Q */ }
+  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {

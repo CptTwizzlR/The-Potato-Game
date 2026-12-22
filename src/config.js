@@ -20,6 +20,8 @@ export const FLAVORS = [
   { id: 'unsalted', n: 'Unsalted', c: '#9c9384', v: 0.75, none: true },
   // Next 22: ostchips. Ligger sist så att Unsalted behåller sitt index (8) i gamla sparningar.
   { id: 'cheese', n: 'Cheese', c: '#e8b923', v: 1.2 },
+  { id: 'sour-cream-base', n: 'Sour Cream', c: '#e4d7ae', v: 1.06, ingredient: true },
+  { id: 'onion-base', n: 'Onion', c: '#c88c56', v: 1.07, ingredient: true },
 ];
 export const UNSALTED = FLAVORS.findIndex((f) => f.none);
 export const flavorById = (id) => FLAVORS.findIndex((f) => f.id === id);
@@ -370,7 +372,7 @@ export const VARIETY_UNLOCK = {
   sweet: { main: 'rep', rep: 80, sold: 400, checked: 250 }, // söt potatis: köparna måste lita på en
 };
 export const DEMAND = {
-  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08, 0.65], // samma ordning som FLAVORS (Unsalted på plats 8, Cheese på 9)
+  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08, 0.65, 0.48, 0.46], // samma ordning som FLAVORS (Unsalted på plats 8, Cheese på 9)
   cut: { regular: 1, thin: 0.6, crinkle: 0.5 },
   fry: { regular: 1, kettle: 0.45 },
   variety: { russet: 1, yukon: 0.55, sweet: 0.3 },
@@ -575,12 +577,33 @@ export const SKILL_NODES = [
   { id: 'quickreset', skill: 'slice', br: 2, row: 1, par: 'steadypull', lvl: 7, pts: 1, v: 0.24, n: 'Quick Reset', d: 'After a good pull the lever returns sooner, so you can pull again earlier.' },
   { id: 'recoverypull', skill: 'slice', br: 2, row: 2, par: 'quickreset', lvl: 9, pts: 2, v: 1, n: 'Recovery Pull', d: 'The first missed pull each batch is a free retry. It does not lower quality or break your streak.' },
   { id: 'batchrhythm', skill: 'slice', br: 2, row: 3, par: 'recoverypull', lvl: 12, pts: 2, v: 1.08, n: 'Batch Rhythm', d: 'Make three accurate pulls in a row to improve the quality of the next batch.' },
-  { id: 'hothands', skill: 'fry', br: 0, lvl: 2, pts: 1, v: 1.1, n: 'Hot hands', d: 'Frying by hand goes 10% faster.' },
-  { id: 'oilwhisperer', skill: 'fry', br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
-  { id: 'perfecttiming', skill: 'fry', br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
-  { id: 'quickshake', skill: 'season', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick shake', d: 'Seasoning by hand goes 15% faster.' },
-  { id: 'spicesaver', skill: 'season', br: 0, par: 'quickshake', lvl: 6, pts: 2, v: 0.2, n: 'Spice saver', d: '20% less spice per batch.' },
-  { id: 'evencoating', skill: 'season', br: 1, lvl: 4, pts: 1, v: 1.05, n: 'Even coating', d: 'Even seasoning: everything you season by hand gets 5% better quality.' },
+  { id: 'hothands', skill: 'fry', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.1, n: 'Hot hands', d: 'Frying by hand goes 10% faster.' },
+  { id: 'oilwhisperer', skill: 'fry', legacy: true, br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
+  { id: 'perfecttiming', skill: 'fry', legacy: true, br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
+  { id: 'fry_basket_shake', skill: 'fry', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Basket Shake', d: 'Shake a loaded basket to separate stuck slices before they shed extra crumbs.' },
+  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time, then tilt above the oil before emptying.' },
+  { id: 'fry_split_load', skill: 'fry', br: 0, row: 2, par: 'fry_tilt_drain', lvl: 7, pts: 2, v: 1, n: 'Split Load', d: 'Choose Split Load at the fryer to lower only half of the loaded baskets at once.' },
+  { id: 'fry_basket_swap', skill: 'fry', br: 0, row: 3, par: 'fry_split_load', needsFryBaskets: 2, lvl: 10, pts: 2, v: 1, n: 'Basket Swap', d: 'While one batch is draining at OUT, move the next portion straight from your hands into an empty basket. Requires two baskets.' },
+  { id: 'fry_bubbles', skill: 'fry', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Read the Bubbles', d: 'Recognise a change in the bubbling just before the green timing window.' },
+  { id: 'fry_check_chip', skill: 'fry', br: 1, row: 1, par: 'fry_bubbles', lvl: 4, pts: 1, v: 1, n: 'Check a Chip', d: 'Briefly lift the basket for a closer look. Keep holding to lower it again.' },
+  { id: 'fry_second_dip', skill: 'fry', br: 1, row: 2, par: 'fry_check_chip', lvl: 7, pts: 2, v: 1, n: 'Second Dip', d: 'Return a pale portion from OUT for one brief second dip. Time the lift yourself.' },
+  { id: 'fry_pull_rest', skill: 'fry', br: 1, row: 3, par: 'fry_second_dip', lvl: 10, pts: 2, v: 1, n: 'Pull and Rest', d: 'Choose Pull and Rest, lift just before green and let the carryover heat finish the chips on the tray.' },
+  { id: 'fry_oil_check', skill: 'fry', br: 2, row: 0, lvl: 3, pts: 1, v: 1, n: 'Oil Check', d: 'Estimate how many portions the oil can handle before a change, and whether it is worth filtering.' },
+  { id: 'fry_quick_skim', skill: 'fry', br: 2, row: 1, par: 'fry_oil_check', lvl: 5, pts: 1, v: 1, n: 'Quick Skim', d: 'Skim loose crumbs from the oil between batches so they do not carry over.' },
+  { id: 'fry_filter_control', skill: 'fry', br: 2, row: 2, par: 'fry_quick_skim', needsFryFilter: true, lvl: 8, pts: 2, v: 1, n: 'Filter Control', d: 'Watch the oil clarify while filtering and stop when it runs clear. Requires a filter.' },
+  { id: 'fry_full_flush', skill: 'fry', br: 2, row: 3, par: 'fry_filter_control', lvl: 11, pts: 2, v: 1, n: 'Full Flush', d: 'Choose Full Flush when changing the oil to clear out residue left at the bottom.' },
+  { id: 'quickshake', skill: 'season', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick shake', d: 'Seasoning by hand goes 15% faster.' },
+  { id: 'spicesaver', skill: 'season', legacy: true, br: 0, par: 'quickshake', lvl: 6, pts: 2, v: 0.2, n: 'Spice saver', d: '20% less spice per batch.' },
+  { id: 'evencoating', skill: 'season', legacy: true, br: 1, lvl: 4, pts: 1, v: 1.05, n: 'Even coating', d: 'Even seasoning: everything you season by hand gets 5% better quality.' },
+  { id: 'taste_test', skill: 'season', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Taste Test', d: 'Taste a seasoned batch before packing. At the lab, identify which ingredient is throwing off the blend.' },
+  { id: 'pinch_finish', skill: 'season', br: 0, row: 1, par: 'taste_test', lvl: 4, pts: 1, v: 1, n: 'Pinch Finish', d: 'Correct one missed seasoning point or add a small pinch to a lightly seasoned batch.' },
+  { id: 'blend_back', skill: 'season', br: 0, row: 2, par: 'pinch_finish', lvl: 6, pts: 2, v: 1, n: 'Blend Back', d: 'Use a spare unseasoned portion to rescue an over-seasoned batch.' },
+  { id: 'even_sweep', skill: 'season', br: 1, row: 0, lvl: 3, pts: 1, v: 1, n: 'Even Sweep', d: 'The timing windows are wider when you distribute seasoning across the tray.' },
+  { id: 'feel_the_dial', skill: 'season', br: 1, row: 1, par: 'even_sweep', lvl: 5, pts: 1, v: 1, n: 'Feel the Dial', d: 'Use the carousel dial to jump straight to the next filled compartment.' },
+  { id: 'two_pass_sweep', skill: 'season', br: 1, row: 2, par: 'even_sweep', lvl: 8, pts: 2, v: 1, n: 'Two-Pass Sweep', d: 'Cover the same tray in two passes instead of three taps, with the same dose.' },
+  { id: 'double_season', skill: 'season', br: 2, row: 0, research: 'f1', lvl: 3, pts: 1, v: 1, n: 'Double Season', d: 'Use two complementary seasonings directly on the same batch instead of using a premixed jar.' },
+  { id: 'separate_doses', skill: 'season', br: 2, row: 1, par: 'double_season', lvl: 5, pts: 1, v: 1, n: 'Separate Doses', d: 'Time the dose of each seasoning separately to set the balance.' },
+  { id: 'balance_check', skill: 'season', br: 2, row: 2, par: 'separate_doses', extraNode: 'taste_test', lvl: 8, pts: 2, v: 1, n: 'Balance Check', d: 'Get a more precise tasting hint at the lab. Requires Taste Test as well.' },
   { id: 'fastpacker', skill: 'bag', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast packer', d: 'Bags and cartons are packed 15% faster by hand.' },
   { id: 'lessair', skill: 'bag', br: 0, par: 'fastpacker', lvl: 5, pts: 2, v: 10, n: 'Less air', d: 'Less air in the bags: one extra bag for every ten you bag by hand.' },
   { id: 'tightseal', skill: 'bag', br: 1, lvl: 7, pts: 2, v: 1.05, n: 'Tight seal', d: 'Bags you seal by hand keep fresh on the shelf: 5% better quality.' },
@@ -621,7 +644,9 @@ export const RESEARCH = [
   { id:'twin_cutters', skill:'slice', lvl:8, parent:'batch_hopper', needsWorkshop:true, price:340, seconds:20, n:'Twin Cutters', d:'Makes the Industrial slicing machine available to order.' },
   { id: 'fries', skill: 'slice', lvl: 10, hideBelow: true, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
   { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
-  { id: 'f1', skill: 'season', lvl: 1, price: 30, days: 1, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
+  { id: 'seasoning_lab', skill: 'season', lvl: 1, tier: 1, price: 18, seconds: 15, n: 'Seasoning Lab', d: 'Unlocks the workbench for testing and saving your own seasoning blends.' },
+  { id: 'seasoning_ingredients', skill: 'season', lvl: 2, tier: 2, parent: 'seasoning_lab', price: 24, seconds: 15, n: 'Base Ingredients', d: 'Unlocks sour cream and onion for your first lab blend.' },
+  { id: 'f1', skill: 'season', lvl: 3, tier: 3, parent: 'seasoning_ingredients', price: 30, seconds: 15, part: ['flavor', 1], n: 'Sour Cream & Onion', d: 'Unlocks the combination for testing in the Seasoning Lab and for Double Season.' },
   { id: 'f2', skill: 'season', lvl: 2, price: 40, days: 1, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
   { id: 'f3', skill: 'season', lvl: 3, price: 60, days: 1, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
   { id: 'f4', skill: 'season', lvl: 4, price: 80, days: 1, part: ['flavor', 4], n: 'BBQ', d: 'A new flavour.' },

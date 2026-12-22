@@ -4,7 +4,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
+import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { stationCarryKey } from './station-move-view.js';
@@ -40,7 +40,7 @@ export function updateBuildHold(dt) {
 
 export function initInput() {
   addEventListener('keydown', (e) => {
-    if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && e.target.readOnly)) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
+    if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
     if (!session.started) return;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
@@ -76,7 +76,7 @@ export function initInput() {
       if (session.panel) { closePanel(); return; }
       if (!t) return;
       if (t === 'office') openPanel('office');
-      else if(t.prototypeBench)openPanel(t);
+      else if(t.prototypeBench || t.seasoningLab)openPanel(t);
       // vid stationerna håller man in E, det sköts i player.js
       else if (t.store && !session.look) {
         const part = 'storeReturn', { count: total } = inventoryTransferAt(t, part);
@@ -87,11 +87,13 @@ export function initInput() {
       }
       else if (aimedPeeling(t) && !crankTool(t) && session.sliceAim === 'work') act('peelWorkStart', { s: t });
       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
+      else if(timedSeasoning(t) && session.sliceAim==='out')act('seasoningRescue',{s:t,mode:'taste'});
+      else if(timedSeasoning(t) && aimedWork(session.sliceAim) && t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
       else if (t.k === 2 && session.sliceAim === 'out') act('sliceRefine', { s: t, slicePart: 'out' });
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench ? t : null; // stationen man står vid, om någon
+    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
@@ -100,17 +102,25 @@ export function initInput() {
     if (step && st?.d && !session.panel) {
       if (aimedPeeling(st) && session.sliceAim === 'work') {
         act('peelTechnique', { s: st, step });
+      } else if(timedSeasoning(st) && session.sliceAim==='out'){
+        act('seasoningRescue',{s:st,mode:step<0?'pinch':'blend'});
+      } else if(timedSeasoning(st) && aimedWork(session.sliceAim)){
+        act('seasoningMode',{s:st,mode:step<0?'passes':'blend'});
       } else if (st.k === 4 && productOf(st.line.i) === 'chips') {
         act('step', { s: st, d: step });
       } else if (slicerCut(st)) {
         const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
         if (cuts.length > 1) act('plan', { line: st.line.i, k: 'cut', v: cuts[(i + step + cuts.length) % cuts.length] });
-      } else if (fryerFry(st)) { // Otto 2026-12-16: regular / deep fried på fritösen
-        const frs = knownParts().fry, i = frs.indexOf(fryerFry(st));
-        if (frs.length > 1) act('plan', { line: st.line.i, k: 'fry', v: frs[(i + step + frs.length) % frs.length] });
+      } else if (fryerFry(st)) {
+        const name=fryShortcut(st,session.sliceAim,step);
+        if(name)act('fryTechnique',{s:st,name});
+        else if(!st.frying&&!st.fryRedip){
+          const frs=knownParts().fry,i=frs.indexOf(fryerFry(st));
+          if(frs.length>1)act('plan',{line:st.line.i,k:'fry',v:frs[(i+step+frs.length)%frs.length]});
+        }
       }
     }
-    if (qk !== null && !session.panel && !t?.prototypeBench) {
+    if (qk !== null && !session.panel && !t?.prototypeBench && !t?.seasoningLab) {
       const port=aimedGridPort();
       if(port&&!session.look){act('useGridBelt',{id:port.id,side:port.side});return;}
       const part = session.sliceAim, transfer = !session.look && inventoryTransferAt(t, part);

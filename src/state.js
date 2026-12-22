@@ -1,3 +1,4 @@
+import { savedSeasoningBlend, SEASONING_BLEND, stashSeasoning } from './seasoning-rules.js';
 import { floorLevel } from './config.js';
 import { legacyPointOffset } from './skill-progression.js';
 import { coopRole, coopRoom } from './coop-config.js';
@@ -75,6 +76,9 @@ function load(s) {
       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
       s.premises = s.premises || 'shed';
       s.stock.pv = s.stock.pv || {};
+      const savedBlend=savedSeasoningBlend(s);
+      if(savedBlend) s.seasoningBlueprints={[SEASONING_BLEND.id]:savedBlend};
+      else delete s.seasoningBlueprints;
       for (const l of s.lines) { l.crateMode = l.crateMode || 'shop'; l.packer = !!l.packer; }
       if (!s.cartons) Object.assign(s, { cartons: {}, offers: [], deals: [], rep: 50, nextOffer: s.time + 60 });
       if (!s.recipes) { // före Next 6 fanns bara en smak per fabrik
@@ -161,8 +165,8 @@ for (const l of G.lines) {
     [k.tubs[0], k.tubs[k.sel]] = [k.tubs[k.sel], k.tubs[0]];
     k.sel = 0;
     for (const t of k.tubs.slice(1)) {
-      if (t.n > 0) G.stock.spice[t.f] = (G.stock.spice[t.f] || 0) + t.n;
-      t.n = 0; t.f = null;
+      if (t.n > 0) stashSeasoning(G.stock,t.f,t.n,t.ratio);
+      t.n = 0; t.f = null; delete t.ratio;
     }
   }
 }

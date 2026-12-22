@@ -1,3 +1,4 @@
+import { labTarget } from './seasoning-lab.js';
 import { initCoopMenu } from './coop-menu-ui.js';
 import { linkToSaveList } from './save-menu.js';
 import { activeSaveFactory, multiplayerSaveProblem } from './save-store.js';
@@ -22,7 +23,7 @@ import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, i
 import { toast } from './ui.js';
 import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
 import { aimedSeasoning, seasonControls } from './seasonfx.js';
-import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion } from './coop-office.js';
+import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, labAction, labReach } from './coop-office.js';
 import { partOpen, researchById } from './skills.js';
 
 const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
@@ -32,7 +33,7 @@ const guestHeld = new Set(['work', 'service']);
 const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
-  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
+  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave']);
 const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
@@ -348,7 +349,8 @@ function validShakerHold(s, a, p) {
 }
 function guestOfficeAction(g,a,p){
   const type=a.type, args=officeArgs(type,a.args);
-  if(!args||!officeReach(p))return fixtureNotice(g,'Use the office computer to do that.');
+  const lab=labAction(type);
+  if(!args||!(lab?labReach(p):officeReach(p)))return fixtureNotice(g,lab?'Use the Seasoning Lab to do that.':'Use the office computer to do that.');
   if(!validOfficeVersion(a.basis,officeVersion(G))){
     fixtureNotice(g,'The factory account or deliveries changed. Review the current office screen and try again.');
     return;
@@ -364,7 +366,7 @@ function guestOfficeAction(g,a,p){
   }
   const prev=session.panel;
   try{
-    session.panel='office'; officeRemote=type;
+    session.panel=lab?labTarget:'office'; officeRemote=type;
     asGuest(g,p,()=>act(type,type==='pickParcels'?{...args,regularOnly:true}:args));
   }finally{officeRemote=null;session.panel=prev;}
   checkpoint();
@@ -467,10 +469,11 @@ function dispatch(type, a) {
   }
   if (!guestActive()) return false;
   if(coopOfficeActions.has(type)){
-    const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
+    const lab=labAction(type);
+    const atOffice=lab?session.panel===labTarget:type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
     const args=officeArgs(type,{...a,k:a.s?.line===lines[0]?a.s.k:undefined});
-    if(!atOffice||!officeReach(P)||!args)return false;
-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:type==='pickParcels'?officeVersion(G):session.coopOfficeVersion}};
+    if(!atOffice||!(lab?labReach(P):officeReach(P))||!args)return false;
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:type==='pickParcels'||lab?officeVersion(G):session.coopOfficeVersion}};
     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
     return true;
   }

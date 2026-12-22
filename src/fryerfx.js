@@ -1,3 +1,4 @@
+import { FRY_TECH } from './frying-techniques.js';
 import { MathUtils } from 'three';
 import { trayLayout, traySpot, stationArea, stationPoint } from './station-space.js';
 // Handfritösens korgar och dräneringsbricka. Här finns bara mått, modeller och animation.
@@ -24,10 +25,10 @@ export function fryBasketSpot(s, i) {
   return stationPoint(s,x,FRY_WELL.up + .005,FRY_WELL.z);
 }
 
-export function startFryDrain(s, it, index, to) {
+export function startFryDrain(s, it, index, to, tilt = false) {
   const rig = s.tool, from = fryBasketSpot(s, index);
   from[1] = (fryerCount(s) > 1 ? rig?.small[index]?.y : rig?.y) ?? FRY_WELL.up;
-  it.fryDrain = { t: 0, delay: index * 0.04, from, to };
+  it.fryDrain = { t: 0, delay: index * 0.04, from, to, extra: tilt?FRY_TECH.tiltExtraSeconds:0 };
   spillChips(it, 0);
   it.g.visible = true; it.g.position.set(...from);
   it.g.rotation.set(0, 0, 0);
@@ -44,7 +45,14 @@ export function animateFryDrain(s, dt) {
   items.forEach((it, i) => {
     const f = it.fryDrain; if (!f) return;
     f.t += dt;
-    const t = Math.max(0, f.t - f.delay);
+    const raw = Math.max(0, f.t - f.delay), extra=f.extra||0;
+    if(extra && raw>.18 && raw<.18+extra){
+      const tilt=(raw-.18)/extra;
+      it.g.position.set(f.from[0],FRY_WELL.up+.045,f.from[2]);
+      it.g.rotation.z=-Math.sin(tilt*Math.PI)*.34;
+      return;
+    }
+    const t=raw>.18?Math.max(.18,raw-extra):raw;
     if (t >= 0.50) { setFryDrainPose(it, f.to, i, s); delete it.fryDrain; return; }
     const lift = Math.min(1, t / 0.18), tip = Math.max(0, (t - 0.18) / 0.32);
     const y = f.from[1] + (FRY_WELL.up - f.from[1]) * lift;

@@ -58,9 +58,8 @@ export function runs(path) {
   }
   return seg;
 }
-let beltMat,yellow,arrowMat;
+let beltMat,arrowMat;
 function materials(){
-  yellow ||= new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
   arrowMat ||= new THREE.MeshBasicMaterial({color:0xf3cb61,side:THREE.DoubleSide});
   if(!beltMat){
     const t=ctex(128,64,(ctx,w,h)=>{
@@ -70,10 +69,6 @@ function materials(){
     t.wrapS=THREE.RepeatWrapping;
     beltMat=M(0xffffff,{map:t,roughness:.93});
   }
-}
-function marker(x,z,m,parent){
-  const ring=new THREE.Mesh(new THREE.RingGeometry(.39,.46,40),m);
-  ring.rotation.x=-Math.PI/2;ring.position.set(x,.023,z);parent.add(ring);return ring;
 }
 const arrowGeo=()=>{
   const shape=new THREE.Shape();
@@ -105,9 +100,8 @@ export function mountGridBelt(rec){
   }
   const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
   markBeltEnds(root,rec.path);
-  // Den fasta gula OUT-porten finns även före första varan. En extra ring lyser när det går att hämta.
-  const end=marker(ex,ez,yellow,root);end.scale.setScalar(.78);end.visible=false;
-  end.name='Conveyor OUT ready';
+  // Readiness still drives gameplay, but doesn't paint a second ring on the floor.
+  const end={visible:false};
   const b={rec,root,cols,end,queue:[],ports:[
     { id:rec.id, side:'in', x:sx,z:sz },{ id:rec.id,side:'out',x:ex,z:ez },
   ]};
@@ -117,7 +111,10 @@ export function mountGridBelt(rec){
 }
 export function unmountGridBelt(b){
   scene.remove(b.root);
-  b.root.traverse(o=>o.geometry?.dispose());
+  b.root.traverse(o=>{
+    if(o.name==='Port ring'||o.name==='Port label')o.material.dispose();
+    else o.geometry?.dispose();
+  });
   for(const col of b.cols){const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);}
   for(const p of b.rec.path)beltCells.delete(tileKey(p));
   byBelt.delete(b.rec.id);

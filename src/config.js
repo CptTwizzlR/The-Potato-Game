@@ -452,6 +452,7 @@ export const BACKPACKS = [
   { n: 'Hiking backpack', cap: 10, price: 110 },
   { n: 'Expedition pack', cap: 20, price: 140 },
 ];
+export const FACTORY_GRID = { cell:.25, beltWidth:.56, beltSpeed:1.65, beltGap:.62, minCells:5, maxCells:145, maxBelts:12, beltCellPrice:20 };
 export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
 // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
 export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
@@ -561,6 +562,7 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
 // då kommer en idé som notis. Det kostar price och tar days speldagar, ett projekt i taget, sedan har hela fabriken det.
 // part = receptdel som låses upp, eff = en fördel (v = dess värde).
 export const RESEARCH = [
+  { id:'conveyor_belts', skill:'premises', lvl:0, tier:1, needsWorkshop:true, price:120, seconds:15, n:'Conveyor Belts', d:'Build conveyor routes on the floor grid in the Workshop for $20 per tile.' },
   { id: 'watercycle', skill: 'wash', lvl: 5, price: 400, days: 2, eff: 'watercycle', v: 0.1, n: 'Water recycling', d: 'Clean and reuse the washing water: water costs almost nothing.' },
   { id: 'compost', skill: 'peel', lvl: 6, price: 250, days: 2, eff: 'compost', v: 1, n: 'Peel compost', d: 'The peel becomes fertiliser for the field: every harvest gives 1 more potato.' },
   { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },

@@ -463,6 +463,12 @@ export function updatePlayer(dt) {
     prWave.scale.setScalar(1 + w * 0.9); prWave.material.opacity = 0.7 * (1 - w); // våg som går utåt
   }
 
+  if(session.gridBuild){
+    Object.assign(session,{target:null,look:null,put:null,inventoryTransfer:null});
+    lookRing.visible=putRing.visible=false;
+    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+    return;
+  }
   const refilling = keys.KeyE && can && target && isSeasonRefill(session.sliceAim) ? target : null;
   if (shakerRefillTarget && shakerRefillTarget !== refilling) act('stopShakerRefill', { s: shakerRefillTarget });
   shakerRefillTarget = refilling;

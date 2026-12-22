@@ -1,12 +1,13 @@
 import { initCoopMenu } from './coop-menu-ui.js';
-import { lastCoopFactory } from './coop-config.js';
+import { linkToSaveList } from './save-menu.js';
+import { activeSaveFactory, multiplayerSaveProblem } from './save-store.js';
 // Delat startskjul för värden och upp till fyra gäster. Värdens tick avgör alla spelhandlingar.
 import * as THREE from 'three';
 import { scene, box, M, mat, cyl } from './engine.js';
 import { FACTORY_GRID, PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
-import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, soloLink, randomHex, rememberCoopFactory } from './coop-config.js';
+import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
-import { openRoomCode } from './coop-discovery.js';
+import { openRoomCode, savedJoinCode } from './coop-discovery.js';
 import { connectRoom } from './coop-transport.js';
 import { makeBackgroundHostClock } from './coop-host-clock.js';
 import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
@@ -39,7 +40,7 @@ const SPICE_HELD_MS = 510;
 const parts = new Set(['in', 'out', 'queue', 'work', 'cutter', 'spiceDial', 'spiceFill', 'drain', 'rack', 'cooker', 'shaker', 'load', 'lid', 'stock', 'carton', 'storeReturn', 'overflow']);
 function partOf(x) { return parts.has(x) ? x : null; }
 
-let lobbyMenu, pauseControls, inviteHref, roomCodeHandle, codeExpiry, codeOpening=false;
+let lobbyMenu, pauseControls, inviteHref, roomCodeHandle, codeNextAttempt=0, codeOpening=false;
 let channel, player, peer = null, connected = false, begun = false, status, begin, identity, releaseFactory;
 const room=coopRoom, claims=new Map();
 const MAX_PLAYERS=5;
@@ -102,7 +103,7 @@ function announce(text) {
   if (status && status.textContent !== text) status.textContent = text;
   if (!session.started && lobbyMenu) lobbyMenu.setLobby({
     status: text, inviteLink: inviteHref, busy: !connected, onEnter: coopRole==='host'&&connected ? beginGame : null,
-    enterLabel: 'Enter factory',
+    enterLabel: 'Enter factory', factoryName: session.factoryName,
   });
 }
 function beginGame(){
@@ -167,6 +168,7 @@ function heartbeat() {
   if(closing||!connected)return;
   heartbeatAt=performance.now();
   if(coopRole==='host'){
+    if(!hostSuspended)maintainRoomCode();
     let expired=false;
     for(const g of guests.values())if(g.id&&!occupied(g)){releaseGuest(g);expired=true;}
     if(expired)checkpoint();
@@ -523,7 +525,7 @@ function acceptGuest(m,fp,now){
   if(m.e<g.epoch)return;
   g.epoch=m.e;g.seenAt=now;g.lease=m.proof;
   syncHostClock();
-  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:hostSuspended}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
+  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:hostSuspended,factoryName:session.factoryName}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
   setHealth();
 }
 function receiveGuest(m,fp,now){
@@ -589,6 +591,7 @@ function receive(m,fp) {
       const expected=ownerClaim;
       if(!expected||expected.id!==m.from||expected.proof!==m.proof||!/^p[2-9][0-9]*$|^p1[0-9]+$/.test(m.pid))return;
       guestPid=m.pid; guestLease=m.proof;session.pid=guestPid;
+      if(typeof m.factoryName==='string')session.factoryName=m.factoryName.trim().slice(0,40);
       if(!begun)act('coopRegisterGuest',{pid:guestPid});
       ownerClaim=null;
       if(peer!==m.from||left){
@@ -696,45 +699,52 @@ function navigateCoop(href) {
     history.replaceState(null, '', target.href); location.reload();
   } else location.assign(target.href);
 }
-async function createCode(){
-  if(!connected || closing || !identity || codeOpening)return;
+function maintainRoomCode(){
+  if(!connected||closing||codeOpening||Date.now()<codeNextAttempt)return;
+  void publishRoomCode();
+}
+async function publishRoomCode(){
+  if(!connected||closing||!identity||codeOpening)return;
   codeOpening=true;
-  clearTimeout(codeExpiry);roomCodeHandle?.close();
+  const before=roomCodeHandle;
   try{
-    lobbyMenu.setRoomCode({code:null,status:'Preparing room code…'});
-    const code=await openRoomCode({invitation:{room,host:identity.fingerprint},identity,
-      onStatus:status=>lobbyMenu.setRoomCode({status})
-    });
-    if(closing){code.close();return;}
-    roomCodeHandle=code;
-    lobbyMenu.setRoomCode({code:code.code,expiresAt:code.expiresAt});
-    codeExpiry=setTimeout(()=>{
-      if(roomCodeHandle!==code)return;
-      code.close();roomCodeHandle=null;
-      lobbyMenu.setRoomCode({code:null,status:'Room code expired. Create a new code to invite someone.'});
-    },Math.max(0,code.expiresAt-Date.now())+100);
+    if(before){
+      const renewed=await before.renew();
+      if(renewed===false||renewed===null)throw Error('Room lease no longer active');
+    }else{
+      lobbyMenu.setRoomCode({status:'Preparing this factory’s join code…'});
+      const handle=await openRoomCode({invitation:{room,host:identity.fingerprint},identity,preferredCode:savedJoinCode(room)});
+      if(closing){void handle.close();return;}
+      roomCodeHandle=handle;
+    }
+    codeNextAttempt=Date.now()+25000;
+    lobbyMenu.setRoomCode({code:roomCodeHandle.code,status:'Your friends can reuse this code whenever you host this factory.'});
   }catch(error){
-    lobbyMenu.setRoomCode({status:error?.kind==='rate'?
-      'Too many codes created. Wait a minute and try again.':'Could not create a room code. Try again.'});
+    roomCodeHandle=null;
+    const full=error?.kind==='capacity';
+    codeNextAttempt=full?Infinity:Date.now()+(error?.kind==='rate'?65000:12000);
+    lobbyMenu.setRoomCode({code:savedJoinCode(room),
+      status:full?'This browser already has too many factory codes. You can still invite with a link.':'Join code is temporarily offline. Retrying…'});
   }finally{codeOpening=false;}
 }
 export function initCoop(start, backgroundStep){
-  if(coopRole==='host' && backgroundStep) backgroundHostClock=makeBackgroundHostClock(backgroundStep);
-  const saved=lastCoopFactory(), initialMode=new URL(location.href).searchParams.has('multiplayer') ? 'multiplayer' : 'singleplayer';
+  if(coopRole==='host'&&backgroundStep)backgroundHostClock=makeBackgroundHostClock(backgroundStep);
+  const knownFactory=coopRole==='host'?activeSaveFactory():null;
   lobbyMenu=initCoopMenu({
-    role:coopRole, available:coopAvailable, savedFactory:!!saved, initialMode,
-    onCreate:()=>location.assign(coopHostLink(randomHex(24))),
-    onContinue:saved ? ()=>location.assign(coopHostLink(saved)) : null,
+    role:coopRole,available:coopAvailable,saveLibrary:!coopRole,
     onJoin:({room,host})=>{
-      const target = new URL(coopLink(room,host));
-      // Ett ändrat fragment laddar inte om spelet. Gå genom en egen gäst-URL också.
+      const target=new URL(coopLink(room,host));
       target.searchParams.set('coop','guest');
       navigateCoop(target.href);
     },
-    onSolo:()=>navigateCoop(soloLink()),
+    onSolo:()=>navigateCoop(linkToSaveList()),
   });
   if(!coopRole)return;
   begin=start;
+  if(knownFactory && multiplayerSaveProblem(knownFactory)){
+    announce(multiplayerSaveProblem(knownFactory));
+    return;
+  }
   act('coopEnter');
   if(coopRole==='guest'){session.pid=guestPid;P.x-=.85;}
   session.coopDispatch=dispatch;
@@ -758,10 +768,11 @@ export function initCoop(start, backgroundStep){
   }});
   gui.append(button('Exit Multiplayer',async()=>{
     if(closing)return;
-    closing=true;syncHostClock();clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
+    if(coopRole==='host'&&!checkpoint()){toast('Could not save this factory. It is still open.');return;}
+    closing=true;syncHostClock();clearControls();const revoke=roomCodeHandle?.close();
     const targets=coopRole==='host'?activeGuests().map(g=>({to:g.id,lease:g.lease})):peer?[{to:peer}]:[];
     await Promise.race([Promise.all([revoke,...targets.map(target=>send('leave',{...target,n:++seq}))]),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
-    navigateCoop(soloLink());
+    navigateCoop(linkToSaveList());
   }));
   announce(coopAvailable?'Connecting to the co-op room…':'Multiplayer is not configured in this build.');
   if(!coopAvailable)return;
@@ -805,7 +816,7 @@ export function initCoop(start, backgroundStep){
     }
     addEventListener('pagehide',()=>{
       hostSuspended=true;syncHostClock();
-      clearInterval(timer);clearTimeout(codeExpiry);roomCodeHandle?.close();checkpoint();channel?.close();releaseFactory?.();releaseFactory=null;
+      clearInterval(timer);roomCodeHandle?.close();checkpoint();channel?.close();releaseFactory?.();releaseFactory=null;
     },{once:true});
     addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
     channel=await connectRoom(room,receivePacket,up=>{
@@ -818,7 +829,9 @@ export function initCoop(start, backgroundStep){
       if(hadConnection){resetStream();if(coopRole==='guest')snapshotAt=-Infinity;}
       hadConnection=true;
       if(coopRole==='host'){
-        lobbyMenu.setRoomCode({onOpen:createCode});
+        codeNextAttempt=0;
+        lobbyMenu.setRoomCode({onOpen:()=>{codeNextAttempt=0;return publishRoomCode();}});
+        maintainRoomCode();
         setHealth();
       }else if(!peer)announce('Connecting to host…');
       heartbeat();

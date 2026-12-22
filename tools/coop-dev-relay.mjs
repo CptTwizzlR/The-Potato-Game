@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 // Endast Vites lokala devserver. Ingen spelstatus lagras eller laddas upp.
 export default function coopDevRelay() {
@@ -20,10 +20,24 @@ export default function coopDevRelay() {
       try{body=JSON.parse(raw);}catch{return reply(400,null);}
       if(!body||typeof body!=='object')return reply(400,null);
       const now=Date.now();
-      for(const [code,rec] of codes)if(rec.expires<=now)codes.delete(code);
+      for(const [code,rec] of codes)if(!rec.saved&&rec.expires+900000<=now)codes.delete(code);
+      const permanent=[...codes.entries()].find(([,rec])=>rec.saved&&rec.room===body.room&&rec.host===body.host);
+      if(action==='open-saved'){
+        if(!room.test(body.room||'')||!host.test(body.host||''))return reply(400,null);
+        const prior=[...codes.entries()].filter(([,rec])=>!rec.saved&&rec.room===body.room&&rec.host===body.host)
+          .sort((a,b)=>b[1].expires-a[1].expires);
+        let [code,rec]=permanent || prior.find(([key])=>key===body.preferred) || prior[0] || [];
+        if(!code){
+          if(codes.size>=500)return reply(429,null);
+          do{code=Array.from(randomBytes(6),n=>alphabet[n&31]).join('');}while(codes.has(code));
+        }
+        const expires=now+120000, lease=randomUUID();
+        codes.set(code,{room:body.room,host:body.host,saved:true,expires,lease});
+        return reply(200,{code,expires_at:new Date(expires).toISOString(),lease});
+      }
       if(action==='open'){
         if(!room.test(body.room||'')||!host.test(body.host||''))return reply(400,null);
-        for(const rec of codes.values())if(rec.room===body.room&&rec.host===body.host)rec.closed=true;
+        for(const rec of codes.values())if(!rec.saved&&rec.room===body.room&&rec.host===body.host)rec.closed=true;
         if(codes.size>=500)return reply(429,null);
         let code;
         do{code=Array.from(randomBytes(6),n=>alphabet[n&31]).join('');}while(codes.has(code));
@@ -33,15 +47,27 @@ export default function coopDevRelay() {
       }
       if(!pin.test(body.code||''))return reply(400,null);
       const rec=codes.get(body.code);
-      if(action==='find')return reply(200,(!rec||rec.closed)?null:{room:rec.room,host:rec.host});
-      if(!rec||rec.closed||rec.room!==body.room)return reply(200,false);
+      if(action==='find'||action==='find-saved'){
+        if(!rec)return reply(200,null);
+        if(rec.closed || rec.expires<=now || (rec.saved && !rec.lease))return reply(200,
+          (rec.saved&&action==='find-saved')?{offline:true}:null);
+        return reply(200,{room:rec.room,host:rec.host});
+      }
+      if(action==='touch-saved'||action==='close-saved'){
+        const touch=action==='touch-saved';
+        if(!rec?.saved||rec.room!==body.room||!rec.lease||rec.lease!==body.lease)return reply(200,touch?null:false);
+        rec.expires=touch?now+120000:0;
+        if(!touch)rec.lease=null;
+        return reply(200,touch?{expires_at:new Date(rec.expires).toISOString()}:true);
+      }
+      if(!rec||rec.saved||rec.closed||rec.expires<=now||rec.room!==body.room)return reply(200,false);
       rec.closed=true;return reply(200,true);
     });
   }
   return { name: 'potato-coop-dev-relay', apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const registry=/^\/__potato_room_code\/(open|find|close)$/.exec(req.url);
+        const registry=/^\/__potato_room_code\/(open-saved|find-saved|touch-saved|close-saved|open|find|close)$/.exec(req.url);
         const path = /^\/__potato_coop\/([a-f0-9]{48})$/.exec(req.url);
         if (!path&&!registry) return next();
         if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {

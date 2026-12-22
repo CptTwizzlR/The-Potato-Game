@@ -101,3 +101,29 @@
 #panel .coop-pause-controls #coopLegacyShare input{max-width:100%;margin:.3rem 0}
 #panel .coop-pause-controls #coopRoomCodeShare{margin:0}
 #panel .coop-pause-controls>button:last-child{width:100%;margin:0}
+
+/* Named save library; keep both launch modes prominent without duplicating save cards. */
+#start .save-library { margin-top:1rem; text-align:left; }
+#start .save-library-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+#start .save-library h2 { margin:0; color:#422b1b; font-size:clamp(20px,4vw,27px); }
+#start .save-list { display:grid; gap:.4rem; margin:.6rem 0; max-height:min(44vh,410px); overflow:auto; padding:3px; }
+#start .save-card { border:1px solid #b99568; border-radius:11px; background:#fff8e9; padding:.45rem; min-width:0; }
+#start .save-card:has([aria-expanded="true"]) { border-color:#586f30; }
+#start button.save-select { display:block; min-height:42px; width:100%; text-align:left; box-shadow:none; border:0; background:none; padding:.25rem .4rem; font-size:1rem; font-weight:700; overflow-wrap:anywhere; }
+#start .save-select small { display:block; opacity:.82; font-weight:400; margin-top:.15rem; }
+#start .save-actions { display:grid; grid-template-columns:1fr 1fr; gap:.4rem; margin-top:.45rem; }
+#start .save-details { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem; margin-top:.35rem; }
+#start button.save-subtle { min-height:34px; padding:.2rem .5rem; box-shadow:none; }
+#start .save-code { font-size:.84rem; }
+#start .save-code code { font-size:1rem; font-weight:700; letter-spacing:.08em; }
+#start .save-date,#start .save-card p { margin:.25rem 0 0; font-size:.79rem; }
+#start p.save-notice:empty { display:none; }
+#start .save-form { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+#start .save-form label,#start .save-form input { grid-column:1/-1; }
+#start .save-form input { min-width:0; background:#fff8e9; border:1px solid #ac8556; color:#422b1b; border-radius:.6rem; padding:.65rem; font:inherit; font-size:16px; }
+#start .save-active-title { overflow-wrap:anywhere; }
+#start[data-save-library] #multiplayerMenu { border-top:1px solid #ba9c74; text-align:left; margin-top:.6rem; }
+#start[data-save-library] #coopJoinForm { margin-top:.7rem; }
+#start .save-backups { display:grid; gap:.3rem; padding:.25rem 0; }
+#start .save-backups summary { cursor:pointer; font-size:.8rem; }
+#start .save-backups button { display:block; margin-top:.28rem; width:100%; overflow-wrap:anywhere; }

@@ -2,9 +2,10 @@ import { floorLevel } from './config.js';
 import { legacyPointOffset } from './skill-progression.js';
 import { coopRole, coopRoom } from './coop-config.js';
 import { loadCoopWorld } from './coop-persistence.js';
+import { currentSoloWorld, markMountedFactoryUnreadable, restoreFactoryAutosave, saveFactoryAutosaves, writeFactoryAutosave, writeSoloWorld } from './save-store.js';
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
+import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
 import { initPotatoBins } from './potatobins.js';
 
 // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
@@ -67,10 +68,9 @@ function splitTree(s) {
   delete s.tree;
 }
 
-function load() {
+function load(s) {
   try {
-    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
-    if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) {
+    if (s && s.v === 4 && s.lines && s.lines.length) {
       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
       s.premises = s.premises || 'shed';
@@ -142,12 +142,12 @@ function load() {
       }
       return s;
     }
-  } catch (e) { /* ingen sparning */ }
+  } catch (e) { markMountedFactoryUnreadable(); }
   return fresh();
 }
 
 export const mountedCoopCheckpoint = coopRole === 'host' ? loadCoopWorld(coopRoom) : null;
-export const G = initPotatoBins(coopRole ? mountedCoopCheckpoint?.world || fresh() : load());
+export const G = initPotatoBins(load(coopRole ? mountedCoopCheckpoint?.world : currentSoloWorld()));
 G.flooring = floorLevel(G.flooring);
 // Migrera även värdens multiplayerfil; gästens tidigare intjänade poäng och köp ska inte försvinna.
 if (mountedCoopCheckpoint) for (const p of Object.values(G.players)) {
@@ -176,42 +176,24 @@ export function coopCheckpoint() {
   snap(); return G;
 }
 export function save() {
-  if (coopRole) return;
+  if (coopRole) return false;
   snap();
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* lagring saknas */ }
+  return writeSoloWorld(G);
 }
 
-export function clearSave() {
-  if (coopRole) return;
-  try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(autoKey(SLOT)); } catch (e) { /* lagring saknas */ }
-}
+// Resetting the interface no longer erases a factory. Start another named save.
+export function clearSave() { return false; }
 
-// ---------- daglig autosparning ----------
-// Listan ligger under en egen nyckel per sparplats, nyast först: [{ day, money, at, s }].
-export function autosaves(n) {
-  try { const a = JSON.parse(localStorage.getItem(autoKey(n))); return Array.isArray(a) ? a : []; } catch (e) { return []; }
-}
-// Körs när en ny speldag börjar, efter hyran: sparar dagens startläge.
+// Daily copies are kept per factory, including after switching modes.
+const autosaveFactoryId = id => Number.isInteger(id) ? `solo-${id}` : id;
+export const autosaves = id => saveFactoryAutosaves(autosaveFactoryId(id));
 export function autosave() {
-  if (coopRole) return;
+  if (coopRole === 'guest') return false;
   const day = Math.floor(G.time / DAY_LENGTH) + 1;
   snap();
-  let list = [{ day, money: G.money, at: Date.now(), s: JSON.parse(JSON.stringify(G)) }, ...autosaves(SLOT).filter((a) => a.day < day)].slice(0, AUTOSAVES);
-  while (list.length) { // blir lagringen full sparas färre dagar hellre än inga
-    try { localStorage.setItem(autoKey(SLOT), JSON.stringify(list)); return; } catch (e) { list = list.slice(0, -1); }
-  }
+  return writeFactoryAutosave(G, day);
 }
-// Lägger en autosparning som sparplatsens vanliga sparning. Dagar efter den tas bort, så att listan stämmer med tiden.
-export function restoreAutosave(n, day) {
-  if (coopRole) return false;
-  const all = autosaves(n), a = all.find((x) => x.day === day);
-  if (!a) return false;
-  try {
-    localStorage.setItem(slotKey(n), JSON.stringify(a.s));
-    localStorage.setItem(autoKey(n), JSON.stringify(all.filter((x) => x.day <= day)));
-    return true;
-  } catch (e) { return false; }
-}
+export const restoreAutosave = (id, day) => restoreFactoryAutosave(autosaveFactoryId(id), day);
 
 // Lokal sessionsstatus som inte sparas (kamera, öppen panel, vald station).
 export const session = {
@@ -228,3 +210,10 @@ export const session = {
   carry: [], // varor som spelaren bär just nu
   pid: 'p1', // vilken spelare i G.players som spelar på den här datorn
 };
+
+
+// Flush solo progression before releasing the browser-owned factory lock on navigation.
+if (!coopRole) {
+  addEventListener('pagehide', () => { if (session.started) save(); });
+  addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+}

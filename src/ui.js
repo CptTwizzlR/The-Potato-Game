@@ -1,3 +1,4 @@
+import { linkToSaveList } from './save-menu.js';
 import { officeVersion, validOfficeVersion } from './coop-office.js';
 import { FLOORING, floorLevel } from './config.js';
 import { peelingHint } from './logic.js';
@@ -1085,14 +1086,16 @@ function renderMenu() {
     const body=$('pBody');
     body.innerHTML='<h2>Multiplayer</h2><p class="dim">The factory keeps running while this menu is open.</p>'
       +'<button class="wide" data-a="resume">Resume</button>';
+    body.querySelector('h2').textContent=session.factoryName||'Multiplayer';
     session.mountCoopPause?.(body);
     return;
   }
   const ns = JSON.stringify(['m', confirmReset, SLOT]);
   if (ns === sig) return; sig = ns;
-  $('pBody').innerHTML = `<h2>Menu</h2><p class="dim">The game saves itself every few seconds in slot ${SLOT}.</p>` +
-    '<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to menu</button>' +
-    `<button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
+  const body=$('pBody');
+  body.innerHTML='<h2>Factory menu</h2><p class="dim">Progress autosaves in this browser.</p>'
+    +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
+  body.querySelector('h2').textContent=session.factoryName||'Factory menu';
 }
 function renderPrototype(){
   const active=research().active;
@@ -1154,8 +1157,8 @@ export function initUI() {
     if (a === 'buyGridBeltPack') act('buyGridBeltPack',{ n:v });
     if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });
     if (a === 'var') buyVar = b.dataset.t;
-    if (a === 'savenow') { save(); confirmReset = false; toast(`Game saved in slot ${SLOT}`); }
-    if (a === 'slots') { save(); location.reload(); return; }
+    if (a === 'savenow') { toast(save() ? 'Factory saved.' : 'Could not save. Check browser storage.'); }
+    if (a === 'slots') { if(save()) location.assign(linkToSaveList()); else toast('Could not save. Your factory is still open.'); return; }
     if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
     if (a === 'deliverdeal') act('deliverDeal', { id: +b.dataset.t });
     if (a === 'sellloose') act('sellLoose', { rid: b.dataset.t, n: +b.dataset.n });
@@ -1822,7 +1825,7 @@ export function showGameOver() {
   session.started = false;
   $('overTxt').textContent = `Your company lasted ${gameDay()} days, sold ${G.sold} bags of chips and earned ${money(G.earned)} in total. Time for a fresh start.`;
   $('over').style.display = 'grid';
-  $('overBtn').onclick = () => act('reset');
+  $('overBtn').onclick = () => location.assign(linkToSaveList());
 }
 
 // ---------- sparplatser ----------

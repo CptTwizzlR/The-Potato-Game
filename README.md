@@ -34,17 +34,22 @@ npm run build    # bygger till dist/
 
 ## Multiplayer för upp till fem
 
-Välj **Multiplayer → Host a new factory** eller öppna en sparad fabrik.
-Skapa en sex tecken lång **Room code** och dela den med upp till fyra
-vänner. De anger den under **Multiplayer → Join** och kommer direkt in.
-Dela koden enbart med dem du vill spela med. Inbjudningslänkar fungerar också.
-Koden upphör efter fem minuter; fabriken och spelarnas framsteg finns kvar.
+Öppna **Your factories**, ge fabriken ett namn och välj **Singleplayer**
+eller **Multiplayer** på samma sparning. Aktiva fabriker kan inte skrivas från
+två flikar samtidigt. Befintliga solo- och multiplayerfabriker visas separat;
+ingen äldre sparning ersätts när den först öppnas i den nya menyn.
+
+Varje fabrik får en egen sex tecken lång **Join code** första gången den är
+värd i multiplayer. Dela den med upp till fyra vänner. De anger den under
+**Join a friend’s factory**. Samma kod fungerar nästa gång värden öppnar
+fabriken i multiplayer. Om värden inte är online går det inte att ansluta.
+Inbjudningslänkar fungerar också. Dela koden enbart med dem du vill spela med.
 
 Bara anslutna spelare tar plats. Att lämna rummet frigör platsen; om
 anslutningen bryts tar det några sekunder. Gästen har kvar sitt XP, sin nivå
-och sina valda skills när samma webbläsarprofil ansluter till samma fabrik igen.
-Värden sparar fabriken separat på sin enhet och måste vara inne för att gästerna
-ska kunna spela. Det är ingen molnsparning mellan enheter.
+och sina skills när samma webbläsarprofil ansluter till samma fabrik igen.
+Värdens värld sparas i samma webbläsare oavsett spelläge; det är ingen
+molnsparning mellan enheter.
 
 Multiplayer gäller startfabriken och butikens chipsloop. Build Mode är
 tillgängligt direkt för alla: håll **B** eller tryck **D-pad upp**, sikta på
@@ -60,6 +65,7 @@ och använda Ordering och Research på kontorsdatorn. Kassa, ordrar och
 forskning är gemensamma, medan färdigheter och det spelaren bär är personliga.
 
 Lokalt fungerar oberoende browserprofiler med `npm run dev` på loopback.
+Migreringen för fasta rumskoder i `supabase/` behöver vara på plats före den här versionen.
 För att aktivera onlinebygget krävs ett godkänt Supabase-projekt med privat
 Realtime Broadcast och anonyma sessioner, samt dess **publika** projekt-URL
 och publishable key som `VITE_SUPABASE_URL` och

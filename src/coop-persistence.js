@@ -1,27 +1,10 @@
 import { ownerKeyPattern, peerPattern, roomPattern } from './coop-config.js';
 
-// Different namespace from single-player. Only the host writes room progression.
-const storageKey=room=>'potato-coop-world-v1:'+room;
-export function loadCoopWorld(room){
-  if(!roomPattern.test(room||''))return null;
-  try{
-    const c=JSON.parse(localStorage.getItem(storageKey(room)));
-    if(c?.version!==1||!ownerKeyPattern.test(c.owner)||c.guest&&!ownerKeyPattern.test(c.guest)||!c.world?.players?.p1||!Array.isArray(c.world?.lines)||!c.world.lines.length)return null;
-    if(c.seats!=null&&(!c.seats||typeof c.seats!=='object'||Array.isArray(c.seats)
-      ||Object.entries(c.seats).some(([fp,pid])=>!ownerKeyPattern.test(fp)||!/^p[0-9]+$/.test(pid)||Number(pid.slice(1))<2||!Object.hasOwn(c.world.players,pid))
-      ||new Set(Object.values(c.seats)).size!==Object.keys(c.seats).length))return null;
-    return c;
-  }catch{return null;}
-}
-export function existingCoopWorld(room){
-  if(!roomPattern.test(room||''))return false;
-  try{return localStorage.getItem(storageKey(room))!==null;}catch{return true;}
-}
-export function writeCoopWorld(room,owner,seats,world){
-  if(!roomPattern.test(room)||!ownerKeyPattern.test(owner))return false;
-  const guest=Object.keys(seats).find(fp=>seats[fp]==='p2')||null;
-  try{localStorage.setItem(storageKey(room),JSON.stringify({version:1,owner,guest,seats,world}));return true;}catch{return false;}
-}
+import { acquireNamedHostFactory, hostSaveExists, mountedHostSave, writeNamedHostWorld } from './save-store.js';
+
+export const loadCoopWorld = mountedHostSave;
+export const existingCoopWorld = hostSaveExists;
+export const writeCoopWorld = writeNamedHostWorld;
 
 // Each role and factory has its own non-exportable signing key in IndexedDB.
 // The invite is not a player identity or a way to inherit another player's seat.
@@ -88,13 +71,5 @@ export async function verifyPacket(room,wire,expected=null){
   return {m,fingerprint:peer.fingerprint};
 }
 
-// Release on navigation; an existing host tab cannot race or replace a factory save.
-export async function acquireHostFactory(room){
-  if(!navigator.locks?.request)throw Error('This browser does not support safe factory saving');
-  return new Promise((resolve,reject)=>{
-    navigator.locks.request('potato-coop-host-v1:'+room,{ifAvailable:true},lock=>{
-      if(!lock){resolve(null);return;}
-      return new Promise(release=>resolve(release));
-    }).catch(reject);
-  });
-}
+// A solo tab and a multiplayer host cannot write the same factory at once.
+export const acquireHostFactory = acquireNamedHostFactory;

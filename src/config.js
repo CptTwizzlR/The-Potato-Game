@@ -1,3 +1,4 @@
+import { currentSoloWorld } from './save-store.js';
 import { coopRole } from './coop-config.js';
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
@@ -253,7 +254,7 @@ export const autoKey = (n) => slotKey(n) + '-auto';
 
 // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
 function savedPremises() {
-  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
+  try { const s = currentSoloWorld(); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
 }
 export const PREMISES_ID = coopRole ? SHED_EXPANSION.from : savedPremises();
 export const PLACE = PREMISES[PREMISES_ID];

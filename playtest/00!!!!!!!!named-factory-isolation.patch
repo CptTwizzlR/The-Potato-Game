@@ -1,0 +1,1209 @@
+--- a/src/config.js
++++ b/src/config.js
+@@ -1,4 +1,3 @@
+-import { currentSoloWorld } from './save-store.js';
+ import { coopRole } from './coop-config.js';
+ // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
+ 
+@@ -254,7 +253,7 @@
+ 
+ // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
+ function savedPremises() {
+-  try { const s = currentSoloWorld(); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
++  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
+ }
+ export const PREMISES_ID = coopRole ? SHED_EXPANSION.from : savedPremises();
+ export const PLACE = PREMISES[PREMISES_ID];
+--- a/src/coop-config.js
++++ b/src/coop-config.js
+@@ -1,4 +1,4 @@
+-// Multiplayer room identity is separate from the factory name and the chosen play mode.
++// Multiplayer has its own resumable factory; ordinary save slots are never used.
+ // Tidigare uppslagsämnen är reserverade och kan inte användas som spelrum.
+ export const roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ export const normalizeRoomCode = raw => {
+@@ -28,7 +28,7 @@
+   if(isGameplayRoom(room))try{localStorage.setItem(lastKey,room);}catch{/* storage can be disabled */}
+ }
+ export function coopLink(room,hostKey){
+-  const u=new URL(soloLink());u.searchParams.delete('save');u.hash=new URLSearchParams({join:room,host:hostKey}).toString();return u.href;
++  const u=new URL(soloLink());u.hash=new URLSearchParams({join:room,host:hostKey}).toString();return u.href;
+ }
+ export function coopHostLink(room){
+   const u=new URL(soloLink());u.searchParams.set('coop','host');u.hash='factory='+room;return u.href;
+--- a/src/coop-discovery.js
++++ b/src/coop-discovery.js
+@@ -1,28 +1,19 @@
+ import { isGameplayRoom, localRelay, normalizeRoomCode, ownerKeyPattern } from './coop-config.js';
+ import { getAuthenticatedCoopClient } from './coop-transport.js';
+ 
+-// A hosted save keeps its code. An expiring server lease only describes who's online.
++// Rumskoden är en tillfällig, uttrycklig inbjudan från värden.
++// Servern begränsar uppslag och giltighet; koden är aldrig ett spelämne eller spelar-ID.
+ const endpoints = {
+-  'open-saved': ['potato_open_saved_room_code', (d) => ({p_room:d.room,p_host:d.host,p_preferred:d.preferred})],
+-  'find-saved': ['potato_find_saved_room_code', (d) => ({p_code:d.code})],
+-  'touch-saved': ['potato_touch_saved_room_code', (d) => ({p_room:d.room,p_code:d.code,p_lease:d.lease})],
+-  'close-saved': ['potato_close_saved_room_code', (d) => ({p_room:d.room,p_code:d.code,p_lease:d.lease})],
++  open: ['potato_open_room_code', (d) => ({p_room:d.room,p_host:d.host})],
++  find: ['potato_find_room_code', (d) => ({p_code:d.code})],
++  close: ['potato_close_room_code', (d) => ({p_room:d.room,p_code:d.code})],
+ };
+-export const ROOM_CODE_RENEW_MS = 30_000;
+-const savedCodeKey = room=>'potato-coop-saved-code-v1:'+room;
+-export function savedJoinCode(room) {
+-  if(!isGameplayRoom(room))return null;
+-  try{return normalizeRoomCode(localStorage.getItem(savedCodeKey(room)));}catch{return null;}
+-}
+-const leasePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+-const expiryOf = d => typeof d?.expires_at==='number'?d.expires_at:Date.parse(d?.expires_at);
+ const timeout = 15_000;
+ class RoomCodeError extends Error {
+   constructor(kind) { super('Room code request failed'); this.kind=kind; }
+ }
+ const validInvite = d => isGameplayRoom(d?.room) && ownerKeyPattern.test(d?.host||'');
+ const checkRate = (status, error) => {
+-  if (error?.code==='PT409') throw new RoomCodeError('capacity');
+   if (status===429 || error?.code==='PT429' || error?.code==='429') throw new RoomCodeError('rate');
+ };
+ async function call(action, input, parentSignal, keepalive=false) {
+@@ -37,7 +28,7 @@
+       const r=await fetch('/__potato_room_code/'+action,{method:'POST',
+         headers:{'Content-Type':'application/json'}, body:JSON.stringify(input), signal:request.signal, keepalive});
+       checkRate(r.status);
+-      if (action==='find-saved'&&(r.status===404||r.status===410)) return null;
++      if (action==='find'&&(r.status===404||r.status===410)) return null;
+       if (!r.ok) throw new RoomCodeError('service');
+       return r.status===204?null:r.json();
+     }
+@@ -53,34 +44,22 @@
+     parentSignal?.removeEventListener('abort',cancel);
+   }
+ }
+-export async function openRoomCode({invitation, identity, preferredCode, onStatus=()=>{}}) {
++export async function openRoomCode({invitation, identity, onStatus=()=>{}}) {
+   if (!validInvite(invitation) || invitation.host!==identity?.fingerprint) throw new RoomCodeError('invalid');
+-  const data=await call('open-saved',{...invitation,preferred:normalizeRoomCode(preferredCode) ?? savedJoinCode(invitation.room)});
++  const data=await call('open',invitation);
+   const code=normalizeRoomCode(data?.code);
+-  let expiresAt=expiryOf(data);
+-  if (!code||!leasePattern.test(data?.lease||'')||!Number.isFinite(expiresAt)||expiresAt<=Date.now()) throw new RoomCodeError('service');
+-  try{localStorage.setItem(savedCodeKey(invitation.room),code);}catch{/* Server reservation stays valid. */}
+-  const session={room:invitation.room,code,lease:data.lease};
+-  let closing, touching;
+-  const close=()=>closing ??= call('close-saved',session,undefined,true).catch(()=>false);
+-  const renew=()=>{
+-    if(closing)return Promise.resolve(false);
+-    return touching ??= call('touch-saved',session).then(result=>{
+-      if(closing || !result)return false;
+-      const next=expiryOf(result);
+-      if(!Number.isFinite(next)||next<=Date.now())throw new RoomCodeError('service');
+-      expiresAt=next; return expiresAt;
+-    }).finally(()=>{touching=null;});
+-  };
+-  onStatus('This code stays with this factory. Friends can use it whenever the host is online.');
+-  return {code,get expiresAt(){return expiresAt;},renew,close};
++  const expiresAt=typeof data?.expires_at==='number'?data.expires_at:Date.parse(data?.expires_at);
++  if (!code||!Number.isFinite(expiresAt)||expiresAt<=Date.now()) throw new RoomCodeError('service');
++  let closed;
++  const close=()=>closed ??= call('close',{room:invitation.room,code},undefined,true).catch(()=>false);
++  onStatus('Share this code with your friends. Anyone you share it with can join while it’s valid.');
++  return {code,expiresAt,close};
+ }
+ export async function requestRoomCode(raw,{signal,onStatus=()=>{}}={}) {
+   const code=normalizeRoomCode(raw);
+   if (!code) throw new RoomCodeError('invalid');
+   onStatus('Joining the factory…');
+-  const data=await call('find-saved',{code},signal);
+-  if (data?.offline===true) throw new RoomCodeError('offline');
++  const data=await call('find',{code},signal);
+   if (data===null) throw new RoomCodeError('not-found');
+   if (!validInvite(data)) throw new RoomCodeError('service');
+   return {room:data.room,host:data.host};
+--- a/src/coop-menu-ui.js
++++ b/src/coop-menu-ui.js
+@@ -2,7 +2,6 @@
+ import { isGameplayRoom, normalizeRoomCode } from './coop-config.js';
+ import { requestRoomCode } from './coop-discovery.js';
+ const byId = (id) => document.getElementById(id);
+-const textFactory = value => typeof value==='string' && value.trim() ? value.trim().slice(0,40) : '';
+ const fingerprintPattern = /^[a-f0-9]{64}$/;
+ 
+ // Ta bara emot anslutningsdata. En inklistrad webbadress används aldrig som navigeringsmål.
+@@ -25,7 +24,7 @@
+ }
+ 
+ export function initCoopMenu({
+-  role = null, available = true, savedFactory = false, initialMode = 'singleplayer', saveLibrary = false,
++  role = null, available = true, savedFactory = false, initialMode = 'singleplayer',
+   onCreate, onContinue, onJoin, onSolo,
+ } = {}) {
+   const picker = byId('gameModePicker'), single = byId('modeSingleplayer'), multi = byId('modeMultiplayer');
+@@ -35,8 +34,8 @@
+   const form = byId('coopJoinForm'), share = byId('coopInviteShare'), output = byId('coopInviteOutput');
+   const copy = byId('coopCopyInvite'), enter = byId('coopEnter');
+   const hostShare = document.createElement('section'); hostShare.id='coopRoomCodeShare'; hostShare.hidden=true;
+-  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Retry room code</button>'
+-    +'<div id="coopDisplayCode" hidden><span>Factory join code</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
++  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Create room code</button>'
++    +'<div id="coopDisplayCode" hidden><span>Room code · Valid for 5 minutes</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
+     +'<div id="coopRoomCodeStatus" role="status"></div>';
+   lobby.insertBefore(hostShare,enter);
+   const label = form.querySelector('label');
+@@ -87,11 +86,9 @@
+     }catch(error){
+       if(activeSearch!==mission)return;
+       resetSearch();
+-      if(error.kind==='offline'){
+-        say('That factory is offline. Use the same code when its host starts Multiplayer.',true);
+-      }else if(error.kind==='not-found'){
++      if(error.kind==='not-found'){
+         input.setAttribute('aria-invalid','true');
+-        say('That code was not found. Check it with the host.',true);
++        say('That room code is invalid or has expired. Ask the host for a new one.',true);
+       }else if(error.kind==='rate')say('Too many tries. Wait a minute before trying again.',true);
+       else say('Could not reach that room. Try again, or use an invite link.',true);
+       enabled();input.focus();
+@@ -111,7 +108,7 @@
+   function setMode(mode) {
+     const isMulti = mode === 'multiplayer';
+     if(!isMulti) resetSearch();
+-    solo.hidden = isMulti; coop.hidden = saveLibrary ? false : !isMulti; enabled();
++    solo.hidden = isMulti; coop.hidden = !isMulti; enabled();
+     single.classList.toggle('on', !isMulti); multi.classList.toggle('on', isMulti);
+     single.setAttribute('aria-pressed', String(!isMulti)); multi.setAttribute('aria-pressed', String(isMulti));
+     if (isMulti && !role && !activeSearch) say(available ? '' : 'Multiplayer is unavailable in this build.');
+@@ -159,23 +156,14 @@
+       copy.textContent = 'Copy selected link';
+     }
+   };
+-  picker.hidden = saveLibrary;
++  picker.hidden = false;
+   showSaved(savedFactory);
+-  if(saveLibrary){
+-    create.parentElement.hidden=true;
+-    byId('coopSaveHint').hidden=true;
+-    byId('start').dataset.saveLibrary='';
+-    if(!role)label.textContent='Join a friend’s factory';
+-  } else if(role) {
+-    single.textContent='Back to factories';
+-    multi.hidden=true;
+-  }
+   if (role) {
+     options.hidden = true; lobby.hidden = false;
+     title.textContent = role === 'guest' ? 'Join a multiplayer factory' : 'Your multiplayer factory';
+     say(available ? 'Connecting to the factory…' : 'Multiplayer is unavailable in this build.');
+   }
+-  setMode(role ? 'multiplayer' : saveLibrary?'singleplayer':initialMode);
++  setMode(role ? 'multiplayer' : initialMode);
+   enabled();
+ 
+   return {
+@@ -186,10 +174,9 @@
+       Object.assign(hostCodeData,update);renderHostCode();
+     },
+     setSavedFactory: showSaved,
+-    setLobby({ status, error = false, inviteLink, busy, onEnter, enterLabel, factoryName } = {}) {
++    setLobby({ status, error = false, inviteLink, busy, onEnter, enterLabel } = {}) {
+       setMode('multiplayer'); options.hidden = true; lobby.hidden = false;
+       if (typeof status === 'string') say(status, error);
+-      if(textFactory(factoryName)){title.textContent=textFactory(factoryName);title.classList.add('save-active-title');}
+       if (typeof busy === 'boolean') lobbyBusy = busy;
+       if (inviteLink !== undefined) {
+         const accepted = parseCoopInvitation(inviteLink);
+--- a/src/coop-persistence.js
++++ b/src/coop-persistence.js
+@@ -1,10 +1,27 @@
+ import { ownerKeyPattern, peerPattern, roomPattern } from './coop-config.js';
+ 
+-import { acquireNamedHostFactory, hostSaveExists, mountedHostSave, writeNamedHostWorld } from './save-store.js';
+-
+-export const loadCoopWorld = mountedHostSave;
+-export const existingCoopWorld = hostSaveExists;
+-export const writeCoopWorld = writeNamedHostWorld;
++// Different namespace from single-player. Only the host writes room progression.
++const storageKey=room=>'potato-coop-world-v1:'+room;
++export function loadCoopWorld(room){
++  if(!roomPattern.test(room||''))return null;
++  try{
++    const c=JSON.parse(localStorage.getItem(storageKey(room)));
++    if(c?.version!==1||!ownerKeyPattern.test(c.owner)||c.guest&&!ownerKeyPattern.test(c.guest)||!c.world?.players?.p1||!Array.isArray(c.world?.lines)||!c.world.lines.length)return null;
++    if(c.seats!=null&&(!c.seats||typeof c.seats!=='object'||Array.isArray(c.seats)
++      ||Object.entries(c.seats).some(([fp,pid])=>!ownerKeyPattern.test(fp)||!/^p[0-9]+$/.test(pid)||Number(pid.slice(1))<2||!Object.hasOwn(c.world.players,pid))
++      ||new Set(Object.values(c.seats)).size!==Object.keys(c.seats).length))return null;
++    return c;
++  }catch{return null;}
++}
++export function existingCoopWorld(room){
++  if(!roomPattern.test(room||''))return false;
++  try{return localStorage.getItem(storageKey(room))!==null;}catch{return true;}
++}
++export function writeCoopWorld(room,owner,seats,world){
++  if(!roomPattern.test(room)||!ownerKeyPattern.test(owner))return false;
++  const guest=Object.keys(seats).find(fp=>seats[fp]==='p2')||null;
++  try{localStorage.setItem(storageKey(room),JSON.stringify({version:1,owner,guest,seats,world}));return true;}catch{return false;}
++}
+ 
+ // Each role and factory has its own non-exportable signing key in IndexedDB.
+ // The invite is not a player identity or a way to inherit another player's seat.
+@@ -71,5 +88,13 @@
+   return {m,fingerprint:peer.fingerprint};
+ }
+ 
+-// A solo tab and a multiplayer host cannot write the same factory at once.
+-export const acquireHostFactory = acquireNamedHostFactory;
++// Release on navigation; an existing host tab cannot race or replace a factory save.
++export async function acquireHostFactory(room){
++  if(!navigator.locks?.request)throw Error('This browser does not support safe factory saving');
++  return new Promise((resolve,reject)=>{
++    navigator.locks.request('potato-coop-host-v1:'+room,{ifAvailable:true},lock=>{
++      if(!lock){resolve(null);return;}
++      return new Promise(release=>resolve(release));
++    }).catch(reject);
++  });
++}
+--- a/src/coop.js
++++ b/src/coop.js
+@@ -1,13 +1,12 @@
+ import { initCoopMenu } from './coop-menu-ui.js';
+-import { linkToSaveList } from './save-menu.js';
+-import { activeSaveFactory, multiplayerSaveProblem } from './save-store.js';
++import { lastCoopFactory } from './coop-config.js';
+ // Delat startskjul för värden och upp till fyra gäster. Värdens tick avgör alla spelhandlingar.
+ import * as THREE from 'three';
+ import { scene, box, M, mat, cyl } from './engine.js';
+ import { FACTORY_GRID, PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
+-import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
++import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, soloLink, randomHex, rememberCoopFactory } from './coop-config.js';
+ import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
+-import { openRoomCode, savedJoinCode } from './coop-discovery.js';
++import { openRoomCode } from './coop-discovery.js';
+ import { connectRoom } from './coop-transport.js';
+ import { makeBackgroundHostClock } from './coop-host-clock.js';
+ import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
+@@ -40,7 +39,7 @@
+ const parts = new Set(['in', 'out', 'queue', 'work', 'cutter', 'spiceDial', 'spiceFill', 'drain', 'rack', 'cooker', 'shaker', 'load', 'lid', 'stock', 'carton', 'storeReturn', 'overflow']);
+ function partOf(x) { return parts.has(x) ? x : null; }
+ 
+-let lobbyMenu, pauseControls, inviteHref, roomCodeHandle, codeNextAttempt=0, codeOpening=false;
++let lobbyMenu, pauseControls, inviteHref, roomCodeHandle, codeExpiry, codeOpening=false;
+ let channel, player, peer = null, connected = false, begun = false, status, begin, identity, releaseFactory;
+ const room=coopRoom, claims=new Map();
+ const MAX_PLAYERS=5;
+@@ -103,7 +102,7 @@
+   if (status && status.textContent !== text) status.textContent = text;
+   if (!session.started && lobbyMenu) lobbyMenu.setLobby({
+     status: text, inviteLink: inviteHref, busy: !connected, onEnter: coopRole==='host'&&connected ? beginGame : null,
+-    enterLabel: 'Enter factory', factoryName: session.factoryName,
++    enterLabel: 'Enter factory',
+   });
+ }
+ function beginGame(){
+@@ -168,7 +167,6 @@
+   if(closing||!connected)return;
+   heartbeatAt=performance.now();
+   if(coopRole==='host'){
+-    if(!hostSuspended)maintainRoomCode();
+     let expired=false;
+     for(const g of guests.values())if(g.id&&!occupied(g)){releaseGuest(g);expired=true;}
+     if(expired)checkpoint();
+@@ -525,7 +523,7 @@
+   if(m.e<g.epoch)return;
+   g.epoch=m.e;g.seenAt=now;g.lease=m.proof;
+   syncHostClock();
+-  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:hostSuspended,factoryName:session.factoryName}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
++  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:hostSuspended}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
+   setHealth();
+ }
+ function receiveGuest(m,fp,now){
+@@ -591,7 +589,6 @@
+       const expected=ownerClaim;
+       if(!expected||expected.id!==m.from||expected.proof!==m.proof||!/^p[2-9][0-9]*$|^p1[0-9]+$/.test(m.pid))return;
+       guestPid=m.pid; guestLease=m.proof;session.pid=guestPid;
+-      if(typeof m.factoryName==='string')session.factoryName=m.factoryName.trim().slice(0,40);
+       if(!begun)act('coopRegisterGuest',{pid:guestPid});
+       ownerClaim=null;
+       if(peer!==m.from||left){
+@@ -699,52 +696,45 @@
+     history.replaceState(null, '', target.href); location.reload();
+   } else location.assign(target.href);
+ }
+-function maintainRoomCode(){
+-  if(!connected||closing||codeOpening||Date.now()<codeNextAttempt)return;
+-  void publishRoomCode();
+-}
+-async function publishRoomCode(){
+-  if(!connected||closing||!identity||codeOpening)return;
++async function createCode(){
++  if(!connected || closing || !identity || codeOpening)return;
+   codeOpening=true;
+-  const before=roomCodeHandle;
++  clearTimeout(codeExpiry);roomCodeHandle?.close();
+   try{
+-    if(before){
+-      const renewed=await before.renew();
+-      if(renewed===false||renewed===null)throw Error('Room lease no longer active');
+-    }else{
+-      lobbyMenu.setRoomCode({status:'Preparing this factory’s join code…'});
+-      const handle=await openRoomCode({invitation:{room,host:identity.fingerprint},identity,preferredCode:savedJoinCode(room)});
+-      if(closing){void handle.close();return;}
+-      roomCodeHandle=handle;
+-    }
+-    codeNextAttempt=Date.now()+25000;
+-    lobbyMenu.setRoomCode({code:roomCodeHandle.code,status:'Your friends can reuse this code whenever you host this factory.'});
++    lobbyMenu.setRoomCode({code:null,status:'Preparing room code…'});
++    const code=await openRoomCode({invitation:{room,host:identity.fingerprint},identity,
++      onStatus:status=>lobbyMenu.setRoomCode({status})
++    });
++    if(closing){code.close();return;}
++    roomCodeHandle=code;
++    lobbyMenu.setRoomCode({code:code.code,expiresAt:code.expiresAt});
++    codeExpiry=setTimeout(()=>{
++      if(roomCodeHandle!==code)return;
++      code.close();roomCodeHandle=null;
++      lobbyMenu.setRoomCode({code:null,status:'Room code expired. Create a new code to invite someone.'});
++    },Math.max(0,code.expiresAt-Date.now())+100);
+   }catch(error){
+-    roomCodeHandle=null;
+-    const full=error?.kind==='capacity';
+-    codeNextAttempt=full?Infinity:Date.now()+(error?.kind==='rate'?65000:12000);
+-    lobbyMenu.setRoomCode({code:savedJoinCode(room),
+-      status:full?'This browser already has too many factory codes. You can still invite with a link.':'Join code is temporarily offline. Retrying…'});
++    lobbyMenu.setRoomCode({status:error?.kind==='rate'?
++      'Too many codes created. Wait a minute and try again.':'Could not create a room code. Try again.'});
+   }finally{codeOpening=false;}
+ }
+ export function initCoop(start, backgroundStep){
+-  if(coopRole==='host'&&backgroundStep)backgroundHostClock=makeBackgroundHostClock(backgroundStep);
+-  const knownFactory=coopRole==='host'?activeSaveFactory():null;
++  if(coopRole==='host' && backgroundStep) backgroundHostClock=makeBackgroundHostClock(backgroundStep);
++  const saved=lastCoopFactory(), initialMode=new URL(location.href).searchParams.has('multiplayer') ? 'multiplayer' : 'singleplayer';
+   lobbyMenu=initCoopMenu({
+-    role:coopRole,available:coopAvailable,saveLibrary:!coopRole,
++    role:coopRole, available:coopAvailable, savedFactory:!!saved, initialMode,
++    onCreate:()=>location.assign(coopHostLink(randomHex(24))),
++    onContinue:saved ? ()=>location.assign(coopHostLink(saved)) : null,
+     onJoin:({room,host})=>{
+-      const target=new URL(coopLink(room,host));
++      const target = new URL(coopLink(room,host));
++      // Ett ändrat fragment laddar inte om spelet. Gå genom en egen gäst-URL också.
+       target.searchParams.set('coop','guest');
+       navigateCoop(target.href);
+     },
+-    onSolo:()=>navigateCoop(linkToSaveList()),
++    onSolo:()=>navigateCoop(soloLink()),
+   });
+   if(!coopRole)return;
+   begin=start;
+-  if(knownFactory && multiplayerSaveProblem(knownFactory)){
+-    announce(multiplayerSaveProblem(knownFactory));
+-    return;
+-  }
+   act('coopEnter');
+   if(coopRole==='guest'){session.pid=guestPid;P.x-=.85;}
+   session.coopDispatch=dispatch;
+@@ -768,11 +758,10 @@
+   }});
+   gui.append(button('Exit Multiplayer',async()=>{
+     if(closing)return;
+-    if(coopRole==='host'&&!checkpoint()){toast('Could not save this factory. It is still open.');return;}
+-    closing=true;syncHostClock();clearControls();const revoke=roomCodeHandle?.close();
++    closing=true;syncHostClock();clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
+     const targets=coopRole==='host'?activeGuests().map(g=>({to:g.id,lease:g.lease})):peer?[{to:peer}]:[];
+     await Promise.race([Promise.all([revoke,...targets.map(target=>send('leave',{...target,n:++seq}))]),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
+-    navigateCoop(linkToSaveList());
++    navigateCoop(soloLink());
+   }));
+   announce(coopAvailable?'Connecting to the co-op room…':'Multiplayer is not configured in this build.');
+   if(!coopAvailable)return;
+@@ -816,7 +805,7 @@
+     }
+     addEventListener('pagehide',()=>{
+       hostSuspended=true;syncHostClock();
+-      clearInterval(timer);roomCodeHandle?.close();checkpoint();channel?.close();releaseFactory?.();releaseFactory=null;
++      clearInterval(timer);clearTimeout(codeExpiry);roomCodeHandle?.close();checkpoint();channel?.close();releaseFactory?.();releaseFactory=null;
+     },{once:true});
+     addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+     channel=await connectRoom(room,receivePacket,up=>{
+@@ -829,9 +818,7 @@
+       if(hadConnection){resetStream();if(coopRole==='guest')snapshotAt=-Infinity;}
+       hadConnection=true;
+       if(coopRole==='host'){
+-        codeNextAttempt=0;
+-        lobbyMenu.setRoomCode({onOpen:()=>{codeNextAttempt=0;return publishRoomCode();}});
+-        maintainRoomCode();
++        lobbyMenu.setRoomCode({onOpen:createCode});
+         setHealth();
+       }else if(!peer)announce('Connecting to host…');
+       heartbeat();
+--- a/src/main.js
++++ b/src/main.js
+@@ -33,13 +33,11 @@
+ const OIL_DARK = new THREE.Color(0x2a1606);
+ import './start.css';
+ import { startFarmMenu, stopFarmMenu } from './menufarm.js';
+-import { openPanel, initUI, updateHUD, toast, renderClassPicker, pendingClass } from './ui.js';
++import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
+ import { myClass, applyCoopStationVisuals } from './logic.js';
+ import { coopRole } from './coop-config.js';
+ import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
+ 
+-import { mountSaveMenu, linkToSaveList } from './save-menu.js';
+-import { activeSaveFactory, acquireSoloFactory } from './save-store.js';
+ import { renderShopCustomerReplicas } from './customers.js';
+ 
+ const $ = (id) => document.getElementById(id);
+@@ -162,37 +160,14 @@
+   restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
+   initInput();
+   initUI();
+-  const goBtn=$('goBtn'), cam='fp';
+-  const fresh=!myClass()&&G.sold===0&&G.time<1;
+-  const launch=new URL(location.href).searchParams.has('save')&&!coopRole;
+-  const active=activeSaveFactory();
+-  let soloRelease, starting=false;
+-  if(!coopRole) {
+-    $('singleplayerMenu').querySelector(':scope > p').hidden=true;
+-    if(!launch) {
+-      goBtn.hidden=true;
+-      mountSaveMenu($('slotPick'));
+-    } else {
+-      const area=$('slotPick'),back=document.createElement('a'),title=document.createElement('h2'),notice=document.createElement('p');
+-      back.href=linkToSaveList();back.textContent='‹ Back to factories';
+-      title.className='save-active-title';title.textContent=active?.name||'Factory unavailable';
+-      notice.id='soloLaunchNotice';notice.setAttribute('role','status');
+-      area.append(back,title,notice);
+-      const ready=flag=>{
+-        goBtn.disabled=!flag||!active||active.bankrupt||active.problem;
+-        goBtn.textContent=!flag?'Choose a class to start':myClass()
+-          ? `Continue · day ${Math.floor(G.time/DAY_LENGTH)+1}`:`Start as ${CLASSES[pendingClass()].n}`;
+-      };
+-      if(active && !active.bankrupt && !active.problem){
+-        if(!myClass())renderClassPicker(ready);
+-        else ready(true);
+-      }else {
+-        goBtn.hidden=true;
+-        notice.textContent='This save could not be opened. Backups and other factories are unchanged.';
+-      }
+-    }
+-  }
+-  session.factoryName=active?.name||'';
++  // Startmenyn (Otto): Continue, New game och Load game. Nytt företag väljer klass (kan ändras tills Start) och kamera.
++  const goBtn = $('goBtn');
++  const cam = 'fp'; // förstaperson som standard (Otto), V / R3 byter i spelet
++  const fresh = !myClass() && G.sold === 0 && G.time < 1;
++  renderStartMenu(startView(), (ready) => {
++    goBtn.disabled = !ready;
++    goBtn.textContent = !ready ? 'Choose a class to start' : myClass() ? `Continue · day ${Math.floor(G.time / DAY_LENGTH) + 1}` : `Start as ${CLASSES[pendingClass()].n}`;
++  });
+   const go = (m) => {
+     if (!myClass()) act('chooseClass', { cls: pendingClass() });
+     if (!myClass()) return;
+@@ -206,26 +181,7 @@
+       ? `You have ${G.stock.potatoes} potatoes. Start the belt at station 1 with E.`
+       : `You have ${G.stock.potatoes} potatoes. Take one from storage with Q, then check it at the scale.`);
+   };
+-  goBtn.onclick=async()=>{
+-    if(!launch||starting||session.started||goBtn.disabled)return;
+-    const notice=$('soloLaunchNotice');
+-    starting=true;goBtn.disabled=true;
+-    try{
+-      soloRelease=await acquireSoloFactory();
+-      if(!soloRelease)throw Error('This factory is already open in another tab.');
+-      go(cam);
+-      if(!session.started)throw Error('Choose a class before starting.');
+-    }catch(error){
+-      soloRelease?.();soloRelease=null;
+-      notice.textContent=error?.message||'Could not open this save.';
+-      goBtn.disabled=false;
+-    }finally{starting=false;}
+-  };
+-  if(launch)addEventListener('pagehide',()=>{
+-    if(session.started&&soloRelease)save();
+-    soloRelease?.();soloRelease=null;
+-  });
+-  if(launch)addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
++  goBtn.onclick = () => go(cam);
+   startFarmMenu($('start'));
+   document.addEventListener('visibilitychange',()=>{last=performance.now();});
+   initCoop(() => go(cam), tickBackgroundHost);
+diff --git a/src/save-menu.js b/src/save-menu.js
+deleted file mode 100644
+--- a/src/save-menu.js
++++ /dev/null
+@@ -1,139 +0,0 @@
+-import { coopAvailable, soloLink } from './coop-config.js';
+-import { createSaveFactory, listSaveFactories, renameSaveFactory, factoryHref, saveFactoryAutosaves, restoreFactoryAutosave } from './save-store.js';
+-import { savedJoinCode } from './coop-discovery.js';
+-
+-const make=(tag,text,klass)=>{
+-  const el=document.createElement(tag);
+-  if(text)el.textContent=text;
+-  if(klass)el.className=klass;
+-  return el;
+-};
+-const button=(text,action,klass)=>{
+-  const el=make('button',text,klass);el.type='button';el.onclick=action;return el;
+-};
+-const labelFor=(label,input)=>{
+-  const el=make('label',label);el.htmlFor=input.id;return el;
+-};
+-const cash=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0});
+-const date=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+-
+-// The mode changes how the selected factory is opened, not which factory gets saved.
+-export function mountSaveMenu(root){
+-  const area=make('section',null,'save-library');
+-  area.setAttribute('aria-labelledby','saveLibraryTitle');
+-  const top=make('div',null,'save-library-top');
+-  const title=make('h2','Your factories');title.id='saveLibraryTitle';top.append(title);
+-  const list=make('div',null,'save-list');
+-  const info=make('p','Saves are stored in this browser.','dim');
+-  const notice=make('p',null,'save-notice');notice.setAttribute('role','status');
+-  const fresh=button('New factory',()=>renderForm(),'on');
+-  top.append(fresh);area.append(top,list,info,notice);root.replaceChildren(area);
+-  let entries=[],selected=null;
+-  function show(msg=''){notice.textContent=msg;}
+-  async function navigate(entry, mode){
+-    try{
+-      const href=await factoryHref(entry,mode);
+-      if(!href)throw Error('Factory unavailable');
+-      const target=new URL(href,location.href);
+-      if(target.pathname===location.pathname&&target.search===location.search){
+-        history.replaceState(null,'',target.href);location.reload();
+-      }else location.assign(target.href);
+-    }catch{show('Could not open this factory. Check browser storage and try again.');}
+-  }
+-  async function copy(code,status){
+-    try{await navigator.clipboard.writeText(code);status.textContent='Copied';}
+-    catch {
+-      const field=make('input');field.value=code;field.readOnly=true;
+-      status.replaceChildren(field);field.focus();field.select();
+-    }
+-  }
+-  function render(focus=false){
+-    entries=listSaveFactories();
+-    if(!entries.some(e=>e.id===selected))selected=entries[0]?.id??null;
+-    list.replaceChildren();
+-    if(!entries.length){
+-      list.append(make('p','No factories yet. Start one or join a friend below.','dim'));
+-      return;
+-    }
+-    for(const entry of entries){
+-      const on=entry.id===selected, card=make('article',null,'save-card');
+-      card.dataset.saveId=entry.id;
+-      const select=button(entry.name,()=>{selected=entry.id;show();render(true);},'save-select');
+-      select.setAttribute('aria-expanded',String(on));
+-      const meta=make('small',entry.hasSave
+-        ? `Day ${entry.day??1} · ${Number.isFinite(entry.money)?cash.format(entry.money):'–'}${entry.mode==='multiplayer'?' · Last opened in Multiplayer':' · Last opened in Singleplayer'}`
+-        : 'New factory · Not started');
+-      select.append(meta);card.append(select);list.append(card);
+-      if(!on)continue;
+-      if(focus)select.focus();
+-      const actions=make('div',null,'save-actions'), problem=entry.multiplayerProblem||entry.problem||'';
+-      const solo=button('Singleplayer',()=>navigate(entry,'solo'),entry.mode!=='multiplayer'?'on':''),
+-        multi=button('Multiplayer',()=>navigate(entry,'multiplayer'),entry.mode==='multiplayer'?'on':'');
+-      solo.disabled=!!entry.bankrupt||!!entry.problem;
+-      multi.disabled=!coopAvailable||!!problem||solo.disabled;
+-      if(problem)multi.title=problem;
+-      actions.append(solo,multi);card.append(actions);
+-      if(problem)card.append(make('p',problem,'dim'));
+-      const details=make('div',null,'save-details');
+-      details.append(button('Rename',()=>renderForm(entry),'save-subtle'));
+-      const code=entry.room?savedJoinCode(entry.room):null;
+-      if(code){
+-        const copyBtn=button('Copy code',()=>copy(code,copyState),'save-subtle');
+-        const ready=make('span','Join code: ','save-code'),copyState=make('span');
+-        copyState.setAttribute('aria-live','polite');
+-        ready.append(make('code',code));details.append(ready,copyBtn,copyState);
+-      }
+-      card.append(details);
+-      if(code)card.append(make('p','Friends can reuse this code when you host this factory.','dim'));
+-      const backups=saveFactoryAutosaves(entry);
+-      if(backups.length){
+-        const list=make('details',null,'save-backups');
+-        list.append(make('summary','Autosaves'));
+-        for(const {day,money} of backups){
+-          const restore=button(`Restore day ${day} · ${cash.format(money)}`,async()=>{
+-            if(restore.dataset.confirm!=='yes'){
+-              restore.dataset.confirm='yes';restore.textContent=`Restore day ${day} and replace current progress?`;
+-              return;
+-            }
+-            if(await restoreFactoryAutosave(entry,day)){render(true);show(`Restored day ${day}.`);}
+-            else show('Could not restore this autosave. Make sure the factory is closed in other tabs.');
+-          },'save-subtle');
+-          list.append(restore);
+-        }
+-        card.append(list);
+-      }
+-      if(entry.updatedAt) {
+-        const d=new Date(entry.updatedAt);
+-        if(Number.isFinite(d.getTime()))card.append(make('p',`Saved ${date.format(d)}`,'dim save-date'));
+-      }
+-    }
+-  }
+-  function renderForm(entry=null){
+-    show();
+-    const form=make('form',null,'save-form');
+-    const input=make('input');input.id='saveFactoryName';input.type='text';input.autocomplete='off';input.required=true;
+-    input.maxLength=40;input.value=entry?.name||'';input.placeholder='e.g. Bramble Chips';
+-    const submit=make('button',entry?'Save name':'Create factory','on');submit.type='submit';
+-    const cancel=button('Cancel',()=>{render(true);fresh.focus();});
+-    form.append(labelFor('Factory name',input),input,submit,cancel);list.replaceChildren(form);
+-    form.onsubmit=e=>{
+-      e.preventDefault();
+-      const name=input.value.trim();
+-      if(!name){input.setCustomValidity('Enter a factory name.');input.reportValidity();return;}
+-      try{
+-        const saved=entry?renameSaveFactory(entry.id,name):createSaveFactory(name);
+-        if(!saved)throw Error('Cannot save');
+-        selected=saved.id;render(true);show(entry?'Factory renamed.':'Factory created. Choose how to play.');
+-      }catch{show('Could not save this name. Check browser storage and try again.');}
+-    };
+-    input.oninput=()=>input.setCustomValidity('');
+-    input.focus();input.select();
+-  }
+-  render();
+-  return {render};
+-}
+-
+-export function linkToSaveList(){
+-  const url=new URL(soloLink());url.searchParams.delete('save');url.searchParams.delete('multiplayer');
+-  return url.href;
+-}
+diff --git a/src/save-store.js b/src/save-store.js
+deleted file mode 100644
+--- a/src/save-store.js
++++ /dev/null
+@@ -1,342 +0,0 @@
+-import { coopRole, coopRoom, isGameplayRoom, ownerKeyPattern, randomHex } from './coop-config.js';
+-
+-// The world, host identity and mapped player seats share ONE atomic storage item.
+-// Historical keys are untouched backups. Once edited, both modes use the same canonical record.
+-const META = 'potato-factory-catalog-v1:';
+-const NEW = 'potato-factory-world-v1:';
+-const CANON = 'potato-factory-canonical-v1:';
+-const OLD_COOP = 'potato-coop-world-v1:';
+-const LEGACY_MAX = 6;
+-const MAX_AUTOSAVES = 3;
+-const legacyId = slot => 'solo-' + slot;
+-const legacyKey = slot => slot === 1 ? 'potatogame-v4' : 'potatogame-v4-s' + slot;
+-const url = new URL(location.href);
+-const held = new Map();
+-let mountedUnreadable = false;
+-export function markMountedFactoryUnreadable() { mountedUnreadable = true; }
+-const present = value => value !== null;
+-const record = value => value && typeof value === 'object' && !Array.isArray(value);
+-const parse = raw => { try { return JSON.parse(raw); } catch { return null; } };
+-const legacySlot = id => Number(/^solo-([1-6])$/.exec(id || '')?.[1] || 0);
+-const encodedRoom = id => /^(?:coop|save)-([a-f0-9]{48})$/.exec(id || '')?.[1] || null;
+-const defaultSlot = () => legacySlot('solo-' + (localStorage.getItem('potatogame-slot') ?? '1')) || 1;
+-
+-function cleanName(value) {
+-  return typeof value === 'string' ? [...value.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().replace(/\s+/gu, ' ')].slice(0, 60).join('') : '';
+-}
+-function keys(id) {
+-  const slot = legacySlot(id), room = encodedRoom(id);
+-  if (slot) return { slot, key: CANON + id, legacy: legacyKey(slot), room: null };
+-  if (!isGameplayRoom(room)) return null;
+-  if (id.startsWith('coop-')) return { slot: null, key: CANON + id, legacy: OLD_COOP + room, room };
+-  return { slot: null, key: NEW + room, room };
+-}
+-const readRaw = entry => localStorage.getItem(entry.key) ?? (entry.legacy ? localStorage.getItem(entry.legacy) : null);
+-const readAuto = entry => localStorage.getItem(entry.key + '-auto') ?? (entry.legacy ? localStorage.getItem(entry.legacy + '-auto') : null);
+-function info(id, { allowBlank = false } = {}) {
+-  const k = keys(id);
+-  if (!k) return null;
+-  const raw = readRaw(k);
+-  const meta = parse(localStorage.getItem(META + id));
+-  const auto = present(readAuto(k));
+-  if (!allowBlank && !present(raw) && !auto && !record(meta)) return null;
+-  const r = k.room || localStorage.getItem(META + 'room:' + id);
+-  return { id, ...k, room: isGameplayRoom(r) ? r : null, raw, auto, meta };
+-}
+-function basics(w) {
+-  return record(w) && w.v === 4 && Array.isArray(w.lines) && w.lines.length > 0 &&
+-    w.lines.every(l => record(l) && Array.isArray(l.st) && l.st.length >= 7 && l.st.slice(0, 7).every(record)) &&
+-    record(w.stock) && Array.isArray(w.qs) && Number.isFinite(w.money) && Number.isFinite(w.time) &&
+-    (w.players == null || record(w.players));
+-}
+-function unpack(raw) {
+-  const c = parse(raw);
+-  if (basics(c)) return { owner: null, guest: null, seats: {}, world: c };
+-  if (!record(c) || c.version !== 1 || !basics(c.world)) return null;
+-  if (c.owner == null) {
+-    if (c.guest != null || (c.seats != null && (!record(c.seats) || Object.keys(c.seats).length))) return null;
+-    return { ...c, owner: null, guest: null, seats: {} };
+-  }
+-  if (!ownerKeyPattern.test(c.owner) || !record(c.world.players?.p1) || (c.guest && !ownerKeyPattern.test(c.guest))) return null;
+-  if (c.seats != null && !record(c.seats)) return null;
+-  const seats = { ...(c.seats || {}) };
+-  if (c.guest && !Object.hasOwn(seats, c.guest)) seats[c.guest] = 'p2';
+-  if (!validSeats(seats, c.world)) return null;
+-  return { ...c, seats };
+-}
+-function validSeats(seats, world) {
+-  if (!record(seats) || !Object.entries(seats).every(([fp,pid]) =>
+-    ownerKeyPattern.test(fp) && /^p[0-9]+$/.test(pid) && Number(pid.slice(1)) >= 2 && Object.hasOwn(world.players || {}, pid))) return false;
+-  return new Set(Object.values(seats)).size === Object.keys(seats).length;
+-}
+-function findRoom(room) {
+-  if (!isGameplayRoom(room)) return null;
+-  const named = info('save-' + room);
+-  if (named) return named;
+-  for (let n = 1; n <= LEGACY_MAX; n++) if (localStorage.getItem(META + 'room:' + legacyId(n)) === room)
+-    return info(legacyId(n), { allowBlank: true });
+-  return info('coop-' + room, { allowBlank: true });
+-}
+-function selected() {
+-  try {
+-    if (coopRole === 'guest') return null;
+-    const asked = url.searchParams.get('save');
+-    if (coopRole === 'host') {
+-      if (!asked) return findRoom(coopRoom);
+-      const entry = info(asked);
+-      return entry && entry.room === coopRoom && findRoom(coopRoom)?.id === asked ? entry : null;
+-    }
+-    return asked == null ? info(legacyId(defaultSlot()), { allowBlank: true }) : info(asked);
+-  } catch { return null; }
+-}
+-// Captured before world construction. A second tab can acquire ownership after the
+-// first leaves, but never checkpoint a world read before that tab's final save.
+-const mounted = selected();
+-
+-function shape(entry) {
+-  if (!entry) return null;
+-  const save = unpack(entry.raw), w = save?.world, p1 = w?.players?.p1;
+-  const problem = (mountedUnreadable && mounted?.id === entry.id || present(entry.raw) && !save) ? 'This save could not be read. Its data has not been replaced.' : '';
+-  const fallback = entry.slot ? 'Save slot ' + entry.slot :
+-    entry.id.startsWith('coop-') ? 'Multiplayer factory ' + entry.room.slice(-6).toUpperCase() : 'Unnamed factory';
+-  return {
+-    id: entry.id, name: cleanName(entry.meta?.name) || fallback, room: entry.room, slot: entry.slot,
+-    mode: save?.mode === 'multiplayer' || save?.mode !== 'solo' && save?.owner ? 'multiplayer' : 'solo',
+-    hasSave: !!w, updatedAt: Number.isFinite(save?.at) ? save.at : Number.isFinite(entry.meta?.at) ? entry.meta.at : 0,
+-    day: w ? Math.max(1, Math.floor(w.time / 600) + 1) : null,
+-    money: w?.money ?? null, sold: w?.sold ?? 0, premises: w?.premises ?? 'starter',
+-    cls: typeof p1?.cls === 'string' ? p1.cls : null, bankrupt: !!w?.bankrupt,
+-    hasAutosaves: entry.auto, problem,
+-    multiplayerProblem: problem || multiplayerSaveProblem(w),
+-  };
+-}
+-export function listSaveFactories() {
+-  try {
+-    const ids = new Set(Array.from({ length: LEGACY_MAX }, (_, i) => legacyId(i + 1)));
+-    for (let i = 0; i < localStorage.length; i++) {
+-      const k = localStorage.key(i) || '';
+-      if (k.startsWith(META)) ids.add(k.slice(META.length));
+-      else if (k.startsWith(CANON)) ids.add(k.slice(CANON.length).replace(/-auto$/, ''));
+-      else if (k.startsWith(NEW)) ids.add('save-' + k.slice(NEW.length).replace(/-auto$/, ''));
+-      else if (k.startsWith(OLD_COOP)) ids.add('coop-' + k.slice(OLD_COOP.length).replace(/-auto$/, ''));
+-    }
+-    return [...ids].map(id => keys(id) && shape(info(id))).filter(Boolean)
+-      .sort((a,b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name, undefined, { numeric: true }));
+-  } catch { return []; }
+-}
+-export function activeSaveFactory() {
+-  try { return shape(mounted && info(mounted.id, { allowBlank: true })); } catch { return null; }
+-}
+-export function createSaveFactory(name) {
+-  name = cleanName(name);
+-  if (!name) return null;
+-  try {
+-    // Entropic IDs, not user-entered names, are storage keys and room identifiers.
+-    for (let i = 0; i < 4; i++) {
+-      const room = randomHex(24), id = 'save-' + room;
+-      if (!isGameplayRoom(room) || info(id) || (present(info('coop-' + room, { allowBlank:true })?.raw ?? null))) continue;
+-      localStorage.setItem(META + id, JSON.stringify({ name, at: Date.now(), mode: 'solo' }));
+-      return shape(info(id));
+-    }
+-  } catch { /* No game or legacy data is touched on failure. */ }
+-  return null;
+-}
+-export function renameSaveFactory(id, name) {
+-  name = cleanName(name);
+-  if (!name) return null;
+-  try {
+-    const e = info(id);
+-    if (!e) return null;
+-    localStorage.setItem(META + id, JSON.stringify({ ...(e.meta || {}), name }));
+-    return shape(info(id));
+-  } catch { return null; }
+-}
+-function checkpointEntry(e) {
+-  return e ? unpack(e.raw) : null;
+-}
+-export function currentSoloWorld() {
+-  return coopRole ? null : checkpointEntry(mounted)?.world ?? null;
+-}
+-export function mountedHostSave(room) {
+-  try {
+-    return coopRole === 'host' ? mounted?.room === room ? checkpointEntry(mounted) : null : checkpointEntry(findRoom(room));
+-  } catch { return null; }
+-}
+-export function hostSaveExists(room) {
+-  if (mountedUnreadable) return true;
+-  try {
+-    const e = coopRole === 'host' ? mounted && info(mounted.id, { allowBlank: true }) : findRoom(room);
+-    return !e || e.room !== room || present(e.raw);
+-  } catch { return true; }
+-}
+-function multiplayerWorldProblem(w) {
+-  if (!w) return '';
+-  if (w.bankrupt) return 'This factory went bankrupt.';
+-  if ((w.premises ?? 'shed') !== 'starter' || w.lines.length !== 1)
+-    return 'Multiplayer currently supports the starter shed with one production line. This save can still be played in Singleplayer.';
+-  if (w.lines[0].product && w.lines[0].product !== 'chips')
+-    return 'This save makes products that aren’t yet supported in Multiplayer. It can still be played in Singleplayer.';
+-  if (w.lines[0].belt || w.lines[0].st.some(s => s.tier > 0) || w.gridBelts?.length || w.gridArms?.length ||
+-      (w.orders || []).some(o => ['machine','belt','gridArm','gridBeltPack'].includes(o?.kind)))
+-    return 'This save uses machines, transport belts, or robot arms that aren’t yet supported in Multiplayer. It can still be played in Singleplayer.';
+-  if (w.annex || (w.orders || []).some(o => o?.kind === 'annex'))
+-    return 'This factory has a stockroom that isn’t yet supported in Multiplayer. It can still be played in Singleplayer.';
+-  return '';
+-}
+-export function multiplayerSaveProblem(saveOrEntry) {
+-  if (basics(saveOrEntry)) return multiplayerWorldProblem(saveOrEntry);
+-  try {
+-    const id = typeof saveOrEntry === 'string' ? saveOrEntry : saveOrEntry?.id;
+-    const e = id ? info(id, { allowBlank: mounted?.id === id }) : null;
+-    if (e) {
+-      if (mountedUnreadable && mounted?.id === id) return 'This save could not be read. Its data has not been replaced.';
+-      const checkpoint = checkpointEntry(e);
+-      return !checkpoint && present(e.raw) ? 'This save could not be read. Its data has not been replaced.'
+-        : multiplayerWorldProblem(checkpoint?.world);
+-    }
+-    if (id) return 'This factory could not be found in this browser.';
+-    return '';
+-  } catch { return 'This factory could not be read in this browser.'; }
+-}
+-
+-// The same Web Lock is held for all tabs, regardless of multiplayer/singleplayer.
+-// Existing host-room locks are retained as a second lock for backwards safety.
+-function lockNow(name) {
+-  if (!globalThis.navigator?.locks?.request) throw Error('This browser does not support safe factory saving.');
+-  return new Promise((resolve,reject) => {
+-    navigator.locks.request(name, { ifAvailable: true }, lock => {
+-      if (!lock) { resolve(null); return; }
+-      return new Promise(release => resolve(release));
+-    }).catch(reject);
+-  });
+-}
+-async function acquire(id, prior = undefined) {
+-  const release = await lockNow('potato-factory-writer-v1:' + id);
+-  if (!release) return null;
+-  try {
+-    const e = info(id, { allowBlank: true });
+-    if (!e || prior !== undefined && prior !== e.raw) throw Error('This factory changed in another tab. Reopen it from the save menu.');
+-    if (present(e.raw) && !unpack(e.raw)) throw Error('This save could not be read. Its data has not been replaced.');
+-    const off = () => { if (held.get(id) === off) held.delete(id); release(); };
+-    held.set(id, off);
+-    return off;
+-  } catch (e) { release(); throw e; }
+-}
+-export async function acquireSoloFactory() {
+-  if (mountedUnreadable || coopRole || !mounted) throw Error('This factory could not be opened safely.');
+-  if (mounted.raw && checkpointEntry(mounted)?.world.bankrupt) throw Error('This factory went bankrupt.');
+-  return acquire(mounted.id, mounted.raw);
+-}
+-export async function acquireNamedHostFactory(room) {
+-  if (mountedUnreadable || !isGameplayRoom(room) || !mounted || mounted.room !== room) throw Error('This factory could not be opened safely.');
+-  const off = await acquire(mounted.id, mounted.raw);
+-  if (!off) return null;
+-  let roomOff;
+-  try {
+-    const reason = multiplayerWorldProblem(checkpointEntry(mounted)?.world);
+-    if (reason) throw Error(reason);
+-    roomOff = await lockNow('potato-coop-host-v1:' + room);
+-    if (!roomOff) { off(); return null; }
+-    return () => { roomOff(); off(); };
+-  } catch (err) { roomOff?.(); off(); throw err; }
+-}
+-
+-export async function factoryHref(entryOrId, mode) {
+-  if (mode !== 'solo' && mode !== 'multiplayer') return null;
+-  try {
+-    const id = typeof entryOrId === 'string' ? entryOrId : entryOrId?.id;
+-    let e = info(id, { allowBlank: mounted?.id === id });
+-    if (!e || mountedUnreadable && mounted?.id === e.id || present(e.raw) && !unpack(e.raw) || unpack(e.raw)?.world.bankrupt) return null;
+-    const u = new URL(location.href);
+-    u.searchParams.delete('coop');
+-    u.searchParams.set('save', e.id);
+-    u.hash = '';
+-    if (mode === 'multiplayer') {
+-      if (multiplayerSaveProblem(e)) return null;
+-      if (!e.room) {
+-        const release = held.has(e.id) ? null : await acquire(e.id, e.raw);
+-        if (!release && !held.has(e.id)) return null;
+-        try {
+-          e = info(e.id, { allowBlank: true });
+-          if (!e.room) {
+-            let room;
+-            do { room = randomHex(24); } while (!isGameplayRoom(room) || info('save-' + room) || present(info('coop-' + room,{allowBlank:true})?.raw ?? null));
+-            localStorage.setItem(META + 'room:' + e.id, room);
+-            e = info(e.id, { allowBlank: true });
+-          }
+-        } finally { release?.(); }
+-      }
+-      u.searchParams.set('coop','host');
+-      u.hash = 'factory=' + e.room;
+-    }
+-    return u.href;
+-  } catch { return null; }
+-}
+-
+-function write(e, world, owner, seats, mode) {
+-  if (!e || !held.has(e.id) || !basics(world) || !validSeats(seats, world)) return false;
+-  try {
+-    const prev = unpack(readRaw(e));
+-    if (prev?.owner && prev.owner !== owner) return false;
+-    const guest = Object.keys(seats).find(fp => seats[fp] === 'p2') || null;
+-    localStorage.setItem(e.key, JSON.stringify({ version:1, at:Date.now(), mode, owner, guest, seats, world }));
+-    return true;
+-  } catch { return false; }
+-}
+-export function writeSoloWorld(world) {
+-  if (coopRole || !mounted || !held.has(mounted.id)) return false;
+-  try {
+-    const e = info(mounted.id, { allowBlank: true }), prev = unpack(e.raw);
+-    if (present(e.raw) && !prev) return false;
+-    return write(e, world, prev?.owner ?? null, prev?.seats ?? {}, 'solo');
+-  } catch { return false; }
+-}
+-export function writeNamedHostWorld(room, owner, seats, world) {
+-  if (coopRole !== 'host' || !mounted || mounted.room !== room || !ownerKeyPattern.test(owner || '')) return false;
+-  try {
+-    const e = info(mounted.id, { allowBlank: true }), prev = unpack(e.raw);
+-    if (present(e.raw) && !prev) return false;
+-    return write(e, world, owner, seats, 'multiplayer');
+-  } catch { return false; }
+-}
+-function rawAutosaves(e) {
+-  const a = e && parse(readAuto(e));
+-  return Array.isArray(a) ? a.filter(s => Number.isSafeInteger(s?.day) && basics(s.s)) : [];
+-}
+-export function saveFactoryAutosaves(entryOrId) {
+-  try {
+-    const id = typeof entryOrId === 'string' ? entryOrId : entryOrId?.id;
+-    return rawAutosaves(id && info(id)).map(({ day, money, at }) => ({ day, money, at }));
+-  } catch { return []; }
+-}
+-export function writeFactoryAutosave(world, day) {
+-  if (coopRole === 'guest' || !mounted || !held.has(mounted.id) || !basics(world)) return false;
+-  try {
+-    const list = [{ day, money:world.money, at:Date.now(), s:world }, ...rawAutosaves(mounted).filter(a => a.day < day)].slice(0, MAX_AUTOSAVES);
+-    while (list.length) {
+-      try { localStorage.setItem(mounted.key + '-auto', JSON.stringify(list)); return true; }
+-      catch { list.pop(); }
+-    }
+-  } catch { /* Prior autosaves remain intact. */ }
+-  return false;
+-}
+-export async function restoreFactoryAutosave(entryOrId, day) {
+-  let off;
+-  if (coopRole === 'guest') return false;
+-  try {
+-    const id = typeof entryOrId === 'string' ? entryOrId : entryOrId?.id;
+-    if (!keys(id) || held.has(id)) return false; // navigate out of a running factory before restoring
+-    off = await acquire(id);
+-    if (!off) return false;
+-    const e = info(id), snap = rawAutosaves(e).find(a => a.day === day), prev = checkpointEntry(e);
+-    if (!snap || snap.s.bankrupt) return false;
+-    const world = snap.s;
+-    // Restoring the factory does not roll back invited players' own skills, XP or seats.
+-    if (prev?.owner) {
+-      world.players ??= {};
+-      for (const [pid, profile] of Object.entries(prev.world.players)) if (pid !== 'p1') world.players[pid] = profile;
+-    }
+-    return write(e, world, prev?.owner ?? null, prev?.seats ?? {}, prev?.mode === 'multiplayer' ? 'multiplayer' : 'solo');
+-  } catch { return false; }
+-  finally { off?.(); }
+-}
+--- a/src/start.css
++++ b/src/start.css
+@@ -101,29 +101,3 @@
+ #panel .coop-pause-controls #coopLegacyShare input{max-width:100%;margin:.3rem 0}
+ #panel .coop-pause-controls #coopRoomCodeShare{margin:0}
+ #panel .coop-pause-controls>button:last-child{width:100%;margin:0}
+-
+-/* Named save library; keep both launch modes prominent without duplicating save cards. */
+-#start .save-library { margin-top:1rem; text-align:left; }
+-#start .save-library-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
+-#start .save-library h2 { margin:0; color:#422b1b; font-size:clamp(20px,4vw,27px); }
+-#start .save-list { display:grid; gap:.4rem; margin:.6rem 0; max-height:min(44vh,410px); overflow:auto; padding:3px; }
+-#start .save-card { border:1px solid #b99568; border-radius:11px; background:#fff8e9; padding:.45rem; min-width:0; }
+-#start .save-card:has([aria-expanded="true"]) { border-color:#586f30; }
+-#start button.save-select { display:block; min-height:42px; width:100%; text-align:left; box-shadow:none; border:0; background:none; padding:.25rem .4rem; font-size:1rem; font-weight:700; overflow-wrap:anywhere; }
+-#start .save-select small { display:block; opacity:.82; font-weight:400; margin-top:.15rem; }
+-#start .save-actions { display:grid; grid-template-columns:1fr 1fr; gap:.4rem; margin-top:.45rem; }
+-#start .save-details { display:flex; flex-wrap:wrap; align-items:center; gap:.3rem .6rem; margin-top:.35rem; }
+-#start button.save-subtle { min-height:34px; padding:.2rem .5rem; box-shadow:none; }
+-#start .save-code { font-size:.84rem; }
+-#start .save-code code { font-size:1rem; font-weight:700; letter-spacing:.08em; }
+-#start .save-date,#start .save-card p { margin:.25rem 0 0; font-size:.79rem; }
+-#start p.save-notice:empty { display:none; }
+-#start .save-form { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+-#start .save-form label,#start .save-form input { grid-column:1/-1; }
+-#start .save-form input { min-width:0; background:#fff8e9; border:1px solid #ac8556; color:#422b1b; border-radius:.6rem; padding:.65rem; font:inherit; font-size:16px; }
+-#start .save-active-title { overflow-wrap:anywhere; }
+-#start[data-save-library] #multiplayerMenu { border-top:1px solid #ba9c74; text-align:left; margin-top:.6rem; }
+-#start[data-save-library] #coopJoinForm { margin-top:.7rem; }
+-#start .save-backups { display:grid; gap:.3rem; padding:.25rem 0; }
+-#start .save-backups summary { cursor:pointer; font-size:.8rem; }
+-#start .save-backups button { display:block; margin-top:.28rem; width:100%; overflow-wrap:anywhere; }
+--- a/src/state.js
++++ b/src/state.js
+@@ -2,10 +2,9 @@
+ import { legacyPointOffset } from './skill-progression.js';
+ import { coopRole, coopRoom } from './coop-config.js';
+ import { loadCoopWorld } from './coop-persistence.js';
+-import { currentSoloWorld, markMountedFactoryUnreadable, restoreFactoryAutosave, saveFactoryAutosaves, writeFactoryAutosave, writeSoloWorld } from './save-store.js';
+ // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
+ // G får bara ändras via act() i logic.js.
+-import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
++import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
+ import { initPotatoBins } from './potatobins.js';
+ 
+ // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
+@@ -68,9 +67,10 @@
+   delete s.tree;
+ }
+ 
+-function load(s) {
++function load() {
+   try {
+-    if (s && s.v === 4 && s.lines && s.lines.length) {
++    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
++    if (s && s.v === 4 && s.lines && s.lines.length && !s.bankrupt) {
+       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
+       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
+       s.premises = s.premises || 'shed';
+@@ -142,12 +142,12 @@
+       }
+       return s;
+     }
+-  } catch (e) { markMountedFactoryUnreadable(); }
++  } catch (e) { /* ingen sparning */ }
+   return fresh();
+ }
+ 
+ export const mountedCoopCheckpoint = coopRole === 'host' ? loadCoopWorld(coopRoom) : null;
+-export const G = initPotatoBins(load(coopRole ? mountedCoopCheckpoint?.world : currentSoloWorld()));
++export const G = initPotatoBins(coopRole ? mountedCoopCheckpoint?.world || fresh() : load());
+ G.flooring = floorLevel(G.flooring);
+ // Migrera även värdens multiplayerfil; gästens tidigare intjänade poäng och köp ska inte försvinna.
+ if (mountedCoopCheckpoint) for (const p of Object.values(G.players)) {
+@@ -176,24 +176,42 @@
+   snap(); return G;
+ }
+ export function save() {
+-  if (coopRole) return false;
++  if (coopRole) return;
+   snap();
+-  return writeSoloWorld(G);
+-}
+-
+-// Resetting the interface no longer erases a factory. Start another named save.
+-export function clearSave() { return false; }
+-
+-// Daily copies are kept per factory, including after switching modes.
+-const autosaveFactoryId = id => Number.isInteger(id) ? `solo-${id}` : id;
+-export const autosaves = id => saveFactoryAutosaves(autosaveFactoryId(id));
++  try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* lagring saknas */ }
++}
++
++export function clearSave() {
++  if (coopRole) return;
++  try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(autoKey(SLOT)); } catch (e) { /* lagring saknas */ }
++}
++
++// ---------- daglig autosparning ----------
++// Listan ligger under en egen nyckel per sparplats, nyast först: [{ day, money, at, s }].
++export function autosaves(n) {
++  try { const a = JSON.parse(localStorage.getItem(autoKey(n))); return Array.isArray(a) ? a : []; } catch (e) { return []; }
++}
++// Körs när en ny speldag börjar, efter hyran: sparar dagens startläge.
+ export function autosave() {
+-  if (coopRole === 'guest') return false;
++  if (coopRole) return;
+   const day = Math.floor(G.time / DAY_LENGTH) + 1;
+   snap();
+-  return writeFactoryAutosave(G, day);
+-}
+-export const restoreAutosave = (id, day) => restoreFactoryAutosave(autosaveFactoryId(id), day);
++  let list = [{ day, money: G.money, at: Date.now(), s: JSON.parse(JSON.stringify(G)) }, ...autosaves(SLOT).filter((a) => a.day < day)].slice(0, AUTOSAVES);
++  while (list.length) { // blir lagringen full sparas färre dagar hellre än inga
++    try { localStorage.setItem(autoKey(SLOT), JSON.stringify(list)); return; } catch (e) { list = list.slice(0, -1); }
++  }
++}
++// Lägger en autosparning som sparplatsens vanliga sparning. Dagar efter den tas bort, så att listan stämmer med tiden.
++export function restoreAutosave(n, day) {
++  if (coopRole) return false;
++  const all = autosaves(n), a = all.find((x) => x.day === day);
++  if (!a) return false;
++  try {
++    localStorage.setItem(slotKey(n), JSON.stringify(a.s));
++    localStorage.setItem(autoKey(n), JSON.stringify(all.filter((x) => x.day <= day)));
++    return true;
++  } catch (e) { return false; }
++}
+ 
+ // Lokal sessionsstatus som inte sparas (kamera, öppen panel, vald station).
+ export const session = {
+@@ -210,10 +228,3 @@
+   carry: [], // varor som spelaren bär just nu
+   pid: 'p1', // vilken spelare i G.players som spelar på den här datorn
+ };
+-
+-
+-// Flush solo progression before releasing the browser-owned factory lock on navigation.
+-if (!coopRole) {
+-  addEventListener('pagehide', () => { if (session.started) save(); });
+-  addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+-}
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,4 +1,3 @@
+-import { linkToSaveList } from './save-menu.js';
+ import { officeVersion, validOfficeVersion } from './coop-office.js';
+ import { FLOORING, floorLevel } from './config.js';
+ import { peelingHint } from './logic.js';
+@@ -1086,16 +1085,14 @@
+     const body=$('pBody');
+     body.innerHTML='<h2>Multiplayer</h2><p class="dim">The factory keeps running while this menu is open.</p>'
+       +'<button class="wide" data-a="resume">Resume</button>';
+-    body.querySelector('h2').textContent=session.factoryName||'Multiplayer';
+     session.mountCoopPause?.(body);
+     return;
+   }
+   const ns = JSON.stringify(['m', confirmReset, SLOT]);
+   if (ns === sig) return; sig = ns;
+-  const body=$('pBody');
+-  body.innerHTML='<h2>Factory menu</h2><p class="dim">Progress autosaves in this browser.</p>'
+-    +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
+-  body.querySelector('h2').textContent=session.factoryName||'Factory menu';
++  $('pBody').innerHTML = `<h2>Menu</h2><p class="dim">The game saves itself every few seconds in slot ${SLOT}.</p>` +
++    '<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to menu</button>' +
++    `<button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
+ }
+ function renderPrototype(){
+   const active=research().active;
+@@ -1157,8 +1154,8 @@
+     if (a === 'buyGridBeltPack') act('buyGridBeltPack',{ n:v });
+     if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });
+     if (a === 'var') buyVar = b.dataset.t;
+-    if (a === 'savenow') { toast(save() ? 'Factory saved.' : 'Could not save. Check browser storage.'); }
+-    if (a === 'slots') { if(save()) location.assign(linkToSaveList()); else toast('Could not save. Your factory is still open.'); return; }
++    if (a === 'savenow') { save(); confirmReset = false; toast(`Game saved in slot ${SLOT}`); }
++    if (a === 'slots') { save(); location.reload(); return; }
+     if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
+     if (a === 'deliverdeal') act('deliverDeal', { id: +b.dataset.t });
+     if (a === 'sellloose') act('sellLoose', { rid: b.dataset.t, n: +b.dataset.n });
+@@ -1825,7 +1822,7 @@
+   session.started = false;
+   $('overTxt').textContent = `Your company lasted ${gameDay()} days, sold ${G.sold} bags of chips and earned ${money(G.earned)} in total. Time for a fresh start.`;
+   $('over').style.display = 'grid';
+-  $('overBtn').onclick = () => location.assign(linkToSaveList());
++  $('overBtn').onclick = () => act('reset');
+ }
+ 
+ // ---------- sparplatser ----------

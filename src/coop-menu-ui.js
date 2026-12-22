@@ -2,6 +2,7 @@
 import { isGameplayRoom, normalizeRoomCode } from './coop-config.js';
 import { requestRoomCode } from './coop-discovery.js';
 const byId = (id) => document.getElementById(id);
+const textFactory = value => typeof value==='string' && value.trim() ? value.trim().slice(0,40) : '';
 const fingerprintPattern = /^[a-f0-9]{64}$/;
 
 // Ta bara emot anslutningsdata. En inklistrad webbadress används aldrig som navigeringsmål.
@@ -24,7 +25,7 @@ export function parseCoopInvitation(raw) {
 }
 
 export function initCoopMenu({
-  role = null, available = true, savedFactory = false, initialMode = 'singleplayer',
+  role = null, available = true, savedFactory = false, initialMode = 'singleplayer', saveLibrary = false,
   onCreate, onContinue, onJoin, onSolo,
 } = {}) {
   const picker = byId('gameModePicker'), single = byId('modeSingleplayer'), multi = byId('modeMultiplayer');
@@ -34,8 +35,8 @@ export function initCoopMenu({
   const form = byId('coopJoinForm'), share = byId('coopInviteShare'), output = byId('coopInviteOutput');
   const copy = byId('coopCopyInvite'), enter = byId('coopEnter');
   const hostShare = document.createElement('section'); hostShare.id='coopRoomCodeShare'; hostShare.hidden=true;
-  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Create room code</button>'
-    +'<div id="coopDisplayCode" hidden><span>Room code · Valid for 5 minutes</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
+  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Retry room code</button>'
+    +'<div id="coopDisplayCode" hidden><span>Factory join code</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
     +'<div id="coopRoomCodeStatus" role="status"></div>';
   lobby.insertBefore(hostShare,enter);
   const label = form.querySelector('label');
@@ -86,9 +87,11 @@ export function initCoopMenu({
     }catch(error){
       if(activeSearch!==mission)return;
       resetSearch();
-      if(error.kind==='not-found'){
+      if(error.kind==='offline'){
+        say('That factory is offline. Use the same code when its host starts Multiplayer.',true);
+      }else if(error.kind==='not-found'){
         input.setAttribute('aria-invalid','true');
-        say('That room code is invalid or has expired. Ask the host for a new one.',true);
+        say('That code was not found. Check it with the host.',true);
       }else if(error.kind==='rate')say('Too many tries. Wait a minute before trying again.',true);
       else say('Could not reach that room. Try again, or use an invite link.',true);
       enabled();input.focus();
@@ -108,7 +111,7 @@ export function initCoopMenu({
   function setMode(mode) {
     const isMulti = mode === 'multiplayer';
     if(!isMulti) resetSearch();
-    solo.hidden = isMulti; coop.hidden = !isMulti; enabled();
+    solo.hidden = isMulti; coop.hidden = saveLibrary ? false : !isMulti; enabled();
     single.classList.toggle('on', !isMulti); multi.classList.toggle('on', isMulti);
     single.setAttribute('aria-pressed', String(!isMulti)); multi.setAttribute('aria-pressed', String(isMulti));
     if (isMulti && !role && !activeSearch) say(available ? '' : 'Multiplayer is unavailable in this build.');
@@ -156,14 +159,23 @@ export function initCoopMenu({
       copy.textContent = 'Copy selected link';
     }
   };
-  picker.hidden = false;
+  picker.hidden = saveLibrary;
   showSaved(savedFactory);
+  if(saveLibrary){
+    create.parentElement.hidden=true;
+    byId('coopSaveHint').hidden=true;
+    byId('start').dataset.saveLibrary='';
+    if(!role)label.textContent='Join a friend’s factory';
+  } else if(role) {
+    single.textContent='Back to factories';
+    multi.hidden=true;
+  }
   if (role) {
     options.hidden = true; lobby.hidden = false;
     title.textContent = role === 'guest' ? 'Join a multiplayer factory' : 'Your multiplayer factory';
     say(available ? 'Connecting to the factory…' : 'Multiplayer is unavailable in this build.');
   }
-  setMode(role ? 'multiplayer' : initialMode);
+  setMode(role ? 'multiplayer' : saveLibrary?'singleplayer':initialMode);
   enabled();
 
   return {
@@ -174,9 +186,10 @@ export function initCoopMenu({
       Object.assign(hostCodeData,update);renderHostCode();
     },
     setSavedFactory: showSaved,
-    setLobby({ status, error = false, inviteLink, busy, onEnter, enterLabel } = {}) {
+    setLobby({ status, error = false, inviteLink, busy, onEnter, enterLabel, factoryName } = {}) {
       setMode('multiplayer'); options.hidden = true; lobby.hidden = false;
       if (typeof status === 'string') say(status, error);
+      if(textFactory(factoryName)){title.textContent=textFactory(factoryName);title.classList.add('save-active-title');}
       if (typeof busy === 'boolean') lobbyBusy = busy;
       if (inviteLink !== undefined) {
         const accepted = parseCoopInvitation(inviteLink);

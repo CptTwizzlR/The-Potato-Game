@@ -1,4 +1,4 @@
-// Multiplayer has its own resumable factory; ordinary save slots are never used.
+// Multiplayer room identity is separate from the factory name and the chosen play mode.
 // Tidigare uppslagsämnen är reserverade och kan inte användas som spelrum.
 export const roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const normalizeRoomCode = raw => {
@@ -28,7 +28,7 @@ export function rememberCoopFactory(room){
   if(isGameplayRoom(room))try{localStorage.setItem(lastKey,room);}catch{/* storage can be disabled */}
 }
 export function coopLink(room,hostKey){
-  const u=new URL(soloLink());u.hash=new URLSearchParams({join:room,host:hostKey}).toString();return u.href;
+  const u=new URL(soloLink());u.searchParams.delete('save');u.hash=new URLSearchParams({join:room,host:hostKey}).toString();return u.href;
 }
 export function coopHostLink(room){
   const u=new URL(soloLink());u.searchParams.set('coop','host');u.hash='factory='+room;return u.href;

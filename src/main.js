@@ -33,11 +33,13 @@ import { updateOilDisplay } from './oildisplay.js';
 const OIL_DARK = new THREE.Color(0x2a1606);
 import './start.css';
 import { startFarmMenu, stopFarmMenu } from './menufarm.js';
-import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
+import { openPanel, initUI, updateHUD, toast, renderClassPicker, pendingClass } from './ui.js';
 import { myClass, applyCoopStationVisuals } from './logic.js';
 import { coopRole } from './coop-config.js';
 import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
 
+import { mountSaveMenu, linkToSaveList } from './save-menu.js';
+import { activeSaveFactory, acquireSoloFactory } from './save-store.js';
 import { renderShopCustomerReplicas } from './customers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -160,14 +162,37 @@ function init() {
   restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
   initInput();
   initUI();
-  // Startmenyn (Otto): Continue, New game och Load game. Nytt företag väljer klass (kan ändras tills Start) och kamera.
-  const goBtn = $('goBtn');
-  const cam = 'fp'; // förstaperson som standard (Otto), V / R3 byter i spelet
-  const fresh = !myClass() && G.sold === 0 && G.time < 1;
-  renderStartMenu(startView(), (ready) => {
-    goBtn.disabled = !ready;
-    goBtn.textContent = !ready ? 'Choose a class to start' : myClass() ? `Continue · day ${Math.floor(G.time / DAY_LENGTH) + 1}` : `Start as ${CLASSES[pendingClass()].n}`;
-  });
+  const goBtn=$('goBtn'), cam='fp';
+  const fresh=!myClass()&&G.sold===0&&G.time<1;
+  const launch=new URL(location.href).searchParams.has('save')&&!coopRole;
+  const active=activeSaveFactory();
+  let soloRelease, starting=false;
+  if(!coopRole) {
+    $('singleplayerMenu').querySelector(':scope > p').hidden=true;
+    if(!launch) {
+      goBtn.hidden=true;
+      mountSaveMenu($('slotPick'));
+    } else {
+      const area=$('slotPick'),back=document.createElement('a'),title=document.createElement('h2'),notice=document.createElement('p');
+      back.href=linkToSaveList();back.textContent='‹ Back to factories';
+      title.className='save-active-title';title.textContent=active?.name||'Factory unavailable';
+      notice.id='soloLaunchNotice';notice.setAttribute('role','status');
+      area.append(back,title,notice);
+      const ready=flag=>{
+        goBtn.disabled=!flag||!active||active.bankrupt||active.problem;
+        goBtn.textContent=!flag?'Choose a class to start':myClass()
+          ? `Continue · day ${Math.floor(G.time/DAY_LENGTH)+1}`:`Start as ${CLASSES[pendingClass()].n}`;
+      };
+      if(active && !active.bankrupt && !active.problem){
+        if(!myClass())renderClassPicker(ready);
+        else ready(true);
+      }else {
+        goBtn.hidden=true;
+        notice.textContent='This save could not be opened. Backups and other factories are unchanged.';
+      }
+    }
+  }
+  session.factoryName=active?.name||'';
   const go = (m) => {
     if (!myClass()) act('chooseClass', { cls: pendingClass() });
     if (!myClass()) return;
@@ -181,7 +206,26 @@ function init() {
       ? `You have ${G.stock.potatoes} potatoes. Start the belt at station 1 with E.`
       : `You have ${G.stock.potatoes} potatoes. Take one from storage with Q, then check it at the scale.`);
   };
-  goBtn.onclick = () => go(cam);
+  goBtn.onclick=async()=>{
+    if(!launch||starting||session.started||goBtn.disabled)return;
+    const notice=$('soloLaunchNotice');
+    starting=true;goBtn.disabled=true;
+    try{
+      soloRelease=await acquireSoloFactory();
+      if(!soloRelease)throw Error('This factory is already open in another tab.');
+      go(cam);
+      if(!session.started)throw Error('Choose a class before starting.');
+    }catch(error){
+      soloRelease?.();soloRelease=null;
+      notice.textContent=error?.message||'Could not open this save.';
+      goBtn.disabled=false;
+    }finally{starting=false;}
+  };
+  if(launch)addEventListener('pagehide',()=>{
+    if(session.started&&soloRelease)save();
+    soloRelease?.();soloRelease=null;
+  });
+  if(launch)addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
   startFarmMenu($('start'));
   document.addEventListener('visibilitychange',()=>{last=performance.now();});
   initCoop(() => go(cam), tickBackgroundHost);

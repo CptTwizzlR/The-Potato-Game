@@ -1,0 +1,131 @@
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -2,13 +2,13 @@
+ // Bygg i den vanliga kameravyn. Rutor som väljs i byggläget ändrar inte sparningen
+ // förrän bygg eller programmera bekräftas.
+ import * as THREE from 'three';
+-import { cam, scene, clamp } from './engine.js';
++import { cam, scene, clamp, ctex } from './engine.js';
+ import { session } from './state.js';
+ import { P } from './player.js';
+ import { pad } from './gamepad.js';
+ import { FACTORY_GRID as C, BELT_Y, ADMIN_PLAYTEST } from './config.js';
+ import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, runs } from './grid-belts.js';
+-import { act, armStationPoint, armSourcePoint, armStationPorts, gridArmBaseProblem, gridArmPickupProblem, gridArmPlan, gridArms, gridBeltPrice, gridDropLabel, gridGroupsOpen, gridBeltBlock, price } from './logic.js';
++import { act, armStationPorts, gridArmBaseProblem, gridArmPickupProblem, gridArmPlan, gridArms, gridBeltPrice, gridGroupsOpen, gridBeltBlock, price } from './logic.js';
+ import { TRANSFER_ARMS, money } from './config.js';
+ import { hasResearch } from './skills.js';
+ import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
+@@ -23,13 +23,34 @@
+ const bad=new THREE.MeshBasicMaterial({color:0xf06450,transparent:true,opacity:.62,depthWrite:false});
+ const chosen=new THREE.MeshBasicMaterial({color:0xffd675,transparent:true,opacity:.89,depthWrite:false});
+ const spot=new THREE.Mesh(square,chosen), pickMark=new THREE.Mesh(new THREE.RingGeometry(.19,.28,32).rotateX(-Math.PI/2),chosen);
+-const dropMark=new THREE.Mesh(new THREE.RingGeometry(.22,.32,32).rotateX(-Math.PI/2),chosen);
++const locked=new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,depthWrite:false,toneMapped:false});
++pickMark.material=locked;
++const dropMark=new THREE.Mesh(new THREE.RingGeometry(.22,.32,32).rotateX(-Math.PI/2),locked);
+ const stationRing=new THREE.RingGeometry(.165,.23,40).rotateX(-Math.PI/2);
+ const cursorRing=new THREE.Mesh(stationRing,chosen);
+ cursorRing.renderOrder=10;
+ const baseMark=new THREE.Mesh(new THREE.BoxGeometry(.63,.055,.63),good);
+ const portGroup=new THREE.Group(), portRings=[];
+-group.add(preview,spot,pickMark,dropMark,cursorRing,baseMark,portGroup);
++const pointBadge=(num, label, set)=>{
++  const map=ctex(384,112,(ctx,w,h)=>{
++    ctx.beginPath();ctx.roundRect(5,5,w-10,h-10,23);
++    ctx.fillStyle=set?'#263c24':'#322714';ctx.fill();
++    ctx.strokeStyle='#ffda65';ctx.lineWidth=7;ctx.stroke();
++    ctx.beginPath();ctx.arc(57,56,33,0,Math.PI*2);ctx.fillStyle='#ffda65';ctx.fill();
++    ctx.textAlign='center';ctx.textBaseline='middle';
++    ctx.fillStyle='#302515';ctx.font='bold 49px sans-serif';ctx.fillText(num,57,58);
++    ctx.fillStyle='#fff3c9';ctx.font='bold 41px sans-serif';ctx.fillText(label,215,58);
++    if(set){ctx.fillStyle='#beeead';ctx.font='bold 46px sans-serif';ctx.fillText('✓',336,56);}
++  });
++  const badge=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false}));
++  badge.name=`Arm point ${num}${set?' set':' aimed'}`;
++  badge.renderOrder=12;badge.scale.set(1.34,.39,1);
++  return badge;
++};
++const pickBadge=pointBadge('1','PICK-UP',true), dropBadge=pointBadge('2','DROP-OFF',true);
++const aimPickBadge=pointBadge('1','PICK-UP',false), aimDropBadge=pointBadge('2','DROP-OFF',false);
++const putBadge=(badge,[x,y,z])=>{badge.position.set(x,y+.43,z);badge.visible=true;};
++group.add(preview,spot,pickMark,dropMark,cursorRing,baseMark,portGroup,pickBadge,dropBadge,aimPickBadge,aimDropBadge);
+ const projectTile=p=>[meter(p[0]),meter(p[1])];
+ const putRing=(m,[x,y,z])=>{m.position.set(x,y+.035,z);m.visible=true;};
+ function portRing(i, xyz) {
+@@ -111,6 +132,7 @@
+   spot.position.set(x,.04,z);spot.visible=true;
+   draft.cursor=p;
+   pickMark.visible=dropMark.visible=cursorRing.visible=baseMark.visible=portGroup.visible=false;
++  pickBadge.visible=dropBadge.visible=aimPickBadge.visible=aimDropBadge.visible=false;
+   const tabs=pad.active?'D-pad ↑ build menu':'B build menu';
+   if(draft.kind==='furniture'){
+     const s=session.target;
+@@ -153,16 +175,18 @@
+   const [bx,bz]=projectTile(draft.base);
+   baseMark.position.set(bx,.04,bz);baseMark.visible=true;baseMark.material=good;
+   if(draft.pick){
+-    const [px,pz]=projectTile(draft.pick);
+-    putRing(pickMark,armSourcePoint(draft.source)||[px,BELT_PORT_Y,pz]);
++    putRing(pickMark,draft.pickPoint.xyz);
++    pickMark.scale.setScalar(draft.pickPoint.port.kind==='belt'?1.52:1);
++    putBadge(pickBadge,draft.pickPoint.xyz);
+   }
+   if(draft.drop){
+-    const [dx,dz]=draft.drop.tile?projectTile(draft.drop.tile):[];
+-    putRing(dropMark,draft.drop.kind==='belt'?[dx,BELT_PORT_Y,dz]:armStationPoint(draft.drop));
++    putRing(dropMark,draft.dropPoint.xyz);
++    dropMark.scale.setScalar(draft.dropPoint.port.kind==='belt'?1.33:1);
++    putBadge(dropBadge,draft.dropPoint.xyz);
+   }
+   if(choosing==='ready'){
+     const block=gridArmPlan(draft.pick,draft.drop,draft.id,draft.base,draft.source).error;
+-    text(title,block||`Ready · ${gridDropLabel(draft.drop)}`,`${c.finish} confirms · ${c.undo} back · ${c.cancel} cancel`,block);
++    text(title,block||'Ready · ✓ 1 Pick-up set · ✓ 2 Drop-off set',`${c.finish} saves both points · ${c.undo} back · ${c.cancel} cancel`,block);
+     return;
+   }
+   const pick=choosing==='pick';
+@@ -188,17 +212,18 @@
+   }
+   for(let i=rings;i<portRings.length;i++)portRings[i].visible=false;
+   const target=aimPort(eligible);
+-  draft.candidate=target?.port||null;draft.cursor=target?.t||null;draft.candidateSource=target?.source||null;
++  draft.aimedPort=target;draft.candidate=target?.port||null;draft.cursor=target?.t||null;draft.candidateSource=target?.source||null;
+   draft.block=!target;
+   if(target){
+     const [x,y,z]=target.xyz;
+     putRing(cursorRing,[x,y-.027,z]);cursorRing.material=chosen;
+     cursorRing.scale.setScalar(target.port.kind==='belt'?1.88:1.13);
++    putBadge(pick?aimPickBadge:aimDropBadge,target.xyz);
+   }
+-  const step=pick?'2/3 · Pick-up':'3/3 · Drop-off';
++  const step=pick?'2/3 · 1 Pick-up':'3/3 · ✓ 1 Pick-up set · 2 Drop-off';
+   const need=pick?'OUT':'IN';
+   const instruction=target?target.label:eligible.length?`Aim at a yellow ${need} circle`:`No ${need} circle within reach`;
+-  text(title,`${step}: ${instruction}`,`${target?c.q+' selects this circle · ':''}${c.undo} back · ${c.cancel} cancel`,!eligible.length);
++  text(title,`${step}: ${instruction}`,`${target?c.q+' sets this point · ':''}${c.undo} back · ${c.cancel} cancel`,!eligible.length);
+ }
+ 
+ 
+@@ -222,8 +247,8 @@
+   if(draft.kind==='belt'&&gridBeltBlock())return true;
+   if(code==='Backspace'||code==='PadRotateBench'){
+     if(draft.kind==='belt')draft.path=draft.undo.pop()||[];
+-    else if(draft.choosing==='ready'){draft.drop=null;draft.choosing='drop';}
+-    else if(draft.choosing==='drop'){draft.pick=null;draft.source=null;draft.choosing='pick';}
++    else if(draft.choosing==='ready'){draft.drop=null;draft.dropPoint=null;draft.choosing='drop';}
++    else if(draft.choosing==='drop'){draft.pick=null;draft.pickPoint=null;draft.source=null;draft.choosing='pick';}
+     else if(draft.choosing==='pick'&&!draft.id){draft.base=null;draft.choosing='base';}
+     return true;
+   }
+@@ -231,8 +256,8 @@
+   if(select){
+     if(draft.kind==='belt')draft.drawing=true;
+     else if(!draft.block&&draft.choosing==='base'){draft.base=draft.cursor;draft.choosing='pick';}
+-    else if(!draft.block&&draft.choosing==='pick'){draft.pick=draft.cursor;draft.source=draft.candidateSource;draft.choosing='drop';}
+-    else if(!draft.block&&draft.choosing==='drop'){draft.drop=draft.candidate;draft.choosing='ready';}
++    else if(!draft.block&&draft.choosing==='pick'){draft.pick=draft.cursor;draft.source=draft.candidateSource;draft.pickPoint=draft.aimedPort;draft.choosing='drop';}
++    else if(!draft.block&&draft.choosing==='drop'){draft.drop=draft.candidate;draft.dropPoint=draft.aimedPort;draft.choosing='ready';}
+     return true;
+   }
+   if(code==='KeyE'){

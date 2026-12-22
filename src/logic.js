@@ -208,7 +208,7 @@ function rackQ() {
   } else {
     if (invFull()) return fullMsg();
     f = wantedSpice(0);
-    if (f === null) return toast('The spice shelves are empty. Order seasoning at the office computer (Ordering → Supplies).');
+    if (f === null) return toast('The spice shelves are empty. Order seasoning at the office computer (Ordering → Seasoning).');
   }
   takeJar(f);
 }
@@ -3505,7 +3505,7 @@ export function act(type, a = {}) {
         save(); break;
       }
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = r.id === GRID_BELT_RESEARCH ? ' Order conveyor tiles under Ordering → Equipment → Machines.' : r.id === 'robotic_handling' ? ' Order robot arms under Ordering → Equipment → Machines.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+      const next = r.id === GRID_BELT_RESEARCH ? ' Order conveyor tiles under Ordering → Equipment → Machines.' : r.id === 'robotic_handling' ? ' Order robot arms under Ordering → Equipment → Machines.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Seasoning and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
       toast(`Research done: ${r.n}!${next}`);
       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.

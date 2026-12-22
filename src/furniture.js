@@ -36,7 +36,8 @@ export function validateFurnitureMove(f,p,player,floor,stations,stores,reset=fal
   // Påfyllningsbordets gamla plats är intill den fasta butiken. Ge bara normala nya placeringar
   // tillgång till arbetsgången; en återställning får använda det redan reserverade originalet.
   const legacyStockHome=reset && f.stockTable;
-  if (COL.some(b=>b!==f.col&&(overlap(physical,b,.045)||overlap(approach,b,.04)))
+  if (COL.some(b=>b!==f.col && !(legacyStockHome && b===f.line.shopDisplayCol)
+      && (overlap(physical,b,reset?0:.045)||overlap(approach,b,reset?0:.04)))
       || (!legacyStockHome && reserved.some(b=>overlap(physical,b,.05)||overlap(approach,b,.04))))
     return 'Leave space around walls, doors and other fixtures.';
   if(furnitureTargets.some(o=>o!==f&&(!o.carried||o!==session.heldStation)

@@ -3,7 +3,7 @@
 // Spelaren står på +z-sidan (bakom disken), kunderna kommer från lastporten på -z-sidan.
 import * as THREE from 'three';
 import { M, box, cyl, mesh, ctex } from './engine.js';
-import { addCollider } from './collision.js';
+import { addCollider, COL } from './collision.js';
 import { loadModel, prepare } from './models.js';
 import { PLACE, SHOP } from './config.js';
 import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
@@ -192,9 +192,10 @@ function stockTable(line) {
 // Chipshyllan bredvid disken; mått, kollision och påfyllningssikte delas mellan utförandena.
 function shelf(line, g) {
   const S = SHOP.shelf, x = S.dx, z = S.dz;
+  const col=shopBounds(line,x-S.w/2,x+S.w/2,z-S.d/2,z+S.d/2);
+  col.height=2.32;COL.push(col);line.shopDisplayCol=col;
   if (PLACE.shopDivider) {
     displayShelf(g, S);
-    addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
     return;
   }
   for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
@@ -211,7 +212,6 @@ function shelf(line, g) {
     m.position.set(x, S.top + 0.22, z + (r ? -0.012 : 0.012)); m.rotation.y = r; g.add(m);
   }
   box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
-  addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
 }
 
 export function buildShop(line, g) {

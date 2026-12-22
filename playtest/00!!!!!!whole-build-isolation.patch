@@ -289,7 +289,7 @@ diff --git a/src/furniture.js b/src/furniture.js
 deleted file mode 100644
 --- a/src/furniture.js
 +++ /dev/null
-@@ -1,86 +0,0 @@
+@@ -1,87 +0,0 @@
 -// Flyttbara möbler har stabila ID:n. Varor och animationer behåller samma objekt vid en flytt.
 -import { COL } from './collision.js';
 -import { G, session } from './state.js';
@@ -328,7 +328,8 @@ deleted file mode 100644
 -  // Påfyllningsbordets gamla plats är intill den fasta butiken. Ge bara normala nya placeringar
 -  // tillgång till arbetsgången; en återställning får använda det redan reserverade originalet.
 -  const legacyStockHome=reset && f.stockTable;
--  if (COL.some(b=>b!==f.col&&(overlap(physical,b,.045)||overlap(approach,b,.04)))
+-  if (COL.some(b=>b!==f.col && !(legacyStockHome && b===f.line.shopDisplayCol)
+-      && (overlap(physical,b,reset?0:.045)||overlap(approach,b,reset?0:.04)))
 -      || (!legacyStockHome && reserved.some(b=>overlap(physical,b,.05)||overlap(approach,b,.04))))
 -    return 'Leave space around walls, doors and other fixtures.';
 -  if(furnitureTargets.some(o=>o!==f&&(!o.carried||o!==session.heldStation)
@@ -651,7 +652,13 @@ deleted file mode 100644
    lookRing.visible = !!lk;
 --- a/src/shop.js
 +++ b/src/shop.js
-@@ -8,7 +8,6 @@
+@@ -3,12 +3,11 @@
+ // Spelaren står på +z-sidan (bakom disken), kunderna kommer från lastporten på -z-sidan.
+ import * as THREE from 'three';
+ import { M, box, cyl, mesh, ctex } from './engine.js';
+-import { addCollider, COL } from './collision.js';
++import { addCollider } from './collision.js';
+ import { loadModel, prepare } from './models.js';
  import { PLACE, SHOP } from './config.js';
  import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
  import { shopStockOffset } from './handstations.js';
@@ -676,7 +683,7 @@ deleted file mode 100644
    // Dubbelsidig emaljskylt utan ryggskiva som döljer varorna.
    const plaque = ctex(512, 128, (c, tw, th) => {
      c.fillStyle = '#f5ebce'; c.fillRect(0, 0, tw, th);
-@@ -171,30 +180,14 @@
+@@ -171,31 +180,14 @@
    }
  }
  
@@ -701,15 +708,17 @@ deleted file mode 100644
  // Chipshyllan bredvid disken; mått, kollision och påfyllningssikte delas mellan utförandena.
  function shelf(line, g) {
    const S = SHOP.shelf, x = S.dx, z = S.dz;
+-  const col=shopBounds(line,x-S.w/2,x+S.w/2,z-S.d/2,z+S.d/2);
+-  col.height=2.32;COL.push(col);line.shopDisplayCol=col;
    if (PLACE.shopDivider) {
      displayShelf(g, S);
 +    const dropZ = z + S.d / 2 + 0.14, dropX = x + shopStockOffset(PLACE);
-     addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
++    addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
 +    addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
      return;
    }
    for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
-@@ -204,6 +197,15 @@
+@@ -205,6 +197,15 @@
    box(S.w, backH, 0.03, dark, x, backH / 2, z + S.d / 2 - 0.015, g);
    for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, backH - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, backH / 2, z + S.d / 2 + 0.005, g);
    for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
@@ -725,10 +734,11 @@ deleted file mode 100644
    // skylt på toppen, läsbar från båda håll
    const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
    for (const r of [0, Math.PI]) {
-@@ -212,6 +214,7 @@
+@@ -212,6 +213,8 @@
+     m.position.set(x, S.top + 0.22, z + (r ? -0.012 : 0.012)); m.rotation.y = r; g.add(m);
    }
    box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
-   addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
++  addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
 +  addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
  }
  

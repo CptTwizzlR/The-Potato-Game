@@ -64,7 +64,7 @@ export function keepClear() {
 export function layoutObstacles(s) {
   return COL.filter(b=>b!==s.col && b!==s.binCol && overlap(b,roomBounds)).concat(keepClear());
 }
-export function validateStationMove(s,p,all,player,floor,reset=false) {
+export function validateStationMove(s,p,all,player,floor,reset=false,others=[]) {
   const blocked=stationMoveBlock(s);
   if (blocked) return blocked;
   if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z) || ![0,1,2,3].includes(p.facing)) return 'Choose a spot on the floor plan.';
@@ -75,8 +75,7 @@ export function validateStationMove(s,p,all,player,floor,reset=false) {
     && reserve.some(r=>overlap(r,access(o,currentPosition(o)),.07)
       || (!reset && benchRects(o,defaultStationPosition(o),true).some(b=>overlap(r,b,.08))))))
     return 'Keep other stations accessible and leave room for their original spots.';
-  for (const [x,z] of [[player.x,player.z],...floor.map(it=>[it.g.position.x,it.g.position.z])]) {
-    const r=x===player.x&&z===player.z ? .46 : .16;
+  for (const [x,z,r] of [[player.x,player.z,.46],...others.map(p=>[p.x,p.z,.46]),...floor.map(it=>[it.g.position.x,it.g.position.z,.16])]) {
     if (physical.some(b=>overlap(b,[x-r,x+r,z-r,z+r]))) return 'Clear the player and loose items from that spot first.';
   }
   return '';

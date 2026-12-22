@@ -15,7 +15,8 @@ import { act, armStationPorts, gridArmPickupProblem, gridArmPlan, gridArms, avai
 import { showGridArm, gridArmVisualBusy } from './grid-arm-view.js';
 import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
 import { toast } from './ui.js';
-import { beginStationCarry } from './station-move-view.js';
+import { beginStorageCarry, beginStationCarry } from './station-move-view.js';
+import { storageMoveBlock, storageName } from './storage.js';
 import { stationMoveBlock } from './station-layout.js';
 
 let draft=null;
@@ -160,6 +161,7 @@ function buildTarget(){
   const port=aimPort(ports);
   if(port)return {belt:port.belt,anchor:port.anchor,block:gridBeltMoveBlock(port.belt)};
   const station=session.target;
+  if(station?.store)return {storage:station,block:storageMoveBlock(station)};
   return station?.d?{station,block:stationMoveBlock(station)}:null;
 }
 export function updateFactoryEditor(){
@@ -197,8 +199,8 @@ export function updateFactoryEditor(){
     spot.visible=false;
     const target=draft.target=buildTarget();
     const label=target?.arm?`Robot arm ${target.arm.id}`:target?.stock?`Conveyor tiles · ${availableBeltTiles()} available`:
-      target?.belt?`Conveyor ${target.belt.rec.id}`:target?.station?.d?.name;
-    text('Build Mode',label||'Walk up and aim at a station, robot arm or conveyor.',
+      target?.belt?`Conveyor ${target.belt.rec.id}`:target?.storage?storageName(target.storage):target?.station?.d?.name;
+    text('Build Mode',label||'Walk up and aim at a station, storage container, robot arm or conveyor.',
       `${target?.block|| (label?`${c.q} picks up · `:'')}${target?.block?' · ':''}${c.cancel} exits Build Mode`,!!target?.block);
     return;
   }
@@ -334,6 +336,7 @@ export function editorKey(code,down){
     if(a.arm){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
     else if(a.stock)takeBeltTiles();
     else if(a.belt){start({kind:'belt-move',movingBelt:a.belt,anchor:a.anchor,viewKey:''});a.belt.root.visible=false;}
+    else if(a.storage)beginStorageCarry(a.storage);
     else if(a.station)beginStationCarry(a.station);
     return true;
   }

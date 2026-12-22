@@ -3,7 +3,7 @@ import { lastCoopFactory } from './coop-config.js';
 // Delat startskjul för värden och upp till fyra gäster. Värdens tick avgör alla spelhandlingar.
 import * as THREE from 'three';
 import { scene, box, M, mat, cyl } from './engine.js';
-import { PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
+import { FACTORY_GRID, PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
 import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, soloLink, randomHex, rememberCoopFactory } from './coop-config.js';
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
 import { openRoomCode } from './coop-discovery.js';
@@ -12,14 +12,16 @@ import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
 import { P } from './player.js';
 import { keys } from './input.js';
 import { lines } from './world.js';
-import { storeTargets } from './storage.js';
+import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
+import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
 import { collide } from './collision.js';
 import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling } from './logic.js';
 import { toast } from './ui.js';
 
 const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+const fixtureMoves=new Set(['moveStation','moveStorage']);
 const guestHeld = new Set(['work']);
-const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','coopPickFixture',...fixtureMoves]);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
@@ -61,6 +63,7 @@ function guestActive() {
   return begun && connected && peer && !left && !peerPaused && !document.hidden && receiving()
     && performance.now() - snapshotAt < STALE_MS;
 }
+let hostPoseDuringGuest=null;
 let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null;
 let ghostPos, ghostCarry=null;
 const blankVisual = () => ({ghost:null, pos:null, carry:null, phase:0, arms:null, legs:null, item:null, sig:''});
@@ -94,7 +97,7 @@ function beginGame(){
 async function send(kind,props={}){
   if(!connected||!channel||!identity)return;
   // Serialize before awaiting signatures so later ticks cannot change an in-flight snapshot.
-  const packet=await signPacket(identity,{v:3,room,kind,from:player,e:epoch,...(coopRole==='guest'&&guestLease?{lease:guestLease}:{}),...props});
+  const packet=await signPacket(identity,{v:4,room,kind,from:player,e:epoch,...(coopRole==='guest'&&guestLease?{lease:guestLease}:{}),...props});
   if(connected)return channel.send(packet);
 }
 function checkpoint(){
@@ -140,7 +143,7 @@ function setHealth() {
   announce(begun ? `Co-op · ${playerCount}/${MAX_PLAYERS} players connected` : 'Connected. Waiting for the host to enter the factory…');
 }
 function releaseGuest(g) {
-  g.id=null;g.lease=null;g.posing=null;g.edge.length=0;g.paused=false;
+  g.id=null;g.lease=null;g.picked=null;g.posing=null;g.edge.length=0;g.paused=false;
 }
 function heartbeat() {
   if(closing||!connected)return;
@@ -215,7 +218,7 @@ function safePose(p) {
 }
 function pose() { return { x: P.x, z: P.z, yaw: P.yaw, jy: P.jy }; }
 function stationRef(s, line) {
-  if (s?.store) return 'store-' + storeTargets().findIndex(x => x === s);
+  if (s?.store) return 'store-' + s.k;
   if (s?.pack || line === lines[0]) return 'pack';
   if (s?.bagShelf) return 'shelf';
   return s?.line === lines[0] && Number.isInteger(s.k) ? s.k : null;
@@ -224,21 +227,27 @@ function resolve(ref) {
   if (Number.isInteger(ref)) return lines[0].st[ref];
   if (ref === 'pack') return lines[0].pack;
   if (ref === 'shelf') return lines[0].bagShelf;
-  if (typeof ref === 'string' && /^store-[0-9]$/.test(ref)) return storeTargets()[+ref.at(-1)];
+  if (typeof ref === 'string' && /^store-[0-9]{1,3}$/.test(ref)) return fixtureTarget(ref);
 }
 function canReach(p, s) {
   if (!s) return false;
-  if (s.store) return Math.hypot(Math.max(0, Math.abs(p.x - s.x) - s.w / 2), p.z - s.sz) <= 1.45;
+  if (s.store) return !!storageAimScore(s,p,-Math.sin(p.yaw),-Math.cos(p.yaw));
   // Definierade siktpunkter används i klienten; värden avvisar handlingar från andra sidan rummet.
   return closeTo(p, s, 2.45) || Math.hypot(p.x - s.x, p.z - s.z) < 2.45;
 }
 function toWire(type, a) {
   if(type==='unlockNode')return {type,id:a.id};
+  if(type==='coopPickFixture')return {type,ref:fixtureRef(a.s)};
+  if(fixtureMoves.has(type)){
+    const ref=type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
+    return {type,ref,position:a.position,reset:a.reset===true};
+  }
   return { type, ref: stationRef(a.s, a.line), part: partOf(a.slicePart ?? session.sliceAim),
     look: a.look ? coopItemId(a.look) : null, d: (a.step ?? a.d) === -1 ? -1 : 1 };
 }
 function asGuest(g, p, f) {
   const previous = { pid: session.pid, carry: session.carry, pose: pose() };
+  hostPoseDuringGuest=previous.pose;
   const stamp = P.stamp;
   session.pid = g.pid; session.carry = g.carry; Object.assign(P, p); remoteAct = true;
   session.coopToast = (t) => {
@@ -250,12 +259,57 @@ function asGuest(g, p, f) {
     // Renderloopen placerar bara den lokala spelarens egna varor.
     // Låt aldrig gästens bärda scenobjekt ligga kvar synligt i sin förra position.
     for (const it of g.carry) it.g.visible = false;
-    remoteAct = false; session.coopToast = null; session.pid = previous.pid; session.carry = previous.carry;
+    remoteAct = false; hostPoseDuringGuest=null; session.coopToast = null; session.pid = previous.pid; session.carry = previous.carry;
     Object.assign(P, previous.pose, { stamp });
   }
 }
+const fixtureRef=s=>s?.store?'store-'+s.k:s?.line===lines[0]&&Number.isInteger(s.k)?s.k:null;
+function fixtureTarget(ref){
+  if(Number.isInteger(ref) && ref>=0 && ref<6)return lines[0].st[ref];
+  if(typeof ref==='string' && /^store-[0-9]{1,3}$/.test(ref))return storeTargets().find(t=>t.k===Number(ref.slice(6)));
+}
+const fixtureSignature=s=>s.store?JSON.stringify([s.id,G.storagePositions?.[s.k]||null]):JSON.stringify(s.data.position||null);
+const fixtureBusy=s=>s===session.heldStation || !!(s.store?storageMoveBlock(s):stationMoveBlock(s));
+function fixtureNotice(g,message){send('notice',{to:g.id,lease:g.lease,message}).catch(()=>{});}
+function guestFixtureAction(g,a,p,now){
+  const s=fixtureTarget(a.ref);
+  if(!s)return;
+  if(a.type==='coopPickFixture'){
+    g.picked=null;
+    const near=canReach(p,s);
+    if(near&&!fixtureBusy(s))g.picked={ref:a.ref,signature:fixtureSignature(s),until:now+180000};
+    return;
+  }
+  if((a.type==='moveStorage')!==!!s.store)return;
+  const picked=g.picked;
+  if(!picked||picked.ref!==a.ref||picked.until<now){
+    fixtureNotice(g,'Pick up the fixture again before placing it.');return;
+  }
+  if(fixtureBusy(s)||picked.signature!==fixtureSignature(s)){
+    g.picked=null;fixtureNotice(g,'This fixture has changed. Pick it up again.');return;
+  }
+  const pos=a.position, reset=a.reset===true;
+  if(!pos||!finite(pos.x,50)||!finite(pos.z,50)||![0,1,2,3].includes(pos.facing))return;
+  if(!reset&&[pos.x,pos.z].some(n=>Math.abs(n/FACTORY_GRID.cell-Math.round(n/FACTORY_GRID.cell))>.001))return;
+  const dest=reset?(s.store?defaultStoragePosition(s.k):defaultStationPosition(s)):pos;
+  if(!dest)return;
+  if(Math.hypot(p.x-dest.x,p.z-dest.z)>4.8){fixtureNotice(g,'Walk closer to the placement spot.');return;}
+  if(asGuest(g,p,()=>act(a.type,{s,index:s.k,position:pos,reset}))){
+    g.picked=null;
+    checkpoint();
+    if(performance.now()-sendAt>=240)snapshot();
+  }
+}
+function placementPlayers(){
+  if(coopRole==='host')return [
+    ...(hostPoseDuringGuest?[hostPoseDuringGuest]:[]),
+    ...activeGuests().filter(g=>g.pid!==session.pid).map(g=>g.pos).filter(Boolean),
+  ];
+  return [...visuals.values()].map(v=>v.pos).filter(Boolean);
+}
 function guestAction(g, a, p, dt, now) {
   const type=a.type;
+  if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
   if(type==='unlockNode'){
     if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;
     const person=G.players[g.pid], prior=(person.nodes||[]).slice(), notices=[];
@@ -270,7 +324,7 @@ function guestAction(g, a, p, dt, now) {
     return;
   }
   const s = resolve(a.ref);
-  if (a.ref !== null && !canReach(p, s)) return;
+  if (a.ref !== null && (!canReach(p, s)||s===session.heldStation)) return;
   if (type === 'q') {
     // Samma potatis kan ha tagits av värden i ramen innan. Aldrig fall tillbaka till ett annat föremål.
     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
@@ -296,19 +350,22 @@ function dispatch(type, a) {
   if (!begun) return false;
   if (type === 'coopSync') return coopRole === 'guest';
   if (document.hidden || !connected || closing) return false;
-  if (remoteAct) return actorActions.has(type);
+  if (remoteAct) return actorActions.has(type)||fixtureMoves.has(type);
   if (coopRole === 'host') {
     if (type === 'work') hostClaim = a.s;
+    if(fixtureMoves.has(type)){if(session.factoryEdit==='furniture')return true;return false;}
     if (actorActions.has(type) || hostWorld.has(type)) return true;
     if (starterCoopActions.has(type)) return true;
     toast('This upgrade is not available in multiplayer factories yet.');
     return false;
   }
   if (!guestActive()) return false;
+  if((fixtureMoves.has(type)||type==='coopPickFixture')&&session.factoryEdit!=='furniture')return false;
   if (guestHeld.has(type)) wantsWork = toWire(type, a);
   else if (guestPress.has(type)) {
     if (a.look?.jar || a.s?.spiceRack) { toast('The host handles spice refills in Multiplayer.'); return false; }
     send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: toWire(type, a) }).catch(()=>{});
+    if(fixtureMoves.has(type)||type==='coopPickFixture')return true;
   }
   return false;
 }
@@ -547,6 +604,8 @@ export function initCoop(start){
   act('coopEnter');
   if(coopRole==='guest'){session.pid=guestPid;P.x-=.85;}
   session.coopDispatch=dispatch;
+  session.coopPlacementPlayers=placementPlayers;
+  if(coopRole==='guest')session.coopPickFixture=s=>act('coopPickFixture',{s});
   const gui=document.createElement('section');gui.id='coopLobby';gui.className='coop-pause-controls';
   pauseControls=gui;
   session.mountCoopPause=body=>body.append(gui);

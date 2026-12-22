@@ -82,7 +82,7 @@ export async function verifyPacket(room,wire,expected=null){
   if(typeof wire?.json!=='string'||wire.json.length>92000||typeof wire.proof!=='string'||!(/^[a-f0-9]{128}$/).test(wire.proof))return null;
   let m;
   try{m=JSON.parse(wire.json);}catch{return null;}
-  if(m?.v!==(isLookupTopic(room)?2:3)||m.room!==room||!peerPattern.test(m.from||''))return null;
+  if(m?.v!==(isLookupTopic(room)?2:4)||m.room!==room||!peerPattern.test(m.from||''))return null;
   const peer=await peerKey(wire.key);
   if(!peer||expected&&peer.fingerprint!==expected||!await crypto.subtle.verify(digest,peer.key,fromHex(wire.proof),encoder.encode(wire.json)))return null;
   return {m,fingerprint:peer.fingerprint};

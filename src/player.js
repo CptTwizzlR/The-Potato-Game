@@ -17,7 +17,7 @@ import { wovenBasket } from './inventoryfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
-import { storeTargets } from './storage.js';
+import { storeTargets, storageAimScore } from './storage.js';
 import { closePanel } from './ui.js';
 import { pad } from './gamepad.js';
 
@@ -438,15 +438,8 @@ export function updatePlayer(dt) {
   for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
   let storageAim = null;
   for (const u of storeTargets()) {
-    const cx = u.x - P.x, cz = u.z - P.z, ahead = fx * cx + fz * cz;
-    // Träff nära mitten skiljer på tätt placerade säckar när spelaren inte flyttar fötterna.
-    if (PLACE.shopDivider && (ahead <= 0 || (u.z - u.sz) * cz <= 0)) continue;
-    const d = Math.hypot(Math.max(0, Math.abs(cx) - u.w / 2), P.z - u.sz);
-    if (d >= 1.2) continue;
-    const lateral = Math.abs(fx * cz - fz * cx);
-    if (PLACE.shopDivider && lateral > u.w / 2 + 0.14) continue;
-    const fit = PLACE.shopDivider ? lateral / Math.max(0.35, ahead) : d;
-    if (!storageAim || fit < storageAim.fit) storageAim = { target: u, fit, d };
+    const score=storageAimScore(u,P,fx,fz);
+    if(score&&(!storageAim||score.fit<storageAim.fit))storageAim={...score,target:u};
   }
   if (storageAim && storageAim.d < bd) { bd = storageAim.d; target = storageAim.target; }
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet

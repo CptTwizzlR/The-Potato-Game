@@ -182,7 +182,9 @@ const starterShed = {
     { x: -4.85, z: 3.70, front: true }, { x: 7.1, z: 3.13, front: false }, { x: -4.80, z: 1.64, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
-  // Påshyllan står vid framväggen på produktionssidan, utanför kundhörnan.
+  // Lasthyllan står mellan kontorsdatorn och kartongbordet, öppen mot arbetsgången.
+  bagShelfAisle: { x: 7.20, z: -1.98, turned: true },
+  // Behåll utrymmet för äldre fabriker där en spelare har byggt i den nya nischen.
   bagShelf: { x: -6.75, z: 6.47 }, rent: 25, slots: 6, price: 0,
 };
 export const PREMISES = {

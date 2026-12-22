@@ -20,7 +20,7 @@ import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
 import { buildFarm, plots } from './farm.js';
 import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
-import { buildStorage, storeTargets } from './storage.js';
+import { buildStorage, storeTargets, applyStoragePositions, storageMoveCheck, defaultStoragePosition, serialiseStoragePosition, storageName } from './storage.js';
 import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken } from './storeroom.js';
 import { showSale } from './shop.js';
 import { shopPoint, shopYaw } from './shop-space.js';
@@ -841,11 +841,12 @@ function makeBag(rec) {
   return it;
 }
 function layoutShelf(line) {
-  const x0 = bagShelfX;
+  const s=line.bagShelf, c=Math.cos(s.yaw), d=Math.sin(s.yaw);
   line.shelfItems.forEach((it, i) => {
     const t = Math.floor(i / 12), j = i % 12;
-    it.g.visible = true; it.g.rotation.set(0, Math.PI, 0);
-    it.g.position.set(x0 - 0.65 + (j % 6) * 0.26, [0.94, 0.38][t] ?? 0.38, line.z + bagShelfZ(line.i) - 0.1 + Math.floor(j / 6) * 0.18);
+    const dx=-.65+(j%6)*.26, dz=-.1+Math.floor(j/6)*.18;
+    it.g.visible = true; it.g.rotation.set(0, Math.PI+s.yaw, 0);
+    it.g.position.set(s.x+c*dx+d*dz, [0.94, 0.38][t] ?? 0.38, s.z-d*dx+c*dz);
   });
 }
 function ensureShelf(line) {
@@ -1385,6 +1386,7 @@ function installStorage(id) {
     let k = -1;
     G.storage.forEach((x, i) => { if (STORAGE_UNITS[x].cap < STORAGE_UNITS[id].cap && (k < 0 || STORAGE_UNITS[x].cap < STORAGE_UNITS[G.storage[k]].cap)) k = i; });
     if (k < 0) return;
+    if(G.storagePositions)delete G.storagePositions[k];
     G.storage[k] = id;
   }
   buildStorage();
@@ -2847,8 +2849,17 @@ function loadFreeFactory(){
   syncGridHardware();
 }
 
-export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset);
+export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset,session.coopPlacementPlayers?.()||[]);
 const hasManualLayout = (line) => line.st.some(customPosition);
+function applyManualStationLayout(s, colliders=true) {
+  placeStation(s);
+  if(colliders)fitStationCol(s);
+  if(s.cur){
+    s.cur.g.position.set(...stationPoint(s,CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z));
+    s.cur.g.rotation.y=stationYaw(s);
+  }
+  layoutBack(s);layoutInsp(s);layoutIn(s);layoutOut(s);layoutBench(s);
+}
 // Nätverksbilden tar med bänkföremålens synlighet och pose separat från innehållet.
 const stationItems = (s) => [...BENCH_ONE.map(k => s[k]), ...BENCH_LISTS.flatMap(k => s[k] || [])].filter(Boolean);
 const poseItem = (it) => {
@@ -2870,7 +2881,7 @@ export function applyCoopStationVisuals(dt = 0) {
   const ease = dt ? 1 - Math.exp(-dt * 22) : 1;
   for (const [k, rec] of coopStationPoses.entries()) {
     const s = lines[0].st[k];
-    if (!s || !rec?.items) continue;
+    if (!s || !rec?.items || session.heldStation===s) continue;
     const items = new Map(stationItems(s).map(it => [coopItemId(it), it.g]));
     for (const v of rec.items) {
       const g = items.get(v.id);
@@ -2883,14 +2894,14 @@ export function applyCoopStationVisuals(dt = 0) {
     }
   }
 }
-const COOP_SHARED = ['stock','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+const COOP_SHARED = ['stock','storage','storagePositions','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
 export function coopSnapshot() {
   return {
     shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
     plan: G.lines[0].plan, crateMode: G.lines[0].crateMode,
     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
-    shelf: shelfOf(0),
+    shelf: shelfOf(0), shelfAisle: lines[0].bagShelf.aisle,
     data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
     players: {p1: G.players.p1}, carry: { p1: session.carry.map(itemRec) },
     floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
@@ -2914,6 +2925,7 @@ function applyCoopSnapshot(b) {
   const line = lines[0];
   const debt = G.shedDeed?.remaining, floor = floorLevel(G.flooring);
   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
+  if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
   if (floor !== G.flooring) updateMainFloor();
   G.players = b.players;
@@ -2924,7 +2936,12 @@ function applyCoopSnapshot(b) {
     const s = line.st[k]; if (!s || !v) return;
     if (v.tier !== s.data.tier) { s.data.tier = v.tier; setTier(s,v.tier); }
     const rebuild = s.data.sin !== v.sin || s.data.sout !== v.sout || s.data.tool?.lv !== v.tool?.lv || s.data.starterTool !== v.starterTool;
-    Object.assign(s.data, v); if (rebuild) buildSurf(s);
+    const reposition=JSON.stringify(s.data.position||null)!==JSON.stringify(v.position||null);
+    if(!v.position)delete s.data.position;
+    Object.assign(s.data,v);
+    // Samma ankare för varor, arbetsytor och kolliderare på värd och gäst.
+    if(reposition)applyManualStationLayout(s,session.heldStation!==s);
+    if(rebuild)buildSurf(s);
   });
   if (changed('carry', b.carry[session.pid])) {
     for (const it of session.carry) clearCoopItem(it);
@@ -2934,6 +2951,7 @@ function applyCoopSnapshot(b) {
     for (const it of loose.splice(0)) clearCoopItem(it);
     for (const o of b.floor) { const it = itemFrom(o); it.g.position.set(o.x, 0.005, o.z); it.g.rotation.y = o.ry; loose.push(it); }
   }
+  if (typeof b.shelfAisle === 'boolean' && line.mountBagShelf(b.shelfAisle) && line.shelfItems) layoutShelf(line);
   if (Array.isArray(b.shelf) && changed('shelf', b.shelf)) {
     const shelf = shelfOf(0); shelf.splice(0,shelf.length,...b.shelf);
     for (const it of line.shelfItems || []) clearCoopItem(it);
@@ -2963,6 +2981,8 @@ function applyCoopSnapshot(b) {
   });
 }
 export function act(type, a = {}) {
+  // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
+  if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
   if (session.coopRole && session.coopDispatch && !session.coopDispatch(type, a)) return;
   const s = a.s;
   if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
@@ -3078,6 +3098,19 @@ export function act(type, a = {}) {
       if(!gridArmOpen()||!r?.sensor||!hasResearch('variety_sorting')||a.variety&&!Object.hasOwn(VARIETIES,a.variety))return false;
       r.variety=a.variety||'';save();return true;
     }
+    case 'moveStorage': {
+      if(!Number.isSafeInteger(a.index)||session.moving)return false;
+      const u=storeTargets()[a.index], reset=a.reset===true;
+      const p=reset?defaultStoragePosition(a.index):a.position;
+      const problem=storageMoveCheck(u,p,P,loose,reset);
+      if(problem){toast(problem);return false;}
+      if(!G.storagePositions||typeof G.storagePositions!=='object'||Array.isArray(G.storagePositions))G.storagePositions={};
+      if(reset)delete G.storagePositions[a.index];
+      else G.storagePositions[a.index]=serialiseStoragePosition(p);
+      applyStoragePositions();
+      save();toast(reset?`${storageName(u)} returned to its original spot.`:`${storageName(u)} moved.`);
+      return true;
+    }
     case 'moveStation': {
       if (!s || lines[s.line.i]?.st[s.k] !== s || session.moving) return false;
       const p = a.reset ? defaultStationPosition(s) : a.position;
@@ -3088,12 +3121,7 @@ export function act(type, a = {}) {
       for (const {it} of s.toss) scene.remove(it.g);
       s.toss.length = 0;
       if (a.reset) delete s.data.position; else s.data.position = savePosition(p);
-      placeStation(s); fitStationCol(s);
-      if (s.cur) {
-        s.cur.g.position.set(...stationPoint(s,CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z));
-        s.cur.g.rotation.y = stationYaw(s);
-      }
-      layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s); layoutBench(s);
+      applyManualStationLayout(s);
       save(); toast(a.reset ? `${s.d.name} returned to its original spot.` : `${s.d.name} moved.`);
       return true;
     }
@@ -3266,6 +3294,7 @@ export function act(type, a = {}) {
       }
       if (back) addPotatoes('russet', back, potatoQ('russet'));
       for (const l of G.lines) for (const st of l.st) delete st.position;
+      delete G.storagePositions;
       G.premises = PLACE.next;
       save();
       session.moving = nx.name;

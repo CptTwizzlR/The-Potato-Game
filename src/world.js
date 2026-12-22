@@ -590,27 +590,61 @@ export function buildLine(i) {
   addCollider(px - 0.75, px + 0.75, z + pz - 0.5, z + pz + 0.5, 1.55);
   g.add(ring(px, pz + 1.4, 0.55));
 
-  // lasthylla för färdiga påsar (Otto): två hyllplan i trä med en skylt, påsarna läggs ut i logic.js
-  const hx = bagShelfX, hz = bagShelfZ(i);
-  for (const y of [0.36, 0.92]) box(1.7, 0.04, 0.5, mat.wood, hx, y, hz, g);
-  for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, hx + a, 0.725, hz + b, g);
-  box(1.7, 0.6, 0.02, mat.wood, hx, 1.15, hz + 0.25, g);
+  lines[i] = line;
+  STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
+  buildBagShelf(line);
+  return line;
+}
+
+import { FACTORY_GRID } from './config.js';
+import { stationBounds } from './station-space.js';
+
+const shelfOverlap = (a,b,gap=0) => a[0]<b[1]+gap && a[1]>b[0]-gap && a[2]<b[3]+gap && a[3]>b[2]-gap;
+const shelfContains = (bounds,x,z,r=0) => Number.isFinite(x) && Number.isFinite(z)
+  && x+r>bounds[0] && x-r<bounds[1] && z+r>bounds[2] && z-r<bounds[3];
+const shelfBounds = ({x,z,turned}) => turned ? [x-.27,x+.27,z-.87,z+.87] : [x-.87,x+.87,z-.27,z+.27];
+function aisleShelfClear(line, place) {
+  const box = shelfBounds(place), approach = [place.x-1.76, place.x-.62, place.z-.52, place.z+.52];
+  // Inspektera byggda stationer och reservera plats att använda både dem och hyllan.
+  if(COL.some(b=>shelfOverlap(box,b,.025)||shelfOverlap(approach,b,.025)))return false;
+  if(line.st.some(s=>s.k<6 && customPosition(s) && shelfOverlap(box,stationBounds(s,0,2.13,1.06,1.16),.075)))return false;
+  const {cell,beltWidth}=FACTORY_GRID;
+  if((G.gridBelts||[]).some(b=>b.path?.some(([x,z])=>[box,approach].some(bounds=>shelfContains(bounds,x*cell,z*cell,beltWidth/2+.035))))
+    || (G.gridArms||[]).some(a=>a.base && [box,approach].some(bounds=>shelfContains(bounds,a.base[0]*cell,a.base[1]*cell,.34)))) return false;
+  // Befintliga positioner och lösa varor i nischen lämnas där spelaren sparade dem.
+  if((G.floor||[]).some(it=>shelfContains(box,it.x,it.z,.12))
+    || Object.values(G.players||{}).some(p=>p.at?.prem===G.premises && shelfContains(box,p.at.x,p.at.z,.45)))return false;
+  return true;
+}
+function buildBagShelf(line) {
+  const {i,z,g}=line, legacy={x:bagShelfX,z:z+bagShelfZ(i),turned:false}, preferred=PLACE.bagShelfAisle;
+  const shelf=new THREE.Group(); shelf.name='Bag Shelf'; g.add(shelf);
+  for (const y of [0.36, 0.92]) box(1.7, 0.04, 0.5, mat.wood, 0, y, 0, shelf);
+  for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, a, 0.725, b, shelf);
+  box(1.7, 0.6, 0.02, mat.wood, 0, 1.15, 0.25, shelf);
   const shs = ctex(256, 64, (c, w, h) => {
     c.fillStyle = '#f6c418'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#14161a'; c.font = `700 40px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BAG SHELF', w / 2, h / 2 + 2);
   });
   const shm = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ map: shs }));
-  shm.position.set(hx, 1.6, hz + 0.2); shm.rotation.y = Math.PI; g.add(shm);
-  if (PLACE.shopDivider) box(0.055, 0.28, 0.035, mat.wood, hx, 1.47, hz + 0.23, g);
-  box(0.84, 0.24, 0.02, mat.dark, hx, 1.6, hz + 0.215, g);
-  addCollider(hx - 0.87, hx + 0.87, z + hz - 0.27, z + hz + 0.27, 1.73);
+  shm.position.set(0, 1.6, 0.2); shm.rotation.y = Math.PI; shelf.add(shm);
+  if (PLACE.shopDivider) box(0.055, 0.28, 0.035, mat.wood, 0, 1.47, 0.23, shelf);
+  box(0.84, 0.24, 0.02, mat.dark, 0, 1.6, 0.215, shelf);
   const reach = PLACE.shopDivider ? 1.32 : 0.85;
-  g.add(ring(hx, hz - reach, 0.49));
-  line.bagShelf = { bagShelf: true, line, sx: hx, sz: z + hz - reach, z: z + hz, x: hx };
-
-  lines[i] = line;
-  STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
-  return line;
+  shelf.add(ring(0, -reach, 0.49));
+  const col=[0,0,0,0]; col.height=1.73; COL.push(col);
+  line.bagShelf = {bagShelf:true,line};
+  line.mountBagShelf = usePreferred => {
+    const aisle=!!preferred&&usePreferred;
+    if(line.bagShelf.aisle===aisle)return false;
+    const p=aisle?preferred:legacy;
+    const yaw=p.turned?Math.PI/2:0;
+    shelf.position.set(p.x,0,p.z-z);shelf.rotation.y=yaw;
+    col.splice(0,4,...shelfBounds(p));
+    Object.assign(line.bagShelf,{x:p.x,z:p.z,sz:p.z-(p.turned?0:reach),sx:p.x-(p.turned?reach:0),yaw,aisle});
+    return true;
+  };
+  line.mountBagShelf(!!preferred&&aisleShelfClear(line,preferred));
 }
 
 export function drawSign(s) {

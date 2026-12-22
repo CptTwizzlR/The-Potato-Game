@@ -113,10 +113,10 @@ function tick(now) {
 
   updateParticles(dt);
   if (!coopRole || !document.hidden) { pollGamepad(dt); updatePlayer(dt); }
-  if (!coopRole) updateBuildHold(dt);
+  updateBuildHold(dt);
   tickCoop(dt, now);
   updateCamera(dt);
-  if (session.started) { if (!coopRole) { updateStationCarry(); updateFactoryEditor(); } updateHUD(dt); }
+  if (session.started) { updateStationCarry(); updateFactoryEditor(); updateHUD(dt); }
   if (saveT > 5) { saveT = 0; if (session.started) save(); }
   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
   frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;

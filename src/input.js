@@ -44,7 +44,6 @@ export function initInput() {
     if (!session.started) return;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
-    if(session.coopRole && (e.code==='KeyB'||e.code==='PadBelt')) return;
     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
       if(e.code==='KeyB'){
         if(!e.repeat){if(session.factoryEdit==='furniture')endGridEditor();else if(!session.factoryEdit)buildHold=0;}

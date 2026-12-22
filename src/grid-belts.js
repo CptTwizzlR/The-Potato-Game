@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { scene, M, mat, box, ctex } from './engine.js';
 import { FACTORY_GRID as C, BELT_Y } from './config.js';
 import { COL } from './collision.js';
+import { markBeltEnds } from './belt-markers.js';
 import { roomBounds, keepClear } from './grid-floor.js';
 export const meter = n=>n*C.cell;
 export const tile = n=>Math.round(n/C.cell);
@@ -57,10 +58,9 @@ export function runs(path) {
   }
   return seg;
 }
-let beltMat,yellow,startMat,arrowMat;
+let beltMat,yellow,arrowMat;
 function materials(){
   yellow ||= new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
-  startMat ||= new THREE.MeshBasicMaterial({color:0x9be592,side:THREE.DoubleSide,transparent:true,opacity:.8});
   arrowMat ||= new THREE.MeshBasicMaterial({color:0xf3cb61,side:THREE.DoubleSide});
   if(!beltMat){
     const t=ctex(128,64,(ctx,w,h)=>{
@@ -104,8 +104,10 @@ export function mountGridBelt(rec){
     const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);COL.push(col);
   }
   const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
-  marker(sx,sz,startMat,root);
-  const end=marker(ex,ez,yellow,root);end.visible=false;
+  markBeltEnds(root,rec.path);
+  // Den fasta gula OUT-porten finns även före första varan. En extra ring lyser när det går att hämta.
+  const end=marker(ex,ez,yellow,root);end.scale.setScalar(.78);end.visible=false;
+  end.name='Conveyor OUT ready';
   const b={rec,root,cols,end,queue:[],ports:[
     { id:rec.id, side:'in', x:sx,z:sz },{ id:rec.id,side:'out',x:ex,z:ez },
   ]};

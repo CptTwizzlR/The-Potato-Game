@@ -1,0 +1,51 @@
+--- a/src/aim-pulse.js
++++ b/src/aim-pulse.js
+@@ -1,16 +1,22 @@
+ import * as THREE from 'three';
+ 
+ // Samma ring och utåtgående våg för vanlig interaktion och byggsiktet.
+-export function makeAimPulse(renderOrder = 5) {
+-  const group = new THREE.Group(), prMat = (o) => new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: o, side: THREE.DoubleSide });
+-  const prCore = new THREE.Mesh(new THREE.RingGeometry(0.132, 0.142, 32), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.17, 32), prMat(0.6));
++export function makeAimPulse(renderOrder = 5, highContrast = false) {
++  const group = new THREE.Group(), prMat = (o) => new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: o, toneMapped: !highContrast, depthWrite: !highContrast, side: THREE.DoubleSide });
++  const prCore = new THREE.Mesh(new THREE.RingGeometry(highContrast ? 0.117 : 0.132, 0.142, 40), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(highContrast ? 0.42 : 0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(highContrast ? 0.137 : 0.15, 0.17, 40), prMat(0.6));
+   for (const m of [prFill, prCore, prWave]) { m.rotation.x = -Math.PI / 2; m.renderOrder = renderOrder; group.add(m); }
+-  return { group, prCore, prFill, prWave };
++  if(highContrast){
++    // Konturen skiljer den aktiva pulsen från förgyllda, stillastående portar.
++    const outline = new THREE.Mesh(new THREE.RingGeometry(0.107, 0.152, 40),
++      new THREE.MeshBasicMaterial({color:0x30200f,transparent:true,opacity:.9,depthTest:false,depthWrite:false,toneMapped:false,side:THREE.DoubleSide}));
++    outline.rotation.x = -Math.PI / 2;outline.renderOrder = renderOrder-1;group.add(outline);
++  }
++  return { group, prCore, prFill, prWave, highContrast };
+ }
+ 
+-export function animateAimPulse({prCore, prWave}, t, steadyCore = false) {
++export function animateAimPulse({prCore, prWave, highContrast}, t, steadyCore = false) {
+   const w = (t * 1.2) % 1;
+   prCore.scale.setScalar(steadyCore ? 1 : 1 + 0.08 * Math.sin(t * 5.5));
+   prWave.scale.setScalar(1 + w * 0.9);
+-  prWave.material.opacity = 0.7 * (1 - w);
++  prWave.material.opacity = (highContrast ? 0.95 : 0.7) * (1 - w);
+ }
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -28,7 +28,7 @@
+ pickMark.material=locked;
+ const dropMark=new THREE.Mesh(new THREE.RingGeometry(.22,.32,32).rotateX(-Math.PI/2),locked);
+ const stationRing=new THREE.RingGeometry(.165,.23,40).rotateX(-Math.PI/2);
+-const cursorPulse=makeAimPulse(10), {group:cursorRing}=cursorPulse;
++const cursorPulse=makeAimPulse(10,true), {group:cursorRing}=cursorPulse;
+ cursorRing.name='Arm aim pulse';
+ const baseMark=new THREE.Mesh(new THREE.BoxGeometry(.63,.055,.63),good);
+ const portGroup=new THREE.Group(), portRings=[];
+@@ -221,7 +221,7 @@
+   if(target){
+     const [x,y,z]=target.xyz;
+     cursorRing.position.set(x,y+.012,z);cursorRing.visible=true;
+-    cursorRing.scale.setScalar(target.port.kind==='belt'?1.8:1.13);
++    cursorRing.scale.setScalar(target.port.kind==='belt'?2.9:1.68);
+     animateAimPulse(cursorPulse,performance.now()/1000);
+     putBadge(pick?aimPickBadge:aimDropBadge,target.xyz);
+   }

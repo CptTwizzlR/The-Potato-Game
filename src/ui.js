@@ -1288,14 +1288,18 @@ function goal() {
     : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'];
   if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Ordering → Equipment on the office computer. It is placed along the back wall.`];
   if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket on the office computer (Ordering → Equipment).`];
+  if (G.premises === SHED_EXPANSION.from) {
+    const parcel = !G.equip.carry && G.orders.find(o=>o.kind==='carry' && o.lv===1);
+    if (parcel) return ['Collect your basket', parcel.arrived
+      ? 'Pick up the parcel beside the office computer.'
+      : 'Your basket is on its way. Pick up the parcel beside the office computer when it arrives.'];
+    // Skjulet fungerar utan utbyggnad. Research och byggköp ligger kvar som frivilliga val på datorn.
+    if (G.shedDeed?.remaining > 0) return ['Pay off the inherited bank loan',
+      'Keep making and selling chips. Pay down the loan under Finances on the office computer.'];
+    return ['Run your potato factory', 'Keep making chips and growing your business at your own pace.'];
+  }
   if (pointsLeft() && !(me().nodes || []).length) return ['Spend a skill point', 'You have got better at your work. Open Skills on the office computer and unlock something in that skill\'s tree.'];
   if (researchReady() && !research().done.length) return ['Start a research project', 'You have had an idea. Open Research on the office computer and start the project.'];
-  if (G.premises === SHED_EXPANSION.from && !G.equip.carry) {
-    return ['Collect your basket', 'Pick up the parcel at the office computer to unlock the next research idea.'];
-  }
-  if (G.premises === SHED_EXPANSION.from) return extensionBlock()
-    ? ['Make room for a machine', 'Open Research → Premises on the office computer and research Shed extension.']
-    : ['Extend the shed', 'Extend the room under Ordering → Equipment → Premises to make room for a used slicer.'];
   if (PLACE.opening) {
     const s = st[2];
     if (!s.tier) return ['Install a used slicer', 'Order a used slicer under Ordering → Equipment. It fits in the new space.'];

@@ -1,0 +1,26 @@
+--- a/src/state.js
++++ b/src/state.js
+@@ -1,7 +1,7 @@
+ // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
+ // G får bara ändras via act() i logic.js.
+ import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
+-import { ADMIN_PLAYTEST, HOSTED_PLAYTEST } from './config.js';
++import { ADMIN_PLAYTEST } from './config.js';
+ import { legacyPointOffset } from './skill-progression.js';
+ import { initPotatoBins } from './potatobins.js';
+ 
+@@ -19,13 +19,8 @@
+ }; // belt: har linjen transportband
+ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // used = potatis som gått in i produktionen // dagens intäkter och utgifter per kategori
+ export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
+-function starterPlaytestLines(){
+-  const fixed=newLine(), free=newLine();
+-  fixed.belt=true;fixed.st[1].tier=1;fixed.st[2].tier=3;
+-  return [fixed,free];
+-}
+ export const fresh = () => ({
+-  v: 4, premises: ADMIN_PLAYTEST ? 'workshop' : SHED_EXPANSION.from, money: ADMIN_PLAYTEST ? 500000 : START.money, sold: 0, flavor: 0, qs: [], lines: HOSTED_PLAYTEST && ADMIN_PLAYTEST ? starterPlaytestLines() : [newLine()],
++  v: 4, premises: ADMIN_PLAYTEST ? 'workshop' : SHED_EXPANSION.from, money: ADMIN_PLAYTEST ? 500000 : START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+   time: 0, // spelade sekunder, ger dag och klocka
+   intro: ADMIN_PLAYTEST ? null : { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
+   stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }

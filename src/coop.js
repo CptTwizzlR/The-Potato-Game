@@ -20,8 +20,9 @@ import { toast } from './ui.js';
 
 const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
 const fixtureMoves=new Set(['moveStation','moveStorage']);
+const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
 const guestHeld = new Set(['work']);
-const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','coopPickFixture',...fixtureMoves]);
+const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
@@ -63,7 +64,7 @@ function guestActive() {
   return begun && connected && peer && !left && !peerPaused && !document.hidden && receiving()
     && performance.now() - snapshotAt < STALE_MS;
 }
-let hostPoseDuringGuest=null;
+let hostPoseDuringGuest=null, fixtureSend=Promise.resolve();
 let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null;
 let ghostPos, ghostCarry=null;
 const blankVisual = () => ({ghost:null, pos:null, carry:null, phase:0, arms:null, legs:null, item:null, sig:''});
@@ -360,12 +361,17 @@ function dispatch(type, a) {
     return false;
   }
   if (!guestActive()) return false;
-  if((fixtureMoves.has(type)||type==='coopPickFixture')&&session.factoryEdit!=='furniture')return false;
+  if(fixtureAction(type)){
+    if(session.factoryEdit!=='furniture')return false;
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
+    // Lyft och placering måste nå värden i den ordningen även om signeringen tar olika lång tid.
+    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+    return true;
+  }
   if (guestHeld.has(type)) wantsWork = toWire(type, a);
   else if (guestPress.has(type)) {
     if (a.look?.jar || a.s?.spiceRack) { toast('The host handles spice refills in Multiplayer.'); return false; }
     send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: toWire(type, a) }).catch(()=>{});
-    if(fixtureMoves.has(type)||type==='coopPickFixture')return true;
   }
   return false;
 }
@@ -375,7 +381,7 @@ async function receivePacket(packet) {
     if(verified)receive(verified.m,verified.fingerprint);
   }catch{/* malformed broadcast; ignore */}
 }
-const freshRx=()=>({pose:0,input:0,heartbeat:0,leave:0});
+const freshRx=()=>({pose:0,input:0,fixture:0,heartbeat:0,leave:0});
 function acceptGuest(m,fp,now){
   let g=guests.get(fp);
   if(g && occupied(g) && g.id!==m.from){
@@ -437,11 +443,13 @@ function receiveGuest(m,fp,now){
     if(g.paused){g.edge.length=0;g.posing=null;}
     setHealth();return;
   }
-  if(document.hidden||g.paused||m.h!==epoch||!['pose','input'].includes(m.kind)||n<=g.rx[m.kind])return;
+  if(document.hidden||g.paused||m.h!==epoch||!['pose','input','fixture'].includes(m.kind)||n<=g.rx[m.kind])return;
   const p=safePose(m.p);if(!p)return;
   g.rx[m.kind]=n;g.seenAt=now;
   if(m.kind==='pose'){
     g.pos=p;g.posing={p,a:guestHeld.has(m.a?.type)?m.a:null,at:now};
+  }else if(m.kind==='fixture'){
+    if(fixtureAction(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,fixture:true});
   }else if(guestPress.has(m.a?.type)&&now-g.lastInputAt>30&&g.edge.length<8){
     g.edge.push({p,a:m.a,at:now});g.lastInputAt=now;
   }
@@ -521,7 +529,7 @@ export function tickCoop(dt, now) {
     const stationClaims=new Map(hostClaim ? [[hostClaim,'p1']] : []);
     if(begun&&coopCanSimulate())for(const g of online){
       if(g.paused)continue;
-      for(const {p,a,at} of g.edge.splice(0))if(now-at<QUEUED_MS)guestAction(g,a,p,dt,now);
+      for(const {p,a,at,fixture} of g.edge.splice(0))if(now-at<(fixture?2200:QUEUED_MS))guestAction(g,a,p,dt,now);
       if(g.posing?.a && now-g.posing.at<HELD_MS){
         const s=resolve(g.posing.a.ref), claim=stationClaims.get(s);
         if(s && !claim && canReach(g.posing.p,s)){stationClaims.set(s,g.pid);guestAction(g,g.posing.a,g.posing.p,dt,now);}

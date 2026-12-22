@@ -22,7 +22,7 @@
  import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, soloLink, randomHex, rememberCoopFactory } from './coop-config.js';
  import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
  import { openRoomCode } from './coop-discovery.js';
-@@ -12,16 +12,14 @@
+@@ -12,15 +12,12 @@
  import { P } from './player.js';
  import { keys } from './input.js';
  import { lines } from './world.js';
@@ -35,21 +35,19 @@
  
  const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
 -const fixtureMoves=new Set(['moveStation','moveStorage']);
+-const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
  const guestHeld = new Set(['work']);
--const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','coopPickFixture',...fixtureMoves]);
-+const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+ const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
  const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
-   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
-   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
-@@ -63,7 +61,6 @@
+@@ -64,7 +61,6 @@
    return begun && connected && peer && !left && !peerPaused && !document.hidden && receiving()
      && performance.now() - snapshotAt < STALE_MS;
  }
--let hostPoseDuringGuest=null;
+-let hostPoseDuringGuest=null, fixtureSend=Promise.resolve();
  let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null;
  let ghostPos, ghostCarry=null;
  const blankVisual = () => ({ghost:null, pos:null, carry:null, phase:0, arms:null, legs:null, item:null, sig:''});
-@@ -97,7 +94,7 @@
+@@ -98,7 +94,7 @@
  async function send(kind,props={}){
    if(!connected||!channel||!identity)return;
    // Serialize before awaiting signatures so later ticks cannot change an in-flight snapshot.
@@ -58,7 +56,7 @@
    if(connected)return channel.send(packet);
  }
  function checkpoint(){
-@@ -143,7 +140,7 @@
+@@ -144,7 +140,7 @@
    announce(begun ? `Co-op · ${playerCount}/${MAX_PLAYERS} players connected` : 'Connected. Waiting for the host to enter the factory…');
  }
  function releaseGuest(g) {
@@ -67,7 +65,7 @@
  }
  function heartbeat() {
    if(closing||!connected)return;
-@@ -218,7 +215,7 @@
+@@ -219,7 +215,7 @@
  }
  function pose() { return { x: P.x, z: P.z, yaw: P.yaw, jy: P.jy }; }
  function stationRef(s, line) {
@@ -76,7 +74,7 @@
    if (s?.pack || line === lines[0]) return 'pack';
    if (s?.bagShelf) return 'shelf';
    return s?.line === lines[0] && Number.isInteger(s.k) ? s.k : null;
-@@ -227,27 +224,21 @@
+@@ -228,27 +224,21 @@
    if (Number.isInteger(ref)) return lines[0].st[ref];
    if (ref === 'pack') return lines[0].pack;
    if (ref === 'shelf') return lines[0].bagShelf;
@@ -106,7 +104,7 @@
    const stamp = P.stamp;
    session.pid = g.pid; session.carry = g.carry; Object.assign(P, p); remoteAct = true;
    session.coopToast = (t) => {
-@@ -259,57 +250,12 @@
+@@ -260,57 +250,12 @@
      // Renderloopen placerar bara den lokala spelarens egna varor.
      // Låt aldrig gästens bärda scenobjekt ligga kvar synligt i sin förra position.
      for (const it of g.carry) it.g.visible = false;
@@ -165,7 +163,7 @@
    if(type==='unlockNode'){
      if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;
      const person=G.players[g.pid], prior=(person.nodes||[]).slice(), notices=[];
-@@ -324,7 +270,7 @@
+@@ -325,7 +270,7 @@
      return;
    }
    const s = resolve(a.ref);
@@ -174,7 +172,7 @@
    if (type === 'q') {
      // Samma potatis kan ha tagits av värden i ramen innan. Aldrig fall tillbaka till ett annat föremål.
      const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
-@@ -350,22 +296,19 @@
+@@ -351,23 +296,15 @@
    if (!begun) return false;
    if (type === 'coopSync') return coopRole === 'guest';
    if (document.hidden || !connected || closing) return false;
@@ -189,16 +187,50 @@
      return false;
    }
    if (!guestActive()) return false;
--  if((fixtureMoves.has(type)||type==='coopPickFixture')&&session.factoryEdit!=='furniture')return false;
+-  if(fixtureAction(type)){
+-    if(session.factoryEdit!=='furniture')return false;
+-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
+-    // Lyft och placering måste nå värden i den ordningen även om signeringen tar olika lång tid.
+-    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+-    return true;
+-  }
    if (guestHeld.has(type)) wantsWork = toWire(type, a);
    else if (guestPress.has(type)) {
      if (a.look?.jar || a.s?.spiceRack) { toast('The host handles spice refills in Multiplayer.'); return false; }
-     send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: toWire(type, a) }).catch(()=>{});
--    if(fixtureMoves.has(type)||type==='coopPickFixture')return true;
-   }
-   return false;
+@@ -381,7 +318,7 @@
+     if(verified)receive(verified.m,verified.fingerprint);
+   }catch{/* malformed broadcast; ignore */}
  }
-@@ -604,8 +547,6 @@
+-const freshRx=()=>({pose:0,input:0,fixture:0,heartbeat:0,leave:0});
++const freshRx=()=>({pose:0,input:0,heartbeat:0,leave:0});
+ function acceptGuest(m,fp,now){
+   let g=guests.get(fp);
+   if(g && occupied(g) && g.id!==m.from){
+@@ -443,13 +380,11 @@
+     if(g.paused){g.edge.length=0;g.posing=null;}
+     setHealth();return;
+   }
+-  if(document.hidden||g.paused||m.h!==epoch||!['pose','input','fixture'].includes(m.kind)||n<=g.rx[m.kind])return;
++  if(document.hidden||g.paused||m.h!==epoch||!['pose','input'].includes(m.kind)||n<=g.rx[m.kind])return;
+   const p=safePose(m.p);if(!p)return;
+   g.rx[m.kind]=n;g.seenAt=now;
+   if(m.kind==='pose'){
+     g.pos=p;g.posing={p,a:guestHeld.has(m.a?.type)?m.a:null,at:now};
+-  }else if(m.kind==='fixture'){
+-    if(fixtureAction(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,fixture:true});
+   }else if(guestPress.has(m.a?.type)&&now-g.lastInputAt>30&&g.edge.length<8){
+     g.edge.push({p,a:m.a,at:now});g.lastInputAt=now;
+   }
+@@ -529,7 +464,7 @@
+     const stationClaims=new Map(hostClaim ? [[hostClaim,'p1']] : []);
+     if(begun&&coopCanSimulate())for(const g of online){
+       if(g.paused)continue;
+-      for(const {p,a,at,fixture} of g.edge.splice(0))if(now-at<(fixture?2200:QUEUED_MS))guestAction(g,a,p,dt,now);
++      for(const {p,a,at} of g.edge.splice(0))if(now-at<QUEUED_MS)guestAction(g,a,p,dt,now);
+       if(g.posing?.a && now-g.posing.at<HELD_MS){
+         const s=resolve(g.posing.a.ref), claim=stationClaims.get(s);
+         if(s && !claim && canReach(g.posing.p,s)){stationClaims.set(s,g.pid);guestAction(g,g.posing.a,g.posing.p,dt,now);}
+@@ -612,8 +547,6 @@
    act('coopEnter');
    if(coopRole==='guest'){session.pid=guestPid;P.x-=.85;}
    session.coopDispatch=dispatch;

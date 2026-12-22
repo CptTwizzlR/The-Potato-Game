@@ -433,7 +433,7 @@ function fry(s, T, dt, precise) {
   T.small.forEach((b, i) => {
     b.g.visible = multi && i < nb;
     if (!b.g.visible) return;
-    const dn=!!s.frying&&!s.fryCheck&&i<(s.fryImmersed||Infinity);
+    const dn=(!!s.frying&&!s.fryCheck&&i<(s.fryImmersed||Infinity))||!!s.fryRedip&&i===0;
     b.y += ((dn ? FRY.down : FRY.up) - b.y) * ease(dt, dn ? 6 : 5);
     b.g.position.y = b.y;
     const shake=precise&&s.fryShake>0?Math.sin(s.fryShake*50)*.027:0;

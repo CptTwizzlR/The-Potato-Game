@@ -38,6 +38,7 @@ export function updateBuildHold(dt) {
   }
 }
 
+let guestSeasoningPress=null;
 export function initInput() {
   addEventListener('keydown', (e) => {
     if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
@@ -88,7 +89,11 @@ export function initInput() {
       else if (aimedPeeling(t) && !crankTool(t) && session.sliceAim === 'work') act('peelWorkStart', { s: t });
       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
       else if(timedSeasoning(t) && session.sliceAim==='out')act('seasoningRescue',{s:t,mode:'taste'});
-      else if(timedSeasoning(t) && aimedWork(session.sliceAim) && t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
+      else if(timedSeasoning(t) && aimedWork(session.sliceAim)){
+        if(session.coopRole==='guest' && t.seasoningRound?.phase!=='sweep'){
+          guestSeasoningPress=t;act('seasoningDoseStart',{s:t});
+        }else if(t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
+      }
       else if (t.k === 2 && session.sliceAim === 'out') act('sliceRefine', { s: t, slicePart: 'out' });
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
@@ -140,11 +145,19 @@ export function initInput() {
   });
   addEventListener('keyup', (e) => {
     keys[e.code] = false;
+    if(e.code==='KeyE' && guestSeasoningPress){
+      const s=guestSeasoningPress; guestSeasoningPress=null;
+      act('seasoningDoseEnd',{s,slicePart:'work'});
+    }
     if(session.factoryEdit&&!session.panel)editorKey(e.code,false);
     if (e.code==='KeyB') buildHold=null;
     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
   });
   addEventListener('blur', () => {
+    if(guestSeasoningPress){
+      const s=guestSeasoningPress;guestSeasoningPress=null;
+      act('seasoningDoseEnd',{s,slicePart:'work'});
+    }
     buildHold=null;
     for (const k in keys) keys[k] = false;
     session.inventoryTransfer = null;

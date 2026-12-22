@@ -17,7 +17,7 @@ export const bestLevel = (sk) => (session.coopRole==='guest' ? session.coopResea
 // ---------- Skills (personliga) ----------
 export const nodeById = (id) => SKILL_NODES.find((n) => n.id === id);
 export const hasNode = (id, p = me()) => (p.nodes || []).includes(id);
-export const sk = (id) => (hasNode(id) ? nodeById(id).v : null); // nodens värde om man har den, annars null
+export const sk = (id, p = me()) => (hasNode(id,p) ? nodeById(id).v : null); // nodens värde om man har den, annars null
 export const pointsLeft = (p = me()) => skillWallet(p);
 // Synlig i trädet: roten och noderna direkt under det man låst upp. Resten syns inte alls.
 export const ownsPeelingTool = () => G.lines.some((line) => !!line?.st?.[1]?.tool);
@@ -31,7 +31,6 @@ export const nodeKnown = (n, p = me()) => hasNode(n.id, p) || level(n.skill, p) 
 export function nodeBlock(n, p = me()) {
   if (hasNode(n.id, p)) return 'Unlocked';
   if (n.legacy) return 'This legacy skill cannot be purchased';
-  if (n.skill==='fry' && session.coopRole) return 'New frying techniques are available in Singleplayer during testing';
   if (n.needsFryBaskets && !G.lines.some(line => !line.st[3].tier && line.st[3].tool)) return 'Install a fryer with at least two baskets';
   if (n.needsFryFilter && !(G.stock.filters > 0 || G.lines.some(line => line.st[3].filters > 0))) return 'Order a filter before learning this technique';
   if (needsPeelingTool(n) && !ownsPeelingTool()) return 'Install a Crank Peeler first';

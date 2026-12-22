@@ -29,6 +29,10 @@ export const validOfficeVersion=(actual,expected)=>Array.isArray(actual) &&
 
 // Samma riktning mot datorn som det ordinarie spelkontrollen.
 export const labAction=t=>t==='seasoningLabTest'||t==='seasoningLabSave';
+export const labVersion=g=>[
+  savedSeasoningBlend(g)?.ratio??null,
+  ...FLAVORS.flatMap((f,i)=>f.ingredient?[g.stock?.spice?.[i]||0]:[]),
+];
 export const labReach=p=>!!labTarget&&Math.hypot(p.x-labTarget.sx,p.z-labTarget.sz)<=2.35;
 export function officeReach(p){
   return officeDistance(p)<=2.35;

@@ -62,7 +62,7 @@ function infoHTML(s) {
   if (!n) return '';
   if (!nodeKnown(n)) return `<h4>???</h4><p class="dim">You are not good enough at ${SKILLS[s].n.toLowerCase()} to know what this is yet. Keep working.</p>`;
   const block = nodeBlock(n);
-  return `<h4>${esc(n.n)}</h4><p>${esc(n.d)}</p>${s==='season'&&session.coopRole?'<p class="dim">New hand-seasoning controls are available in Singleplayer during testing. The Seasoning Lab also works in Multiplayer.</p>':''}<p class="dim">${SKILLS[s].n} level ${n.lvl} · ${`${n.pts} point${n.pts>1?'s':''}`}</p>` +
+  return `<h4>${esc(n.n)}</h4><p>${esc(n.d)}</p><p class="dim">${SKILLS[s].n} level ${n.lvl} · ${`${n.pts} point${n.pts>1?'s':''}`}</p>` +
     (hasNode(n.id) ? '<span class="ok">✓ Unlocked</span>' : block ? `<small class="lock">${block}</small>` : `<button data-a="node" data-t="${n.id}">Unlock · ${`${n.pts} pt${n.pts>1?'s':''}`}</button>`);
 }
 

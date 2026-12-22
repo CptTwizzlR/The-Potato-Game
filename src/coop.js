@@ -19,18 +19,19 @@ import { buildCanReach } from './build-hover.js';
 import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
 import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
 import { collide } from './collision.js';
-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf } from './logic.js';
+import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf, timedSeasoning, abortSeasoningRound, fryingAreas, fryManualActorFree, releaseFryPlayer } from './logic.js';
 import { toast } from './ui.js';
 import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
 import { aimedSeasoning, seasonControls } from './seasonfx.js';
-import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, labAction, labReach } from './coop-office.js';
+import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
 import { partOpen, researchById } from './skills.js';
 
-const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
+const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
 const guestHeld = new Set(['work', 'service']);
-const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+const guestPress = new Set([...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave']);
@@ -84,7 +85,7 @@ function guestActive() {
     && performance.now() - snapshotAt < STALE_MS;
 }
 let hostPoseDuringGuest=null, fixtureSend=Promise.resolve(), officeSend=Promise.resolve(), officeRemote=null;
-let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null;
+let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null, seasoningSend=Promise.resolve();
 let ghostPos, ghostCarry=null;
 const blankVisual = () => ({ghost:null, pos:null, carry:null, phase:0, arms:null, legs:null, item:null, sig:''});
 function drawGhostItem(v,g) {
@@ -163,6 +164,7 @@ function setHealth() {
   announce(begun ? `Co-op · ${playerCount}/${MAX_PLAYERS} players connected` : 'Connected. Waiting for the host to enter the factory…');
 }
 function releaseGuest(g) {
+  releaseFryPlayer(g.pid);
   g.id=null;g.lease=null;g.picked=null;g.posing=null;g.edge.length=0;g.paused=false;
 }
 function heartbeat() {
@@ -261,8 +263,38 @@ function canReach(p, s) {
   // Definierade siktpunkter används i klienten; värden avvisar handlingar från andra sidan rummet.
   return closeTo(p, s, 2.45) || Math.hypot(p.x - s.x, p.z - s.z) < 2.45;
 }
+const frySettings=new Set(['fry_tilt_drain','fry_split_load','fry_pull_rest','fry_full_flush']);
+const fryTechniqueParts={setting:['work','out','in'],armFilter:['work','out','in'],
+  shake:['work'],peek:['work'],skim:['work'],basketSwap:['out'],secondDip:['out']};
+function fryTechniqueIntent(type,a){
+  const area=Object.hasOwn(fryTechniqueParts,a.name)&&fryTechniqueParts[a.name];
+  if(!area)return null;
+  const panel=a.name==='setting'||a.name==='armFilter';
+  if(panel && typeof a.enabled!=='boolean')return null;
+  if(a.name==='setting'&&!frySettings.has(a.setting))return null;
+  return {type,ref:stationRef(a.s),part:panel?partOf(session.sliceAim)||'work':partOf(a.slicePart ?? session.sliceAim),
+    name:a.name,...(panel?{enabled:a.enabled}:{}),...(a.name==='setting'?{setting:a.setting}:{})};
+}
+function guestFryTechnique(g,a,p,s){
+  if(s!==lines[0].st[3]||s===hostClaim||!fryManualActorFree(s,g.pid))return false;
+  const name=a.name, parts=Object.hasOwn(fryTechniqueParts,name)&&fryTechniqueParts[name];
+  if(!parts||!parts.includes(a.part))return false;
+  const panel=name==='setting'||name==='armFilter';
+  if(panel&&typeof a.enabled!=='boolean'||name==='setting'&&!frySettings.has(a.setting))return false;
+  const reach=fryingAreas(s).find(area=>area.part===a.part);
+  if(!reach)return false;
+  const dx=reach.xyz[0]-p.x,dz=reach.xyz[2]-p.z,dist=Math.hypot(dx,dz);
+  if(dist>2.65||(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)<dist*.15)return false;
+  const previous={target:session.target,sliceAim:session.sliceAim,panel:session.panel};
+  try{
+    session.target=s;session.sliceAim=a.part;session.panel=panel?s:null;
+    return asGuest(g,p,()=>act('fryTechnique',{s,name,setting:a.setting,enabled:a.enabled}));
+  }finally{Object.assign(session,previous);}
+}
 function toWire(type, a) {
+  if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
   if(type==='unlockNode')return {type,id:a.id};
+  if(type==='fryTechnique')return fryTechniqueIntent(type,a);
   if(type==='coopPickFixture')return {type,ref:fixtureRef(a.s)};
   if(fixtureMoves.has(type)){
     const ref=type==='moveFurniture'?fixtureRef(a.f):type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
@@ -351,8 +383,8 @@ function guestOfficeAction(g,a,p){
   const type=a.type, args=officeArgs(type,a.args);
   const lab=labAction(type);
   if(!args||!(lab?labReach(p):officeReach(p)))return fixtureNotice(g,lab?'Use the Seasoning Lab to do that.':'Use the office computer to do that.');
-  if(!validOfficeVersion(a.basis,officeVersion(G))){
-    fixtureNotice(g,'The factory account or deliveries changed. Review the current office screen and try again.');
+  if(!validOfficeVersion(a.basis,lab?labVersion(G):officeVersion(G))){
+    fixtureNotice(g,lab?'The lab stock or recipe changed. Review the current sample and try again.':'The factory account or deliveries changed. Review the current office screen and try again.');
     return;
   }
   if(type==='startResearch' && researchById(args.id)?.experimental)return;
@@ -428,8 +460,18 @@ function guestAction(g, a, p, dt, now, office=false) {
     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
     if (a.look != null && (!look || Math.hypot(p.x - look.g.position.x, p.z - look.g.position.z) > 2.6)) return;
     asGuest(g,p, () => act('q', { s, slicePart: partOf(a.part), look }));
+  } else if(type==='fryTechnique'){
+    if(guestFryTechnique(g,a,p,s)&&performance.now()-sendAt>=110)snapshot();
   } else if (type === 'work' && s && !s.store && !s.pack && !s.bagShelf && (!aimedBench(s) || aimedWork(partOf(a.part)))) {
-    if (hostClaim !== s && !s.svcPid) asGuest(g,p, () => act('work', { s, dt }));
+    if (hostClaim !== s && !s.svcPid && !timedSeasoning(s) && fryManualActorFree(s,g.pid)) asGuest(g,p, () => act('work', { s, dt }));
+  } else if(seasoningActions.has(type) && timedSeasoning(s) && hostClaim!==s){
+    const part=partOf(a.part), mode=a.mode;
+    if(type==='seasoningRescue' ? part!=='out'||!['taste','pinch','blend'].includes(mode)
+      : !aimedWork(part) || type==='seasoningMode'&&!['passes','blend'].includes(mode))return;
+    if(s.seasoningRound && s.seasoningRound.pid!==g.pid && type!=='seasoningRescue')return;
+    if(s.svcPid && s.svcPid!==g.pid)return;
+    asGuest(g,p,()=>act(type,{s,part,mode,remote:true}));
+    if(performance.now()-sendAt>=65)snapshot();
   } else if ((type === 'peelWorkStart' || type === 'peelTechnique') &&
       aimedPeeling(s) && a.part === 'work' && hostClaim !== s) {
     asGuest(g,p, () => act(type, { s, step: a.d === -1 ? -1 : 1 }));
@@ -442,7 +484,7 @@ function guestAction(g, a, p, dt, now, office=false) {
   } else if (type === 'step' && s === lines[0].st[4]) {
     // Keep an in-progress pour on the selected compartment.
     if (s.svcPid) return;
-    asGuest(g,p, () => act('step', { s, d: a.d === -1 ? -1 : 1 }));
+    asGuest(g,p, () => act('step', { s, d: a.d === -1 ? -1 : 1, part:partOf(a.part), remote:true }));
   } else if (type === 'packStep' && s?.pack) {
     asGuest(g,p, () => act('packStep', { line: s.line }));
   }
@@ -457,7 +499,8 @@ function dispatch(type, a) {
   if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
   if (coopRole === 'host') {
     if (type === 'work' || type === 'service') {
-      if (a.s?.svcPid && a.s.svcPid !== session.pid) return false;
+      if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)) return false;
+      if(a.s?.seasoningRound && a.s.seasoningRound.pid!==session.pid)return false;
       hostClaim = a.s;
     }
     if (type === 'step' && a.s?.svcPid) return false;
@@ -473,7 +516,7 @@ function dispatch(type, a) {
     const atOffice=lab?session.panel===labTarget:type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
     const args=officeArgs(type,{...a,k:a.s?.line===lines[0]?a.s.k:undefined});
     if(!atOffice||!(lab?labReach(P):officeReach(P))||!args)return false;
-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:type==='pickParcels'||lab?officeVersion(G):session.coopOfficeVersion}};
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):type==='pickParcels'?officeVersion(G):session.coopOfficeVersion}};
     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
     return true;
   }
@@ -484,11 +527,18 @@ function dispatch(type, a) {
     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
     return true;
   }
+  if(seasoningActions.has(type)){
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
+    seasoningSend=seasoningSend.catch(()=>{}).then(()=>send('input',packet));
+    return false;
+  }
   if (guestHeld.has(type)) {
     if (type === 'service' && (!aimedSeasoning(a.s) || a.refillTub == null || session.sliceAim !== 'spiceFill')) return false;
     wantsWork = toWire(type, a);
   } else if (guestPress.has(type)) {
-    send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: toWire(type, a) }).catch(()=>{});
+    const packet=toWire(type,a);
+    if(!packet)return false;
+    send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: packet }).catch(()=>{});
   }
   return false;
 }
@@ -558,7 +608,7 @@ function receiveGuest(m,fp,now){
   if(m.kind==='heartbeat'){
     if(n<=g.rx.heartbeat)return;
     g.rx.heartbeat=n;g.seenAt=now;g.paused=!!m.paused;
-    if(g.paused){g.edge.length=0;g.posing=null;}
+    if(g.paused){g.edge.length=0;g.posing=null;releaseFryPlayer(g.pid);}
     setHealth();return;
   }
   if(hostSuspended||g.paused||m.h!==epoch||!['pose','input','fixture','office'].includes(m.kind)||n<=g.rx[m.kind])return;
@@ -570,7 +620,7 @@ function receiveGuest(m,fp,now){
     if(coopOfficeActions.has(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,office:true});
   }else if(m.kind==='fixture'){
     if(fixtureAction(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,fixture:true});
-  }else if(guestPress.has(m.a?.type)&&now-g.lastInputAt>30&&g.edge.length<8){
+  }else if(guestPress.has(m.a?.type)&&(m.a.type==='seasoningDoseEnd'||now-g.lastInputAt>30)&&g.edge.length<8){
     g.edge.push({p,a:m.a,at:now});g.lastInputAt=now;
   }
 }
@@ -651,6 +701,12 @@ export function tickCoop(dt, now, visible=true) {
     const stationClaims=new Map(hostClaim ? [[hostClaim,'p1']] : []);
     const liveShaker = (g,s) => g && !g.paused && G.players[g.pid]?.jar?.n > 0 && g.posing?.a?.type === 'service' &&
       now-g.posing.at<SPICE_HELD_MS && resolve(g.posing.a.ref)===s && validShakerHold(s,g.posing.a,g.posing.p);
+    for(const s of lines[0].st){
+      const op=s.seasoningRound?.pid;
+      if(!op||op==='p1')continue;
+      const guest=online.find(g=>g.pid===op);
+      if(!guest||guest.paused||!guest.pos||!canReach(guest.pos,s))abortSeasoningRound(s,op);
+    }
     for(const s of lines[0].st) if(s.svcPid && s.svcPid !== 'p1' &&
         (!coopCanSimulate() || !liveShaker(online.find(g=>g.pid===s.svcPid),s))) stopShakerRefill(s,s.svcPid);
     if(begun&&coopCanSimulate())for(const g of online){
@@ -658,7 +714,7 @@ export function tickCoop(dt, now, visible=true) {
       for(const {p,a,at,fixture,office} of g.edge.splice(0))if(now-at<(fixture||office?2200:QUEUED_MS))guestAction(g,a,p,dt,now,office);
       if(g.posing?.a && now-g.posing.at<HELD_MS){
         const a=g.posing.a, s=resolve(a.ref), claim=stationClaims.get(s);
-        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) &&
+        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) && fryManualActorFree(s,g.pid) &&
             (a.type !== 'service' || liveShaker(g,s))){
           stationClaims.set(s,g.pid);guestAction(g,a,g.posing.p,dt,now);
         }
@@ -670,7 +726,8 @@ export function tickCoop(dt, now, visible=true) {
       }
       for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
     }
-    if(now-sendAt>=330&&online.length)snapshot();
+    const timingActive=lines[0].st.some(s=>s.seasoningRound && s.seasoningRound.pid!=='p1');
+    if(now-sendAt>=(timingActive?125:330)&&online.length)snapshot();
   }
   hostClaim = null;
   if (coopRole === 'guest') {
@@ -680,7 +737,7 @@ export function tickCoop(dt, now, visible=true) {
     const s = wantsWork ? JSON.stringify(wantsWork) : '';
     const p=pose(), moved=!sentPose||Math.hypot(p.x-sentPose.x,p.z-sentPose.z)>.035
       ||Math.abs(p.yaw-sentPose.yaw)>.035||Math.abs(p.jy-sentPose.jy)>.035;
-    const interval=playerCount>2?420:115;
+    const interval=playerCount>2 && wantsWork?.ref!==3?420:115;
     if(active && (s!==sentWork || (moved||wantsWork) && now-poseAt>interval)){
       poseAt=now;sentPose=p;sentWork=s;
       send('pose',{to:peer,n:++seq,h:peerEpoch,p,a:wantsWork}).catch(()=>{});
@@ -751,6 +808,12 @@ export function initCoop(start, backgroundStep){
   act('coopEnter');
   if(coopRole==='guest'){session.pid=guestPid;P.x-=.85;}
   session.coopDispatch=dispatch;
+  if(coopRole==='host')session.coopFryNotice=(pid,message)=>{
+    const g=activeGuests().find(g=>g.pid===pid);
+    if(!g||performance.now()-g.lastNotice<300)return;
+    g.lastNotice=performance.now();
+    fixtureNotice(g,message.slice(0,270));
+  };
   session.coopPlacementPlayers=placementPlayers;
   if(coopRole==='guest')session.coopPickFixture=s=>act('coopPickFixture',{s});
   const gui=document.createElement('section');gui.id='coopLobby';gui.className='coop-pause-controls';

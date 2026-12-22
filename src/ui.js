@@ -9,7 +9,7 @@ import { TRANSFER_ARMS } from './config.js';
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
-import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice } from './logic.js';
+import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
@@ -18,7 +18,7 @@ import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProdu
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
 import { binItems } from './potatobins.js';
-import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, machineInCap, machineOutCount } from './logic.js';
+import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, fryObservedTime, machineInCap, machineOutCount } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -1069,7 +1069,7 @@ function renderOffice() {
 function renderStation(s) {
   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
   const fryTech=s.k===3?fryTechniqueView(s):null;
-  const ns = JSON.stringify([s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+  const ns = JSON.stringify([s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
@@ -1091,8 +1091,8 @@ function renderStation(s) {
   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
   if(fryTech?.settings.length || fryTech?.filter || s.fryFilter){
     h+='<h3>Fryer Techniques</h3><div class="seg">'+(fryTech?.settings||[]).map(({id,label,on})=>
-      `<button data-a="frySetting" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}" ${s.frying||s.fryRedip?'disabled':''}>${label}</button>`).join('')
-      +(fryTech?.filter||s.fryFilter?`<button data-a="fryFilter" class="${s.fryFilter?'on':''}">${s.fryFilter?'Cancel controlled filter':'Prepare controlled filter'}</button>`:'')
+      `<button data-a="frySetting" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}" ${s.frying||s.fryRedip||!fryTech.available?'disabled':''}>${label}</button>`).join('')
+      +(fryTech?.available&&(fryTech.filter||s.fryFilter)?`<button data-a="fryFilter" class="${s.fryFilter?'on':''}">${s.fryFilter?'Cancel controlled filter':'Prepare controlled filter'}</button>`:'')
       +'</div>';
   }
   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
@@ -1227,8 +1227,8 @@ export function initUI() {
     if (a === 'license') act('license', { t: b.dataset.t });
     if(a==='seasonLabTest')act('seasoningLabTest',{ratio:seasoningRatio});
     if(a==='seasonLabSave')act('seasoningLabSave',{ratio:seasoningRatio});
-    if(a==='frySetting')act('fryTechnique',{s,name:'setting',setting:b.dataset.t});
-    if(a==='fryFilter')act('fryTechnique',{s,name:'armFilter'});
+    if(a==='frySetting')act('fryTechnique',{s,name:'setting',setting:b.dataset.t,enabled:b.getAttribute('aria-pressed')!=='true'});
+    if(a==='fryFilter')act('fryTechnique',{s,name:'armFilter',enabled:!s.fryFilter});
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
@@ -1382,25 +1382,27 @@ export function fryingAimPrompt(s, part) {
   }
   if (part === 'out') {
     const out = outCount(s);
+    if(v?.redip && !v.available)return 'Another player is working on the second dip.';
     if(v?.redip){
       const r=v.redip.it.fryResult;
       return `<b>Q</b> or ${left} lift the second dip in green${fryBar(r.t+v.redip.t,r.ideal,fryZone(s))}`;
     }
     const base=!out?'OUT tray: no fried portions yet':s.ready?.fryRest>0
-      ? '<span class="ok">Pull and Rest: finishing on the warm tray…</span>' : s.ready?.fryDrain?.extra>0
+      ? '<span class="ok">Pull and Rest: finishing on the warm tray…</span>' : (s.ready?.fryDrain?.extra>0 || s.coopFryTilting)
       ? '<span class="ok">Tilt Drain: the basket is draining…</span>' : carried()<carryCap()
       ? `<b>Q</b> collect from the OUT tray <span class="dim">(${out} ready)</span>` : 'Your hands are full';
     return base+(v?.canDip?` · ${left} Second Dip`:'')+(v?.canSwap?` · ${right} Basket Swap`:'');
   }
   const basket = n === 1 ? 'the basket' : 'the baskets';
   if (s.frying && s.busy) {
-    const ideal = fryIdealAt(s, s.busy.r);
+    const ideal = fryIdealAt(s, s.busy.r), time=fryObservedTime(s);
+    if(v&&!v.available)return `Another player is working this fryer.${fryBar(time,ideal,fryZone(s))}`;
     const bubble = v?.bubbles ? ' <span class="ok">Bubbles are changing. Green is close.</span>' : '';
     const actions = (v?.canShake?` · ${left} shake`:'')+(v?.canPeek?` · ${right} check a chip`:'');
     const label=v?.checking?'Basket raised to check · <b>keep holding E</b> to lower again'
       : `<b>Release E</b> or <b>Q</b> to lift ${basket} in the green`;
     const split=v&&v.immersed<n?` · ${v.immersed}/${n} in the oil`:'';
-    return `${label} <span style="color:#${fryColor(s.t, ideal).getHexString()}">${s.t.toFixed(1)} s</span>${split}${bubble}${actions}${fryBar(s.t, ideal, fryZone(s))}`;
+    return `${label} <span style="color:#${fryColor(time, ideal).getHexString()}">${time.toFixed(1)} s</span>${split}${bubble}${actions}${fryBar(time, ideal, fryZone(s))}`;
   }
   if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
   const worn = Math.round((s.data.oil || 0) * 100);
@@ -1485,7 +1487,7 @@ function seasoningAimPrompt(s, part) {
   const status = `<span class="dim">${multi ? `Compartment ${s.data.sel+1}/3` : 'Shaker'} · ${name} · ${tub.n}/${cap} servings</span>`;
   const use = pad.active ? 'R2' : 'E', grab = pad.active ? 'L2' : 'Q';
   if (part === 'spiceDial') {
-    const next = s.data.tubs[(s.data.sel+1)%3];
+    const next = s.data.tubs[(s.data.sel+seasoningDialHop(s))%3];
     return status + '<br>' + (s.prog ? 'Finish seasoning this batch first.'
       : `<b>Press ${use}</b> to turn the dial · Next: ${flavorName(next.f) || 'Empty'} (${next.n}/${cap})`);
   }
@@ -1515,12 +1517,15 @@ function seasoningAimPrompt(s, part) {
     const option=!r?`${choice.two?` · <b>${left}</b> ${s.seasonTwoPass?'Two passes selected':'Switch to two passes'}`:''}${choice.partner>=0?` · <b>${right}</b> ${choice.blend?'Double Season selected':'Double Season'}`:''}`:'';
     const pct=v=>Math.max(0,Math.min(100,v*100));
     const marker=v=>`<i class="seasonMarker" style="left:${pct(v)}%"></i>`;
+    if(r && r.pid!==session.pid)return 'Another player is seasoning this batch.'+infoForSeason(status);
+    const since=session.coopRole==='guest'&&r?.receivedAt?Math.min(.20,Math.max(0,(performance.now()-r.receivedAt)/1000)):0;
     if(r?.phase==='sweep'){
       const zones=r.points.map((x,i)=>`<span class="seasonBand${r.hits.includes(i)?' hit':''}" style="left:${pct(x-r.width)}%;width:${r.width*200}%"></span>`).join('');
-      return `<b>Tap ${use}</b> at each green point · ${r.hits.length}/${r.points.length}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true">${zones}${marker(r.elapsed/SEASONING.sweepSecs)}</div>`;
+      return `<b>Tap ${use}</b> at each green point · ${r.hits.length}/${r.points.length}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true">${zones}${marker((r.elapsed+since)/r.duration)}</div>`;
     }
     const label=r?.doses.length?'the second seasoning':name;
-    return `<b>Hold ${use}</b> and release in green · ${label}${option}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true"><span class="seasonBand" style="left:${pct(SEASONING.doseCenter-SEASONING.doseGreen)}%;width:${SEASONING.doseGreen*200}%"></span>${marker(s.prog)}</div>`;
+    const load=!r && n<batch && fit?`<b>${grab}</b> load one portion · `:'';
+    return `${load}<b>Hold ${use}</b> and release in green · ${label}${option}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true"><span class="seasonBand" style="left:${pct(SEASONING.doseCenter-SEASONING.doseGreen)}%;width:${SEASONING.doseGreen*200}%"></span>${marker(s.prog+(r?.held?since*r.rate:0))}</div>`;
   }
   const add = !s.prog && n < batch && fit ? `<b>${grab}</b> load one portion` : '';
   const count = `<span class="dim">(${n}/${batch} loaded)</span>`;

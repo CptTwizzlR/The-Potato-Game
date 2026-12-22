@@ -39,7 +39,7 @@ import { peelingToolResearchBlock } from './skills.js';
 import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
-import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
+import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, fryBasketSpot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
 import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
@@ -69,8 +69,8 @@ function maybeBreak(s) {
 }
 // ---------- färdigheter (Next 14) ----------
 // Erfarenhet till den lokala spelaren. Worker får mer i fabriken, Farmer mer på fältet.
-function gainXp(sk, n) {
-  const p = G.players[session.pid];
+function gainXp(sk, n, pid=session.pid) {
+  const p = G.players[pid];
   if (!p || !SKILLS[sk] || !n) return;
   p.xp = p.xp || {};
   const cls = p.cls, factory = sk !== 'farm';
@@ -94,7 +94,7 @@ function gainXp(sk, n) {
   const note = newSkill && newResearch ? 'New skills and research available.'
     : newSkill ? 'New skills available.' : newResearch ? 'New research available.' : '';
   const count = gained > 1 ? gained + ' skill points' : '1 skill point';
-  showSkillProgress(SKILLS[sk].n, gained ? `Player level ${main.level} · +${count}` : '', note);
+  if(pid===session.pid)showSkillProgress(SKILLS[sk].n, gained ? `Player level ${main.level} · +${count}` : '', note);
 }
 
 const stationSkill = (s) => SKILL_OF_STATION[s.k];
@@ -118,7 +118,7 @@ export function pourTub(s, f) {
 // Stega mellan karen (1/2/3 eller styrkorset). Bara vid chipslinjens kryddstation.
 export function pickTub(s, i) {
   if (!s || s.k !== 4 || productOf(s.line.i) !== 'chips') return;
-  if (aimedSeasoning(s) && (seasonCompartments(s) < 2 || s.prog > 0)) return;
+  if (aimedSeasoning(s) && (seasonCompartments(s) < 2 || s.prog > 0 || s.seasoningRound)) return;
   const n = aimedSeasoning(s) ? seasonCompartments(s) : s.data.tubs.length;
   s.data.sel = ((i % n) + n) % n;
   save();
@@ -219,7 +219,42 @@ function rackQ() {
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
 // Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
 export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
-const fryTechAt = s => aimedFrying(s) && productOf(s.line.i)==='chips' && !session.coopRole;
+const fryTechAt = s => aimedFrying(s) && productOf(s.line.i)==='chips';
+export const fryManualActorFree=(s,pid=session.pid)=>!fryTechAt(s)||!session.coopRole||!s.fryPid||s.fryPid===pid;
+const claimFryer=s=>{if(session.coopRole==='host'&&fryTechAt(s))s.fryPid ||= session.pid;};
+const releaseFryer=s=>{s.fryPid=null;};
+// Värdens tick avgör när en gäst släpper korgen. Bara XP/skilltolkning växlar
+// till satsens ägare här; den lokala spelarens händer och position rörs inte.
+function asFryOwner(s,run){
+  if(session.coopRole!=='host'||!s.fryPid||s.fryPid===session.pid||!G.players[s.fryPid])return run();
+  const previous={pid:session.pid,notice:session.coopToast}, pid=s.fryPid;
+  session.pid=pid;session.coopToast=message=>session.coopFryNotice?.(pid,message);
+  try{return run();}finally{session.pid=previous.pid;session.coopToast=previous.notice;}
+}
+export function releaseFryPlayer(pid){
+  if(session.coopRole!=='host'||!pid)return;
+  for(const line of lines){
+    const s=line?.st?.[3];
+    if(s?.fryPid!==pid)continue;
+    s.held=false;s.fryServiceHeld=false;
+    // Keep ownership on immersion until the host lifts and awards the work once.
+    if(s.frying||s.fryRedip)continue;
+    s.fryFilter=false;s.fryFilterHeld=false;s.svc=0;
+    releaseFryer(s);
+  }
+}
+export function fryObservedTime(s){
+  const extra=session.coopRole==='guest'&&s.frying&&!s.fryCheck&&Number.isFinite(s.frySeenAt)
+    ? Math.max(0,Math.min(.36,(performance.now()-s.frySeenAt)/1000)):0;
+  return (s.t||0)+extra;
+}
+export function fryObservedDip(s){
+  const d=s?.fryRedip;
+  if(!d)return null;
+  const extra=session.coopRole==='guest'&&Number.isFinite(s.frySeenAt)
+    ? Math.max(0,Math.min(.36,(performance.now()-s.frySeenAt)/1000)):0;
+  return {it:d.it,t:Math.min(FRY_TECH.dipLimit,d.t+extra)};
+}
 const fryCrumbs = s => fryTechAt(s) ? Math.min(FRY_TECH.crumbsMax,Math.max(0,+s.data.fryCrumbs||0)) : 0;
 const fryerWorn = s => Math.min(1,(s?.data?.oil||0)+(s?fryCrumbs(s):0));
 export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone(fryerWorn(s)) * (sk('perfecttiming') || 1); // Perfect timing
@@ -228,23 +263,25 @@ const frySetting = (s,id) => fryTechAt(s) && s.data.fryTech?.[id] && !!sk(id);
 export function fryTechniqueView(s){
   if(!fryTechAt(s))return null;
   const idle=!s.busy && !s.frying && !s.fryRedip,
+    available=fryManualActorFree(s),
+    observed=fryObservedTime(s),
     n=s.busy?1+s.more.length:0,
     checking=!!s.fryCheck,
     ideal=s.busy?fryIdealAt(s,s.busy.r):0,
     greenStart=ideal-fryZone(s),
     ready=s.ready,
-    canDip=!!(sk('fry_second_dip') && (s.fryRedip || idle && ready?.fryResult && !ready.fryResult.used && !ready.fryDrain && !ready.fryRest)),
-    canSwap=!!(sk('fry_basket_swap')&&toolBatch(s)>=2&&!s.frying&&!s.fryRedip&&ready&&[ready,...s.rdy].some(it=>it.fryDrain||it.fryRest>0)
+    canDip=!!(available && sk('fry_second_dip') && (s.fryRedip || idle && ready?.fryResult && !ready.fryResult.used && !ready.fryDrain && !ready.fryRest && !s.coopFryDraining)),
+    canSwap=!!(available && sk('fry_basket_swap')&&toolBatch(s)>=2&&!s.frying&&!s.fryRedip&&ready&&(s.coopFryDraining||[ready,...s.rdy].some(it=>it.fryDrain||it.fryRest>0))
       && n<toolBatch(s)&&handFor(s)>=0);
-  return { idle,loaded:n>0,frying:!!s.frying,checking,canDip,canSwap,
-    canShake:!!(sk('fry_basket_shake')&&n&&!s.fryShaken&&!checking),
-    canPeek:!!(sk('fry_check_chip')&&s.frying&&!checking&&!s.fryPeekUsed),
-    canSkim:!!(idle&&sk('fry_quick_skim')&&fryCrumbs(s)>0),
-    bubbles:!!(sk('fry_bubbles')&&s.frying&&s.t>=greenStart-FRY_TECH.bubbleLead&&s.t<greenStart),
-    skim:fryCrumbs(s), redip:s.fryRedip,
+  return { idle,available,loaded:n>0,frying:!!s.frying,checking,canDip,canSwap,
+    canShake:!!(available && sk('fry_basket_shake')&&n&&!s.fryShaken&&!checking),
+    canPeek:!!(available && sk('fry_check_chip')&&s.frying&&!checking&&!s.fryPeekUsed),
+    canSkim:!!(available && idle&&sk('fry_quick_skim')&&fryCrumbs(s)>0),
+    bubbles:!!(sk('fry_bubbles')&&s.frying&&observed>=greenStart-FRY_TECH.bubbleLead&&observed<greenStart),
+    skim:fryCrumbs(s), redip:fryObservedDip(s),
     immersed:s.fryImmersed || n,
     oil:sk('fry_oil_check')?fryingOilGuide(s.data.oil,fryCrumbs(s),CONSUME.oilWear*(sk('oilwhisperer')||1),mayFilter(s)):null,
-    filter: !!(idle && sk('fry_filter_control') && fryerWorn(s)>.15 && mayFilter(s)),
+    filter: !!(available && idle && sk('fry_filter_control') && fryerWorn(s)>.15 && mayFilter(s)),
     clear:s.fryFilter?Math.round(100*Math.min(1,(s.svc||0))):0,
     settings:[
       ['fry_tilt_drain','Tilt Drain',true],
@@ -258,16 +295,19 @@ export function fryShortcut(s,part,step){
   const view=fryTechniqueView(s);
   return view?fryPressMode(part,step,view):null;
 }
-function fryTechniqueAction(s, name, setting) {
-  if(!fryTechAt(s)||session.target!==s)return false;
+function fryTechniqueAction(s, name, setting, enabled) {
+  if(!fryTechAt(s)||session.target!==s||!fryManualActorFree(s))return false;
   const v=fryTechniqueView(s);
   if(name==='setting'&&session.panel===s&&!s.frying&&!s.fryRedip&&v.settings.some(x=>x.id===setting)){
     s.data.fryTech ||= {};
-    s.data.fryTech[setting]=!s.data.fryTech[setting];
+    s.data.fryTech[setting]=typeof enabled==='boolean'?enabled:!s.data.fryTech[setting];
     save();return true;
   }
   if(name==='armFilter'&&session.panel===s&&(v.filter||s.fryFilter)){
-    s.fryFilter=!s.fryFilter;s.svc=0;s.fryFilterHeld=false;
+    const armed=typeof enabled==='boolean'?enabled:!s.fryFilter;
+    if(armed===!!s.fryFilter)return true;
+    if(armed)claimFryer(s);else releaseFryer(s);
+    s.fryFilter=armed;s.svc=0;s.fryFilterHeld=false;s.fryFilterTime=0;
     toast(s.fryFilter?'Hold E to filter, then release when clear.':'Filter cancelled.');
     return true;
   }
@@ -289,7 +329,7 @@ function fryTechniqueAction(s, name, setting) {
     save();
   }else if(name==='secondDip'){
     if(s.fryRedip) return liftSecondDip(s);
-    s.fryRedip={it:s.ready,t:0};s.svc=0;
+    claimFryer(s);s.fryRedip={it:s.ready,t:0};s.svc=0;
     toast('Second Dip: lift the portion again before it darkens.');
   }else return false;
   return true;
@@ -297,6 +337,7 @@ function fryTechniqueAction(s, name, setting) {
 function liftSecondDip(s) {
   const d=s.fryRedip, result=d?.it.fryResult;
   s.fryRedip=null;
+  releaseFryer(s);
   if(!result || d.it!==s.ready) return false;
   const t=fryDipTime(result.t,d.t,result.ideal);
   d.it.q=result.base*fryQuality(t,result.ideal,fryZone(s));
@@ -310,11 +351,11 @@ function liftSecondDip(s) {
 
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
 export function serviceKind(s, tubIndex = null) {
-  if (!s || s.k === undefined || s.frying || s.fryRedip) return null;
+  if (!s || s.k === undefined || s.frying || s.fryRedip || !fryManualActorFree(s)) return null;
   if (s.busy && !isAuto(s) && !(tubIndex !== null && aimedSeasoning(s) && !s.prog)) return null; // ladda kar före bearbetning, även med chips i skålen
   if (s.k === 4 && productOf(s.line.i) !== 'chips') return null; // Next 26: frysen och pannan har ingen krydda
   if (s.k === 3 && productOf(s.line.i) === 'vodka') return null; // jäskaret har ingen olja
-  if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
+  if (s.k === 4) return s.seasoningRound || refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
   if (s.k === 3 && fryerWorn(s) > 0.15) {
     if (fryTechAt(s) && s.fryFilter && sk('fry_filter_control') && mayFilter(s)) return 'filterControl';
     if (G.stock.oil > 0) return 'oil';
@@ -341,9 +382,12 @@ function service(s, dt, tubIndex = null) {
   s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
   P.stamp = P.stamp || 0.25;
   if (kind==='filterControl'){
-    s.fryFilterHeld=true;
+    s.fryFilterHeld=true;s.fryFilterTime=0;
     s.svc=Math.min(1.30,(s.svc||0)+dt/CONSUME.serviceHold);
     return;
+  }
+  if(kind==='oil'||kind==='filter'){
+    claimFryer(s);s.fryServiceHeld=true;
   }
   s.svc = (s.svc || 0) + (dt * workSpeed()) / (kind === 'refill' ? CONSUME.refillHold : CONSUME.serviceHold);
   if (s.svc < 1) return;
@@ -366,10 +410,11 @@ function service(s, dt, tubIndex = null) {
     const flush=frySetting(s,'fry_full_flush');
     G.stock.oil--; s.data.oil = 0; s.data.filters = 0;
     if(flush) s.data.fryCrumbs=0; else if(fryTechAt(s))s.data.fryCrumbs=fryCrumbs(s)*.40;
+    if(fryTechAt(s))releaseFryer(s);
     toast(flush?'Full Flush: fresh oil and a clean fryer bottom.':'Fresh oil in the fryer');
   } else {
     G.stock.filters--; s.data.filters = (s.data.filters || 0) + 1; s.data.oil = Math.max(0, s.data.oil - CONSUME.filterCut);
-    if(fryTechAt(s))s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.filterClarity);
+    if(fryTechAt(s)){s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.filterClarity);releaseFryer(s);}
     toast(`Oil filtered (${s.data.filters}/${CONSUME.maxFilters} before it must be changed)`);
   }
   save();
@@ -382,19 +427,30 @@ function tickFryTechniques(s,dt) {
   if (s.fryRedip) {
     s.fryRedip.t+=dt;
     if(s.fryRedip.t>=FRY_TECH.dipLimit)liftSecondDip(s);
-    else s.fryRedip.it.g.position.set(...stationPoint(s,0,FRY_WELL.down+.04,FRY_WELL.z));
+    else {const [x,,z]=fryBasketSpot(s,0);s.fryRedip.it.g.position.set(x,FRY_WELL.down+.04,z);}
   }
-  if(!s.fryFilter)return;
+  if(!s.fryFilter){
+    if(session.coopRole && s.fryPid && !s.frying && !s.fryRedip){
+      if(s.fryServiceHeld)s.fryServiceHeld=false;
+      else {s.svc=0;releaseFryer(s);}
+    }
+    return;
+  }
   if(s.fryFilterHeld){s.fryFilterHeld=false;return;}
-  if(!s.svc)return;
+  if(!s.svc){
+    // A prepared filter never reserves the station indefinitely.
+    s.fryFilterTime=(s.fryFilterTime||0)+dt;
+    if(s.fryFilterTime>12){s.fryFilter=false;releaseFryer(s);}
+    return;
+  }
   const clarity=Math.min(1,s.svc);
   s.svc=0;
-  if(!mayFilter(s)||s.busy||s.frying){s.fryFilter=false;return;}
+  if(!mayFilter(s)||s.busy||s.frying){s.fryFilter=false;releaseFryer(s);return;}
   if(clarity<.25){toast('Keep holding the filter until the oil starts clearing.');return;}
   G.stock.filters--;s.data.filters=(s.data.filters||0)+1;
   s.data.oil=Math.max(0,(s.data.oil||0)-CONSUME.filterCut*clarity);
   s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.filterClarity*clarity);
-  s.fryFilter=false;
+  s.fryFilter=false;releaseFryer(s);
   toast(clarity>=1?'Filter Control: the oil is clear.':'Filter Control: stopped before the oil was clear.');
   save();
 }
@@ -1088,7 +1144,7 @@ export function benchAimAreas(s) {
   if (inCap(s)) a.push(aimSurface(s, 'in'));
   return a;
 }
-const canLoadBench = (s) => !s.busy || (!s.prog && 1 + s.more.length < toolBatch(s));
+const canLoadBench = (s) => !s.busy || (!s.prog && !s.seasoningRound && 1 + s.more.length < toolBatch(s));
 export function benchAimMarker(s, part) {
   if (aimedFrying(s)) return fryingMarker(s, part);
   const area = benchAimAreas(s).find((a) => a.part === part);
@@ -1222,7 +1278,7 @@ export function settleFryingVisuals(s) {
 }
 export function fryingQ(s, part, quiet) {
   if (part === 'out') {
-    if(s.fryRedip)return liftSecondDip(s);
+    if(s.fryRedip)return fryManualActorFree(s)?liftSecondDip(s):false;
     if (!s.ready) return toast('There is nothing to collect from the drain tray yet.');
     if (s.ready.fryRest>0) return toast('Let the chips finish on the warm drain tray.');
     if (s.ready.fryDrain?.extra>0) return toast('Let the tilted basket finish draining first.');
@@ -1239,7 +1295,7 @@ export function fryingQ(s, part, quiet) {
     layoutPin(s); if (!quiet) toast('Put one portion on the IN tray.');
     return;
   }
-  if (part !== 'work') return;
+  if (part !== 'work' || !fryManualActorFree(s) || s.fryRedip || s.fryFilter) return;
   if (s.busy && s.frying) {
     s.fryLiftWait = s.fryWorkHeld = true; // håll E ska inte omedelbart sänka nästa sats efter Q
     liftBasket(s); return;
@@ -1860,8 +1916,11 @@ function spawnPotato(line, hand) {
 function seasonItem(s, it) {
   const h = tubOf(s), blend = s.seasoningRound?.blend;
   const f = blend ? SEASONING_BLEND.flavor : h.n > 0 ? h.f : UNSALTED;
-  if (h.n > 0 && (blend || !(Math.random() < (sk('spicesaver') || 0)))) h.n--;
-  if(blend) s.data.tubs[blend.other].n--;
+  if (h.n > 0 && (blend || !(Math.random() < (sk('spicesaver',G.players[s.seasoningRound?.pid]||me()) || 0)))) h.n--;
+  if(blend){
+    s.data.tubs[blend.other].n--;
+    it.q*=it.seasoningRec?.recipeQuality ?? 1;
+  }
   if(!blend && f===SEASONING_BLEND.flavor && validBlendRatio(h.ratio)!=null){
     const taste=blendFeedback(h.ratio), quality=.92+.08*taste.score/100;
     it.q*=quality;
@@ -1872,10 +1931,11 @@ function seasonItem(s, it) {
   if (!owns(it.r.id)) discover(it.r);
 }
 const seasoningQ = (rec) => .70 + .30 * (.55 * seasoningAmount(rec.dose).score + .45 * rec.coverage) / 100;
-export const timedSeasoning = (s) => aimedSeasoning(s) && !session.coopRole && !starterShopStep();
+export const timedSeasoning = (s) => aimedSeasoning(s) && !starterShopStep();
 export const seasoningOut = (s) => s?.ready && !s.ready.seasonSlide ? s.ready : null;
-function seasoningAdjust(s,type) {
-  if(!timedSeasoning(s) || session.target!==s || session.sliceAim!=='out' || !sk('taste_test'))return;
+const seasoningPart = (s,a) => a.remote && session.coopRole==='host' ? a.part : session.target===s ? session.sliceAim : null;
+function seasoningAdjust(s,type,a) {
+  if(!timedSeasoning(s) || seasoningPart(s,a)!=='out' || !sk('taste_test'))return;
   const it=seasoningOut(s), rec=it?.seasoningRec;
   if(!rec)return;
   const amount=seasoningAmount(rec.dose);
@@ -1904,24 +1964,63 @@ function seasoningPartner(s){
 export function seasoningChoice(s) {
   return { two:!!sk('two_pass_sweep'), partner:seasoningPartner(s), blend:!!s?.seasonBlendWanted };
 }
-function seasoningTap(s){
+export function seasoningDialHop(s){
+  const n=seasonCompartments(s);
+  return n>1&&sk('feel_the_dial') ? Array.from({length:n-1},(_,i)=>i+1).find(i=>s.data.tubs[(s.data.sel+i)%n]?.n>0)||1 : 1;
+}
+function seasoningTap(s,a){
   const round=s?.seasoningRound;
-  if(!round || round.phase!=='sweep' || !timedSeasoning(s) || session.target!==s || !aimedWork(session.sliceAim))return;
+  if(!round || round.pid!==session.pid || round.phase!=='sweep' || !timedSeasoning(s) || !aimedWork(seasoningPart(s,a)))return;
   if(round.taps>=round.points.length)return;
   round.taps++;
-  round.hits=seasoningHit(round.elapsed/SEASONING.sweepSecs,round.points,round.width,round.hits);
+  // Ta emot trycket på värdens tidslinje; klienten ändrar aldrig resultat eller tid.
+  round.hits=seasoningHit(round.elapsed/round.duration,round.points,round.width,round.hits);
+}
+function startSeasoningRound(s, edge=false){
+  if(!timedSeasoning(s)||!s.busy||s.svcPid)return null;
+  const n=1+s.more.length;
+  if(tubOf(s).n<n||outCap(s)-outCount(s)<n)return null;
+  if(!s.seasoningRound){
+    s.prog=0;
+    const other=s.seasonBlendWanted?seasoningPartner(s):-1;
+    const t=toolOf(s), dur=s.d.hold*stepTime(s.k,busyR(s))*(t?toolDef(s).time*n/toolSpeed(s):1);
+    const remote=!!session.coopRole && session.pid!=='p1';
+    s.seasoningRound={pid:session.pid,phase:'dose',held:false,edgeHeld:false,sel:s.data.sel,elapsed:0,idle:0,taps:0,hits:[],doses:[],
+      rate:.70/dur, duration:remote?2.45:SEASONING.sweepSecs,
+      points:sk('two_pass_sweep')&&s.seasonTwoPass?SEASONING.twoZones:SEASONING.zones,
+      width:(sk('even_sweep')?SEASONING.evenWindow:SEASONING.window)+(remote ? .026 : 0),
+      separate:!!sk('separate_doses'),blend:other===-1?null:{other}};
+  }
+  const r=s.seasoningRound;
+  if(r.pid!==session.pid||r.phase==='sweep')return null;
+  if(r.phase==='dose2')r.phase='dose';
+  if(edge)r.edgeHeld=true;
+  return r;
+}
+export function abortSeasoningRound(s,pid){
+  if(!s?.seasoningRound || (pid && s.seasoningRound.pid!==pid))return;
+  s.seasoningRound=null;s.prog=0;
 }
 function tickSeasoningRound(s,dt){
   const r=s.seasoningRound;
   if(!r)return;
-  if(!s.busy || !timedSeasoning(s) || s.data.sel!==r.sel){s.seasoningRound=null;s.prog=0;return;}
+  if(!s.busy || !timedSeasoning(s) || s.data.sel!==r.sel){abortSeasoningRound(s);return;}
+  if(r.phase==='dose2'){
+    r.idle+=dt;if(r.idle>12)abortSeasoningRound(s);
+    return;
+  }
+  if(r.phase==='dose'&&r.edgeHeld){
+    s.wt=.12;s.prog=Math.min(1,s.prog+dt*r.rate);
+    if(s.prog>=1){r.idle+=dt;if(r.idle>8)abortSeasoningRound(s);}
+    return;
+  }
   if(r.phase==='dose' && !r.held){
     r.doses.push(s.prog);
-    if(r.blend && sk('separate_doses') && r.doses.length===1){s.prog=0;r.phase='dose2';if(!r.warned)toast('Now hold and release to add the second seasoning.');r.warned=true;}
+    if(r.blend && r.separate && r.doses.length===1){s.prog=0;r.idle=0;r.phase='dose2';if(r.pid===session.pid&&!r.warned)toast('Now hold and release to add the second seasoning.');r.warned=true;}
     else { r.phase='sweep';r.elapsed=0; }
   } else if(r.phase==='sweep'){
     r.elapsed+=dt;
-    if(r.elapsed>=SEASONING.sweepSecs || r.taps>=r.points.length){
+    if(r.elapsed>=r.duration || r.taps>=r.points.length){
       const n=1+s.more.length;
       const valid=tubOf(s).n>=n && (!r.blend || s.data.tubs[r.blend.other].n>=n);
       if(!valid || outCap(s)-outCount(s)<n){s.seasoningRound=null;s.prog=0;toast('Make room and refill before trying again.');return;}
@@ -1934,7 +2033,7 @@ function tickSeasoningRound(s,dt){
           const first=FLAVORS[tubOf(s).f]?.id==='sour-cream-base';
           const a=r.doses.length<2?50:Math.round(100*r.doses[first?0:1]/Math.max(.01,r.doses[0]+r.doses[1]));
           const taste=blendFeedback(Math.max(1,Math.min(99,a)));
-          rec.q0*=.92+.08*taste.score/100;
+          rec.recipeQuality=.92+.08*taste.score/100;rec.q0*=rec.recipeQuality;
         }
         it.seasoningRec=rec;
       }
@@ -2041,7 +2140,7 @@ function finish(s, manualQ, batchIndex = 0) {
   }
   it.inside = false;
   if (!auto) it.q *= it.seasoningRec && k===4 ? seasoningQ(it.seasoningRec) * (sk(HAND_Q[k]) || 1) : sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
-  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
+  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand,k===4?s.seasoningRound?.pid:undefined);
   if (bench) {
     if (s.ready) s.rdy.push(it); else s.ready = it;
     if (aimedSlicing(s)) layoutSlicerOutputs(s);
@@ -2221,7 +2320,7 @@ export function updateLine(line, dt) {
   for (let k = 1; k < 6; k++) {
     const s = S[k];
     if (session.heldStation === s) continue;
-    if(k===3 && fryTechAt(s))tickFryTechniques(s,dt);
+    if(k===3 && fryTechAt(s))asFryOwner(s,()=>tickFryTechniques(s,dt));
     if (k === 2 && knifeBoard(s) && s.busy && s.prog > 0 && s.prog < 1) {
       s.slicePause = (s.slicePause || 0) + dt;
       if (s.slicePause > (sk('steadystart') || 0.6)) { s.prog = 0; s.slicePause = 0; }
@@ -2256,7 +2355,7 @@ export function updateLine(line, dt) {
         if(!s.fryCheck)s.t +=dt;
         for(const it of [s.busy,...s.more].slice(0,s.fryImmersed||Infinity))it.mat.color.copy(fryColor(s.t,fryIdealAt(s,it.r))).convertSRGBToLinear();
       } // Otto: alla korgar har samma tid
-      else liftBasket(s);
+      else asFryOwner(s,()=>liftBasket(s));
     }
     if(k===4 && s.seasoningRound)tickSeasoningRound(s,dt);
     s.held = false;
@@ -2267,7 +2366,7 @@ export function updateLine(line, dt) {
     if (session.heldStation === s) continue;
     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
     let moved = false;
-    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.seasoningRound && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
       const it = s.pin.shift();
       if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
       moved = true;
@@ -2389,7 +2488,7 @@ function liftTechniqueBasket(s) {
   if(batch.length>1)wearTool(s,drained.length);
   const left=[...held,...waiting];
   s.busy=left.shift()||null;s.more=left;s.t=held.length?tt:0;s.frying=held.length>0;
-  if(!held.length){s.fryImmersed=0;s.fryShaken=false;s.fryCheck=0;s.fryPeekUsed=false;}
+  if(!held.length){s.fryImmersed=0;s.fryShaken=false;s.fryCheck=0;s.fryPeekUsed=false;releaseFryer(s);}
   if(!drained.length)return;
   layoutBench(s);
   const first=drained[0], ideal=fryIdealAt(s,first.r);
@@ -2768,6 +2867,7 @@ function workHandPeeler(s, dt) {
   save();
 }
 function work(s, dt) {
+  if (!fryManualActorFree(s))return;
   if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
   if (s.k === 6) { ringUp(s, dt); return; } // kassaapparaten vid säljdisken
@@ -2781,18 +2881,10 @@ function work(s, dt) {
     P.stamp = P.stamp || 0.25;
     s.wt = 0.12;
     if(timedSeasoning(s)){
-      if(!s.seasoningRound){
-        s.prog=0;
-        const other=s.seasonBlendWanted?seasoningPartner(s):-1;
-        s.seasoningRound={phase:'dose',held:false,sel:s.data.sel,elapsed:0,taps:0,hits:[],doses:[],
-          points:sk('two_pass_sweep')&&s.seasonTwoPass?SEASONING.twoZones:SEASONING.zones,
-          width:sk('even_sweep')?SEASONING.evenWindow:SEASONING.window,blend:other===-1?null:{other}};
-      }
-      const r=s.seasoningRound;
-      if(r.phase==='sweep')return;
-      if(r.phase==='dose2')r.phase='dose';
+      const r=startSeasoningRound(s);
+      if(!r)return;
       r.held=true;
-      s.prog=Math.min(1,s.prog+dt*.70/dur);
+      s.prog=Math.min(1,s.prog+dt*r.rate);
       return;
     }
     s.prog = Math.min(1, s.prog + dt * workSpeed() * skillSpeed('season') / dur);
@@ -2804,7 +2896,7 @@ function work(s, dt) {
   const [bx, , bz] = stationPoint(s, 0, 0, 1.05);
   if (s.k === 3) {
     if (s.fryRedip || s.fryFilter) return;
-    if (!s.frying) { s.frying = true; s.t = 0; s.fryImmersed=frySetting(s,'fry_split_load')?Math.ceil((1+s.more.length)/2):1+s.more.length; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
+    if (!s.frying) { claimFryer(s);s.frying = true; s.t = 0; s.fryImmersed=frySetting(s,'fry_split_load')?Math.ceil((1+s.more.length)/2):1+s.more.length; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
     s.held = true;
     return;
   }
@@ -3174,10 +3266,19 @@ const poseItem = (it) => {
   const g = it.g;
   return { id: coopItemId(it), p: g.position.toArray(), q: g.quaternion.toArray(), s: g.scale.toArray(), visible: g.visible };
 };
+function seasoningPose(s){
+  const r=s.seasoningRound;
+  return r?{pid:r.pid,phase:r.phase,elapsed:r.elapsed,duration:r.duration,points:r.points,
+    width:r.width,hits:r.hits,taps:r.taps,rate:r.rate,held:r.edgeHeld||r.held,doses:r.doses}:null;
+}
 const stationPose = (s) => ({
+  ...(aimedSeasoning(s)?{seasoning:seasoningPose(s),seasonModes:[!!s.seasonTwoPass,!!s.seasonBlendWanted]}:{}),
   items: stationItems(s).map(poseItem), wt: s.wt || 0,
   // Bara visuellt/läsbart på gästen. Spelreglerna körs av värden.
   ...(aimedSeasoning(s) && s.svc > 0 && s.svcPid ? { pour: [s.svc, s.svcFlavor, s.svcTub] } : {}),
+  ...(fryTechAt(s) ? { fry: [s.fryPid||null,s.svc||0,!!s.fryFilter,s.fryCheck||0,s.fryShake||0,
+    !!s.fryShaken,!!s.fryPeekUsed,s.fryImmersed||0,s.fryRedip?.t??null,
+    s.ready?.fryRest||0,[s.ready,...s.rdy].some(it=>it?.fryDrain||it?.fryRest>0),!!s.ready?.fryDrain?.extra] } : {}),
   ...(aimedPeeling(s) ? { peel: [
     s.peelMask || 0, s.peelPatch || 0, s.peelPart || 0, s.peelGrip || 0,
     s.peelTurn || 0, !!s.peelFine, !!s.peelAwait, !!s.peelRescue, !!s.rhy?.hit, s.cr || 0, s.crT,
@@ -3302,6 +3403,18 @@ function applyCoopSnapshot(b) {
     if (aimedSeasoning(s)) {
       const pour = b.stationPoses?.[k]?.pour;
       [s.svc, s.svcFlavor, s.svcTub] = Array.isArray(pour) ? pour : [0, null, null];
+      const rec = b.stationPoses?.[k]?.seasoning;
+      const modes=b.stationPoses?.[k]?.seasonModes;
+      if(Array.isArray(modes))[s.seasonTwoPass,s.seasonBlendWanted]=modes;
+      s.seasoningRound=rec?{...rec,receivedAt:performance.now()}:null;
+    }
+    if(k===3 && fryTechAt(s)){
+      const fr=b.stationPoses?.[k]?.fry;
+      const [pid,progress,filter,check,shake,shaken,peek,immersed,redip,rest,draining,tilting]=Array.isArray(fr)?fr:[];
+      Object.assign(s,{fryPid:pid||null,svc:progress||0,fryFilter:!!filter,fryCheck:check||0,fryShake:shake||0,
+        fryShaken:!!shaken,fryPeekUsed:!!peek,fryImmersed:immersed||0,coopFryDraining:!!draining,coopFryTilting:!!tilting,
+        fryRedip:s.ready?.fryResult&&Number.isFinite(redip)?{it:s.ready,t:redip}:null,frySeenAt:performance.now()});
+      if(s.ready)s.ready.fryRest=rest||0;
     }
     const peel = b.stationPoses?.[k]?.peel;
     if (aimedPeeling(s) && Array.isArray(peel)) {
@@ -3485,15 +3598,26 @@ export function act(type, a = {}) {
       return true;
     case 'coopSync': if (session.coopRole === 'guest') applyCoopSnapshot(a.snapshot); break;
     case 'work': work(s, a.dt); break;
-    case 'seasoningTap': seasoningTap(s);break;
-    case 'seasoningRescue': seasoningAdjust(s,a.mode);break;
+    case 'seasoningDoseStart': {
+      if(!timedSeasoning(s)||!aimedWork(seasoningPart(s,a)))break;
+      if(s.seasoningRound?.phase==='sweep')seasoningTap(s,a);
+      else startSeasoningRound(s,true);
+      break;
+    }
+    case 'seasoningDoseEnd': {
+      const r=s?.seasoningRound;
+      if(r?.phase==='dose' && r.pid===session.pid)r.edgeHeld=false;
+      break;
+    }
+    case 'seasoningTap': seasoningTap(s,a);break;
+    case 'seasoningRescue': seasoningAdjust(s,a.mode,a);break;
     case 'seasoningMode': {
-      if(!timedSeasoning(s)||session.target!==s||!aimedWork(session.sliceAim)||s.seasoningRound)return;
+      if(!timedSeasoning(s)||!aimedWork(seasoningPart(s,a))||s.seasoningRound)return;
       if(a.mode==='passes'&&sk('two_pass_sweep'))s.seasonTwoPass=!s.seasonTwoPass;
       if(a.mode==='blend'&&seasoningPartner(s)>=0)s.seasonBlendWanted=!s.seasonBlendWanted;
       break;
     }
-    case 'fryTechnique': fryTechniqueAction(s,a.name,a.setting);break;
+    case 'fryTechnique': return fryTechniqueAction(s,a.name,a.setting,a.enabled);
     case 'crank': crank(s, a.now); break;
     case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;
     case 'peelTechnique': peelTechnique(s, a.step); break;
@@ -3590,9 +3714,8 @@ export function act(type, a = {}) {
     case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
     case 'step': if(s?.k===4){
       const n=seasonCompartments(s);
-      if(n>1 && sk('feel_the_dial') && a.d===1 && session.sliceAim==='spiceDial'){
-        const hop=Array.from({length:n-1},(_,i)=>i+1).find(i=>s.data.tubs[(s.data.sel+i)%n]?.n>0);
-        pickTub(s,s.data.sel+(hop||1));
+      if(n>1 && a.d===1 && seasoningPart(s,a)==='spiceDial'){
+        pickTub(s,s.data.sel+seasoningDialHop(s));
       }else pickTub(s,s.data.sel+a.d);
       break;
     } else break; // styrkorset vänster/höger

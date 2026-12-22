@@ -1,3 +1,4 @@
+import { officeVersion, validOfficeVersion } from './coop-office.js';
 import { FLOORING, floorLevel } from './config.js';
 import { peelingHint } from './logic.js';
 import { aimedGridPort } from './factory-grid-editor.js';
@@ -79,7 +80,6 @@ function refillTxt(s) {
 let sig = '', confirmReset = false;
 
 export function openPanel(t) {
-  if (session.coopRole === 'guest' && t === 'office') t = 'coopSkills';
   session.panel = t; sig = ''; confirmReset = false;
   $('panel').classList.toggle('pc', t === 'office' || t === 'coopSkills' || !!t?.prototypeBench);
   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
@@ -101,6 +101,21 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 // Kontorsdatorn: all management sker här, flik för flik.
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
+const guestOfficeTabs=new Set(['order','inv','prod','rnd','research','farm','news','fin','calendar']);
+const guestOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
+  'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
+  'startdeed','paydeed','plan','recipe','cmode']);
+const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
+  'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+function lockUnavailableGuestOfficeButtons(el){
+  if(session.coopRole!=='guest')return;
+  for(const button of el.querySelectorAll('button[data-a]')){
+    if(guestOfficeButtons.has(button.dataset.a)||button.disabled)continue;
+    button.disabled=true;
+    button.title='Not available in multiplayer factories.';
+  }
+}
 let pcTab = 'order', calendarOffset = 0;
 const sub = { workshop: 'all', order: 'use', sales: 'daily' }; // underflikar
 const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}" aria-pressed="${sub[tab] === id}">${n}</button>`).join('')}</div>`;
@@ -968,9 +983,11 @@ function tabCalendar() {
 let lastScroll = -1e9;
 const SCROLL_QUIET = 350;
 function renderOffice() {
+  const tabs=session.coopRole==='guest'?TABS.filter(([id])=>guestOfficeTabs.has(id)):TABS;
+  if(!tabs.some(([id])=>id===pcTab))pcTab='order';
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -984,9 +1001,9 @@ function renderOffice() {
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
   const key = pcTab + (sub[pcTab] || '') + (pcTab === 'order' && sub.order === 'keep' ? sub.workshop : '');
   $('panel').classList.toggle('pcResearch', pcTab === 'research');
-  const title = TABS.find(([id]) => id === pcTab)[1];
+  const title = tabs.find(([id]) => id === pcTab)[1];
   const top = `<header class="pcHead"><div class="pcIdentity"><small>The Potato Game · Potatozon.com</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
-    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+    `<div class="tabs top">${tabs.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
   let el = $('pBody').querySelector('.pcBody');
   if (!el) {
@@ -1006,6 +1023,8 @@ function renderOffice() {
     && ['rsstep', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
   else set(el, body);
+  lockUnavailableGuestOfficeButtons(el);
+  if(session.coopRole)session.coopOfficeVersion=officeVersion(G);
   if (workshopFocus && !focused.isConnected) el.querySelector('.pcEquipment [aria-pressed="true"]')?.focus({ preventScroll: true });
   if (keepVarFocus && !focused.isConnected) el.querySelector(`[data-a="var"][data-t="${t}"]`)?.focus({ preventScroll: true });
   const nextTree = el.querySelector('.rsViewport'), nextStrip = el.querySelector('.rsGroups');
@@ -1113,6 +1132,12 @@ export function initUI() {
     const s = session.panel;
     if (!b || !s) return;
     const a = b.dataset.a, v = +b.dataset.v;
+    if(session.coopRole==='guest'&&s==='office'&&(!guestOfficeButtons.has(a)||b.disabled))return;
+    if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
+        !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
+      toast('The factory account or deliveries changed. Review the current office screen and try again.');
+      sig='';renderPanel();return;
+    }
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
     if(a==='delGridBelt')act('removeGridBelt',{id:v});
     if(a==='delGridArm')act('removeGridArm',{id:v});

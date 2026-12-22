@@ -1,0 +1,58 @@
+// Endast handlingar som redan fungerar från värdens kontorsdator i multiplayer.
+import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, OFFICE, PARTS, PLACE, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+
+const owns=(book,id)=>typeof id==='string' && Object.hasOwn(book,id);
+const index=(n,length,start=0)=>Number.isInteger(n) && n>=start && n<length;
+const station=k=>index(k,6) ? {k} : null;
+const line0=(a,x)=>a.line===0 ? {line:0,...x} : null;
+const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
+const plain=['buyField','newsSub','startShedDeed'];
+const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
+export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
+  'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
+  'plan','recipe','crateMode','buySeeds','fieldVar']);
+
+// En kort version av den gemensamma orderbild gästen klickade på.
+// Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
+export const officeVersion=g=>[
+  Math.round(g.money*100),g.orders.length,g.orders.filter(o=>o.arrived).length,
+  g.research?.active?.id||'',g.shedDeed?.remaining??null,
+  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v]),
+];
+export const validOfficeVersion=(actual,expected)=>Array.isArray(actual) &&
+  actual.length===expected.length && expected.every((v,i)=>actual[i]===v);
+
+// Samma riktning mot datorn som det ordinarie spelkontrollen.
+export function officeReach(p){
+  if(!p||Math.hypot(p.x-OFFICE.x,p.z-OFFICE.z)>2.35)return false;
+  if(!PLACE.shopDivider)return true;
+  const dx=OFFICE.x-p.x,dz=OFFICE.z+1.4-p.z;
+  return -Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz>Math.hypot(dx,dz)*.55;
+}
+export function officeArgs(type,a={}){
+  if(!a||!coopOfficeActions.has(type))return null;
+  switch(type){
+    case 'buyPotatoes': return index(a.i,POTATO_PACKS.length)&&owns(VARIETIES,a.variety)?{i:a.i,variety:a.variety}:null;
+    case 'buyCarry': return index(a.lv,CARRY.length,1)?{lv:a.lv}:null;
+    case 'buyPack': return index(a.lv,BACKPACKS.length,1)?{lv:a.lv}:null;
+    case 'buyFloor': return index(a.lv,FLOORING.length,1)?{lv:a.lv}:null;
+    case 'buySupply':
+      if(a.item==='oil'||a.item==='filter')return {item:a.item,f:0};
+      return a.item==='spice'&&index(a.f,FLAVORS.length)&&!FLAVORS[a.f].none?{item:a.item,f:a.f}:null;
+    case 'buyPart': return owns(PARTS,a.part)?{part:a.part}:null;
+    case 'buySurf': return station(a.k)&&['in','out'].includes(a.side)?{k:a.k,side:a.side}:null;
+    case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a.k);
+    case 'startResearch': return key(a.id)?{id:a.id}:null;
+    case 'payShedDeed':
+      return a.full===true?{full:true}:SHED_DEED.payments.includes(a.amount)?{amount:a.amount,full:false}:null;
+    case 'crateMode': return ['shop','pack'].includes(a.mode)?line0(a,{mode:a.mode}):null;
+    case 'recipe': return key(a.id)?line0(a,{id:a.id}):null;
+    case 'plan': {
+      const v=a.k==='flavor'&&typeof a.v==='string'&&/^\d{1,2}$/.test(a.v)?+a.v:a.v;
+      if(a.k==='flavor'? !index(v,FLAVORS.length):!(owns(plans,a.k)&&owns(plans[a.k],v)))return null;
+      return line0(a,{k:a.k,v});
+    }
+    case 'buySeeds': case 'fieldVar': return owns(VARIETIES,a.v)?{v:a.v}:null;
+    default: return {};
+  }
+}

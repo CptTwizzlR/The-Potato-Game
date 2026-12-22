@@ -1,0 +1,870 @@
+diff --git a/src/coop-office.js b/src/coop-office.js
+deleted file mode 100644
+--- a/src/coop-office.js
++++ /dev/null
+@@ -1,58 +0,0 @@
+-// Endast handlingar som redan fungerar från värdens kontorsdator i multiplayer.
+-import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, OFFICE, PARTS, PLACE, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+-
+-const owns=(book,id)=>typeof id==='string' && Object.hasOwn(book,id);
+-const index=(n,length,start=0)=>Number.isInteger(n) && n>=start && n<length;
+-const station=k=>index(k,6) ? {k} : null;
+-const line0=(a,x)=>a.line===0 ? {line:0,...x} : null;
+-const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
+-const plain=['buyField','newsSub','startShedDeed'];
+-const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
+-export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
+-  'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
+-  'plan','recipe','crateMode','buySeeds','fieldVar']);
+-
+-// En kort version av den gemensamma orderbild gästen klickade på.
+-// Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
+-export const officeVersion=g=>[
+-  Math.round(g.money*100),g.orders.length,g.orders.filter(o=>o.arrived).length,
+-  g.research?.active?.id||'',g.shedDeed?.remaining??null,
+-  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v]),
+-];
+-export const validOfficeVersion=(actual,expected)=>Array.isArray(actual) &&
+-  actual.length===expected.length && expected.every((v,i)=>actual[i]===v);
+-
+-// Samma riktning mot datorn som det ordinarie spelkontrollen.
+-export function officeReach(p){
+-  if(!p||Math.hypot(p.x-OFFICE.x,p.z-OFFICE.z)>2.35)return false;
+-  if(!PLACE.shopDivider)return true;
+-  const dx=OFFICE.x-p.x,dz=OFFICE.z+1.4-p.z;
+-  return -Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz>Math.hypot(dx,dz)*.55;
+-}
+-export function officeArgs(type,a={}){
+-  if(!a||!coopOfficeActions.has(type))return null;
+-  switch(type){
+-    case 'buyPotatoes': return index(a.i,POTATO_PACKS.length)&&owns(VARIETIES,a.variety)?{i:a.i,variety:a.variety}:null;
+-    case 'buyCarry': return index(a.lv,CARRY.length,1)?{lv:a.lv}:null;
+-    case 'buyPack': return index(a.lv,BACKPACKS.length,1)?{lv:a.lv}:null;
+-    case 'buyFloor': return index(a.lv,FLOORING.length,1)?{lv:a.lv}:null;
+-    case 'buySupply':
+-      if(a.item==='oil'||a.item==='filter')return {item:a.item,f:0};
+-      return a.item==='spice'&&index(a.f,FLAVORS.length)&&!FLAVORS[a.f].none?{item:a.item,f:a.f}:null;
+-    case 'buyPart': return owns(PARTS,a.part)?{part:a.part}:null;
+-    case 'buySurf': return station(a.k)&&['in','out'].includes(a.side)?{k:a.k,side:a.side}:null;
+-    case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a.k);
+-    case 'startResearch': return key(a.id)?{id:a.id}:null;
+-    case 'payShedDeed':
+-      return a.full===true?{full:true}:SHED_DEED.payments.includes(a.amount)?{amount:a.amount,full:false}:null;
+-    case 'crateMode': return ['shop','pack'].includes(a.mode)?line0(a,{mode:a.mode}):null;
+-    case 'recipe': return key(a.id)?line0(a,{id:a.id}):null;
+-    case 'plan': {
+-      const v=a.k==='flavor'&&typeof a.v==='string'&&/^\d{1,2}$/.test(a.v)?+a.v:a.v;
+-      if(a.k==='flavor'? !index(v,FLAVORS.length):!(owns(plans,a.k)&&owns(plans[a.k],v)))return null;
+-      return line0(a,{k:a.k,v});
+-    }
+-    case 'buySeeds': case 'fieldVar': return owns(VARIETIES,a.v)?{v:a.v}:null;
+-    default: return {};
+-  }
+-}
+--- a/src/coop.js
++++ b/src/coop.js
+@@ -15,17 +15,13 @@
+ import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
+ import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
+ import { collide } from './collision.js';
+-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill } from './logic.js';
++import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling } from './logic.js';
+ import { toast } from './ui.js';
+-import { rackTargets, jarSpots, updateSpiceRacks } from './storeroom.js';
+-import { aimedSeasoning, seasonControls } from './seasonfx.js';
+-import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion } from './coop-office.js';
+-import { partOpen, researchById } from './skills.js';
+ 
+ const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+ const fixtureMoves=new Set(['moveStation','moveStorage']);
+ const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
+-const guestHeld = new Set(['work', 'service']);
++const guestHeld = new Set(['work']);
+ const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+ const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
+   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
+@@ -33,8 +29,7 @@
+ const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor']);
+ const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
+ const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
+-const SPICE_HELD_MS = 510;
+-const parts = new Set(['in', 'out', 'queue', 'work', 'cutter', 'spiceDial', 'spiceFill', 'drain', 'rack', 'cooker', 'shaker', 'load', 'lid', 'stock', 'carton', 'storeReturn', 'overflow']);
++const parts = new Set(['in', 'out', 'queue', 'work', 'cutter', 'spiceDial', 'drain', 'rack', 'cooker', 'shaker', 'load', 'lid', 'stock', 'carton', 'storeReturn', 'overflow']);
+ function partOf(x) { return parts.has(x) ? x : null; }
+ 
+ let lobbyMenu, pauseControls, inviteHref, roomCodeHandle, codeExpiry, codeOpening=false;
+@@ -69,7 +64,7 @@
+   return begun && connected && peer && !left && !peerPaused && !document.hidden && receiving()
+     && performance.now() - snapshotAt < STALE_MS;
+ }
+-let hostPoseDuringGuest=null, fixtureSend=Promise.resolve(), officeSend=Promise.resolve(), officeRemote=null;
++let hostPoseDuringGuest=null, fixtureSend=Promise.resolve();
+ let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null;
+ let ghostPos, ghostCarry=null;
+ const blankVisual = () => ({ghost:null, pos:null, carry:null, phase:0, arms:null, legs:null, item:null, sig:''});
+@@ -224,7 +219,6 @@
+ }
+ function pose() { return { x: P.x, z: P.z, yaw: P.yaw, jy: P.jy }; }
+ function stationRef(s, line) {
+-  if (s?.spiceRack) return 'spice-' + s.k;
+   if (s?.store) return 'store-' + s.k;
+   if (s?.pack || line === lines[0]) return 'pack';
+   if (s?.bagShelf) return 'shelf';
+@@ -234,12 +228,10 @@
+   if (Number.isInteger(ref)) return lines[0].st[ref];
+   if (ref === 'pack') return lines[0].pack;
+   if (ref === 'shelf') return lines[0].bagShelf;
+-  if (typeof ref === 'string' && /^spice-[0-9]{1,3}$/.test(ref)) return rackTargets().find(r => r.k === Number(ref.slice(6)));
+   if (typeof ref === 'string' && /^store-[0-9]{1,3}$/.test(ref)) return fixtureTarget(ref);
+ }
+ function canReach(p, s) {
+   if (!s) return false;
+-  if (s.spiceRack) return Math.hypot(Math.max(0, Math.abs(p.x-s.x)-s.w/2),p.z-s.sz) < 1.2;
+   if (s.store) return !!storageAimScore(s,p,-Math.sin(p.yaw),-Math.cos(p.yaw));
+   // Definierade siktpunkter används i klienten; värden avvisar handlingar från andra sidan rummet.
+   return closeTo(p, s, 2.45) || Math.hypot(p.x - s.x, p.z - s.z) < 2.45;
+@@ -251,8 +243,6 @@
+     const ref=type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
+     return {type,ref,position:a.position,reset:a.reset===true};
+   }
+-  if (type === 'service') return {type, ref:stationRef(a.s), part:'spiceFill', tub:a.refillTub};
+-  if (type === 'q' && a.look?.jar) return {type,ref:null,jar:{slot:a.look.i,flavor:a.look.f}};
+   return { type, ref: stationRef(a.s, a.line), part: partOf(a.slicePart ?? session.sliceAim),
+     look: a.look ? coopItemId(a.look) : null, d: (a.step ?? a.d) === -1 ? -1 : 1 };
+ }
+@@ -318,39 +308,7 @@
+   ];
+   return [...visuals.values()].map(v=>v.pos).filter(Boolean);
+ }
+-function validShakerHold(s, a, p) {
+-  if (!s?.d || !aimedSeasoning(s) || a.part !== 'spiceFill' || !Number.isInteger(a.tub) || a.tub !== s.data.sel ||
+-      s === session.heldStation || !canReach(p,s)) return false;
+-  const [x,,z] = seasonControls(s)[0].xyz;
+-  const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+-  return d <= 2.45 && (-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz) >= d*.3;
+-}
+-function guestOfficeAction(g,a,p){
+-  const type=a.type, args=officeArgs(type,a.args);
+-  if(!args||!officeReach(p))return fixtureNotice(g,'Use the office computer to do that.');
+-  if(!validOfficeVersion(a.basis,officeVersion(G))){
+-    fixtureNotice(g,'The factory account or deliveries changed. Review the current office screen and try again.');
+-    return;
+-  }
+-  if(type==='startResearch' && researchById(args.id)?.experimental)return;
+-  if(type==='buyPotatoes' && !partOpen('variety',args.variety))return;
+-  if(type==='buySupply' && args.item==='spice' && !partOpen('flavor',args.f))return;
+-  if((type==='buySeeds'||type==='fieldVar') && !partOpen('variety',args.v))return;
+-  if(args.k!==undefined && ['buySurf','buyStarterTool','buyTool','fixTool'].includes(type)){
+-    args.s=lines[0].st[args.k];
+-    if(!args.s)return;
+-    delete args.k;
+-  }
+-  const prev=session.panel;
+-  try{
+-    session.panel='office'; officeRemote=type;
+-    asGuest(g,p,()=>act(type,type==='pickParcels'?{...args,regularOnly:true}:args));
+-  }finally{officeRemote=null;session.panel=prev;}
+-  checkpoint();
+-  if(performance.now()-sendAt>=240)snapshot();
+-}
+-function guestAction(g, a, p, dt, now, office=false) {
+-  if(office)return guestOfficeAction(g,a,p);
++function guestAction(g, a, p, dt, now) {
+   const type=a.type;
+   if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
+   if(type==='unlockNode'){
+@@ -368,22 +326,13 @@
+   }
+   const s = resolve(a.ref);
+   if (a.ref !== null && (!canReach(p, s)||s===session.heldStation)) return;
+-  if (s?.spiceRack && type !== 'q') return;
+   if (type === 'q') {
+-    if (a.jar != null) {
+-      if (!Number.isSafeInteger(a.jar.slot) || !Number.isSafeInteger(a.jar.flavor)) return;
+-      updateSpiceRacks();
+-      const look = jarSpots().find(j => j.i === a.jar.slot && j.f === a.jar.flavor);
+-      if (!look || spiceOf(look.f) <= 0 ||
+-          Math.hypot(p.x-look.g.position.x,p.z-look.g.position.z) > 2.2) return;
+-      asGuest(g,p,()=>act('q',{look})); return;
+-    }
+     // Samma potatis kan ha tagits av värden i ramen innan. Aldrig fall tillbaka till ett annat föremål.
+     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
+     if (a.look != null && (!look || Math.hypot(p.x - look.g.position.x, p.z - look.g.position.z) > 2.6)) return;
+     asGuest(g,p, () => act('q', { s, slicePart: partOf(a.part), look }));
+   } else if (type === 'work' && s && !s.store && !s.pack && !s.bagShelf && (!aimedBench(s) || aimedWork(partOf(a.part)))) {
+-    if (hostClaim !== s && !s.svcPid) asGuest(g,p, () => act('work', { s, dt }));
++    if (hostClaim !== s) asGuest(g,p, () => act('work', { s, dt }));
+   } else if ((type === 'peelWorkStart' || type === 'peelTechnique') &&
+       aimedPeeling(s) && a.part === 'work' && hostClaim !== s) {
+     asGuest(g,p, () => act(type, { s, step: a.d === -1 ? -1 : 1 }));
+@@ -391,11 +340,7 @@
+     asGuest(g,p, () => act('crank', { s, now: now / 1000 }));
+   } else if (type === 'sliceRefine' && s?.k === 2 && a.part === 'out' && hostClaim !== s) {
+     asGuest(g,p, () => act('sliceRefine', { s, slicePart: 'out' }));
+-  } else if (type === 'service' && validShakerHold(s,a,p)) {
+-    asGuest(g,p, () => act('service',{s,dt,refillTub:a.tub}));
+-  } else if (type === 'step' && s === lines[0].st[4]) {
+-    // Keep an in-progress pour on the selected compartment.
+-    if (s.svcPid) return;
++  } else if (type === 'step' && s?.k === 4) {
+     asGuest(g,p, () => act('step', { s, d: a.d === -1 ? -1 : 1 }));
+   } else if (type === 'packStep' && s?.pack) {
+     asGuest(g,p, () => act('packStep', { line: s.line }));
+@@ -406,13 +351,9 @@
+   if (!begun) return false;
+   if (type === 'coopSync') return coopRole === 'guest';
+   if (document.hidden || !connected || closing) return false;
+-  if (remoteAct) return actorActions.has(type)||fixtureMoves.has(type)||officeRemote===type;
++  if (remoteAct) return actorActions.has(type)||fixtureMoves.has(type);
+   if (coopRole === 'host') {
+-    if (type === 'work' || type === 'service') {
+-      if (a.s?.svcPid && a.s.svcPid !== session.pid) return false;
+-      hostClaim = a.s;
+-    }
+-    if (type === 'step' && a.s?.svcPid) return false;
++    if (type === 'work') hostClaim = a.s;
+     if(fixtureMoves.has(type)){if(session.factoryEdit==='furniture')return true;return false;}
+     if (actorActions.has(type) || hostWorld.has(type)) return true;
+     if (starterCoopActions.has(type)) return true;
+@@ -420,14 +361,6 @@
+     return false;
+   }
+   if (!guestActive()) return false;
+-  if(coopOfficeActions.has(type)){
+-    const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
+-    const args=officeArgs(type,{...a,k:a.s?.line===lines[0]?a.s.k:undefined});
+-    if(!atOffice||!officeReach(P)||!args)return false;
+-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:type==='pickParcels'?officeVersion(G):session.coopOfficeVersion}};
+-    officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
+-    return true;
+-  }
+   if(fixtureAction(type)){
+     if(session.factoryEdit!=='furniture')return false;
+     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
+@@ -435,10 +368,9 @@
+     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+     return true;
+   }
+-  if (guestHeld.has(type)) {
+-    if (type === 'service' && (!aimedSeasoning(a.s) || a.refillTub == null || session.sliceAim !== 'spiceFill')) return false;
+-    wantsWork = toWire(type, a);
+-  } else if (guestPress.has(type)) {
++  if (guestHeld.has(type)) wantsWork = toWire(type, a);
++  else if (guestPress.has(type)) {
++    if (a.look?.jar || a.s?.spiceRack) { toast('The host handles spice refills in Multiplayer.'); return false; }
+     send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: toWire(type, a) }).catch(()=>{});
+   }
+   return false;
+@@ -449,7 +381,7 @@
+     if(verified)receive(verified.m,verified.fingerprint);
+   }catch{/* malformed broadcast; ignore */}
+ }
+-const freshRx=()=>({pose:0,input:0,fixture:0,office:0,heartbeat:0,leave:0});
++const freshRx=()=>({pose:0,input:0,fixture:0,heartbeat:0,leave:0});
+ function acceptGuest(m,fp,now){
+   let g=guests.get(fp);
+   if(g && occupied(g) && g.id!==m.from){
+@@ -511,13 +443,11 @@
+     if(g.paused){g.edge.length=0;g.posing=null;}
+     setHealth();return;
+   }
+-  if(document.hidden||g.paused||m.h!==epoch||!['pose','input','fixture','office'].includes(m.kind)||n<=g.rx[m.kind])return;
++  if(document.hidden||g.paused||m.h!==epoch||!['pose','input','fixture'].includes(m.kind)||n<=g.rx[m.kind])return;
+   const p=safePose(m.p);if(!p)return;
+   g.rx[m.kind]=n;g.seenAt=now;
+   if(m.kind==='pose'){
+     g.pos=p;g.posing={p,a:guestHeld.has(m.a?.type)?m.a:null,at:now};
+-  }else if(m.kind==='office'){
+-    if(coopOfficeActions.has(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,office:true});
+   }else if(m.kind==='fixture'){
+     if(fixtureAction(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,fixture:true});
+   }else if(guestPress.has(m.a?.type)&&now-g.lastInputAt>30&&g.edge.length<8){
+@@ -597,19 +527,12 @@
+   if(coopRole==='host'){
+     const online=activeGuests(), present=new Set();
+     const stationClaims=new Map(hostClaim ? [[hostClaim,'p1']] : []);
+-    const liveShaker = (g,s) => g && !g.paused && G.players[g.pid]?.jar?.n > 0 && g.posing?.a?.type === 'service' &&
+-      now-g.posing.at<SPICE_HELD_MS && resolve(g.posing.a.ref)===s && validShakerHold(s,g.posing.a,g.posing.p);
+-    for(const s of lines[0].st) if(s.svcPid && s.svcPid !== 'p1' &&
+-        (!coopCanSimulate() || !liveShaker(online.find(g=>g.pid===s.svcPid),s))) stopShakerRefill(s,s.svcPid);
+     if(begun&&coopCanSimulate())for(const g of online){
+       if(g.paused)continue;
+-      for(const {p,a,at,fixture,office} of g.edge.splice(0))if(now-at<(fixture||office?2200:QUEUED_MS))guestAction(g,a,p,dt,now,office);
++      for(const {p,a,at,fixture} of g.edge.splice(0))if(now-at<(fixture?2200:QUEUED_MS))guestAction(g,a,p,dt,now);
+       if(g.posing?.a && now-g.posing.at<HELD_MS){
+-        const a=g.posing.a, s=resolve(a.ref), claim=stationClaims.get(s);
+-        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) &&
+-            (a.type !== 'service' || liveShaker(g,s))){
+-          stationClaims.set(s,g.pid);guestAction(g,a,g.posing.p,dt,now);
+-        }
++        const s=resolve(g.posing.a.ref), claim=stationClaims.get(s);
++        if(s && !claim && canReach(g.posing.p,s)){stationClaims.set(s,g.pid);guestAction(g,g.posing.a,g.posing.p,dt,now);}
+       }
+     }
+     for(const g of online){
+--- a/src/customerfx.js
++++ b/src/customerfx.js
+@@ -12,7 +12,7 @@
+ ];
+ const SKIN=[0xe9b58e,0xd19a73,0xbd845d,0x966142,0x754b36];
+ const HAIR=[0x302319,0x50372b,0x8f5636,0xc3a26c,0x827a6d,0x241e1b];
+-const randomIndex=a=>Math.floor(Math.random()*a.length);
++const pick=a=>a[Math.floor(Math.random()*a.length)];
+ let next=Math.floor(Math.random()*LOOKS.length);
+ const mats=new Map(), forms=new Map();
+ 
+@@ -104,20 +104,8 @@
+   softBox(g,.406,.042,.28,.011,l.trim,0,.898,0);
+ }
+ 
+-export function validCustomerAppearance(a) {
+-  return Array.isArray(a) && a.length===4
+-    && Number.isInteger(a[0]) && a[0]>=0 && a[0]<LOOKS.length
+-    && Number.isInteger(a[1]) && a[1]>=0 && a[1]<SKIN.length
+-    && Number.isInteger(a[2]) && a[2]>=0 && a[2]<HAIR.length
+-    && Number.isFinite(a[3]) && a[3]>.85 && a[3]<1.17;
+-}
+-export function buildCustomer(appearance) {
+-  if(!validCustomerAppearance(appearance)){
+-    const index=next++%LOOKS.length;
+-    appearance=[index,randomIndex(SKIN),randomIndex(HAIR),LOOKS[index].h*(.981+Math.random()*.038)];
+-  }
+-  const [dress, skinIndex, hairIndex, size]=appearance;
+-  const look=LOOKS[dress],skin=SKIN[skinIndex],hair=HAIR[hairIndex];
++export function buildCustomer() {
++  const look=LOOKS[next++%LOOKS.length], skin=pick(SKIN), hair=pick(HAIR);
+   const g=new THREE.Group(), rig=new THREE.Group();g.add(rig);
+   g.name='Shop customer: '+look.id;rig.scale.x=look.w;
+   softBox(rig,.43,.58,.278,.047,look.top,0,1.14,0,true);
+@@ -157,6 +145,7 @@
+     return g;
+   });
+   const head=makeHead(rig,look,skin,hair);
++  const size=look.h*(.981+Math.random()*.038);
+   g.scale.setScalar(size);
+-  return {g,legs,arms,head,s:size,appearance};
++  return {g,legs,arms,head,s:size};
+ }
+--- a/src/customers.js
++++ b/src/customers.js
+@@ -1,16 +1,13 @@
+ // Kunder kommer in vid butiken, plockar påsar ur chipshyllan och betalar vid disken.
+ // Bättre kvalitet ger tätare kunder (walkinGap), och nattetid kommer färre (walkinRush). Kön är bara körtid (line.cust), inte sparad;
+ // köp och betalning går via act('walkinTake'/'walkinReturn') och kassan (act('work')) så att spelstatusen bara ändras i logic.js.
+-import { Group } from 'three';
+ import { scene } from './engine.js';
+-import { buildCustomer, validCustomerAppearance } from './customerfx.js';
++import { buildCustomer } from './customerfx.js';
+ import { G, session } from './state.js';
+ import { CRATE_X, PLACE, WALKIN, SHOP } from './config.js';
+ import { shopPoint, shopYaw } from './shop-space.js';
+ import { act, walkinGap, walkinOpen, walkinCanBuy, walkinRush } from './logic.js';
+-import { updateRegister, showSale } from './shop.js';
+-import { setStage } from './items.js';
+-import { recipeById } from './recipes.js';
++import { updateRegister } from './shop.js';
+ import { toast } from './ui.js';
+ 
+ // Platser i förhållande till (CRATE_X, linjens z). Otto 2026-12-16: kunden går först till chipshyllan och plockar
+@@ -48,8 +45,6 @@
+   return !c.path.length;
+ }
+ 
+-const visualEpoch=Date.now().toString(36);
+-let nextCustomerId=0;
+ function spawn(line) {
+   const sp = streetEntry(line) ? entrance(line) : spotsOf(line).at(-1);
+   if (PLACE.salesWall && state(line).list.some(c => Math.hypot(c.x - sp.x, c.z - sp.z) < 0.98)) return;
+@@ -58,7 +53,7 @@
+   if (!streetEntry(line)) f.g.scale.setScalar(0.01);
+   scene.add(f.g);
+   const want = WALKIN.want[0] + Math.floor(Math.random() * (WALKIN.want[1] - WALKIN.want[0] + 1));
+-  state(line).list.push({ ...f, id:visualEpoch+'-'+(++nextCustomerId), x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
++  state(line).list.push({ ...f, x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
+ }
+ 
+ // Gå mot (tx, tz). Ger true när kunden är framme.
+@@ -92,7 +87,7 @@
+ }
+ function leave(line, c, bought) {
+   if (!bought && c.bags.length) { act('walkinReturn', { line: line.i, bags: c.bags }); c.bags = []; } // ställer tillbaka påsarna
+-  if (line.payer === c) { line.payer = null; line.st[6].prog=0; }
++  if (line.payer === c) line.payer = null;
+   c.mode = 'out'; c.ready = false;
+   const end = entrance(line);
+   if (PLACE.salesWall) {
+@@ -166,7 +161,7 @@
+       else if (walk(c, sp.x, sp.z + (PLACE.salesWall ? 0.30 : 0), dt)) {
+         face(c, Math.PI + shopYaw(), dt);
+         if (!c.ready) {
+-          c.ready = true; line.payer = c; line.st[6].prog=0;
++          c.ready = true; line.payer = c;
+           if (session.target !== line.st[6]) toast(`A customer is waiting at the register with ${c.bags.length} bag${c.bags.length > 1 ? 's' : ''}`);
+         }
+         c.pw += dt;
+@@ -190,97 +185,4 @@
+ }
+ 
+ // För prompten vid säljdisken.
+-export const customersWaiting = (line) => (line.cust?.list || [...(line.customerReplicas?.values() || [])]).filter(c=>c.mode!=='out').length;
+-
+-// Replikera enbart utseende och kassan. Gästens kopior äger inga varor och kan inte sälja.
+-const rounded = n => Math.round(n*1000)/1000;
+-const joints = c => [c.legs[0],c.legs[1],c.arms[0],c.arms[1],c.arms[0].hand,c.arms[1].hand,c.head];
+-export function snapshotShopCustomers(line, quote) {
+-  return {
+-    list:(line.cust?.list || []).map(c=>({
+-      id:c.id, look:c.appearance, mode:c.mode,
+-      pose:[...c.g.position.toArray(),c.g.rotation.y,c.g.scale.x,...joints(c).map(j=>j.rotation.x)].map(rounded),
+-      bags:c.bags.map(({c:b})=>{
+-        const rid=typeof b.rid==='string'?b.rid:'classic';
+-        return [rid,Number.isInteger(b.fl)?b.fl:(recipeById(rid)?.flavor ?? 0)];
+-      }),
+-    })),
+-    register: {
+-      progress:line.payer?.ready&&!line.payer?.paid ? rounded(line.st[6].prog||0) : 0,
+-      time:Math.min(3,rounded(line.reg?.t ?? 3)),
+-      amount:line.reg?.saleValue ?? null, sale:line.reg?.saleId || 0, quote,
+-    },
+-  };
+-}
+-
+-const modes = new Set(['in','pick','pay','out']);
+-const validVisual = a => typeof a?.id==='string' && /^[a-z0-9]{1,14}-[0-9]{1,12}$/.test(a.id)
+-  && validCustomerAppearance(a.look) && modes.has(a.mode) && Array.isArray(a.pose) && a.pose.length===12
+-  && a.pose.every(v=>Number.isFinite(v)&&Math.abs(v)<1000) && a.pose[4]>0 && a.pose[4]<1.2
+-  && Array.isArray(a.bags) && a.bags.length<=WALKIN.want[1] && a.bags.every(b=>Array.isArray(b)&&b.length===2
+-    && typeof b[0]==='string'&&b[0].length<=120&&Number.isInteger(b[1])&&b[1]>=0&&b[1]<64);
+-const visualLimit=WALKIN.queue+12;
+-function updateReplicaPose(c,k) {
+-  const [x,y,z,yaw,scale,...limbs]=c.target;
+-  const {g}=c;
+-  g.position.set(g.position.x+(x-g.position.x)*k,g.position.y+(y-g.position.y)*k,g.position.z+(z-g.position.z)*k);
+-  const a=yaw-g.rotation.y;g.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*k;
+-  g.scale.setScalar(g.scale.x+(scale-g.scale.x)*k);
+-  c.joints.forEach((j,i)=>{j.rotation.x+=(limbs[i]-j.rotation.x)*k;});
+-}
+-function replicaBags(c, records) {
+-  const signature=JSON.stringify(records);
+-  if(signature===c.bagSig)return;
+-  c.bagSig=signature;
+-  for (const {m} of c.bags) m.parent?.remove(m);
+-  c.bags=[];
+-  for(const [rid,flavor] of records) {
+-    const it={g:new Group(),r:recipeById(rid),fl:flavor};
+-    setStage(it,5);c.bags.push({m:it.g}); hold(c,it.g);
+-  }
+-}
+-export function applyShopCustomerSnapshot(line, packet) {
+-  const replicas=line.customerReplicas ||= new Map();
+-  const ids=new Set();
+-  for(const a of Array.isArray(packet?.list) ? packet.list.slice(0,visualLimit) : []) {
+-    if(!validVisual(a)||ids.has(a.id))continue;
+-    ids.add(a.id);
+-    let c=replicas.get(a.id);
+-    const look=JSON.stringify(a.look);
+-    if(c&&c.look!==look) {scene.remove(c.g);replicas.delete(a.id);c=null;}
+-    if(!c) {
+-      c={...buildCustomer(a.look),look,bags:[],target:a.pose};
+-      c.joints=joints(c);
+-      c.g.userData.customerId=a.id;
+-      replicas.set(a.id,c);scene.add(c.g);updateReplicaPose(c,1);
+-    }
+-    c.target=a.pose;c.mode=a.mode;
+-    replicaBags(c,a.bags);
+-  }
+-  for(const [id,c] of replicas)if(!ids.has(id)){scene.remove(c.g);replicas.delete(id);}
+-  const r=packet?.register;
+-  if(line.payer&&Number.isSafeInteger(r?.quote)&&r.quote>=0)line.payer.coopQuote=r.quote;
+-  const progress=Number.isFinite(r?.progress) ? Math.min(1,Math.max(0,r.progress)) : 0;
+-  line.customerRegisterProgress=progress;
+-  if (!progress) line.st[6].prog=0;
+-  if (line.reg&&Number.isFinite(r?.time)&&r.time>=0&&r.time<=3) {
+-    const newSale=Number.isSafeInteger(r.sale)&&r.sale>=0&&r.sale!==line.reg.saleId;
+-    if (newSale) line.reg.saleId=r.sale;
+-    if(newSale||r.time<line.reg.t)line.reg.t=r.time;
+-    line.customerRegisterTime=r.time;
+-    if(Number.isFinite(r.amount)&&r.amount>=0&&(newSale||r.amount!==line.reg.saleValue)){
+-      line.reg.saleValue=r.amount;showSale(line,r.amount);
+-    }
+-  }
+-}
+-export function renderShopCustomerReplicas(line,dt) {
+-  const ease=1-Math.exp(-dt*17);
+-  for(const c of line.customerReplicas?.values()||[])updateReplicaPose(c,ease);
+-  const target=line.customerRegisterProgress||0,s=line.st[6];
+-  if(s)s.prog=target?Math.min(target,s.prog+(target-s.prog)*ease):0;
+-  if(line.reg&&Number.isFinite(line.customerRegisterTime)) {
+-    // Kom bara ikapp värdens senaste bild; animera inte vidare om värdens klocka stannar.
+-    const delta=Math.max(0,line.customerRegisterTime-line.reg.t);
+-    updateRegister(line,Math.min(delta,dt*2));
+-  }
+-}
++export const customersWaiting = (line) => (line.cust ? line.cust.list.filter((c) => c.mode !== 'out').length : 0);
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -14,14 +14,14 @@
+ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
+ import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
+ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
+-import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
++import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
+ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { buildFarm, plots } from './farm.js';
+ import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
+ import { buildStorage, storeTargets, applyStoragePositions, storageMoveCheck, defaultStoragePosition, serialiseStoragePosition, storageName } from './storage.js';
+-import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken, spiceRackLayout, applySpiceRackLayout } from './storeroom.js';
++import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken } from './storeroom.js';
+ import { showSale } from './shop.js';
+ import { shopPoint, shopYaw } from './shop-space.js';
+ import { stockShape } from './potato.js';
+@@ -227,21 +227,13 @@
+   }
+   return null;
+ }
+-export function stopShakerRefill(s, pid = session.pid) {
+-  if (!s || (s.svcPid && s.svcPid !== pid)) return;
+-  s.svc = 0; s.svcTub = null; s.svcFlavor = null; s.svcPid = null;
+-}
+ function service(s, dt, tubIndex = null) {
+-  const personal = tubIndex !== null && aimedSeasoning(s);
+-  // A different player never inherits someone else's partly poured jar.
+-  if (personal && s.svcPid && s.svcPid !== session.pid) return;
+-  if (personal && tubIndex !== s.data.sel) { stopShakerRefill(s); return; }
+   const kind = serviceKind(s, tubIndex);
+-  if (!kind) { stopShakerRefill(s); return; }
++  if (!kind) { s.svc = 0; s.svcTub = null; s.svcFlavor = null; return; }
+   if (kind === 'refill') {
+     const f = jarOf().f, i = refillTubIndex(s, f);
+     if (s.svcTub !== i || s.svcFlavor !== f) s.svc = 0;
+-    s.svcTub = i; s.svcFlavor = f; if (personal) s.svcPid = session.pid;
++    s.svcTub = i; s.svcFlavor = f;
+   }
+   s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
+   P.stamp = P.stamp || 0.25;
+@@ -256,7 +248,6 @@
+     j.n -= n; h.n += n;
+     s.data.sel = i; // karet man fyllde blir det valda
+     if (j.n <= 0) me().jar = null;
+-    if (personal) stopShakerRefill(s);
+     const left = j.n > 0 ? ` ${j.n} servings left in the jar.` : ' The jar is empty.';
+     const vessel = aimedSeasoning(s) ? (seasonCompartments(s) > 1 ? `compartment ${i + 1}` : 'the shaker') : `tub ${i + 1}`;
+     toast(`Filled ${vessel} with ${FLAVORS[f].n} (${h.n}/${cap}).${left}${back ? ` The remaining ${FLAVORS[old].n} seasoning went back to the shelf.` : ''}`);
+@@ -1484,8 +1475,8 @@
+   applyOrders(due.filter((o) => !o.arrived));
+ }
+ // Paketen vid kontoret: Q tar dem och de hamnar i lagret eller används direkt.
+-function pickParcels(regularOnly=false) {
+-  const ps = parcels().filter(o=>!regularOnly || (o.kind!=='gridArm' && o.kind!=='gridBeltPack'));
++function pickParcels() {
++  const ps = parcels();
+   if (!ps.length) return;
+   const regular = ps.filter((o) => o.kind !== 'gridArm' && o.kind !== 'gridBeltPack');
+   const unpacked = new Set(regular);
+@@ -1924,14 +1915,11 @@
+   line.pile.forEach((g, k) => placeInCrate(line, g, k));
+ }
+ // Spelaren håller E vid kassaapparaten: kunden vid disken betalar för påsarna den har i händerna.
+-import { snapshotShopCustomers, applyShopCustomerSnapshot } from './customers.js';
+-
+ const payer = (line) => (line.payer && line.payer.ready && !line.payer.paid ? line.payer : null);
+ export const payerBags = (line) => { const c = payer(line); return c ? c.bags.length : 0; };
+ export function payerSum(line) {
+   const c = payer(line);
+   if (!c) return 0;
+-  if (session.coopRole==='guest' && Number.isSafeInteger(c.coopQuote) && c.coopQuote>=0) return c.coopQuote;
+   return salePrice(c.bags.reduce((a, { c: b }) => { const pr = PRODUCT_RECIPES[b.rid]; return a + b.p * WALKIN.pay * (pr ? PRODUCTS[pr.product].pay || 1 : 1) * marketMult(b.rid) * rawSellMult(recipeById(b.rid)); }, 0));
+ }
+ function ringUp(s, dt) {
+@@ -1952,11 +1940,7 @@
+   c.paid = true;
+   earn(pay); G.sold += n;
+   gainXp('sell', SKILL.xpHand);
+-  if (line.reg) {
+-    line.reg.t=0; line.reg.saleValue=pay;
+-    line.reg.saleId=(line.reg.saleId||0)+1;
+-    showSale(line,pay);
+-  } // kassalådan öppnas (shop.js)
++  if (line.reg) { line.reg.t = 0; showSale(line, pay); } // kassalådan öppnas (shop.js)
+   emit(...shopPoint(line, SHOP.counter.dx, 1.35, SHOP.counter.dz), pm.coin, 8, { s: 0.25, v: 1.2, vy: 3, g: 10, life: 0.8, size: 0.07 });
+   toast(prior < WHOLESALE.shopBags && G.shopBagsSold >= WHOLESALE.shopBags
+     ? 'New idea: Wholesale Orders! Start it on the office computer under Research → Selling.'
+@@ -2885,7 +2869,6 @@
+ const stationPose = (s) => ({
+   items: stationItems(s).map(poseItem), wt: s.wt || 0,
+   // Bara visuellt/läsbart på gästen. Spelreglerna körs av värden.
+-  ...(aimedSeasoning(s) && s.svc > 0 && s.svcPid ? { pour: [s.svc, s.svcFlavor, s.svcTub] } : {}),
+   ...(aimedPeeling(s) ? { peel: [
+     s.peelMask || 0, s.peelPatch || 0, s.peelPart || 0, s.peelGrip || 0,
+     s.peelTurn || 0, !!s.peelFine, !!s.peelAwait, !!s.peelRescue, !!s.rhy?.hit, s.cr || 0, s.crT,
+@@ -2912,19 +2895,16 @@
+   }
+ }
+ const COOP_SHARED = ['stock','storage','storagePositions','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+-  'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
++  'found','unlocked','varieties','field','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+ export function coopSnapshot() {
+   return {
+     shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
+-    spiceSlots: spiceRackLayout(),
+-    researchSummary: coopResearchSummary(),
+-    plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode,
++    plan: G.lines[0].plan, crateMode: G.lines[0].crateMode,
+     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
+     shelf: shelfOf(0), shelfAisle: lines[0].bagShelf.aisle,
+     data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
+     players: {p1: G.players.p1}, carry: { p1: session.carry.map(itemRec) },
+     floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
+-    shopCustomers: snapshotShopCustomers(lines[0],payerSum(lines[0])),
+   };
+ }
+ const coopSig = {};
+@@ -2945,16 +2925,12 @@
+   const line = lines[0];
+   const debt = G.shedDeed?.remaining, floor = floorLevel(G.flooring);
+   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
+-  if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester]:[false]))buildFarm();
+   if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
+-  applySpiceRackLayout(b.spiceSlots);
+   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+   if (floor !== G.flooring) updateMainFloor();
+   G.players = b.players;
+-  session.coopResearchSummary=b.researchSummary??null;
+   line.payer = Array.isArray(b.payer) ? { ready:true, paid:false, bags:b.payer.map(c=>({c})) } : null;
+   G.lines[0].plan = b.plan;
+-  if(typeof b.recipe==='string')G.lines[0].recipe=b.recipe;
+   G.lines[0].crateMode = b.crateMode;
+   b.data.forEach((v, k) => {
+     const s = line.st[k]; if (!s || !v) return;
+@@ -2993,12 +2969,8 @@
+   }
+   coopStationPoses = b.stationPoses;
+   b.line.st.forEach((o, k) => {
+-    const s = line.st[k]; if(k!==6)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
++    const s = line.st[k]; s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
+-    if (aimedSeasoning(s)) {
+-      const pour = b.stationPoses?.[k]?.pour;
+-      [s.svc, s.svcFlavor, s.svcTub] = Array.isArray(pour) ? pour : [0, null, null];
+-    }
+     const peel = b.stationPoses?.[k]?.peel;
+     if (aimedPeeling(s) && Array.isArray(peel)) {
+       [s.peelMask,s.peelPatch,s.peelPart,s.peelGrip,s.peelTurn,s.peelFine,s.peelAwait,s.peelRescue] = peel;
+@@ -3007,7 +2979,6 @@
+       s.cr = peel[9] || 0;
+     }
+   });
+-  applyShopCustomerSnapshot(line,b.shopCustomers);
+ }
+ export function act(type, a = {}) {
+   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
+@@ -3223,10 +3194,10 @@
+       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
+     }
+     case 'deliver': deliver(); break;
+-    case 'pickParcels': pickParcels(a.regularOnly===true); break;
++    case 'pickParcels': pickParcels(); break;
+     case 'repair': repairStep(s, a.dt); break;
+     case 'service': service(s, a.dt, a.refillTub ?? null); break;
+-    case 'stopShakerRefill': stopShakerRefill(s); break;
++    case 'stopShakerRefill': s.svc = 0; s.svcTub = null; s.svcFlavor = null; break;
+     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
+       const it = a.item, f = +a.f || 0;
+       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
+--- a/src/main.js
++++ b/src/main.js
+@@ -37,8 +37,6 @@
+ import { myClass, applyCoopStationVisuals } from './logic.js';
+ import { coopRole } from './coop-config.js';
+ import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
+-
+-import { renderShopCustomerReplicas } from './customers.js';
+ 
+ const $ = (id) => document.getElementById(id);
+ document.getElementById('c').appendChild(renderer.domElement);
+@@ -84,10 +82,8 @@
+     animateTools(s, dt); // handverktygen på bänkarna
+     if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
+     if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)
+-      const hand = aimedSeasoning(s), j = jarOf();
+-      const pourFlavor = hand ? (s.svc > 0 ? s.svcFlavor : null) : (j && now - (s.svcT || -1e9) < 150 ? j.f : null);
+-      updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pourFlavor == null ? null : s.svc || 0,
+-        pourFlavor ?? 0, pourFlavor == null ? 0 : (s.svcTub ?? pourTub(s, pourFlavor)), now, dt);
++      const j = jarOf(), pouring = j && (aimedSeasoning(s) ? s.svc > 0 : now - (s.svcT || -1e9) < 150);
++      updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pouring ? s.svc || 0 : null, pouring ? j.f : 0, pouring ? (s.svcTub ?? pourTub(s, j.f)) : 0, now, dt);
+     }
+     if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);
+     if (s.k === 3) updateFryBoard(s, isAuto(s), now); // friteringens whiteboard eller display (Otto 2026-12-16)
+@@ -101,7 +97,6 @@
+   }
+ 
+   applyCoopStationVisuals(dt);
+-  if (coopRole === 'guest') for (const l of lines) if(l) renderShopCustomerReplicas(l,dt);
+ 
+   if (emitT > 0.08) {
+     emitT = 0;
+--- a/src/skills.js
++++ b/src/skills.js
+@@ -12,7 +12,7 @@
+ export const mainLevelInfo = (p = me()) => playerProgress(p);
+ export const level = (sk, p) => levelInfo(sk, p).lvl;
+ // Högsta nivån bland alla spelare (Research väcks av företaget, vid co-op räcker det att någon kan).
+-export const bestLevel = (sk) => (session.coopRole==='guest' ? session.coopResearchSummary?.levels?.[sk] : undefined) ?? Math.max(0, ...Object.values(G.players).map((p) => level(sk, p)));
++export const bestLevel = (sk) => Math.max(0, ...Object.values(G.players).map((p) => level(sk, p)));
+ 
+ // ---------- Skills (personliga) ----------
+ export const nodeById = (id) => SKILL_NODES.find((n) => n.id === id);
+@@ -63,7 +63,7 @@
+   return null;
+ }
+ export function peelingResearchBlock(r) {
+-  if (r.peelSkills && !factorySkillGate(r,r.peelSkills)) return 'Learn both Quick Turn and Tip Control in Skills.';
++  if (r.peelSkills && !Object.values(G.players).some(p => r.peelSkills.every(id => hasNode(id, p)))) return 'Learn both Quick Turn and Tip Control in Skills.';
+   if (r.needsPeelingTool && !ownsPeelingTool()) return 'Install a Crank Peeler first.';
+   return null;
+ }
+@@ -79,14 +79,6 @@
+   twin_cutters: { row: 1, column: 2, hint: 'Two cutting channels in parallel.' },
+   fries: { row: 0, column: 3, hint: 'Something new for the freezer.' },
+ };
+-const factorySkillGate=(r,need)=>session.coopRole==='guest' && session.coopResearchSummary
+-  ? session.coopResearchSummary.skills.includes(r.id)
+-  : Object.values(G.players).some(p=>need.every(id=>hasNode(id,p)));
+-// Dela endast beslutsunderlaget till Research, inte frånkopplade spelares profiler.
+-export const coopResearchSummary=()=>({
+-  levels:Object.fromEntries([...new Set(RESEARCH.map(r=>r.skill))].map(sk=>[sk,bestLevel(sk)])),
+-  skills:RESEARCH.filter(r=>(r.needsSkills||r.peelSkills) && factorySkillGate(r,r.needsSkills||r.peelSkills)).map(r=>r.id),
+-});
+ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.id === r.id;
+ 
+ // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
+@@ -97,7 +89,7 @@
+ }
+ export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
+ export function researchKnownAt(r, state, atLevel) {
+-  if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
++  if(r.needsSkills && !savedResearch(r,state) && !Object.values(G.players).some(p=>r.needsSkills.every(id=>hasNode(id,p)))) return false;
+   if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
+   if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
+   if(r.needsWorkshop && (!workshopResearch() || r.skill!=='slice'))return savedResearch(r,state)||r.skill!=='slice'&&workshopResearch();
+--- a/src/storeroom.js
++++ b/src/storeroom.js
+@@ -114,9 +114,6 @@
+     for (let i = 0; i < slotF.length && cur < counts[k]; i++) if (slotF[i] < 0) { slotF[i] = f; cur++; }
+   });
+   takeHint = -1;
+-  drawJarSlots();
+-}
+-function drawJarSlots() {
+   let n = 0; shown.length = 0;
+   slotF.forEach((f, i) => {
+     if (f < 0) return;
+@@ -130,22 +127,6 @@
+   jars.count = lids.count = n;
+   jars.instanceMatrix.needsUpdate = lids.instanceMatrix.needsUpdate = true;
+   if (jars.instanceColor) jars.instanceColor.needsUpdate = true;
+-}
+-
+-// Aggregate stock is authoritative for servings; the host also chooses the actual visible jar slots.
+-export function spiceRackLayout() {
+-  updateSpiceRacks();
+-  return [...slotF];
+-}
+-export function applySpiceRackLayout(layout) {
+-  if (!jars || !Array.isArray(layout) || layout.length !== slotF.length ||
+-      layout.some(f => f !== -1 && (!Number.isInteger(f) || !FLAVORS[f] || FLAVORS[f].none))) return;
+-  sig = FLAVORS.flatMap((f,i)=>f.none?[]:[Math.ceil((G.stock.spice?.[i] || 0)/SPICE_JAR)]).join(',');
+-  takeHint = -1;
+-  if (layout.some((f,i)=>f!==slotF[i])) {
+-    slotF = [...layout];
+-    drawJarSlots();
+-  }
+ }
+ 
+ // En burk i handen (Q vid hyllan). Visas i spelaren.js.
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,4 +1,3 @@
+-import { officeVersion, validOfficeVersion } from './coop-office.js';
+ import { FLOORING, floorLevel } from './config.js';
+ import { peelingHint } from './logic.js';
+ import { aimedGridPort } from './factory-grid-editor.js';
+@@ -80,6 +79,7 @@
+ let sig = '', confirmReset = false;
+ 
+ export function openPanel(t) {
++  if (session.coopRole === 'guest' && t === 'office') t = 'coopSkills';
+   session.panel = t; sig = ''; confirmReset = false;
+   $('panel').classList.toggle('pc', t === 'office' || t === 'coopSkills' || !!t?.prototypeBench);
+   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
+@@ -101,21 +101,6 @@
+ // Kontorsdatorn: all management sker här, flik för flik.
+ // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
+ const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
+-const guestOfficeTabs=new Set(['order','inv','prod','rnd','research','farm','news','fin','calendar']);
+-const guestOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
+-  'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+-  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
+-  'startdeed','paydeed','plan','recipe','cmode']);
+-const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
+-  'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+-function lockUnavailableGuestOfficeButtons(el){
+-  if(session.coopRole!=='guest')return;
+-  for(const button of el.querySelectorAll('button[data-a]')){
+-    if(guestOfficeButtons.has(button.dataset.a)||button.disabled)continue;
+-    button.disabled=true;
+-    button.title='Not available in multiplayer factories.';
+-  }
+-}
+ let pcTab = 'order', calendarOffset = 0;
+ const sub = { workshop: 'all', order: 'use', sales: 'daily' }; // underflikar
+ const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}" aria-pressed="${sub[tab] === id}">${n}</button>`).join('')}</div>`;
+@@ -983,11 +968,9 @@
+ let lastScroll = -1e9;
+ const SCROLL_QUIET = 350;
+ function renderOffice() {
+-  const tabs=session.coopRole==='guest'?TABS.filter(([id])=>guestOfficeTabs.has(id)):TABS;
+-  if(!tabs.some(([id])=>id===pcTab))pcTab='order';
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1001,9 +984,9 @@
+   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
+   const key = pcTab + (sub[pcTab] || '') + (pcTab === 'order' && sub.order === 'keep' ? sub.workshop : '');
+   $('panel').classList.toggle('pcResearch', pcTab === 'research');
+-  const title = tabs.find(([id]) => id === pcTab)[1];
++  const title = TABS.find(([id]) => id === pcTab)[1];
+   const top = `<header class="pcHead"><div class="pcIdentity"><small>The Potato Game · Potatozon.com</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
+-    `<div class="tabs top">${tabs.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
++    `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
+   let el = $('pBody').querySelector('.pcBody');
+   if (!el) {
+@@ -1023,8 +1006,6 @@
+     && ['rsstep', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
+   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
+   else set(el, body);
+-  lockUnavailableGuestOfficeButtons(el);
+-  if(session.coopRole)session.coopOfficeVersion=officeVersion(G);
+   if (workshopFocus && !focused.isConnected) el.querySelector('.pcEquipment [aria-pressed="true"]')?.focus({ preventScroll: true });
+   if (keepVarFocus && !focused.isConnected) el.querySelector(`[data-a="var"][data-t="${t}"]`)?.focus({ preventScroll: true });
+   const nextTree = el.querySelector('.rsViewport'), nextStrip = el.querySelector('.rsGroups');
+@@ -1132,12 +1113,6 @@
+     const s = session.panel;
+     if (!b || !s) return;
+     const a = b.dataset.a, v = +b.dataset.v;
+-    if(session.coopRole==='guest'&&s==='office'&&(!guestOfficeButtons.has(a)||b.disabled))return;
+-    if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
+-        !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
+-      toast('The factory account or deliveries changed. Review the current office screen and try again.');
+-      sig='';renderPanel();return;
+-    }
+     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
+     if(a==='delGridBelt')act('removeGridBelt',{id:v});
+     if(a==='delGridArm')act('removeGridArm',{id:v});

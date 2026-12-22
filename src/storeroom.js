@@ -114,6 +114,9 @@ export function updateSpiceRacks() {
     for (let i = 0; i < slotF.length && cur < counts[k]; i++) if (slotF[i] < 0) { slotF[i] = f; cur++; }
   });
   takeHint = -1;
+  drawJarSlots();
+}
+function drawJarSlots() {
   let n = 0; shown.length = 0;
   slotF.forEach((f, i) => {
     if (f < 0) return;
@@ -127,6 +130,22 @@ export function updateSpiceRacks() {
   jars.count = lids.count = n;
   jars.instanceMatrix.needsUpdate = lids.instanceMatrix.needsUpdate = true;
   if (jars.instanceColor) jars.instanceColor.needsUpdate = true;
+}
+
+// Aggregate stock is authoritative for servings; the host also chooses the actual visible jar slots.
+export function spiceRackLayout() {
+  updateSpiceRacks();
+  return [...slotF];
+}
+export function applySpiceRackLayout(layout) {
+  if (!jars || !Array.isArray(layout) || layout.length !== slotF.length ||
+      layout.some(f => f !== -1 && (!Number.isInteger(f) || !FLAVORS[f] || FLAVORS[f].none))) return;
+  sig = FLAVORS.flatMap((f,i)=>f.none?[]:[Math.ceil((G.stock.spice?.[i] || 0)/SPICE_JAR)]).join(',');
+  takeHint = -1;
+  if (layout.some((f,i)=>f!==slotF[i])) {
+    slotF = [...layout];
+    drawJarSlots();
+  }
 }
 
 // En burk i handen (Q vid hyllan). Visas i spelaren.js.

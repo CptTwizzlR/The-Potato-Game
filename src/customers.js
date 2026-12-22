@@ -1,13 +1,16 @@
 // Kunder kommer in vid butiken, plockar påsar ur chipshyllan och betalar vid disken.
 // Bättre kvalitet ger tätare kunder (walkinGap), och nattetid kommer färre (walkinRush). Kön är bara körtid (line.cust), inte sparad;
 // köp och betalning går via act('walkinTake'/'walkinReturn') och kassan (act('work')) så att spelstatusen bara ändras i logic.js.
+import { Group } from 'three';
 import { scene } from './engine.js';
-import { buildCustomer } from './customerfx.js';
+import { buildCustomer, validCustomerAppearance } from './customerfx.js';
 import { G, session } from './state.js';
 import { CRATE_X, PLACE, WALKIN, SHOP } from './config.js';
 import { shopPoint, shopYaw } from './shop-space.js';
 import { act, walkinGap, walkinOpen, walkinCanBuy, walkinRush } from './logic.js';
-import { updateRegister } from './shop.js';
+import { updateRegister, showSale } from './shop.js';
+import { setStage } from './items.js';
+import { recipeById } from './recipes.js';
 import { toast } from './ui.js';
 
 // Platser i förhållande till (CRATE_X, linjens z). Otto 2026-12-16: kunden går först till chipshyllan och plockar
@@ -45,6 +48,8 @@ function follow(c, dt) {
   return !c.path.length;
 }
 
+const visualEpoch=Date.now().toString(36);
+let nextCustomerId=0;
 function spawn(line) {
   const sp = streetEntry(line) ? entrance(line) : spotsOf(line).at(-1);
   if (PLACE.salesWall && state(line).list.some(c => Math.hypot(c.x - sp.x, c.z - sp.z) < 0.98)) return;
@@ -53,7 +58,7 @@ function spawn(line) {
   if (!streetEntry(line)) f.g.scale.setScalar(0.01);
   scene.add(f.g);
   const want = WALKIN.want[0] + Math.floor(Math.random() * (WALKIN.want[1] - WALKIN.want[0] + 1));
-  state(line).list.push({ ...f, x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
+  state(line).list.push({ ...f, id:visualEpoch+'-'+(++nextCustomerId), x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
 }
 
 // Gå mot (tx, tz). Ger true när kunden är framme.
@@ -87,7 +92,7 @@ function hold(c, m) {
 }
 function leave(line, c, bought) {
   if (!bought && c.bags.length) { act('walkinReturn', { line: line.i, bags: c.bags }); c.bags = []; } // ställer tillbaka påsarna
-  if (line.payer === c) line.payer = null;
+  if (line.payer === c) { line.payer = null; line.st[6].prog=0; }
   c.mode = 'out'; c.ready = false;
   const end = entrance(line);
   if (PLACE.salesWall) {
@@ -161,7 +166,7 @@ export function updateCustomers(line, dt) {
       else if (walk(c, sp.x, sp.z + (PLACE.salesWall ? 0.30 : 0), dt)) {
         face(c, Math.PI + shopYaw(), dt);
         if (!c.ready) {
-          c.ready = true; line.payer = c;
+          c.ready = true; line.payer = c; line.st[6].prog=0;
           if (session.target !== line.st[6]) toast(`A customer is waiting at the register with ${c.bags.length} bag${c.bags.length > 1 ? 's' : ''}`);
         }
         c.pw += dt;
@@ -185,4 +190,97 @@ export function updateCustomers(line, dt) {
 }
 
 // För prompten vid säljdisken.
-export const customersWaiting = (line) => (line.cust ? line.cust.list.filter((c) => c.mode !== 'out').length : 0);
+export const customersWaiting = (line) => (line.cust?.list || [...(line.customerReplicas?.values() || [])]).filter(c=>c.mode!=='out').length;
+
+// Replikera enbart utseende och kassan. Gästens kopior äger inga varor och kan inte sälja.
+const rounded = n => Math.round(n*1000)/1000;
+const joints = c => [c.legs[0],c.legs[1],c.arms[0],c.arms[1],c.arms[0].hand,c.arms[1].hand,c.head];
+export function snapshotShopCustomers(line, quote) {
+  return {
+    list:(line.cust?.list || []).map(c=>({
+      id:c.id, look:c.appearance, mode:c.mode,
+      pose:[...c.g.position.toArray(),c.g.rotation.y,c.g.scale.x,...joints(c).map(j=>j.rotation.x)].map(rounded),
+      bags:c.bags.map(({c:b})=>{
+        const rid=typeof b.rid==='string'?b.rid:'classic';
+        return [rid,Number.isInteger(b.fl)?b.fl:(recipeById(rid)?.flavor ?? 0)];
+      }),
+    })),
+    register: {
+      progress:line.payer?.ready&&!line.payer?.paid ? rounded(line.st[6].prog||0) : 0,
+      time:Math.min(3,rounded(line.reg?.t ?? 3)),
+      amount:line.reg?.saleValue ?? null, sale:line.reg?.saleId || 0, quote,
+    },
+  };
+}
+
+const modes = new Set(['in','pick','pay','out']);
+const validVisual = a => typeof a?.id==='string' && /^[a-z0-9]{1,14}-[0-9]{1,12}$/.test(a.id)
+  && validCustomerAppearance(a.look) && modes.has(a.mode) && Array.isArray(a.pose) && a.pose.length===12
+  && a.pose.every(v=>Number.isFinite(v)&&Math.abs(v)<1000) && a.pose[4]>0 && a.pose[4]<1.2
+  && Array.isArray(a.bags) && a.bags.length<=WALKIN.want[1] && a.bags.every(b=>Array.isArray(b)&&b.length===2
+    && typeof b[0]==='string'&&b[0].length<=120&&Number.isInteger(b[1])&&b[1]>=0&&b[1]<64);
+const visualLimit=WALKIN.queue+12;
+function updateReplicaPose(c,k) {
+  const [x,y,z,yaw,scale,...limbs]=c.target;
+  const {g}=c;
+  g.position.set(g.position.x+(x-g.position.x)*k,g.position.y+(y-g.position.y)*k,g.position.z+(z-g.position.z)*k);
+  const a=yaw-g.rotation.y;g.rotation.y+=Math.atan2(Math.sin(a),Math.cos(a))*k;
+  g.scale.setScalar(g.scale.x+(scale-g.scale.x)*k);
+  c.joints.forEach((j,i)=>{j.rotation.x+=(limbs[i]-j.rotation.x)*k;});
+}
+function replicaBags(c, records) {
+  const signature=JSON.stringify(records);
+  if(signature===c.bagSig)return;
+  c.bagSig=signature;
+  for (const {m} of c.bags) m.parent?.remove(m);
+  c.bags=[];
+  for(const [rid,flavor] of records) {
+    const it={g:new Group(),r:recipeById(rid),fl:flavor};
+    setStage(it,5);c.bags.push({m:it.g}); hold(c,it.g);
+  }
+}
+export function applyShopCustomerSnapshot(line, packet) {
+  const replicas=line.customerReplicas ||= new Map();
+  const ids=new Set();
+  for(const a of Array.isArray(packet?.list) ? packet.list.slice(0,visualLimit) : []) {
+    if(!validVisual(a)||ids.has(a.id))continue;
+    ids.add(a.id);
+    let c=replicas.get(a.id);
+    const look=JSON.stringify(a.look);
+    if(c&&c.look!==look) {scene.remove(c.g);replicas.delete(a.id);c=null;}
+    if(!c) {
+      c={...buildCustomer(a.look),look,bags:[],target:a.pose};
+      c.joints=joints(c);
+      c.g.userData.customerId=a.id;
+      replicas.set(a.id,c);scene.add(c.g);updateReplicaPose(c,1);
+    }
+    c.target=a.pose;c.mode=a.mode;
+    replicaBags(c,a.bags);
+  }
+  for(const [id,c] of replicas)if(!ids.has(id)){scene.remove(c.g);replicas.delete(id);}
+  const r=packet?.register;
+  if(line.payer&&Number.isSafeInteger(r?.quote)&&r.quote>=0)line.payer.coopQuote=r.quote;
+  const progress=Number.isFinite(r?.progress) ? Math.min(1,Math.max(0,r.progress)) : 0;
+  line.customerRegisterProgress=progress;
+  if (!progress) line.st[6].prog=0;
+  if (line.reg&&Number.isFinite(r?.time)&&r.time>=0&&r.time<=3) {
+    const newSale=Number.isSafeInteger(r.sale)&&r.sale>=0&&r.sale!==line.reg.saleId;
+    if (newSale) line.reg.saleId=r.sale;
+    if(newSale||r.time<line.reg.t)line.reg.t=r.time;
+    line.customerRegisterTime=r.time;
+    if(Number.isFinite(r.amount)&&r.amount>=0&&(newSale||r.amount!==line.reg.saleValue)){
+      line.reg.saleValue=r.amount;showSale(line,r.amount);
+    }
+  }
+}
+export function renderShopCustomerReplicas(line,dt) {
+  const ease=1-Math.exp(-dt*17);
+  for(const c of line.customerReplicas?.values()||[])updateReplicaPose(c,ease);
+  const target=line.customerRegisterProgress||0,s=line.st[6];
+  if(s)s.prog=target?Math.min(target,s.prog+(target-s.prog)*ease):0;
+  if(line.reg&&Number.isFinite(line.customerRegisterTime)) {
+    // Kom bara ikapp värdens senaste bild; animera inte vidare om värdens klocka stannar.
+    const delta=Math.max(0,line.customerRegisterTime-line.reg.t);
+    updateRegister(line,Math.min(delta,dt*2));
+  }
+}

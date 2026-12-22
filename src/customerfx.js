@@ -12,7 +12,7 @@ const LOOKS = [
 ];
 const SKIN=[0xe9b58e,0xd19a73,0xbd845d,0x966142,0x754b36];
 const HAIR=[0x302319,0x50372b,0x8f5636,0xc3a26c,0x827a6d,0x241e1b];
-const pick=a=>a[Math.floor(Math.random()*a.length)];
+const randomIndex=a=>Math.floor(Math.random()*a.length);
 let next=Math.floor(Math.random()*LOOKS.length);
 const mats=new Map(), forms=new Map();
 
@@ -104,8 +104,20 @@ function scarf(g, l) {
   softBox(g,.406,.042,.28,.011,l.trim,0,.898,0);
 }
 
-export function buildCustomer() {
-  const look=LOOKS[next++%LOOKS.length], skin=pick(SKIN), hair=pick(HAIR);
+export function validCustomerAppearance(a) {
+  return Array.isArray(a) && a.length===4
+    && Number.isInteger(a[0]) && a[0]>=0 && a[0]<LOOKS.length
+    && Number.isInteger(a[1]) && a[1]>=0 && a[1]<SKIN.length
+    && Number.isInteger(a[2]) && a[2]>=0 && a[2]<HAIR.length
+    && Number.isFinite(a[3]) && a[3]>.85 && a[3]<1.17;
+}
+export function buildCustomer(appearance) {
+  if(!validCustomerAppearance(appearance)){
+    const index=next++%LOOKS.length;
+    appearance=[index,randomIndex(SKIN),randomIndex(HAIR),LOOKS[index].h*(.981+Math.random()*.038)];
+  }
+  const [dress, skinIndex, hairIndex, size]=appearance;
+  const look=LOOKS[dress],skin=SKIN[skinIndex],hair=HAIR[hairIndex];
   const g=new THREE.Group(), rig=new THREE.Group();g.add(rig);
   g.name='Shop customer: '+look.id;rig.scale.x=look.w;
   softBox(rig,.43,.58,.278,.047,look.top,0,1.14,0,true);
@@ -145,7 +157,6 @@ export function buildCustomer() {
     return g;
   });
   const head=makeHead(rig,look,skin,hair);
-  const size=look.h*(.981+Math.random()*.038);
   g.scale.setScalar(size);
-  return {g,legs,arms,head,s:size};
+  return {g,legs,arms,head,s:size,appearance};
 }

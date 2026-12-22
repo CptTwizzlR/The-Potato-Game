@@ -53,6 +53,9 @@ ställa ned. **R / L1** roterar. Ändringar skickas till alla och sparas i
 värdens fabrik. Fabriksutbyggnad och extra produktionslinjer är fortfarande
 solo. Spelarna öppnar sina egna färdigheter på **kontorsdatorn**. Under **Esc / Options** finns
 rumskod, deltagarantal och Exit Multiplayer; fabriken fortsätter köra.
+Alla spelare ser kunderna och kassans förlopp, kan fylla på handkryddaren
+och använda Ordering och Research på kontorsdatorn. Kassa, ordrar och
+forskning är gemensamma, medan färdigheter och det spelaren bär är personliga.
 
 Lokalt fungerar oberoende browserprofiler med `npm run dev` på loopback.
 För att aktivera onlinebygget krävs ett godkänt Supabase-projekt med privat

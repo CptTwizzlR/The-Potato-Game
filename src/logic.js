@@ -14,14 +14,14 @@ import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosa
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
 import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
-import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
+import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
 import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
 import { buildFarm, plots } from './farm.js';
 import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
 import { buildStorage, storeTargets, applyStoragePositions, storageMoveCheck, defaultStoragePosition, serialiseStoragePosition, storageName } from './storage.js';
-import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken } from './storeroom.js';
+import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken, spiceRackLayout, applySpiceRackLayout } from './storeroom.js';
 import { showSale } from './shop.js';
 import { shopPoint, shopYaw } from './shop-space.js';
 import { stockShape } from './potato.js';
@@ -227,13 +227,21 @@ export function serviceKind(s, tubIndex = null) {
   }
   return null;
 }
+export function stopShakerRefill(s, pid = session.pid) {
+  if (!s || (s.svcPid && s.svcPid !== pid)) return;
+  s.svc = 0; s.svcTub = null; s.svcFlavor = null; s.svcPid = null;
+}
 function service(s, dt, tubIndex = null) {
+  const personal = tubIndex !== null && aimedSeasoning(s);
+  // A different player never inherits someone else's partly poured jar.
+  if (personal && s.svcPid && s.svcPid !== session.pid) return;
+  if (personal && tubIndex !== s.data.sel) { stopShakerRefill(s); return; }
   const kind = serviceKind(s, tubIndex);
-  if (!kind) { s.svc = 0; s.svcTub = null; s.svcFlavor = null; return; }
+  if (!kind) { stopShakerRefill(s); return; }
   if (kind === 'refill') {
     const f = jarOf().f, i = refillTubIndex(s, f);
     if (s.svcTub !== i || s.svcFlavor !== f) s.svc = 0;
-    s.svcTub = i; s.svcFlavor = f;
+    s.svcTub = i; s.svcFlavor = f; if (personal) s.svcPid = session.pid;
   }
   s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
   P.stamp = P.stamp || 0.25;
@@ -248,6 +256,7 @@ function service(s, dt, tubIndex = null) {
     j.n -= n; h.n += n;
     s.data.sel = i; // karet man fyllde blir det valda
     if (j.n <= 0) me().jar = null;
+    if (personal) stopShakerRefill(s);
     const left = j.n > 0 ? ` ${j.n} servings left in the jar.` : ' The jar is empty.';
     const vessel = aimedSeasoning(s) ? (seasonCompartments(s) > 1 ? `compartment ${i + 1}` : 'the shaker') : `tub ${i + 1}`;
     toast(`Filled ${vessel} with ${FLAVORS[f].n} (${h.n}/${cap}).${left}${back ? ` The remaining ${FLAVORS[old].n} seasoning went back to the shelf.` : ''}`);
@@ -1475,8 +1484,8 @@ function deliver() {
   applyOrders(due.filter((o) => !o.arrived));
 }
 // Paketen vid kontoret: Q tar dem och de hamnar i lagret eller används direkt.
-function pickParcels() {
-  const ps = parcels();
+function pickParcels(regularOnly=false) {
+  const ps = parcels().filter(o=>!regularOnly || (o.kind!=='gridArm' && o.kind!=='gridBeltPack'));
   if (!ps.length) return;
   const regular = ps.filter((o) => o.kind !== 'gridArm' && o.kind !== 'gridBeltPack');
   const unpacked = new Set(regular);
@@ -1915,11 +1924,14 @@ function walkinReturn(line, bags) {
   line.pile.forEach((g, k) => placeInCrate(line, g, k));
 }
 // Spelaren håller E vid kassaapparaten: kunden vid disken betalar för påsarna den har i händerna.
+import { snapshotShopCustomers, applyShopCustomerSnapshot } from './customers.js';
+
 const payer = (line) => (line.payer && line.payer.ready && !line.payer.paid ? line.payer : null);
 export const payerBags = (line) => { const c = payer(line); return c ? c.bags.length : 0; };
 export function payerSum(line) {
   const c = payer(line);
   if (!c) return 0;
+  if (session.coopRole==='guest' && Number.isSafeInteger(c.coopQuote) && c.coopQuote>=0) return c.coopQuote;
   return salePrice(c.bags.reduce((a, { c: b }) => { const pr = PRODUCT_RECIPES[b.rid]; return a + b.p * WALKIN.pay * (pr ? PRODUCTS[pr.product].pay || 1 : 1) * marketMult(b.rid) * rawSellMult(recipeById(b.rid)); }, 0));
 }
 function ringUp(s, dt) {
@@ -1940,7 +1952,11 @@ function ringUp(s, dt) {
   c.paid = true;
   earn(pay); G.sold += n;
   gainXp('sell', SKILL.xpHand);
-  if (line.reg) { line.reg.t = 0; showSale(line, pay); } // kassalådan öppnas (shop.js)
+  if (line.reg) {
+    line.reg.t=0; line.reg.saleValue=pay;
+    line.reg.saleId=(line.reg.saleId||0)+1;
+    showSale(line,pay);
+  } // kassalådan öppnas (shop.js)
   emit(...shopPoint(line, SHOP.counter.dx, 1.35, SHOP.counter.dz), pm.coin, 8, { s: 0.25, v: 1.2, vy: 3, g: 10, life: 0.8, size: 0.07 });
   toast(prior < WHOLESALE.shopBags && G.shopBagsSold >= WHOLESALE.shopBags
     ? 'New idea: Wholesale Orders! Start it on the office computer under Research → Selling.'
@@ -2869,6 +2885,7 @@ const poseItem = (it) => {
 const stationPose = (s) => ({
   items: stationItems(s).map(poseItem), wt: s.wt || 0,
   // Bara visuellt/läsbart på gästen. Spelreglerna körs av värden.
+  ...(aimedSeasoning(s) && s.svc > 0 && s.svcPid ? { pour: [s.svc, s.svcFlavor, s.svcTub] } : {}),
   ...(aimedPeeling(s) ? { peel: [
     s.peelMask || 0, s.peelPatch || 0, s.peelPart || 0, s.peelGrip || 0,
     s.peelTurn || 0, !!s.peelFine, !!s.peelAwait, !!s.peelRescue, !!s.rhy?.hit, s.cr || 0, s.crT,
@@ -2895,16 +2912,19 @@ export function applyCoopStationVisuals(dt = 0) {
   }
 }
 const COOP_SHARED = ['stock','storage','storagePositions','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
-  'found','unlocked','varieties','field','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+  'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
 export function coopSnapshot() {
   return {
     shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
-    plan: G.lines[0].plan, crateMode: G.lines[0].crateMode,
+    spiceSlots: spiceRackLayout(),
+    researchSummary: coopResearchSummary(),
+    plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode,
     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
     shelf: shelfOf(0), shelfAisle: lines[0].bagShelf.aisle,
     data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
     players: {p1: G.players.p1}, carry: { p1: session.carry.map(itemRec) },
     floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
+    shopCustomers: snapshotShopCustomers(lines[0],payerSum(lines[0])),
   };
 }
 const coopSig = {};
@@ -2925,12 +2945,16 @@ function applyCoopSnapshot(b) {
   const line = lines[0];
   const debt = G.shedDeed?.remaining, floor = floorLevel(G.flooring);
   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
+  if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester]:[false]))buildFarm();
   if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
+  applySpiceRackLayout(b.spiceSlots);
   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
   if (floor !== G.flooring) updateMainFloor();
   G.players = b.players;
+  session.coopResearchSummary=b.researchSummary??null;
   line.payer = Array.isArray(b.payer) ? { ready:true, paid:false, bags:b.payer.map(c=>({c})) } : null;
   G.lines[0].plan = b.plan;
+  if(typeof b.recipe==='string')G.lines[0].recipe=b.recipe;
   G.lines[0].crateMode = b.crateMode;
   b.data.forEach((v, k) => {
     const s = line.st[k]; if (!s || !v) return;
@@ -2969,8 +2993,12 @@ function applyCoopSnapshot(b) {
   }
   coopStationPoses = b.stationPoses;
   b.line.st.forEach((o, k) => {
-    const s = line.st[k]; s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+    const s = line.st[k]; if(k!==6)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
+    if (aimedSeasoning(s)) {
+      const pour = b.stationPoses?.[k]?.pour;
+      [s.svc, s.svcFlavor, s.svcTub] = Array.isArray(pour) ? pour : [0, null, null];
+    }
     const peel = b.stationPoses?.[k]?.peel;
     if (aimedPeeling(s) && Array.isArray(peel)) {
       [s.peelMask,s.peelPatch,s.peelPart,s.peelGrip,s.peelTurn,s.peelFine,s.peelAwait,s.peelRescue] = peel;
@@ -2979,6 +3007,7 @@ function applyCoopSnapshot(b) {
       s.cr = peel[9] || 0;
     }
   });
+  applyShopCustomerSnapshot(line,b.shopCustomers);
 }
 export function act(type, a = {}) {
   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
@@ -3194,10 +3223,10 @@ export function act(type, a = {}) {
       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
     }
     case 'deliver': deliver(); break;
-    case 'pickParcels': pickParcels(); break;
+    case 'pickParcels': pickParcels(a.regularOnly===true); break;
     case 'repair': repairStep(s, a.dt); break;
     case 'service': service(s, a.dt, a.refillTub ?? null); break;
-    case 'stopShakerRefill': s.svc = 0; s.svcTub = null; s.svcFlavor = null; break;
+    case 'stopShakerRefill': stopShakerRefill(s); break;
     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
       const it = a.item, f = +a.f || 0;
       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;

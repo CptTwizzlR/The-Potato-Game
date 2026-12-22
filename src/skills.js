@@ -12,7 +12,7 @@ export const levelInfo = (sk, p = me()) => skillProgress(sk, p);
 export const mainLevelInfo = (p = me()) => playerProgress(p);
 export const level = (sk, p) => levelInfo(sk, p).lvl;
 // Högsta nivån bland alla spelare (Research väcks av företaget, vid co-op räcker det att någon kan).
-export const bestLevel = (sk) => Math.max(0, ...Object.values(G.players).map((p) => level(sk, p)));
+export const bestLevel = (sk) => (session.coopRole==='guest' ? session.coopResearchSummary?.levels?.[sk] : undefined) ?? Math.max(0, ...Object.values(G.players).map((p) => level(sk, p)));
 
 // ---------- Skills (personliga) ----------
 export const nodeById = (id) => SKILL_NODES.find((n) => n.id === id);
@@ -63,7 +63,7 @@ export function peelingToolResearchBlock(s) {
   return null;
 }
 export function peelingResearchBlock(r) {
-  if (r.peelSkills && !Object.values(G.players).some(p => r.peelSkills.every(id => hasNode(id, p)))) return 'Learn both Quick Turn and Tip Control in Skills.';
+  if (r.peelSkills && !factorySkillGate(r,r.peelSkills)) return 'Learn both Quick Turn and Tip Control in Skills.';
   if (r.needsPeelingTool && !ownsPeelingTool()) return 'Install a Crank Peeler first.';
   return null;
 }
@@ -79,6 +79,14 @@ export const SLICING_RESEARCH = {
   twin_cutters: { row: 1, column: 2, hint: 'Two cutting channels in parallel.' },
   fries: { row: 0, column: 3, hint: 'Something new for the freezer.' },
 };
+const factorySkillGate=(r,need)=>session.coopRole==='guest' && session.coopResearchSummary
+  ? session.coopResearchSummary.skills.includes(r.id)
+  : Object.values(G.players).some(p=>need.every(id=>hasNode(id,p)));
+// Dela endast beslutsunderlaget till Research, inte frånkopplade spelares profiler.
+export const coopResearchSummary=()=>({
+  levels:Object.fromEntries([...new Set(RESEARCH.map(r=>r.skill))].map(sk=>[sk,bestLevel(sk)])),
+  skills:RESEARCH.filter(r=>(r.needsSkills||r.peelSkills) && factorySkillGate(r,r.needsSkills||r.peelSkills)).map(r=>r.id),
+});
 const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.id === r.id;
 
 // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
@@ -89,7 +97,7 @@ export function researchNodeExposed(r, state = research()) {
 }
 export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
 export function researchKnownAt(r, state, atLevel) {
-  if(r.needsSkills && !savedResearch(r,state) && !Object.values(G.players).some(p=>r.needsSkills.every(id=>hasNode(id,p)))) return false;
+  if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
   if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
   if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
   if(r.needsWorkshop && (!workshopResearch() || r.skill!=='slice'))return savedResearch(r,state)||r.skill!=='slice'&&workshopResearch();

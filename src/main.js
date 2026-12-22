@@ -38,6 +38,8 @@ import { myClass, applyCoopStationVisuals } from './logic.js';
 import { coopRole } from './coop-config.js';
 import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
 
+import { renderShopCustomerReplicas } from './customers.js';
+
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
 addEventListener('resize', resize);
@@ -82,8 +84,10 @@ function tick(now) {
     animateTools(s, dt); // handverktygen på bänkarna
     if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
     if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)
-      const j = jarOf(), pouring = j && (aimedSeasoning(s) ? s.svc > 0 : now - (s.svcT || -1e9) < 150);
-      updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pouring ? s.svc || 0 : null, pouring ? j.f : 0, pouring ? (s.svcTub ?? pourTub(s, j.f)) : 0, now, dt);
+      const hand = aimedSeasoning(s), j = jarOf();
+      const pourFlavor = hand ? (s.svc > 0 ? s.svcFlavor : null) : (j && now - (s.svcT || -1e9) < 150 ? j.f : null);
+      updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pourFlavor == null ? null : s.svc || 0,
+        pourFlavor ?? 0, pourFlavor == null ? 0 : (s.svcTub ?? pourTub(s, pourFlavor)), now, dt);
     }
     if (s.k === 0) showCartons(l, l.i === 0 ? Object.values(G.cartons).reduce((a, c) => a + c.n, 0) : 0);
     if (s.k === 3) updateFryBoard(s, isAuto(s), now); // friteringens whiteboard eller display (Otto 2026-12-16)
@@ -97,6 +101,7 @@ function tick(now) {
   }
 
   applyCoopStationVisuals(dt);
+  if (coopRole === 'guest') for (const l of lines) if(l) renderShopCustomerReplicas(l,dt);
 
   if (emitT > 0.08) {
     emitT = 0;

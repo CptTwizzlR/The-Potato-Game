@@ -1,0 +1,739 @@
+--- a/src/config.js
++++ b/src/config.js
+@@ -474,7 +474,7 @@
+ // Provisoriska värden för transferarmen på en befintlig linje.
+ export const TRANSFER_ARMS = { price: 250, sensorPrice: 120, max: 8, travel: 1.22, tapBack: [.95,.38] };
+ export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
+-export const FACTORY_GRID = { cell: .25, beltWidth: .56, beltSpeed: 1.65, beltGap: .62, minCells: 5, maxCells: 145, maxBelts: 12, beltCellPrice: 20, armReach: 5.2 };
++export const FACTORY_GRID = { cell: .25, beltWidth: .56, beltSpeed: 1.65, beltGap: .62, minCells: 5, maxCells: 145, maxBelts: 12, beltCellPrice: 20, armReachCells: 9, armReachUpgradeCells: 12 };
+ // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
+ export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
+ // Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
+@@ -612,6 +612,7 @@
+   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench in the workshop for advanced research.' },
+   { id:GRID_BELT_RESEARCH, skill:'premises', lvl:0, tier:1, needsWorkshop:true, showLockedName:true, price:120, seconds:15, n:'Conveyor Belts', d:`Lets you build custom conveyor routes in Build Mode. Every grid square costs ${money(FACTORY_GRID.beltCellPrice)}, including the first square and corners.` },
+   { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks orders for Robotics machines at stations with Industrial equipment installed.' },
++  { id:'extended_arm_reach', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:360, seconds:20, n:'Extended Arm Reach', d:`Expands the horizontal reach of every transfer arm from ${FACTORY_GRID.armReachCells} to ${FACTORY_GRID.armReachUpgradeCells} grid tiles.` },
+   { id:'variety_sorting', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:320, seconds:20, n:'Variety Sorting', d:'Unlocks a sorting sensor upgrade for each transfer arm. A fitted sensor can filter potatoes by variety.' },
+   { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+   { id: 'f1', skill: 'season', lvl: 1, price: 30, days: 1, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -1,4 +1,5 @@
+ import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
++import { gridArmReachTiles, GRID_ARM_TOO_FAR } from './logic.js';
+ import { BELT_PORT_Y, BELT_PORT_RADIUS, drawBeltFootprint } from './belt-markers.js';
+ // Bygg i den vanliga kameravyn. Rutor som väljs i byggläget ändrar inte sparningen
+ // förrän bygg eller programmera bekräftas.
+@@ -7,11 +8,11 @@
+ import { session } from './state.js';
+ import { P } from './player.js';
+ import { pad } from './gamepad.js';
+-import { FACTORY_GRID as C, BELT_Y, ADMIN_PLAYTEST } from './config.js';
++import { FACTORY_GRID as C, BELT_Y } from './config.js';
+ import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, runs } from './grid-belts.js';
+-import { act, armStationPorts, gridArmBaseProblem, gridArmPickupProblem, gridArmPlan, gridArms, gridBeltPrice, gridGroupsOpen, gridBeltBlock, price } from './logic.js';
+-import { TRANSFER_ARMS, money } from './config.js';
+-import { hasResearch } from './skills.js';
++import { act, armStationPorts, gridArmBaseProblem, gridArmPickupProblem, gridArmPlan, gridArms, gridBeltPrice, gridBeltBlock, moveGridArmProblem } from './logic.js';
++import { money } from './config.js';
++import { showGridArm, gridArmVisualBusy } from './grid-arm-view.js';
+ import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
+ import { openPanel, toast } from './ui.js';
+ import { beginStationCarry } from './station-move-view.js';
+@@ -99,7 +100,7 @@
+ }
+ function start(data){
+   if(session.heldStation||session.panel||session.mode==='tour')return false;
+-  preview.clear();draft=data;session.factoryEdit=data.kind;
++  releaseArm();preview.clear();draft=data;session.factoryEdit=data.kind;
+   if(!group.parent)scene.add(group);
+   return true;
+ }
+@@ -107,23 +108,59 @@
+ export function beginGridBelt(){
+   return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
+ }
+-export function beginGridArm(id=0){
+-  if(!gridGroupsOpen()||!ADMIN_PLAYTEST&&!hasResearch('robotic_handling')){toast('Requires a Workshop and Robotic Handling research.');return false;}
+-  const old=gridArms().find(a=>a.id===id);
+-  return start({kind:'arm',id,base:old?.base||null,pick:null,source:null,drop:null,choosing:old?'pick':'base'});
++export function aimedGridArm() {
++  if(session.panel||session.mode==='tour')return null;
++  let best=null,score=Infinity;
++  if(session.mode==='fp'){
++    portOrigin.copy(cam.position);cam.getWorldDirection(portRay);
++  }else{
++    const c=Math.cos(P.pitch);
++    portOrigin.set(P.x,1.68+(P.jy||0),P.z);
++    portRay.set(-Math.sin(P.yaw)*c,Math.sin(P.pitch),-Math.cos(P.yaw)*c);
++  }
++  for(const arm of gridArms()){
++    if(arm.base?.length!==2)continue;
++    const [x,z]=projectTile(arm.base),near=Math.hypot(x-P.x,z-P.z);
++    if(near>2.65||near<.2)continue;
++    const t=(x-portOrigin.x)*portRay.x+(1.02-portOrigin.y)*portRay.y+(z-portOrigin.z)*portRay.z;
++    if(t<=0)continue;
++    const off=Math.hypot(x-portOrigin.x-portRay.x*t,1.02-portOrigin.y-portRay.y*t,z-portOrigin.z-portRay.z*t);
++    if(off<.58&&off+near*.03<score){score=off+near*.03;best=arm;}
++  }
++  return best;
++}
++export function beginArmMove(){return start({kind:'arm-move',carry:null});}
++export function beginGridArm(id) {
++  if(draft||session.panel)return false;
++  const arm=gridArms().find(a=>a.id===id);
++  if(!arm)return false;
++  if(gridArmVisualBusy(id)){toast('Wait for the arm to finish.');return false;}
++  return start({kind:'arm',id,base:arm.base,pick:null,source:null,drop:null,choosing:'pick'});
++}
++function releaseArm(){
++  if(!draft?.carry)return;
++  showGridArm(draft.carry.id,true,projectTile(draft.carry.base));
++  session.carriedGridArm=null;draft.carry=null;
+ }
+ export function endGridEditor(){
+   if(!draft)return;
++  releaseArm();
+   draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();hideFloorGrid();hud().hidden=true;
+ }
+ export function openBuildPalette(){
+   if(!session.started||session.panel||session.heldStation||session.mode==='tour')return;
+   if(!draft&&!beginBuildMode())return;
++  if(draft.kind==='arm')return;
+   if(draft.kind==='belt')draft.drawing=false;
+   openPanel('build');
+ }
+ export function updateFactoryEditor(){
+-  if(!draft)return;
++  if(!draft){
++    const arm=!session.heldStation&&aimedGridArm();
++    if(arm)text(`Robot arm ${arm.id}`,arm.drop?'Programmed':'Not programmed',`${pad.active?'✕':'E'} ${arm.drop?'reprogram':'program'} · ${pad.active?'D-pad ↑':'hold B'} to move`);
++    else hud().hidden=true;
++    return;
++  }
+   if(session.panel==='build'){hud().hidden=true;group.visible=false;hideFloorGrid();return;}
+   if(session.heldStation){hud().hidden=true;group.visible=false;return;}
+   group.visible=true;
+@@ -135,6 +172,20 @@
+   pickMark.visible=dropMark.visible=cursorRing.visible=baseMark.visible=portGroup.visible=false;
+   pickBadge.visible=dropBadge.visible=aimPickBadge.visible=aimDropBadge.visible=false;
+   const tabs=pad.active?'D-pad ↑ build menu':'B build menu';
++  if(draft.kind==='arm-move'){
++    spot.visible=false;
++    const arm=draft.carry||aimedGridArm();
++    draft.aimed=arm;
++    if(draft.carry){
++      draft.block=moveGridArmProblem(arm,p);
++      baseMark.position.set(x,.04,z);baseMark.visible=true;baseMark.material=draft.block?bad:good;
++      showGridArm(arm.id,true,[x,z]);
++    }
++    const body=draft.carry?(draft.block||'Choose where the arm should stand.'):
++      arm?`Robot arm ${arm.id}`:'Aim at an unpacked robot arm.';
++    text('Build Mode · Robot arms',body,`${c.q} ${draft.carry?'place':'pick up'} · ${tabs} · ${c.cancel} ${draft.carry?'put back':'exit'}`,!!(draft.carry&&draft.block));
++    return;
++  }
+   if(draft.kind==='furniture'){
+     const s=session.target;
+     const block=s?.d?stationMoveBlock(s):'';
+@@ -160,18 +211,8 @@
+     updateRouteView(next,block);
+     return;
+   }
+-  // Fundamentet väljs på golvet, sedan visas OUT och IN i sin riktiga höjd.
+-  const choosing=draft.choosing, title=draft.id?'Program robot arm':'Install robot arm';
+-  const cost=draft.id?'':` · ${money(price(TRANSFER_ARMS.price))}`;
+-  if(choosing==='base'){
+-    const block=gridArmBaseProblem(tileAt,draft.id);
+-    draft.cursor=tileAt;draft.block=block;
+-    spot.visible=false;
+-    const [x,z]=projectTile(tileAt);baseMark.position.set(x,.04,z);
+-    baseMark.material=block?bad:good;baseMark.visible=true;
+-    text(title,`1/3 · Place the arm${block?' · '+block:cost}`,`${c.q} places base · ${c.cancel} cancel`,block);
+-    return;
+-  }
++  // Bara vid den utplacerade armen i vanliga vyn väljer man pickup och drop-off.
++  const choosing=draft.choosing, title='Program robot arm';
+   spot.visible=false;
+   const [bx,bz]=projectTile(draft.base);
+   baseMark.position.set(bx,.04,bz);baseMark.visible=true;baseMark.material=good;
+@@ -200,35 +241,40 @@
+     const [x,z]=projectTile(t);
+     ports.push({port:{kind:'belt',tile:t,id:b.rec.id},xyz:[x,BELT_PORT_Y,z],radius:BELT_PORT_RADIUS,label:`Conveyor ${b.rec.id} ${pick?'OUT':'IN'}`});
+   }
+-  const eligible=[];
++  const eligible=[], tooFar=[];
+   let rings=0;portGroup.visible=true;
+   for(const a of ports){
+     const {port,xyz}=a;
+     const t=port.tile||[tile(xyz[0]),tile(xyz[2])];
+     const source=port.kind==='station'?{line:port.line,k:port.k}:null;
+     const problem=pick?gridArmPickupProblem(draft.base,t,source):gridArmPlan(draft.pick,port,draft.id,draft.base,draft.source).error;
+-    if(problem)continue;
+-    eligible.push({...a,t,source});
++    const candidate={...a,t,source};
++    if(problem===GRID_ARM_TOO_FAR)tooFar.push({...candidate,tooFar:true});
++    else if(!problem)eligible.push(candidate);
+   }
+-  const target=aimPort(eligible);
++  const target=aimPort(eligible.concat(tooFar));
++  const blocked=target?.tooFar;
+   for(const a of eligible){
+     if(!a.source||a===target)continue;
+     const [x,y,z]=a.xyz;portRing(rings++,[x,y-.035,z]);
+   }
+   for(let i=rings;i<portRings.length;i++)portRings[i].visible=false;
+   draft.aimedPort=target;draft.candidate=target?.port||null;draft.cursor=target?.t||null;draft.candidateSource=target?.source||null;
+-  draft.block=!target;
++  draft.block=!target||!!blocked;
+   if(target){
+     const [x,y,z]=target.xyz;
+     cursorRing.position.set(x,y+.012,z);cursorRing.visible=true;
+     cursorRing.scale.setScalar(1.68);
++    for(const ring of [cursorPulse.prCore,cursorPulse.prFill,cursorPulse.prWave])
++      ring.material.color.setHex(blocked?0xff654b:0xffd23a);
+     animateAimPulse(cursorPulse,performance.now()/1000);
+-    putBadge(pick?aimPickBadge:aimDropBadge,target.xyz);
++    if(!blocked)putBadge(pick?aimPickBadge:aimDropBadge,target.xyz);
+   }
+-  const step=pick?'2/3 · 1 Pick-up':'3/3 · ✓ 1 Pick-up set · 2 Drop-off';
++  const step=pick?'1/2 · Pick-up':'2/2 · ✓ 1 Pick-up set · Drop-off';
+   const need=pick?'OUT':'IN';
+-  const instruction=target?target.label:eligible.length?`Aim at a yellow ${need} circle`:`No ${need} circle within reach`;
+-  text(title,`${step}: ${instruction}`,`${target?c.q+' sets this point · ':''}${c.undo} back · ${c.cancel} cancel`,!eligible.length);
++  const max=`${gridArmReachTiles()} tiles max`;
++  const instruction=blocked?`${GRID_ARM_TOO_FAR} · ${target.label} · ${max}`:target?target.label:eligible.length?`Aim at a yellow ${need} circle`:`No ${need} circle within reach`;
++  text(title,`${step}: ${instruction}`,`${target&&!blocked?c.q+' sets this point · ':''}${c.undo} back · ${c.cancel} cancel`,!!blocked||!eligible.length);
+ }
+ 
+ 
+@@ -243,8 +289,19 @@
+   const select=code==='KeyQ'||code==='PadX';
+   if(!down){if(select&&draft.drawing)commitStretch();return true;}
+   if(code==='Escape'){endGridEditor();return true;}
+-  if(code==='Digit1'||code==='PadPrev'){beginBuildMode();return true;}
+-  if(code==='Digit2'||code==='PadNext'){if(draft.kind!=='belt')beginGridBelt();return true;}
++  if(draft.kind==='arm-move'){
++    if(!select)return true;
++    updateFactoryEditor();
++    if(!draft.carry){
++      if(!draft.aimed)return true;
++      if(gridArmVisualBusy(draft.aimed.id)){toast('Wait for the arm to finish.');return true;}
++      draft.carry=draft.aimed;session.carriedGridArm=draft.carry.id;
++    }else if(!draft.block&&act('moveGridArm',{id:draft.carry.id,base:draft.cursor})){
++      session.carriedGridArm=null;draft.carry=null;
++      endGridEditor();toast(`Arm placed. Aim at it and press ${pad.active?'✕':'E'} to program.`);
++    }
++    return true;
++  }
+   if(draft.kind==='furniture'){
+     if(select&&session.target?.d&&!stationMoveBlock(session.target)) beginStationCarry(session.target);
+     return true;
+@@ -254,13 +311,11 @@
+     if(draft.kind==='belt')draft.path=draft.undo.pop()||[];
+     else if(draft.choosing==='ready'){draft.drop=null;draft.dropPoint=null;draft.choosing='drop';}
+     else if(draft.choosing==='drop'){draft.pick=null;draft.pickPoint=null;draft.source=null;draft.choosing='pick';}
+-    else if(draft.choosing==='pick'&&!draft.id){draft.base=null;draft.choosing='base';}
+     return true;
+   }
+   updateFactoryEditor();
+   if(select){
+     if(draft.kind==='belt')draft.drawing=true;
+-    else if(!draft.block&&draft.choosing==='base'){draft.base=draft.cursor;draft.choosing='pick';}
+     else if(!draft.block&&draft.choosing==='pick'){draft.pick=draft.cursor;draft.source=draft.candidateSource;draft.pickPoint=draft.aimedPort;draft.choosing='drop';}
+     else if(!draft.block&&draft.choosing==='drop'){draft.drop=draft.candidate;draft.dropPoint=draft.aimedPort;draft.choosing='ready';}
+     return true;
+@@ -269,7 +324,7 @@
+     if(draft.kind==='belt'){
+       if(draft.drawing)commitStretch();
+       if(act('buildGridBelt',{path:draft.path}))beginGridBelt();
+-    }else if(draft.choosing==='ready'&&act('programGridArm',{id:draft.id,base:draft.base,pick:draft.pick,source:draft.source,drop:draft.drop}))beginBuildMode();
++    }else if(draft.choosing==='ready'&&act('programGridArm',{id:draft.id,base:draft.base,pick:draft.pick,source:draft.source,drop:draft.drop}))endGridEditor();
+   }
+   return true;
+ }
+--- a/src/grid-arm-view.js
++++ b/src/grid-arm-view.js
+@@ -120,6 +120,11 @@
+   return { root, place, parked, pilot, key: record.key };
+ }
+ 
++export function showGridArm(id, visible, point) {
++  const view=views.get(id);if(!view)return;
++  view.root.visible=visible;if(point)view.root.position.set(point[0],0,point[1]);
++}
++
+ function reconcile(id) {
+   if(flights.has(id))return;
+   const old=views.get(id), model=desired.get(id);
+@@ -133,10 +138,11 @@
+ 
+ export function syncGridArmViews(arms) {
+   const previous=desired;
+-  desired=new Map(arms.filter(r=>r.id!==undefined&&finite(r.pick,2)&&finite(r.drop,3)).map(r=>{
+-    const pick=r.pick.slice(), drop=r.drop.slice(), base=finite(r.base,2)?r.base.slice():null;
++  desired=new Map(arms.filter(r=>r.id!==undefined&&finite(r.base,2)).map(r=>{
++    const base=r.base.slice(), configured=finite(r.pick,2)&&finite(r.drop,3);
++    const pick=configured?r.pick.slice():[base[0],base[1]-.6], drop=configured?r.drop.slice():[base[0],.9,base[1]+.6];
+     const sensor=!!r.sensor;
+-    return [r.id,{ id:r.id,pick,drop,base,sensor,key:[...pick,...drop,...(base||[]),sensor].join(':') }];
++    return [r.id,{ id:r.id,pick,drop,base,sensor,key:[...pick,...drop,...base,sensor,configured].join(':') }];
+   }));
+   for(const id of previous.keys())if(!desired.has(id))reconcile(id);
+   for(const id of desired.keys())reconcile(id);
+--- a/src/input.js
++++ b/src/input.js
+@@ -1,4 +1,4 @@
+-import { aimedGridPort, openBuildPalette, editorKey, endGridEditor } from './factory-grid-editor.js';
++import { aimedGridPort, aimedGridArm, beginBuildMode, beginGridArm, openBuildPalette, editorKey, endGridEditor } from './factory-grid-editor.js';
+ // Tangentbord och mus.
+ import { renderer } from './engine.js';
+ import { session } from './state.js';
+@@ -28,12 +28,12 @@
+ export function updateBuildHold(dt) {
+   if(buildHold!==null){
+     if(!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
+-    else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;openBuildPalette();}
++    else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;beginBuildMode();}
+   }
+   const meter=$('layoutHold');
+   meter.hidden=buildHold===null;
+   if(buildHold!==null){
+-    meter.querySelector('span').textContent='Opening Build Menu…';
++    meter.querySelector('span').textContent='Entering Build Mode…';
+     meter.querySelector('i').style.width=`${buildHold/BUILD_HOLD_SECONDS*100}%`;
+   }
+ }
+@@ -58,7 +58,7 @@
+         if(!e.repeat){if(session.factoryEdit)openBuildPalette();else buildHold=0;}
+         return;
+       }
+-      if(e.code==='PadBelt'){if(!e.repeat)openBuildPalette();return;}
++      if(e.code==='PadBelt'){if(!e.repeat){if(session.factoryEdit)openBuildPalette();else beginBuildMode();}return;}
+     }
+     if(session.heldStation){
+       if(!e.repeat)stationCarryKey(e.code);
+@@ -77,6 +77,10 @@
+     }
+     if (session.mode === 'tour') return;
+     const t = session.target;
++    if((e.code==='KeyE'||e.code==='PadX')&&!session.panel){
++      const arm=aimedGridArm();
++      if(arm){beginGridArm(arm.id);return;}
++    }
+     if (e.code === 'KeyE') {
+       if (session.panel) { closePanel(); return; }
+       if (!t) return;
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -1,3 +1,4 @@
++import { OFFICE } from './config.js';
+ import { FACTORY_GRID, GRID_BELT_RESEARCH } from './config.js';
+ import { roomBounds } from './station-layout.js';
+ import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
+@@ -43,6 +44,7 @@
+ import { PRODUCT_RECIPES, productOf, productOpen, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
+ import { P } from './player.js';
+ import { TRANSFER_ARMS } from './config.js';
++import { pad } from './gamepad.js';
+ 
+ export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
+ export const isAuto = (s) => s.data.tier > 0;
+@@ -1394,10 +1396,10 @@
+   return { perDay, daily, daysLeft, past };
+ }
+ export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
+-// Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) kommer som paket till kontoret
++// Utrustning som spelaren packar upp, inklusive fristående robotarmar, kommer som paket till kontoret
+ // och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
+ // Potatis, maskiner, band och lagerplatser levereras och ställs på plats som förut.
+-export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool'];
++export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'gridArm'];
+ export const parcels = () => G.orders.filter((o) => o.arrived);
+ export function orderName(o) {
+   switch (o.kind) {
+@@ -1409,6 +1411,7 @@
+     case 'carry': return CARRY[o.lv].n;
+     case 'pack': return BACKPACKS[o.lv].n;
+     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
++    case 'gridArm': return 'Robot arm';
+     case 'storage': return STORAGE_UNITS[o.id].n;
+     case 'srack': return SPICE_RACKS[o.id].n;
+     case 'annex': return `${ANNEX.n} (builders)`;
+@@ -1419,7 +1422,10 @@
+ }
+ function deliver() {
+   const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
+-  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) { o.arrived = true; toast(`Delivered to the office: ${orderName(o)}. Pick it up with Q at the computer.`); }
++  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) {
++    o.arrived = true;
++    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? 'L2' : 'Q'} at the computer.`);
++  }
+   G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
+   applyOrders(due.filter((o) => !o.arrived));
+ }
+@@ -1427,9 +1433,18 @@
+ function pickParcels() {
+   const ps = parcels();
+   if (!ps.length) return;
+-  G.orders = G.orders.filter((o) => !o.arrived);
+-  applyOrders(ps);
+-  save();
++  const regular = ps.filter((o) => o.kind !== 'gridArm');
++  const unpacked = new Set(regular);
++  let arms = 0, blocked = false;
++  for (const o of ps) if (o.kind === 'gridArm') {
++    if (unpackGridArm()) { unpacked.add(o); arms++; }
++    else blocked = true;
++  }
++  G.orders = G.orders.filter((o) => !unpacked.has(o));
++  applyOrders(regular);
++  if (arms) toast(`Unpacked ${arms === 1 ? 'a robot arm' : arms + ' robot arms'} by the office. Use Build Mode to move ${arms === 1 ? 'it' : 'them'}.`);
++  if (blocked) toast('No space to unpack another arm by the office. Clear the area and try again. Your parcel is still here.');
++  if (unpacked.size) save();
+ }
+ function applyOrders(due) {
+   for (const o of due) {
+@@ -2337,7 +2352,7 @@
+ }
+ const STARTER_LOCKED_PURCHASES = new Set([
+   'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
+-  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license',
++  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm',
+   'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
+   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
+   'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
+@@ -2353,9 +2368,19 @@
+   return '';
+ }
+ export const gridGroupsOpen=()=>!PLACE.folded;
++export function gridArmOrderBlock() {
++  if (!workshopResearch()) return 'Move into a Workshop first.';
++  if (!hasResearch('robotic_handling')) return 'Complete Robotic Handling at the Prototype Bench.';
++  if (gridArms().length + G.orders.filter((o) => o.kind === 'gridArm').length >= TRANSFER_ARMS.max)
++    return 'All arm slots are in use or on order.';
++  return '';
++}
+ const gridArmOpen=()=>gridGroupsOpen()&&(ADMIN_PLAYTEST||hasResearch('robotic_handling'));
+ const dist2=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const pointOfGrid=p=>p.map(meter);
++export const gridArmReachTiles=()=>hasResearch('extended_arm_reach')?FACTORY_GRID.armReachUpgradeCells:FACTORY_GRID.armReachCells;
++export const GRID_ARM_TOO_FAR='Too far';
++const gridArmReachProblem=(distance)=>distance>meter(gridArmReachTiles())+1e-6?GRID_ARM_TOO_FAR:distance<.44?'Too close to the arm’s base.':'';
+ const itemTile=it=>[tile(it.g.position.x),tile(it.g.position.z)];
+ const sameTile=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+ const freeAt=p=>!loose.some(it=>sameTile(it.gridPendingDrop||itemTile(it),p));
+@@ -2363,6 +2388,32 @@
+   if(isAuto(s)) return machineSlot(s.inX,s.z,i);
+   return traySpot(s,'in',i);
+ }
++// Paket öppnas vid kontoret, men får aldrig blockera platsen framför datorn.
++export function unpackGridArm() {
++  if (!gridArmOpen() || gridArms().length>=TRANSFER_ARMS.max) return false;
++  const tileNear=[tile(OFFICE.x),tile(OFFICE.z)];
++  const candidates=[];
++  for(let dx=-16;dx<=16;dx++)for(let dz=-16;dz<=16;dz++){
++    const d=Math.hypot(dx,dz);
++    if(d>=6&&d<=16&&Math.abs(dx)>=4)candidates.push({d,t:[tileNear[0]+dx,tileNear[1]+dz]});
++  }
++  candidates.sort((a,b)=>a.d-b.d);
++  const base=candidates.find(({t})=>!gridArmBaseProblem(t,0)&&
++    Math.hypot(meter(t[0])-P.x,meter(t[1])-P.z)>.7&&freeAt(t))?.t;
++  if(!base)return false;
++  (G.gridArms ||= []).push({id:Math.max(0,...gridArms().map(r=>r.id))+1,base,sensor:false,variety:''});
++  syncGridHardware();
++  return true;
++}
++export function moveGridArmProblem(arm,base) {
++  if(!arm)return 'This arm no longer exists.';
++  if(gridArmVisualBusy(arm.id))return 'Wait for the arm to finish.';
++  const block=gridArmBaseProblem(base,arm.id);
++  if(block)return block;
++  if(Math.hypot(meter(base[0])-P.x,meter(base[1])-P.z)<.57||!freeAt(base))
++    return 'Keep the spot clear of players and goods.';
++  return '';
++}
+ function gridDropFor(d){
+   if(d?.kind==='station'){
+     const s=lines[d.line]?.st[d.k];
+@@ -2426,9 +2477,7 @@
+   const P=src ? planar(src) : pointOfGrid(pick), B=pointOfGrid(base);
+   if (!roomBounds.every((v,i)=>i===0?P[0]>v:i===1?P[0]<v:i===2?P[1]>v:P[1]<v))
+     return 'Choose a pickup point inside the factory.';
+-  const d=dist2(B,P);
+-  if (d<.44 || d>FACTORY_GRID.armReach) return 'That pickup point is out of the arm’s reach.';
+-  return '';
++  return gridArmReachProblem(dist2(B,P));
+ }
+ export function gridArmPlan(pick,drop,id,selectedBase,source) {
+   const prior=gridArms().find(a=>a.id===id);
+@@ -2448,8 +2497,8 @@
+   if(out.s&&pendingMachine(out.s.line.i,out.s.k))return {error:'Wait for the machine delivery before connecting this arm.'};
+   const P=source?planar(armSourcePoint(source)):pointOfGrid(pick),D=planar(out.xyz),B=pointOfGrid(base);
+   if(sameTile(P.map(tile),D.map(tile)))return {error:'Choose a different drop-off point.'};
+-  const reach=dist2(B,D);
+-  if(reach>FACTORY_GRID.armReach || reach<.44)return {error:'That drop-off point is out of the arm’s reach.'};
++  const reachError=gridArmReachProblem(dist2(B,D));
++  if(reachError)return {error:reachError};
+   return {base};
+ }
+ function syncGridHardware(){
+@@ -2460,14 +2509,14 @@
+   const views=[];
+   for(const a of gridArms()){
+     const out=gridDropFor(a.drop);
+-    if(!out)continue;
++    if(!validTile(a.base))continue;
+     const [x,z]=pointOfGrid(a.base), prev=armBases.get(a.id);
+     if(!prev||prev[0]!==x-.315||prev[2]!==z-.315){
+       if(prev){const i=COL.indexOf(prev);if(i>=0)COL.splice(i,1);}
+       const c=[x-.315,x+.315,z-.315,z+.315];c.height=1.28;armBases.set(a.id,c);COL.push(c);
+     }
+-    const [px,pz]=a.source && armSourcePoint(a.source) ? planar(armSourcePoint(a.source)) : pointOfGrid(a.pick);
+-    views.push({...a,base:[x,z],pick:[px,pz],drop:out.xyz});
++    const pick=a.source && armSourcePoint(a.source) ? planar(armSourcePoint(a.source)) : validTile(a.pick) ? pointOfGrid(a.pick) : null;
++    views.push({...a,base:[x,z],pick,drop:out?.xyz});
+   }
+   syncGridArmViews(views);
+ }
+@@ -2504,6 +2553,7 @@
+ export function tickFreeFactory(dt){
+   const group=new Map(), pickups=new Map(), stationPickups=new Map();
+   for(const a of gridArms()){
++    if(!a.drop||!validTile(a.pick)||session.carriedGridArm===a.id)continue;
+     if(a.source){
+       const key=`${a.source.line}:${a.source.k}`;
+       if(!stationPickups.has(key))stationPickups.set(key,[]);
+@@ -2556,7 +2606,7 @@
+     const arm=gridArms().find(a=>a.id===id),s=gridDropFor(arm?.drop)?.s;
+     if(s){
+       if(s.k===0)layoutBack(s);else if(isAuto(s))layoutIn(s);else layoutPin(s);
+-    }else if(arm?.drop.kind==='floor'){it.inside=false;}
++    }else if(arm?.drop?.kind==='floor'){it.inside=false;}
+   });
+ }
+ function loadFreeFactory(){
+@@ -2621,7 +2671,7 @@
+     }
+     case 'removeGridBelt': {
+       const b=byBelt.get(a.id);
+-      if(!b||b.queue.length||gridArms().some(r=>r.drop?.id===a.id||!r.source&&beltCells.get(tileKey(r.pick))?.belt===b))
++      if(!b||b.queue.length||gridArms().some(r=>r.drop?.id===a.id||!r.source&&validTile(r.pick)&&beltCells.get(tileKey(r.pick))?.belt===b))
+         return toast('Empty the belt and disconnect its arms first.');
+       unmountGridBelt(b);G.gridBelts=freeBelts().filter(x=>x.id!==a.id);save();return true;
+     }
+@@ -2638,17 +2688,23 @@
+       if(invFull())return fullMsg();
+       b.queue.shift();toHand(o.item);b.end.visible=false;save();return true;
+     }
++    case 'moveGridArm': {
++      const arm=gridArms().find(r=>r.id===a.id),block=moveGridArmProblem(arm,a.base);
++      if(block){toast(block);return false;}
++      if(!sameTile(a.base,arm.base)){
++        arm.base=[...a.base];delete arm.pick;delete arm.drop;delete arm.source;
++      }
++      syncGridHardware();save();return true;
++    }
+     case 'programGridArm': {
+-      const old=gridArms().find(r=>r.id===a.id),plan=gridArmPlan(a.pick,a.drop,a.id,a.base,a.source);
++      const r=gridArms().find(r=>r.id===a.id);
++      if(!r)return false;
++      const plan=gridArmPlan(a.pick,a.drop,r.id,r.base,a.source);
+       if(plan.error){toast(plan.error);return false;}
+-      const c=price(TRANSFER_ARMS.price);
+-      if(!old&&G.money<c){toast(`You need ${money(c)}.`);return false;}
+-      const r=old||{id:Math.max(0,...gridArms().map(r=>r.id))+1,sensor:false,variety:''};
+       r.pick=[...a.pick];
+       if(a.source)r.source={line:a.source.line,k:a.source.k};else delete r.source;
+-      r.drop=a.drop.tile?{...a.drop,tile:[...a.drop.tile]}:{...a.drop};r.base=[...plan.base];
+-      if(!old){spend('equipment',c);(G.gridArms ||= []).push(r);}
+-      syncGridHardware();save();toast(old?'Grid arm reprogrammed.':'Grid arm installed.');return true;
++      r.drop=a.drop.tile?{...a.drop,tile:[...a.drop.tile]}:{...a.drop};
++      syncGridHardware();save();toast('Robot arm programmed.');return true;
+     }
+     case 'removeGridArm': {
+       if(gridArmVisualBusy(a.id))return toast('Wait for the arm to finish.');
+@@ -2841,6 +2897,15 @@
+       if (G.intro && lv === 1) G.intro.basketOrdered = true;
+       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
+     }
++    case 'buyGridArm': {
++      if (session.panel !== 'office') return false;
++      const block = gridArmOrderBlock(), c = price(TRANSFER_ARMS.price);
++      if (block || G.money < c) { toast(block || `You need ${money(c)}.`); return false; }
++      spend('equipment', c);
++      G.orders.push({ kind: 'gridArm', eta: G.time + DELIVERY.equipment });
++      toast('Robot arm ordered. Unpack it at the office when it arrives.');
++      save(); return true;
++    }
+     case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
+       const lv = a.lv, c = BACKPACKS[lv];
+       if (!c || lv <= (G.equip.pack || 0) || G.orders.some((o) => o.kind === 'pack' && o.lv === lv) || G.money < price(c.price)) return;
+--- a/src/tree.js
++++ b/src/tree.js
+@@ -157,7 +157,7 @@
+   return `<span class="rsMeter" ${semantic ? 'role="progressbar" aria-label="Research progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"' : 'aria-hidden="true"'}><span></span></span>`;
+ }
+ const researchThumb = (r) => {
+-  const projects = { [GRID_BELT_RESEARCH]:'belt', prototype_bench:'office:2',robotic_handling:'m:skiv:4',variety_sorting:'belt',lever_slicer:'tool:skiv',multi_blade_slicer:'tool:skiv',batch_hopper:'m:skiv:2',twin_cutters:'m:skiv:3',thin:'cut:thin', crinkle:'cut:crinkle', fries:'cut:thin', maxi:'carton', exportcontacts:'truck', wholesaleorders:'carton', ownparts:'part:gear' };
++  const projects = { [GRID_BELT_RESEARCH]:'belt', prototype_bench:'office:2',robotic_handling:'m:skiv:4',extended_arm_reach:'m:skiv:4',variety_sorting:'belt',lever_slicer:'tool:skiv',multi_blade_slicer:'tool:skiv',batch_hopper:'m:skiv:2',twin_cutters:'m:skiv:3',thin:'cut:thin', crinkle:'cut:crinkle', fries:'cut:thin', maxi:'carton', exportcontacts:'truck', wholesaleorders:'carton', ownparts:'part:gear' };
+   const work = { wash:'m:in', peel:'tool:skal', slice:'tool:skiv', fry:'m:fry', season:'spice', bag:'m:pase', sell:'carton', farm:'field', premises:'prem:0', repair:'tool:skiv' };
+   return projects[r.id] || work[r.skill] || 'news';
+ };
+@@ -197,8 +197,16 @@
+ }
+ function experimentalLayout(projects,status){
+   const height=365,root={x:500,y:308},nodes=projects.filter(r=>researchNodeExposed(r));
+-  const pos=r=>({x:500,y:r.parent?69:184});
+-  const lines=nodes.map(r=>edge(`M500,${r.parent?pos(researchById(r.parent)).y:root.y} V${pos(r).y}`,status(r))).join('');
++  const pos = r => {
++    if (!r.parent) return {x:500,y:184};
++    const siblings=nodes.filter(n=>n.parent===r.parent);
++    return {x:siblings.length<2?500:270+siblings.indexOf(r)*460/(siblings.length-1),y:69};
++  };
++  const lines=nodes.map(r=>{
++    const a=r.parent?pos(researchById(r.parent)):root,b=pos(r);
++    const mid=(a.y+b.y)*.5;
++    return edge(`M${a.x},${a.y} V${mid} H${b.x} V${b.y}`,status(r));
++  }).join('');
+   return {height,root,nodes,pos,lines,legend:[]};
+ }
+ function levelResearchLayout(projects, status) {
+@@ -289,7 +297,7 @@
+       </div>
+       ${selected ? researchDetailsHTML(selected, status(selected), sharedActive?.id) : ''}
+     </div>
+-    <small class="rsHelp">Select a node for details${experimental ? ' · Complete Robotic Handling to reveal sorting' : group === 'slice' ? '' : ' · Revealed ideas can be researched in any order'}</small>
++    <small class="rsHelp">Select a node for details${experimental ? ' · Complete Robotic Handling to reveal reach and sorting' : group === 'slice' ? '' : ' · Revealed ideas can be researched in any order'}</small>
+   </section>`;
+ }
+ // Finns det ett projekt man kan starta nu? (för fliken)
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,8 +1,8 @@
+ import { lockPointer } from './input.js';
+-import { beginBuildMode, beginGridArm, beginGridBelt, endGridEditor, aimedGridPort } from './factory-grid-editor.js';
++import { beginBuildMode, beginArmMove, beginGridBelt, endGridEditor, aimedGridPort } from './factory-grid-editor.js';
+ import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock } from './logic.js';
+ import { customPosition, layoutOrderBlock, stationMoveBlock } from './station-layout.js';
+-import { machineInCap, machineOutCount } from './logic.js';
++import { machineInCap, machineOutCount, gridArmOrderBlock } from './logic.js';
+ // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
+ import { TRAY_CAP, CRATE_SIZE, PLAYTEST_AVAILABLE, ADMIN_PLAYTEST, HOSTED_PLAYTEST, allowAdminPlaytest, lockAdminPlaytest, TRANSFER_ARMS, FACTORY_GRID } from './config.js';
+ import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
+@@ -201,7 +201,7 @@
+   const show = group => sub.workshop === 'all' || sub.workshop === group;
+   if (show('gear')) h += equipTable() + storageUnits();
+   if (show('tools')) h += toolShop() + surfShop();
+-  if (show('machines')) h += lineShop();
++  if (show('machines')) h += armOrderShop() + lineShop();
+   if (!show('site')) return h + '</div>';
+   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
+   const big = [];
+@@ -216,6 +216,16 @@
+   h += '<h3>Farm</h3>' + farmBuy();
+   return h + premisesBox() + '</div>';
+ }
++function armOrderShop() {
++  const block = gridArmOrderBlock(), c = price(TRANSFER_ARMS.price);
++  const queued = G.orders.filter((o) => o.kind === 'gridArm');
++  const arrived = queued.filter((o) => o.arrived).length;
++  const note = [arrived ? `${arrived} ready to unpack at the office` : '', queued.length > arrived ? `${queued.length - arrived} on the way` : ''].filter(Boolean).join(' · ');
++  const action = `<button data-a="buyGridArm" ${block || G.money < c ? 'disabled' : ''}>Order robot arm · ${money(c)}</button>`;
++  return '<h3>Robotics</h3>' + shop([card('carton', 'Robot arm',
++    'Delivered in a parcel to the office. Unpack it, place it in Build Mode, then program it at the arm.',
++    action, '', [block, note].filter(Boolean).join(' · '))]);
++}
+ function equipTable(starter = false) {
+   // Varje nivå har ett eget kort: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
+   const one = (kind, list, cur, i, label) => {
+@@ -271,7 +281,7 @@
+     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
+-    : o.kind === 'supply' ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
++    : o.kind === 'supply' || o.kind === 'gridArm' ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
+@@ -504,19 +514,17 @@
+ function gridLogistics(){
+   if(!gridGroupsOpen())return '';
+   const belts=freeBelts(), arms=gridArms(), canArm=ADMIN_PLAYTEST||hasResearch('robotic_handling');
+-  return `<h3>Grid logistics</h3><p class="dim">Build straight stretches and corners on the floor. Load the green infeed by hand; a yellow ring marks goods ready at the far end. Nothing is delivered into a station until you carry it or program an arm.</p>
+-    <div class="seg"><button data-a="drawGridBelt">Draw a belt on the floor</button><button data-a="drawGridArm" ${canArm?'':'disabled'}>Install grid arm</button></div>
++  return `<h3>Grid logistics</h3><p class="dim">Build straight stretches and corners on the floor. Load the IN end by hand. To program a robot arm, approach it and use the interaction prompt outside Build Mode.</p>
+     ${canArm?'':'<p class="dim">Grid arms unlock with Robotic Handling at the Prototype Bench.</p>'}
+     ${belts.length?'<h4>Free belts</h4>':''}${belts.map(b=>`<p>Belt ${b.id} · ${((b.path.length-1)*.25).toFixed(2)} m <button data-a="delGridBelt" data-v="${b.id}">Dismantle</button></p>`).join('')}
+-    ${arms.length?'<h4>Grid arms</h4>':''}${arms.map(r=>`<div class="mrow"><div><b>Grid arm ${r.id}</b><small>Tile ${r.pick.join(', ')} → ${gridDropLabel(r.drop)}</small></div>
+-      <button data-a="drawGridArm" data-v="${r.id}">Reprogram on floor</button>
++    ${arms.length?'<h4>Grid arms</h4>':''}${arms.map(r=>`<div class="mrow"><div><b>Grid arm ${r.id}</b><small>${r.pick&&r.drop?`Tile ${r.pick.join(', ')} → ${gridDropLabel(r.drop)}`:'Not programmed'}</small></div>
+       ${r.sensor?`<label>Pick variety <select data-grid-filter="${r.id}"><option value="">All varieties</option>${Object.entries(VARIETIES).map(([v,d])=>`<option value="${v}" ${v===r.variety?'selected':''}>${d.n}</option>`).join('')}</select></label>`:hasResearch('variety_sorting')?`<button data-a="gridSensor" data-v="${r.id}">Install sorting sensor · ${money(price(TRANSFER_ARMS.sensorPrice))}</button>`:''}
+       <button data-a="delGridArm" data-v="${r.id}">Remove</button></div>`).join('')}`;
+ }
+ 
+ // Factory: se och sköta fabriken. Köp sker under Ordering.
+ function tabFactory() {
+-  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Hold B or press D-pad ↑ to open the Build Menu. Aim at a hand station and press Q or ✕ to move it.</p>';
++  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Then press B or D-pad ↑ again to choose a tool.</p>';
+   for (const l of lines) {
+     if (!l) continue;
+     const gl = G.lines[l.i];
+@@ -1040,9 +1048,7 @@
+ }
+ function renderBuildPalette() {
+   const arms=gridArms(), beltLock=gridBeltBlock();
+-  const armLock=!gridGroupsOpen()?'Requires a Workshop.'
+-    : !ADMIN_PLAYTEST&&!hasResearch('robotic_handling')?'Research Robotic Handling at the Prototype Bench.'
+-      : arms.length>=TRANSFER_ARMS.max?'All available arm slots are in use.':'';
++  const armLock=arms.length?'':'Order a robot arm on the office computer and unpack it first.';
+   const ns=JSON.stringify(['build',session.factoryEdit,beltLock,armLock,arms.map(a=>a.id),G.money,pad.active]);
+   if(ns===sig)return;sig=ns;
+   const tile=(tool,n,title,desc,block='',id=0)=>`<button data-a="buildTool" data-build-tool="${tool}" data-v="${id}" ${block?'disabled':''}>
+@@ -1050,8 +1056,7 @@
+   $('pBody').innerHTML=`<h2>Build Menu</h2><p class="dim">Choose a tool, then aim at the factory floor.</p>
+     <div class="buildTools">${tile('furniture',1,'Move furniture','Pick up and reposition hand stations.')}
+     ${tile('belt',2,'Conveyor belts',`${money(FACTORY_GRID.beltCellPrice)} per tile · draw on the grid`,beltLock)}
+-    ${tile('arm',3,'Install robot arm',`${money(price(TRANSFER_ARMS.price))} · place base, then select pickup and drop-off`,armLock||(G.money<price(TRANSFER_ARMS.price)?'Not enough cash to install.':''))}
+-    ${arms.map(a=>tile('arm-edit',0,`Program robot arm ${a.id}`,gridDropLabel(a.drop),'',a.id)).join('')}</div>
++    ${tile('arm',3,'Move robot arms','Pick up and reposition an unpacked robot arm.',armLock)}</div>
+     <p class="dim">${pad.active?'✕ selects · ○ back to editing':'1–3 select a tool · Esc or B back to editing'}</p>
+     <button class="wide" data-a="exitBuild">Exit Build Mode</button>`;
+ }
+@@ -1081,15 +1086,12 @@
+       if(a==='buildTool'){
+         closePanel();
+         const t=b.dataset.buildTool;
+-        if(t==='furniture')beginBuildMode();else if(t==='belt')beginGridBelt();else beginGridArm(v||0);
++        if(t==='furniture')beginBuildMode();else if(t==='belt')beginGridBelt();else beginArmMove();
+         if(buildHadPointer&&!pad.active)lockPointer();
+       }
+       return;
+     }
+     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
+-    if(a==='drawGridBelt'||a==='drawGridArm'){
+-      closePanel();if(a==='drawGridBelt')beginGridBelt();else beginGridArm(v||0);return;
+-    }
+     if(a==='delGridBelt')act('removeGridBelt',{id:v});
+     if(a==='delGridArm')act('removeGridArm',{id:v});
+     if(a==='gridSensor')act('gridArmSensor',{id:v});
+@@ -1134,6 +1136,7 @@
+     if (a === 'part') act('buyPart', { part: b.dataset.p });
+     if (a === 'carry') act('buyCarry', { lv: v });
+     if (a === 'bpack') act('buyPack', { lv: v });
++    if (a === 'buyGridArm') act('buyGridArm');
+     if (a === 'tool') act('buyTool', { s: target });
+     if (a === 'surf') act('buySurf', { s: target, side: b.dataset.t });
+     if (a === 'fixtool') act('fixTool', { s: target });
+@@ -1546,7 +1549,10 @@
+     const drop = worst ? `<b>Q</b> put the ${stageName(worst)} on the floor <span class="dim">(${itemPct(worst)} %, the worst first)</span>` : '';
+     return n && !drop ? '<span class="dim">Look at something on the floor to pick it up</span>' : drop;
+   }
+-  if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
++  if (s === 'office') {
++    const ready = parcels(), n = ready.length;
++    return n ? `<b>Q</b> ${ready.some((o) => o.kind === 'gridArm') ? 'unpack' : 'pick up'} ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer';
++  }
+   if (s.store) {
+     const u = STORAGE_UNITS[s.id], items = binItems(G, s.k), n = items.length, put = inventoryTransferAt(s, 'storeReturn').count, take = inventoryTransferAt(s, null).count;
+     const stock = `<span class="dim">${n} / ${u.cap}${n ? ` · ${binVarieties(items)}` : ' · Empty'}</span>`;

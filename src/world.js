@@ -513,21 +513,6 @@ export function buildLine(i) {
   const z = LINE_Z[i], g = new THREE.Group();
   g.position.z = z; scene.add(g);
   const line = { i, z, g, items: [], crate: [], pile: [], st: [] };
-  const len = BELT_END + 0.5 - BELT_START, cx = (BELT_START + BELT_END + 0.5) / 2;
-
-  // transportbandet (köps i maskinbutiken). Smalare och lägre än förut, med en spärr före varje station.
-  const bg = new THREE.Group(); g.add(bg); line.beltG = bg;
-  const bt = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.7), M(0xffffff, { map: beltTex, roughness: 0.9 }));
-  bt.rotation.x = -Math.PI / 2; bt.position.set(cx, BELT_Y + 0.061, 0); bt.receiveShadow = true; bg.add(bt);
-  box(len, 0.12, 0.7, mat.dark, cx, BELT_Y, 0, bg);
-  for (const zz of [-0.4, 0.4]) box(len, 0.16, 0.08, mat.steel, cx, BELT_Y + 0.06, zz, bg);
-  for (let x = BELT_START + 0.5; x < BELT_END; x += 3) for (const zz of [-0.32, 0.32]) box(0.08, BELT_Y, 0.08, mat.steel, x, BELT_Y / 2, zz, bg);
-  const gateX = STATIONS.slice(1, 6).map((d, j) => STATION_X[j + 1] - entryOffset(j + 1)).concat([BELT_END]);
-  for (const x of gateX) { // spärr: varorna stannar här tills stationen är ledig
-    for (const zz of [-0.45, 0.45]) box(0.06, 0.4, 0.06, mat.dark, x + 0.12, BELT_Y + 0.2, zz, bg);
-    box(0.05, 0.05, 0.9, M(0xf6c418), x + 0.12, BELT_Y + 0.3, 0, bg);
-  }
-
   // utan band: en hylla före och efter varje station där varorna ställs och hämtas
   const sg = new THREE.Group(); g.add(sg); line.shelfG = sg; line.shelves = [];
   STATIONS.forEach((d, k) => {
@@ -547,7 +532,6 @@ export function buildLine(i) {
   // Säljdisk med kassaapparat och chipshylla vid bandets slut (Otto 2026-12-16), byggs i shop.js.
   buildShop(line, g);
   // Stationernas hinder räknas fram ur det som står där (fitStationCol).
-  line.beltCol = [BELT_START - 0.1, BELT_END + 0.5, z - 0.45, z + 0.45];
 
   // Packbord för kartonger (Next 7). Kartongerna i lagret staplas bredvid.
   const px = PLACE.cartonTable?.x ?? CRATE_X + 2.6, pz = PLACE.cartonTable ? PLACE.cartonTable.z - z : 2;
@@ -599,16 +583,7 @@ export function buildLine(i) {
 
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
-  setBelt(line);
   return line;
-}
-
-// Visa band eller hyllor beroende på om linjen har köpt transportband.
-export function setBelt(line) {
-  const on = !!G.lines[line.i].belt;
-  line.beltG.visible = on; line.shelfG.visible = !on;
-  const i = COL.indexOf(line.beltCol); // bandet stoppar bara när det finns
-  if (on && i < 0) COL.push(line.beltCol); else if (!on && i >= 0) COL.splice(i, 1);
 }
 
 export function drawSign(s) {

@@ -77,7 +77,16 @@ function load() {
         for (const l of s.lines) l.recipe = 'classic';
       }
       s.equip = s.equip || { carry: 0 };
-      for (const l of s.lines) if (l.belt === undefined) l.belt = true; // äldre sparningar hade alltid band
+      // Uttjänta linjeband återställs inte. Varorna hämtas från Factory när spelaren har plats.
+      for (const l of s.lines) l.belt = false;
+      for(const saved of s.benches||[]){
+        const recover=arr=>{if(arr?.length)(s.retiredBeltCargo ||= []).push(...arr);};
+        recover(saved.belt);saved.belt=[];
+        saved.st?.forEach((rec,k)=>{
+          if(rec?.out?.length&&!s.lines[saved.i]?.st[k]?.tier){recover(rec.out);rec.out=[];}
+        });
+      }
+      s.orders=s.orders.filter(o=>o.kind!=='belt');
       if (s.field === undefined) Object.assign(s, farm());
       if (s.export === undefined) s.export = null;
       if (!s.storage) s.storage = oldStorage(s.premises); // före Next 7d hade lokalen ett fast lager

@@ -1,3 +1,4 @@
+import { aimedGridPort, openBeltMenu, buildHoldDown, buildHoldUp, stopBelt, editBeltKey } from './regular-grid-build.js';
 // Tangentbord och mus.
 import { renderer } from './engine.js';
 import { session } from './state.js';
@@ -26,6 +27,18 @@ export function initInput() {
     if (!session.started) return;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+    if(session.panel==='grid'){
+      if(!e.repeat&&(e.code==='Escape'||e.code==='KeyB'))closePanel();
+      return;
+    }
+    if(!session.panel&&session.mode!=='tour'){
+      if(e.code==='KeyB'){if(!e.repeat){if(session.gridBuild)openBeltMenu();else buildHoldDown();}return;}
+      if(e.code==='PadBelt'){if(!e.repeat)openBeltMenu();return;}
+    }
+    if(session.gridBuild){
+      if(!e.repeat&&!session.panel){editBeltKey(e.code,true);if(e.code==='Backspace'||e.code==='Escape')e.preventDefault();}
+      return;
+    }
     if (e.repeat) return;
     if (e.code === 'KeyV' && session.mode !== 'tour') setMode(session.mode === 'fp' ? 'tp' : 'fp');
     if (e.code === 'KeyT') {
@@ -68,6 +81,8 @@ export function initInput() {
       }
     }
     if (qk !== null && !session.panel) {
+      const port=aimedGridPort();
+      if(port&&!session.look){act('useGridBelt',{id:port.id,side:port.side});return;}
       const part = session.sliceAim, transfer = !session.look && inventoryTransferAt(t, part);
       if (transfer) {
         const before = carried();
@@ -85,9 +100,12 @@ export function initInput() {
   });
   addEventListener('keyup', (e) => {
     keys[e.code] = false;
+    if(e.code==='KeyB')buildHoldUp();
+    if(session.gridBuild&&!session.panel)editBeltKey(e.code,false);
     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
   });
   addEventListener('blur', () => {
+    buildHoldUp();
     for (const k in keys) keys[k] = false;
     session.inventoryTransfer = null;
   });
@@ -96,7 +114,8 @@ export function initInput() {
   let drag = false, lx = 0, ly = 0;
   cv.addEventListener('click', () => { if (session.started && !session.panel && session.mode !== 'tour') lockPointer(); });
   document.addEventListener('pointerlockchange', () => {
-    session.locked = document.pointerLockElement === cv;
+    const was=session.locked;session.locked = document.pointerLockElement === cv;
+    if(was&&!session.locked&&session.gridBuild&&!session.panel)stopBelt();
     $('lockHint').textContent = session.locked ? 'Esc releases the mouse' : 'click the view to use the mouse';
   });
   cv.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; });

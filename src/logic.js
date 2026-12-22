@@ -573,22 +573,41 @@ function dropNear(it, x, z, fromPlayer = false) {
 // ---------- sparningen minns golvet, inventoryt och var man står (Otto 2026-12-15) ----------
 // Föremålen sparas som { st, q, fl, rid, ... }: G.floor för golvet (gemensamt), G.players[pid].carry och .at för spelaren.
 // at.prem = lokalen; efter en flytt gäller inte den gamla positionen.
-function itemRec(it) {
+// Stabilt id för golvföremål, inte deras tillfälliga plats i arrayen.
+const coopItemIds = new WeakMap();
+let coopItemSeq = 0;
+export const coopItemId = (it) => {
+  if (!it || it.jar) return null;
+  if (!coopItemIds.has(it)) coopItemIds.set(it, ++coopItemSeq);
+  return coopItemIds.get(it);
+};
+export function itemRec(it) {
   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
+  if (session.coopRole) o.id = coopItemId(it);
   if (it.extraPortion) o.extra = 1;
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
   if (it.stage === 0 && it.stockDay) o.sd = it.stockDay;
   if (it.w) o.w = it.w;
-  if (it.mat && it.stage >= 2 && it.stage < 5) o.c = it.mat.color.getHex(); // friteringens färg
+  if (it.mat && it.stage >= 2 && it.stage < 5) {
+    o.c = it.mat.color.getHex(); // samma värden i en gammal solofil
+    if (session.coopRole) o.rgb = it.coopFryColor || it.mat.color.toArray();
+  }
   return o;
 }
-function itemFrom(o) {
+export function itemFrom(o) {
   const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
+  if (session.coopRole && Number.isSafeInteger(o.id) && o.id > 0) {
+    coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
+  }
   if (o.extra) it.extraPortion = true;
   if (o.sd) it.stockDay = o.sd;
   if (o.w) it.w = o.w;
-  if (o.c !== undefined) { it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.setHex(o.c); }
+  if (o.c !== undefined) {
+    it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 });
+    if (session.coopRole && Array.isArray(o.rgb)) it.mat.color.fromArray(o.rgb);
+    else it.mat.color.setHex(o.c);
+  }
   scene.add(it.g); setStage(it, o.st);
   return it;
 }
@@ -615,10 +634,13 @@ function lineRec(line) {
       for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
       for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
       if (s.busy || s.cur) { o.t = +(s.t || 0).toFixed(3); o.prog = +(s.prog || 0).toFixed(4); }
+      if (session.coopRole && s.frying) o.frying = true;
       return o;
     }),
     belt: line.items.filter((it) => !it.inside && !it.done).map((it) => ({ ...itemRec(it), x: +it.x.toFixed(3) })),
-    crate: line.crate.map((c) => ({ ...c })),
+    crate: (session.coopRole === 'host'
+      ? line.crate.concat((line.cust?.list || []).flatMap(c=>c.paid ? [] : c.bags.map(b=>b.c)))
+      : line.crate).map(c=>({...c})),
     box: boxOf(line).map((c) => ({ ...c })), // påsarna i den öppna kartongen på packbordet
   };
 }
@@ -2456,7 +2478,106 @@ function loadFreeFactory(){
 
 export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset);
 const hasManualLayout = (line) => line.st.some(customPosition);
+// Nätverksbilden tar med bänkföremålens synlighet och pose separat från innehållet.
+const stationItems = (s) => [...BENCH_ONE.map(k => s[k]), ...BENCH_LISTS.flatMap(k => s[k] || [])].filter(Boolean);
+const poseItem = (it) => {
+  const g = it.g;
+  return { id: coopItemId(it), p: g.position.toArray(), q: g.quaternion.toArray(), s: g.scale.toArray(), visible: g.visible };
+};
+const stationPose = (s) => ({ items: stationItems(s).map(poseItem), wt: s.wt || 0 });
+let coopStationPoses;
+const coopTargetP = new THREE.Vector3(), coopTargetQ = new THREE.Quaternion(), coopTargetS = new THREE.Vector3();
+export function applyCoopStationVisuals(dt = 0) {
+  if (!coopStationPoses || session.coopRole !== 'guest') return;
+  const ease = dt ? 1 - Math.exp(-dt * 22) : 1;
+  for (const [k, rec] of coopStationPoses.entries()) {
+    const s = lines[0].st[k];
+    if (!s || !rec?.items) continue;
+    const items = new Map(stationItems(s).map(it => [coopItemId(it), it.g]));
+    for (const v of rec.items) {
+      const g = items.get(v.id);
+      if (!g) continue;
+      coopTargetP.fromArray(v.p); coopTargetQ.fromArray(v.q); coopTargetS.fromArray(v.s);
+      // Lägg genast på ett nytt objekt/nyligen synlig vara; jämna ut nästa pose.
+      const k = !g.visible || !g.userData.coopPoseApplied ? 1 : ease;
+      g.visible = v.visible; g.userData.coopPoseApplied = true;
+      g.position.lerp(coopTargetP, k); g.quaternion.slerp(coopTargetQ, k); g.scale.lerp(coopTargetS, k);
+    }
+  }
+}
+const COOP_SHARED = ['stock','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+  'found','unlocked','varieties','field','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+export function coopSnapshot(guestCarry) {
+  return {
+    shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
+    plan: G.lines[0].plan, crateMode: G.lines[0].crateMode,
+    payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
+    shelf: shelfOf(0),
+    data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
+    players: G.players, carry: { p1: session.carry.map(itemRec), p2: guestCarry.map(itemRec) },
+    floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
+  };
+}
+const coopSig = {};
+const changed = (key, value) => {
+  const sig = JSON.stringify(value);
+  if (sig === coopSig[key]) return false;
+  coopSig[key] = sig;
+  return true;
+};
+export function clearCoopItem(it) {
+  if (!it) return;
+  it.g.parent?.remove(it.g); // repliken kan sitta i medspelarens handgrupp
+  if (it.mat) { it.mat.map?.dispose(); it.mat.dispose(); } // unik chipsyta, geometri delas
+}
+function applyCoopSnapshot(b) {
+  if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.p2) ||
+      !b.players || !Array.isArray(b.data) || !Array.isArray(b.floor) || !b.shared) return;
+  const line = lines[0];
+  const debt = G.shedDeed?.remaining;
+  for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = b.shared[k];
+  if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+  G.players = b.players;
+  line.payer = Array.isArray(b.payer) ? { ready:true, paid:false, bags:b.payer.map(c=>({c})) } : null;
+  G.lines[0].plan = b.plan;
+  G.lines[0].crateMode = b.crateMode;
+  b.data.forEach((v, k) => {
+    const s = line.st[k]; if (!s || !v) return;
+    if (v.tier !== s.data.tier) { s.data.tier = v.tier; setTier(s,v.tier); }
+    const rebuild = s.data.sin !== v.sin || s.data.sout !== v.sout || s.data.tool?.lv !== v.tool?.lv;
+    Object.assign(s.data, v); if (rebuild) buildSurf(s);
+  });
+  if (changed('carry', b.carry.p2)) {
+    for (const it of session.carry) clearCoopItem(it);
+    session.carry.splice(0, session.carry.length, ...b.carry.p2.map(o => { const it = itemFrom(o); it.g.visible = false; return it; }));
+  }
+  if (changed('floor', b.floor)) {
+    for (const it of loose.splice(0)) clearCoopItem(it);
+    for (const o of b.floor) { const it = itemFrom(o); it.g.position.set(o.x, 0.005, o.z); it.g.rotation.y = o.ry; loose.push(it); }
+  }
+  if (Array.isArray(b.shelf) && changed('shelf', b.shelf)) {
+    const shelf = shelfOf(0); shelf.splice(0,shelf.length,...b.shelf);
+    for (const it of line.shelfItems || []) clearCoopItem(it);
+    line.shelfItems = null; ensureShelf(line);
+  }
+  const stationContents = b.line.st.map(({ t, prog, frying, ...o }) => o);
+  if (changed('bench', [stationContents, b.line.crate, b.line.box])) {
+    for (const s of line.st) {
+      for (const key of BENCH_LISTS) for (const it of s[key]?.splice(0) || []) clearCoopItem(it);
+      for (const key of BENCH_ONE) { clearCoopItem(s[key]); s[key] = null; }
+    }
+    for (const g of line.pile.splice(0)) scene.remove(g);
+    line.crate.length = 0;
+    restoreLine({ ...b.line, st: stationContents, belt: [] }, []);
+  }
+  coopStationPoses = b.stationPoses;
+  b.line.st.forEach((o, k) => {
+    const s = line.st[k]; s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+    if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
+  });
+}
 export function act(type, a = {}) {
+  if (session.coopRole && session.coopDispatch && !session.coopDispatch(type, a)) return;
   const s = a.s;
   if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
     const step = starterShopStep();
@@ -2590,6 +2711,13 @@ export function act(type, a = {}) {
       save(); toast(a.reset ? `${s.d.name} returned to its original spot.` : `${s.d.name} moved.`);
       return true;
     }
+    case 'coopEnter':
+      if (session.coopRole) {
+        (G.players.p1 ||= {}).cls ||= 'worker';
+        (G.players.p2 ||= {}).cls ||= 'worker';
+      }
+      break;
+    case 'coopSync': if (session.coopRole === 'guest') applyCoopSnapshot(a.snapshot); break;
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;
     case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna

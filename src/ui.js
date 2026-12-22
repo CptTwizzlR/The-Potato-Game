@@ -42,6 +42,7 @@ const $ = (id) => document.getElementById(id);
 
 let toastTimer = 0;
 export function toast(t) {
+  if (session.coopToast) return session.coopToast(t);
   const e = $('toast');
   e.textContent = t;
   e.style.opacity = 1;
@@ -61,8 +62,10 @@ function refillTxt(s) {
 let sig = '', confirmReset = false;
 
 export function openPanel(t) {
+  if (session.coopRole && t === 'menu') return toast('Use Exit Multiplayer to return to the main menu.');
+  if (session.coopRole === 'guest' && t === 'office') t = 'coopSkills';
   session.panel = t; sig = ''; confirmReset = false;
-  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
+  $('panel').classList.toggle('pc', t === 'office' || t === 'coopSkills' || !!t?.prototypeBench);
   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
   $('panel').classList.toggle('menu', t === 'menu');
@@ -1032,6 +1035,13 @@ function renderPrototype(){
 }
 function renderPanel() {
   if (!session.panel) return;
+  if (session.panel === 'coopSkills') {
+    const next = JSON.stringify(['coopSkills', skillsSig(), me().xp, me().nodes]);
+    if (sig !== next) {
+      sig = next; $('pBody').innerHTML = '<div class="pcTop"><h2>Your Skills</h2></div><div class="pcBody">'+skillsHTML()+'</div>';
+    }
+    return;
+  }
   if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 }
 

@@ -8,7 +8,7 @@ import { bagMesh } from './bags.js';
 import { RECIPES } from './config.js';
 import { potato, skinFor, flesh, addSlices } from './potato.js';
 import { productMesh } from './productfx.js';
-import { G } from './state.js';
+import { G, session } from './state.js';
 import { peelerBoard, peelerInputSlot } from './peelerfx.js';
 import { aimedSeasoning, seasonSlot } from './seasonfx.js';
 import { preciseFryer, fryBasketSpot } from './fryerfx.js';
@@ -17,10 +17,15 @@ import { preciseFryer, fryBasketSpot } from './fryerfx.js';
 const SPICE_C = ['#fffdf5', '#5f9a3e', '#c0391b', '#4c7a2a', '#7a2f10', '#f4f6ea', '#5fae1e', '#2b2b2b', null]; // null = osaltat, inga korn
 function seasonMat(it) {
   if (SPICE_C[it.fl] === null) return; // osaltade chips: inga kryddkorn
+  // Kartan färgas och materialet blir vitt. Behåll färgen före det för co-op.
+  if (session.coopRole) it.coopFryColor = it.mat.color.toArray();
   const base = '#' + it.mat.color.clone().convertLinearToSRGB().getHexString(), sc = SPICE_C[it.fl] || '#c0391b';
+  let seed = 0x309412 ^ (+it.fl || 0);
+  // Samma låga upplösning, smak och kornplacering i båda webbläsarna.
+  const random = session.coopRole ? () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) : Math.random;
   it.mat.map = ctex(64, 64, (c, w, h) => {
     c.fillStyle = base; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 90; i++) { c.fillStyle = i % 5 ? sc : 'rgba(255,255,255,.7)'; const r = 0.6 + Math.random() * 1.4; c.beginPath(); c.arc(Math.random() * w, Math.random() * h, r, 0, 7); c.fill(); }
+    for (let i = 0; i < 90; i++) { c.fillStyle = i % 5 ? sc : 'rgba(255,255,255,.7)'; const r = 0.6 + random() * 1.4; c.beginPath(); c.arc(random() * w, random() * h, r, 0, 7); c.fill(); }
   });
   it.mat.color.set(0xffffff); it.mat.needsUpdate = true;
 }

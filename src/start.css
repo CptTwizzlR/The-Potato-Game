@@ -47,6 +47,26 @@
 }
 #start details.ctrl { color:#634831; }
 
+/* Håll samma kort och scen för båda spellägena, också medan en inbjudan ansluter. */
+#start [hidden] { display:none !important; }
+#start #gameModePicker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:14px 0 11px; }
+#start #gameModePicker button { width:100%; min-width:0; font-size:clamp(13px,3vw,16px); min-height:42px; }
+#start #multiplayerMenu > div { min-width:0; }
+#start #multiplayerMenu h3 { margin:7px 0 11px; }
+#start #coopJoinForm, #start #coopInviteShare { margin-top:14px; }
+#start #coopJoinForm label, #start #coopInviteShare label { display:block; font-size:14px; font-weight:700; margin-bottom:5px; }
+#start #coopJoinForm > div, #start #coopInviteShare > div { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:center; gap:7px; }
+#start #multiplayerMenu input {
+  width:100%; min-width:0; box-sizing:border-box; min-height:43px; padding:7px 10px;
+  font:inherit; font-size:16px; color:#422b1b; background:#fff8e9; border:1px solid #ac8556; border-radius:9px;
+}
+#start #multiplayerMenu input:focus-visible { outline:2px solid #a45c17; outline-offset:2px; }
+#start #multiplayerMenu input[aria-invalid="true"] { border-color:#a03e2a; }
+#start #coopMenuNotice:empty { display:none; }
+#start #coopMenuNotice[data-error="true"] { color:#8b3524; font-weight:700; }
+#start #coopEnter { margin-top:16px; }
+
+
 /* WebGL-scenen är dekorativ. Illustrationen finns kvar om enheten inte kan visa den. */
 #start #farmMenu3d {
   position:absolute; inset:0; width:100%; height:100%; display:block;
@@ -61,3 +81,6 @@
   #start.farm-menu-live { background:#5b6140; }
   #start #farmMenu3d { mask-image:linear-gradient(#000 84%,transparent); }
 }
+/* Fristående från startmenyn när fabriken har öppnats. */
+.coop-lobby:not([hidden]){display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:fixed;left:8px;bottom:58px;z-index:2;max-width:min(620px,96vw);padding:8px 10px;background:#282719e9;border:1px solid #8e8151;border-radius:10px;font-size:13px;color:#fff4db}
+.coop-lobby output{min-width:9em}.coop-lobby input{width:min(180px,40vw);color:#fff4db;background:#393629;border:1px solid #817d5c;padding:5px;border-radius:4px}.coop-lobby button{margin:0;padding:5px 8px}

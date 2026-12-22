@@ -1,3 +1,4 @@
+import { coopRole } from './coop-config.js';
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
 // Provbalans i Plan B. Avbetalningen är räntefri och har ingen förfallodag.
@@ -243,7 +244,7 @@ export const autoKey = (n) => slotKey(n) + '-auto';
 function savedPremises() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
 }
-export const PREMISES_ID = savedPremises();
+export const PREMISES_ID = coopRole ? SHED_EXPANSION.from : savedPremises();
 export const PLACE = PREMISES[PREMISES_ID];
 PLACE.start ??= { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
 PLACE.beltStart = PLACE.stationX[0] - 3.5;

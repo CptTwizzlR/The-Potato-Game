@@ -1,3 +1,5 @@
+import { coopRole, coopRoom } from './coop-config.js';
+import { loadCoopWorld } from './coop-persistence.js';
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
 import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
@@ -140,7 +142,8 @@ function load() {
   return fresh();
 }
 
-export const G = initPotatoBins(load());
+export const mountedCoopCheckpoint = coopRole === 'host' ? loadCoopWorld(coopRoom) : null;
+export const G = initPotatoBins(coopRole ? mountedCoopCheckpoint?.world || fresh() : load());
 for (const l of G.lines) {
   consumables(l);
   const k = l.st[4];
@@ -159,12 +162,18 @@ export const withConsumables = consumables;
 // Körs precis före varje sparning: lägger in sådant som bara finns i scenen (position, golvet, det man bär) i G.
 export const beforeSave = [];
 const snap = () => { for (const f of beforeSave) try { f(); } catch (e) { /* sparningen ska aldrig stoppas */ } };
+export function coopCheckpoint() {
+  if(coopRole!=='host'||session.pid!=='p1')return null;
+  snap(); return G;
+}
 export function save() {
+  if (coopRole) return;
   snap();
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* lagring saknas */ }
 }
 
 export function clearSave() {
+  if (coopRole) return;
   try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(autoKey(SLOT)); } catch (e) { /* lagring saknas */ }
 }
 
@@ -175,6 +184,7 @@ export function autosaves(n) {
 }
 // Körs när en ny speldag börjar, efter hyran: sparar dagens startläge.
 export function autosave() {
+  if (coopRole) return;
   const day = Math.floor(G.time / DAY_LENGTH) + 1;
   snap();
   let list = [{ day, money: G.money, at: Date.now(), s: JSON.parse(JSON.stringify(G)) }, ...autosaves(SLOT).filter((a) => a.day < day)].slice(0, AUTOSAVES);
@@ -184,6 +194,7 @@ export function autosave() {
 }
 // Lägger en autosparning som sparplatsens vanliga sparning. Dagar efter den tas bort, så att listan stämmer med tiden.
 export function restoreAutosave(n, day) {
+  if (coopRole) return false;
   const all = autosaves(n), a = all.find((x) => x.day === day);
   if (!a) return false;
   try {
@@ -196,6 +207,8 @@ export function restoreAutosave(n, day) {
 // Lokal sessionsstatus som inte sparas (kamera, öppen panel, vald station).
 export const session = {
   started: false,
+  coopRole,
+  coopDispatch: null,
   mode: 'fp', // 'fp' förstaperson, 'tp' tredjeperson, 'tour' dokumentärläge
   prevMode: 'fp',
   panel: null, // null, 'office' eller en station

@@ -31,3 +31,25 @@ npm run build    # bygger till dist/
 | `particles.js` | Ånga, skal, kryddor och mynt |
 | `engine.js` | Renderare, scen, ljus och hjälpfunktioner |
 | `main.js` | Startpunkt och spelloop |
+
+## Multiplayer för två
+
+Välj **Multiplayer → Host New** och dela inbjudan till en vän. Värden går in
+med **Enter factory**; gästen öppnar länken eller klistrar in den under
+**Join**. Läget har det gemensamma startskjulet och butikens chipsloop.
+Utbyggnad, extra produktionslinjer och fritt byggläge är fortfarande solo.
+
+Värden sparar fabriken separat på sin enhet. Gästen använder samma
+inbjudan och webbläsarprofil igen för att behålla sitt XP, sin nivå och
+sina färdigheter. Det är ingen molnsparning mellan enheter; rensa inte
+webbläsarens speldata. Värden måste vara inne för att gästen ska kunna spela.
+Båda kan öppna sina personliga färdigheter med **Skills** i multiplayerpanelen.
+
+Lokalt fungerar två oberoende browserprofiler med `npm run dev` på loopback.
+För att aktivera onlinebygget krävs ett godkänt Supabase-projekt med privat
+Realtime Broadcast och anonyma sessioner, samt dess **publika** projekt-URL
+och publishable key som `VITE_SUPABASE_URL` och
+`VITE_SUPABASE_PUBLISHABLE_KEY` i rätt Vercel-miljö. Kontrollera transporten
+med två riktiga webbläsarsessioner i Preview före Production. Lägg aldrig
+en service-role-nyckel i klienten. En build utan onlinekonfiguration visar
+att Multiplayer inte är tillgängligt; solo påverkas inte.

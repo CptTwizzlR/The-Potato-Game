@@ -32,7 +32,9 @@ const OIL_DARK = new THREE.Color(0x2a1606);
 import './start.css';
 import { startFarmMenu, stopFarmMenu } from './menufarm.js';
 import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
-import { myClass } from './logic.js';
+import { myClass, applyCoopStationVisuals } from './logic.js';
+import { coopRole } from './coop-config.js';
+import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -46,7 +48,7 @@ function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
   last = now; flash += dt; emitT += dt; saveT += dt;
-  if (session.started) { updateClock(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+  if (session.started && coopCanSimulate()) { updateClock(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
@@ -55,7 +57,7 @@ function tick(now) {
 
   const blink = Math.sin(flash * 10) > 0;
   for (const l of lines) if (l) animatePack(l, dt); // packbordet
-  for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
+  if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
   showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
   for (const l of lines) if (l) for (const s of l.st) {
     if(session.heldStation===s)continue;
@@ -82,6 +84,8 @@ function tick(now) {
     }
   }
 
+  applyCoopStationVisuals(dt);
+
   if (emitT > 0.08) {
     emitT = 0;
     for (const l of lines) {
@@ -96,11 +100,11 @@ function tick(now) {
   }
 
   updateParticles(dt);
-  pollGamepad(dt);
-  updatePlayer(dt);
-  updateBuildHold(dt);
+  if (!coopRole || !document.hidden) { pollGamepad(dt); updatePlayer(dt); }
+  if (!coopRole) updateBuildHold(dt);
+  tickCoop(dt, now);
   updateCamera(dt);
-  if (session.started) { updateStationCarry();updateFactoryEditor();updateHUD(dt); }
+  if (session.started) { if (!coopRole) { updateStationCarry(); updateFactoryEditor(); } updateHUD(dt); }
   if (saveT > 5) { saveT = 0; if (session.started) save(); }
   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
   frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
@@ -135,13 +139,14 @@ function init() {
     $('start').style.display = 'none';
     session.started = true;
     last = performance.now();
-    lockPointer();
+    if (!coopRole) lockPointer();
     if (!G.intro && (fresh || G.sold === 0)) toast(G.lines[0].belt
       ? `You have ${G.stock.potatoes} potatoes. Start the belt at station 1 with E.`
       : `You have ${G.stock.potatoes} potatoes. Take one from storage with Q, then check it at the scale.`);
   };
   goBtn.onclick = () => go(cam);
   startFarmMenu($('start'));
+  initCoop(() => go(cam));
   requestAnimationFrame(tick);
   if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage, rackTargets }; // hjälp vid felsökning
 }

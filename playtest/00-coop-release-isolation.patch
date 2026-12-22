@@ -1,0 +1,507 @@
+--- a/index.html
++++ b/index.html
+@@ -14,41 +14,9 @@
+ <svg id="chip" viewBox="0 0 120 80" aria-hidden="true"><ellipse cx="60" cy="42" rx="52" ry="30" fill="#e8a93c"/><ellipse cx="54" cy="36" rx="38" ry="18" fill="#f3cf72"/><circle cx="40" cy="40" r="3" fill="#b8721e"/><circle cx="72" cy="30" r="2.5" fill="#b8721e"/><circle cx="80" cy="50" r="3" fill="#b8721e"/></svg>
+ <h1>The Potato Game</h1>
+ <p>Turn potatoes into chips, run your own shop and build a factory.</p>
+-<div id="gameModePicker" role="group" aria-label="Game mode" hidden>
+-<button type="button" id="modeSingleplayer" aria-controls="singleplayerMenu" aria-pressed="true">Singleplayer</button>
+-<button type="button" id="modeMultiplayer" aria-controls="multiplayerMenu" aria-pressed="false">Multiplayer</button>
+-</div>
+-<section id="singleplayerMenu" aria-label="Singleplayer">
+ <div id="slotPick"></div>
+ <div id="classPick"></div>
+ <button id="goBtn" class="wide start" disabled>Loading…</button>
+-<p class="dim">Singleplayer progress is saved in the selected slot in this browser.</p>
+-</section>
+-<section id="multiplayerMenu" aria-label="Multiplayer" hidden>
+-<div id="coopChoices">
+-<div class="menu">
+-<button type="button" class="main" id="coopContinue" hidden><b>Continue your factory</b><small>Reopen your saved multiplayer factory</small></button>
+-<button type="button" id="coopCreate"><b>Host a new factory</b><small>Start together and share an invite link</small></button>
+-</div>
+-<form id="coopJoinForm" novalidate>
+-<label for="coopInviteInput">Join with an invite link</label>
+-<div>
+-<input type="text" inputmode="url" aria-describedby="coopMenuNotice" id="coopInviteInput" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste an invite link" required>
+-<button type="submit" id="coopJoin">Join</button>
+-</div>
+-</form>
+-<p class="dim" id="coopSaveHint">Multiplayer does not use or change your singleplayer slots.</p>
+-</div>
+-<div id="coopMenuLobby" hidden>
+-<h3 id="coopLobbyTitle">Multiplayer lobby</h3>
+-<div id="coopInviteShare" hidden>
+-<label for="coopInviteOutput">Invitation link</label>
+-<div><input type="text" id="coopInviteOutput" readonly><button type="button" id="coopCopyInvite">Copy link</button></div>
+-</div>
+-<button type="button" id="coopEnter" class="wide on" hidden>Enter factory</button>
+-</div>
+-<p id="coopMenuNotice" class="dim" role="status" aria-live="polite"></p>
+-</section>
+ <div id="padHint" class="padonly"><b>D-pad</b> or left stick move · <i class="ps x">✕</i> select · <i class="ps o">○</i> back · <i class="ps cr">Options</i> start</div>
+ <details class="ctrl"><summary>Controls</summary><ul>
+ <li><b>WASD</b> walk, <b>Shift</b> run, <b>mouse</b> look (click the view, or drag)</li>
+@@ -56,6 +24,7 @@
+ <li><b>Controller</b> (PS5 DualSense): left stick walk, right stick look, <i class="ps r2">R2</i> work (hold), <i class="ps l2">L2</i> pick up and put down, D-pad ◀ ▶ step between cuts, frying or spice tubs, <i class="ps x">✕</i> use / computer, <i class="ps o">○</i> back, <i class="ps s">□</i> jump, <i class="ps t">△</i> info, hold <b>R1</b> + right stick swing the camera, <b>L3</b> run</li>
+ <li><b>F</b> station info · the office computer runs the business · <b>V</b> switch camera · hold <b>C</b> and move the mouse (or hold <b>R1</b> + right stick) to swing the camera around you in third person · <b>T</b> documentary mode · <b>Space</b> jump</li>
+ </ul></details>
++<p class="dim">Progress is saved automatically in the selected slot in this browser.</p>
+ </div></div>
+ 
+ <div id="c"></div>
+--- a/src/config.js
++++ b/src/config.js
+@@ -1,4 +1,3 @@
+-import { coopRole } from './coop-config.js';
+ // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
+ 
+ // Provbalans i Plan B. Avbetalningen är räntefri och har ingen förfallodag.
+@@ -244,7 +243,7 @@
+ function savedPremises() {
+   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
+ }
+-export const PREMISES_ID = coopRole ? SHED_EXPANSION.from : savedPremises();
++export const PREMISES_ID = savedPremises();
+ export const PLACE = PREMISES[PREMISES_ID];
+ PLACE.start ??= { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
+ PLACE.beltStart = PLACE.stationX[0] - 3.5;
+--- a/src/items.js
++++ b/src/items.js
+@@ -8,7 +8,7 @@
+ import { RECIPES } from './config.js';
+ import { potato, skinFor, flesh, addSlices } from './potato.js';
+ import { productMesh } from './productfx.js';
+-import { G, session } from './state.js';
++import { G } from './state.js';
+ import { peelerBoard, peelerInputSlot } from './peelerfx.js';
+ import { aimedSeasoning, seasonSlot } from './seasonfx.js';
+ import { preciseFryer, fryBasketSpot } from './fryerfx.js';
+@@ -17,15 +17,10 @@
+ const SPICE_C = ['#fffdf5', '#5f9a3e', '#c0391b', '#4c7a2a', '#7a2f10', '#f4f6ea', '#5fae1e', '#2b2b2b', null]; // null = osaltat, inga korn
+ function seasonMat(it) {
+   if (SPICE_C[it.fl] === null) return; // osaltade chips: inga kryddkorn
+-  // Kartan färgas och materialet blir vitt. Behåll färgen före det för co-op.
+-  if (session.coopRole) it.coopFryColor = it.mat.color.toArray();
+   const base = '#' + it.mat.color.clone().convertLinearToSRGB().getHexString(), sc = SPICE_C[it.fl] || '#c0391b';
+-  let seed = 0x309412 ^ (+it.fl || 0);
+-  // Samma låga upplösning, smak och kornplacering i båda webbläsarna.
+-  const random = session.coopRole ? () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) : Math.random;
+   it.mat.map = ctex(64, 64, (c, w, h) => {
+     c.fillStyle = base; c.fillRect(0, 0, w, h);
+-    for (let i = 0; i < 90; i++) { c.fillStyle = i % 5 ? sc : 'rgba(255,255,255,.7)'; const r = 0.6 + random() * 1.4; c.beginPath(); c.arc(random() * w, random() * h, r, 0, 7); c.fill(); }
++    for (let i = 0; i < 90; i++) { c.fillStyle = i % 5 ? sc : 'rgba(255,255,255,.7)'; const r = 0.6 + Math.random() * 1.4; c.beginPath(); c.arc(Math.random() * w, Math.random() * h, r, 0, 7); c.fill(); }
+   });
+   it.mat.color.set(0xffffff); it.mat.needsUpdate = true;
+ }
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -573,41 +573,22 @@
+ // ---------- sparningen minns golvet, inventoryt och var man står (Otto 2026-12-15) ----------
+ // Föremålen sparas som { st, q, fl, rid, ... }: G.floor för golvet (gemensamt), G.players[pid].carry och .at för spelaren.
+ // at.prem = lokalen; efter en flytt gäller inte den gamla positionen.
+-// Stabilt id för golvföremål, inte deras tillfälliga plats i arrayen.
+-const coopItemIds = new WeakMap();
+-let coopItemSeq = 0;
+-export const coopItemId = (it) => {
+-  if (!it || it.jar) return null;
+-  if (!coopItemIds.has(it)) coopItemIds.set(it, ++coopItemSeq);
+-  return coopItemIds.get(it);
+-};
+-export function itemRec(it) {
++function itemRec(it) {
+   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
+-  if (session.coopRole) o.id = coopItemId(it);
+   if (it.extraPortion) o.extra = 1;
+   if (it.bad) o.bad = 1;
+   if (it.ok) o.ok = 1;
+   if (it.stage === 0 && it.stockDay) o.sd = it.stockDay;
+   if (it.w) o.w = it.w;
+-  if (it.mat && it.stage >= 2 && it.stage < 5) {
+-    o.c = it.mat.color.getHex(); // samma värden i en gammal solofil
+-    if (session.coopRole) o.rgb = it.coopFryColor || it.mat.color.toArray();
+-  }
++  if (it.mat && it.stage >= 2 && it.stage < 5) o.c = it.mat.color.getHex(); // friteringens färg
+   return o;
+ }
+-export function itemFrom(o) {
++function itemFrom(o) {
+   const it = { g: new THREE.Group(), x: 0, inside: false, q: o.q, fl: o.fl, r: o.rid ? recipeById(o.rid) : undefined, bad: !!o.bad, ok: !!o.ok, shape: o.sh };
+-  if (session.coopRole && Number.isSafeInteger(o.id) && o.id > 0) {
+-    coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
+-  }
+   if (o.extra) it.extraPortion = true;
+   if (o.sd) it.stockDay = o.sd;
+   if (o.w) it.w = o.w;
+-  if (o.c !== undefined) {
+-    it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 });
+-    if (session.coopRole && Array.isArray(o.rgb)) it.mat.color.fromArray(o.rgb);
+-    else it.mat.color.setHex(o.c);
+-  }
++  if (o.c !== undefined) { it.mat = M(0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.setHex(o.c); }
+   scene.add(it.g); setStage(it, o.st);
+   return it;
+ }
+@@ -634,13 +615,10 @@
+       for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
+       for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+       if (s.busy || s.cur) { o.t = +(s.t || 0).toFixed(3); o.prog = +(s.prog || 0).toFixed(4); }
+-      if (session.coopRole && s.frying) o.frying = true;
+       return o;
+     }),
+     belt: line.items.filter((it) => !it.inside && !it.done).map((it) => ({ ...itemRec(it), x: +it.x.toFixed(3) })),
+-    crate: (session.coopRole === 'host'
+-      ? line.crate.concat((line.cust?.list || []).flatMap(c=>c.paid ? [] : c.bags.map(b=>b.c)))
+-      : line.crate).map(c=>({...c})),
++    crate: line.crate.map((c) => ({ ...c })),
+     box: boxOf(line).map((c) => ({ ...c })), // påsarna i den öppna kartongen på packbordet
+   };
+ }
+@@ -2478,106 +2456,7 @@
+ 
+ export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset);
+ const hasManualLayout = (line) => line.st.some(customPosition);
+-// Nätverksbilden tar med bänkföremålens synlighet och pose separat från innehållet.
+-const stationItems = (s) => [...BENCH_ONE.map(k => s[k]), ...BENCH_LISTS.flatMap(k => s[k] || [])].filter(Boolean);
+-const poseItem = (it) => {
+-  const g = it.g;
+-  return { id: coopItemId(it), p: g.position.toArray(), q: g.quaternion.toArray(), s: g.scale.toArray(), visible: g.visible };
+-};
+-const stationPose = (s) => ({ items: stationItems(s).map(poseItem), wt: s.wt || 0 });
+-let coopStationPoses;
+-const coopTargetP = new THREE.Vector3(), coopTargetQ = new THREE.Quaternion(), coopTargetS = new THREE.Vector3();
+-export function applyCoopStationVisuals(dt = 0) {
+-  if (!coopStationPoses || session.coopRole !== 'guest') return;
+-  const ease = dt ? 1 - Math.exp(-dt * 22) : 1;
+-  for (const [k, rec] of coopStationPoses.entries()) {
+-    const s = lines[0].st[k];
+-    if (!s || !rec?.items) continue;
+-    const items = new Map(stationItems(s).map(it => [coopItemId(it), it.g]));
+-    for (const v of rec.items) {
+-      const g = items.get(v.id);
+-      if (!g) continue;
+-      coopTargetP.fromArray(v.p); coopTargetQ.fromArray(v.q); coopTargetS.fromArray(v.s);
+-      // Lägg genast på ett nytt objekt/nyligen synlig vara; jämna ut nästa pose.
+-      const k = !g.visible || !g.userData.coopPoseApplied ? 1 : ease;
+-      g.visible = v.visible; g.userData.coopPoseApplied = true;
+-      g.position.lerp(coopTargetP, k); g.quaternion.slerp(coopTargetQ, k); g.scale.lerp(coopTargetS, k);
+-    }
+-  }
+-}
+-const COOP_SHARED = ['stock','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+-  'found','unlocked','varieties','field','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+-export function coopSnapshot(guestCarry) {
+-  return {
+-    shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
+-    plan: G.lines[0].plan, crateMode: G.lines[0].crateMode,
+-    payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
+-    shelf: shelfOf(0),
+-    data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
+-    players: G.players, carry: { p1: session.carry.map(itemRec), p2: guestCarry.map(itemRec) },
+-    floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
+-  };
+-}
+-const coopSig = {};
+-const changed = (key, value) => {
+-  const sig = JSON.stringify(value);
+-  if (sig === coopSig[key]) return false;
+-  coopSig[key] = sig;
+-  return true;
+-};
+-export function clearCoopItem(it) {
+-  if (!it) return;
+-  it.g.parent?.remove(it.g); // repliken kan sitta i medspelarens handgrupp
+-  if (it.mat) { it.mat.map?.dispose(); it.mat.dispose(); } // unik chipsyta, geometri delas
+-}
+-function applyCoopSnapshot(b) {
+-  if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.p2) ||
+-      !b.players || !Array.isArray(b.data) || !Array.isArray(b.floor) || !b.shared) return;
+-  const line = lines[0];
+-  const debt = G.shedDeed?.remaining;
+-  for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = b.shared[k];
+-  if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+-  G.players = b.players;
+-  line.payer = Array.isArray(b.payer) ? { ready:true, paid:false, bags:b.payer.map(c=>({c})) } : null;
+-  G.lines[0].plan = b.plan;
+-  G.lines[0].crateMode = b.crateMode;
+-  b.data.forEach((v, k) => {
+-    const s = line.st[k]; if (!s || !v) return;
+-    if (v.tier !== s.data.tier) { s.data.tier = v.tier; setTier(s,v.tier); }
+-    const rebuild = s.data.sin !== v.sin || s.data.sout !== v.sout || s.data.tool?.lv !== v.tool?.lv;
+-    Object.assign(s.data, v); if (rebuild) buildSurf(s);
+-  });
+-  if (changed('carry', b.carry.p2)) {
+-    for (const it of session.carry) clearCoopItem(it);
+-    session.carry.splice(0, session.carry.length, ...b.carry.p2.map(o => { const it = itemFrom(o); it.g.visible = false; return it; }));
+-  }
+-  if (changed('floor', b.floor)) {
+-    for (const it of loose.splice(0)) clearCoopItem(it);
+-    for (const o of b.floor) { const it = itemFrom(o); it.g.position.set(o.x, 0.005, o.z); it.g.rotation.y = o.ry; loose.push(it); }
+-  }
+-  if (Array.isArray(b.shelf) && changed('shelf', b.shelf)) {
+-    const shelf = shelfOf(0); shelf.splice(0,shelf.length,...b.shelf);
+-    for (const it of line.shelfItems || []) clearCoopItem(it);
+-    line.shelfItems = null; ensureShelf(line);
+-  }
+-  const stationContents = b.line.st.map(({ t, prog, frying, ...o }) => o);
+-  if (changed('bench', [stationContents, b.line.crate, b.line.box])) {
+-    for (const s of line.st) {
+-      for (const key of BENCH_LISTS) for (const it of s[key]?.splice(0) || []) clearCoopItem(it);
+-      for (const key of BENCH_ONE) { clearCoopItem(s[key]); s[key] = null; }
+-    }
+-    for (const g of line.pile.splice(0)) scene.remove(g);
+-    line.crate.length = 0;
+-    restoreLine({ ...b.line, st: stationContents, belt: [] }, []);
+-  }
+-  coopStationPoses = b.stationPoses;
+-  b.line.st.forEach((o, k) => {
+-    const s = line.st[k]; s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+-    if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
+-  });
+-}
+ export function act(type, a = {}) {
+-  if (session.coopRole && session.coopDispatch && !session.coopDispatch(type, a)) return;
+   const s = a.s;
+   if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
+     const step = starterShopStep();
+@@ -2711,13 +2590,6 @@
+       save(); toast(a.reset ? `${s.d.name} returned to its original spot.` : `${s.d.name} moved.`);
+       return true;
+     }
+-    case 'coopEnter':
+-      if (session.coopRole) {
+-        (G.players.p1 ||= {}).cls ||= 'worker';
+-        (G.players.p2 ||= {}).cls ||= 'worker';
+-      }
+-      break;
+-    case 'coopSync': if (session.coopRole === 'guest') applyCoopSnapshot(a.snapshot); break;
+     case 'work': work(s, a.dt); break;
+     case 'crank': crank(s, a.now); break;
+     case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna
+--- a/src/main.js
++++ b/src/main.js
+@@ -32,9 +32,7 @@
+ import './start.css';
+ import { startFarmMenu, stopFarmMenu } from './menufarm.js';
+ import { openPanel, initUI, updateHUD, toast, renderStartMenu, startView, pendingClass } from './ui.js';
+-import { myClass, applyCoopStationVisuals } from './logic.js';
+-import { coopRole } from './coop-config.js';
+-import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
++import { myClass } from './logic.js';
+ 
+ const $ = (id) => document.getElementById(id);
+ document.getElementById('c').appendChild(renderer.domElement);
+@@ -48,7 +46,7 @@
+   requestAnimationFrame(tick);
+   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
+   last = now; flash += dt; emitT += dt; saveT += dt;
+-  if (session.started && coopCanSimulate()) { updateClock(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
++  if (session.started) { updateClock(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+   updateFarmVisuals(growth);
+   updateWeather(dt); // Next 18
+   updateStorage(); updateSpiceRacks();
+@@ -57,7 +55,7 @@
+ 
+   const blink = Math.sin(flash * 10) > 0;
+   for (const l of lines) if (l) animatePack(l, dt); // packbordet
+-  if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
++  for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
+   showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
+   for (const l of lines) if (l) for (const s of l.st) {
+     if(session.heldStation===s)continue;
+@@ -84,8 +82,6 @@
+     }
+   }
+ 
+-  applyCoopStationVisuals(dt);
+-
+   if (emitT > 0.08) {
+     emitT = 0;
+     for (const l of lines) {
+@@ -100,11 +96,11 @@
+   }
+ 
+   updateParticles(dt);
+-  if (!coopRole || !document.hidden) { pollGamepad(dt); updatePlayer(dt); }
+-  if (!coopRole) updateBuildHold(dt);
+-  tickCoop(dt, now);
++  pollGamepad(dt);
++  updatePlayer(dt);
++  updateBuildHold(dt);
+   updateCamera(dt);
+-  if (session.started) { if (!coopRole) { updateStationCarry(); updateFactoryEditor(); } updateHUD(dt); }
++  if (session.started) { updateStationCarry();updateFactoryEditor();updateHUD(dt); }
+   if (saveT > 5) { saveT = 0; if (session.started) save(); }
+   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
+   frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
+@@ -139,14 +135,13 @@
+     $('start').style.display = 'none';
+     session.started = true;
+     last = performance.now();
+-    if (!coopRole) lockPointer();
++    lockPointer();
+     if (!G.intro && (fresh || G.sold === 0)) toast(G.lines[0].belt
+       ? `You have ${G.stock.potatoes} potatoes. Start the belt at station 1 with E.`
+       : `You have ${G.stock.potatoes} potatoes. Take one from storage with Q, then check it at the scale.`);
+   };
+   goBtn.onclick = () => go(cam);
+   startFarmMenu($('start'));
+-  initCoop(() => go(cam));
+   requestAnimationFrame(tick);
+   if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage, rackTargets }; // hjälp vid felsökning
+ }
+--- a/src/state.js
++++ b/src/state.js
+@@ -1,5 +1,3 @@
+-import { coopRole, coopRoom } from './coop-config.js';
+-import { loadCoopWorld } from './coop-persistence.js';
+ // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
+ // G får bara ändras via act() i logic.js.
+ import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
+@@ -142,8 +140,7 @@
+   return fresh();
+ }
+ 
+-export const mountedCoopCheckpoint = coopRole === 'host' ? loadCoopWorld(coopRoom) : null;
+-export const G = initPotatoBins(coopRole ? mountedCoopCheckpoint?.world || fresh() : load());
++export const G = initPotatoBins(load());
+ for (const l of G.lines) {
+   consumables(l);
+   const k = l.st[4];
+@@ -162,18 +159,12 @@
+ // Körs precis före varje sparning: lägger in sådant som bara finns i scenen (position, golvet, det man bär) i G.
+ export const beforeSave = [];
+ const snap = () => { for (const f of beforeSave) try { f(); } catch (e) { /* sparningen ska aldrig stoppas */ } };
+-export function coopCheckpoint() {
+-  if(coopRole!=='host'||session.pid!=='p1')return null;
+-  snap(); return G;
+-}
+ export function save() {
+-  if (coopRole) return;
+   snap();
+   try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); } catch (e) { /* lagring saknas */ }
+ }
+ 
+ export function clearSave() {
+-  if (coopRole) return;
+   try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem(autoKey(SLOT)); } catch (e) { /* lagring saknas */ }
+ }
+ 
+@@ -184,7 +175,6 @@
+ }
+ // Körs när en ny speldag börjar, efter hyran: sparar dagens startläge.
+ export function autosave() {
+-  if (coopRole) return;
+   const day = Math.floor(G.time / DAY_LENGTH) + 1;
+   snap();
+   let list = [{ day, money: G.money, at: Date.now(), s: JSON.parse(JSON.stringify(G)) }, ...autosaves(SLOT).filter((a) => a.day < day)].slice(0, AUTOSAVES);
+@@ -194,7 +184,6 @@
+ }
+ // Lägger en autosparning som sparplatsens vanliga sparning. Dagar efter den tas bort, så att listan stämmer med tiden.
+ export function restoreAutosave(n, day) {
+-  if (coopRole) return false;
+   const all = autosaves(n), a = all.find((x) => x.day === day);
+   if (!a) return false;
+   try {
+@@ -207,8 +196,6 @@
+ // Lokal sessionsstatus som inte sparas (kamera, öppen panel, vald station).
+ export const session = {
+   started: false,
+-  coopRole,
+-  coopDispatch: null,
+   mode: 'fp', // 'fp' förstaperson, 'tp' tredjeperson, 'tour' dokumentärläge
+   prevMode: 'fp',
+   panel: null, // null, 'office' eller en station
+--- a/src/player.js
++++ b/src/player.js
+@@ -507,7 +507,7 @@
+     else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
+   }
+   const pnl = session.panel;
+-  if (pnl && pnl !== 'office' && pnl !== 'coopSkills' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
++  if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
+   if (pnl === 'office' && officeDist() > 4) closePanel();
+ }
+ 
+--- a/src/input.js
++++ b/src/input.js
+@@ -44,7 +44,6 @@
+     if (!session.started) return;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+-    if(session.coopRole && (e.code==='KeyB'||e.code==='PadBelt')) return;
+     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
+       if(e.code==='KeyB'){
+         if(!e.repeat){if(session.factoryEdit==='furniture')endGridEditor();else if(!session.factoryEdit)buildHold=0;}
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -42,7 +42,6 @@
+ 
+ let toastTimer = 0;
+ export function toast(t) {
+-  if (session.coopToast) return session.coopToast(t);
+   const e = $('toast');
+   e.textContent = t;
+   e.style.opacity = 1;
+@@ -62,10 +61,8 @@
+ let sig = '', confirmReset = false;
+ 
+ export function openPanel(t) {
+-  if (session.coopRole && t === 'menu') return toast('Use Exit Multiplayer to return to the main menu.');
+-  if (session.coopRole === 'guest' && t === 'office') t = 'coopSkills';
+   session.panel = t; sig = ''; confirmReset = false;
+-  $('panel').classList.toggle('pc', t === 'office' || t === 'coopSkills' || !!t?.prototypeBench);
++  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
+   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
+   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
+   $('panel').classList.toggle('menu', t === 'menu');
+@@ -1035,13 +1032,6 @@
+ }
+ function renderPanel() {
+   if (!session.panel) return;
+-  if (session.panel === 'coopSkills') {
+-    const next = JSON.stringify(['coopSkills', skillsSig(), me().xp, me().nodes]);
+-    if (sig !== next) {
+-      sig = next; $('pBody').innerHTML = '<div class="pcTop"><h2>Your Skills</h2></div><div class="pcBody">'+skillsHTML()+'</div>';
+-    }
+-    return;
+-  }
+   if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+ }
+ 
+--- a/src/start.css
++++ b/src/start.css
+@@ -47,26 +47,6 @@
+ }
+ #start details.ctrl { color:#634831; }
+ 
+-/* Håll samma kort och scen för båda spellägena, också medan en inbjudan ansluter. */
+-#start [hidden] { display:none !important; }
+-#start #gameModePicker { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin:14px 0 11px; }
+-#start #gameModePicker button { width:100%; min-width:0; font-size:clamp(13px,3vw,16px); min-height:42px; }
+-#start #multiplayerMenu > div { min-width:0; }
+-#start #multiplayerMenu h3 { margin:7px 0 11px; }
+-#start #coopJoinForm, #start #coopInviteShare { margin-top:14px; }
+-#start #coopJoinForm label, #start #coopInviteShare label { display:block; font-size:14px; font-weight:700; margin-bottom:5px; }
+-#start #coopJoinForm > div, #start #coopInviteShare > div { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:center; gap:7px; }
+-#start #multiplayerMenu input {
+-  width:100%; min-width:0; box-sizing:border-box; min-height:43px; padding:7px 10px;
+-  font:inherit; font-size:16px; color:#422b1b; background:#fff8e9; border:1px solid #ac8556; border-radius:9px;
+-}
+-#start #multiplayerMenu input:focus-visible { outline:2px solid #a45c17; outline-offset:2px; }
+-#start #multiplayerMenu input[aria-invalid="true"] { border-color:#a03e2a; }
+-#start #coopMenuNotice:empty { display:none; }
+-#start #coopMenuNotice[data-error="true"] { color:#8b3524; font-weight:700; }
+-#start #coopEnter { margin-top:16px; }
+-
+-
+ /* WebGL-scenen är dekorativ. Illustrationen finns kvar om enheten inte kan visa den. */
+ #start #farmMenu3d {
+   position:absolute; inset:0; width:100%; height:100%; display:block;
+@@ -81,6 +61,3 @@
+   #start.farm-menu-live { background:#5b6140; }
+   #start #farmMenu3d { mask-image:linear-gradient(#000 84%,transparent); }
+ }
+-/* Fristående från startmenyn när fabriken har öppnats. */
+-.coop-lobby:not([hidden]){display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:fixed;left:8px;bottom:58px;z-index:2;max-width:min(620px,96vw);padding:8px 10px;background:#282719e9;border:1px solid #8e8151;border-radius:10px;font-size:13px;color:#fff4db}
+-.coop-lobby output{min-width:9em}.coop-lobby input{width:min(180px,40vw);color:#fff4db;background:#393629;border:1px solid #817d5c;padding:5px;border-radius:4px}.coop-lobby button{margin:0;padding:5px 8px}

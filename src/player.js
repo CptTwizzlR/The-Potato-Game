@@ -507,7 +507,7 @@ export function updatePlayer(dt) {
     else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
   }
   const pnl = session.panel;
-  if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
+  if (pnl && pnl !== 'office' && pnl !== 'coopSkills' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
   if (pnl === 'office' && officeDist() > 4) closePanel();
 }
 

@@ -4,7 +4,8 @@ import { ctex } from './engine.js';
 import { FACTORY_GRID as C } from './config.js';
 
 const gold=new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.96,depthWrite:false,toneMapped:false});
-const ring=new THREE.RingGeometry(C.beltWidth*.61,C.beltWidth*.76,40).rotateX(-Math.PI/2);
+export const BELT_PORT_Y=.027, BELT_PORT_RADIUS=C.beltWidth*.76;
+const ring=new THREE.RingGeometry(C.beltWidth*.61,BELT_PORT_RADIUS,40).rotateX(-Math.PI/2);
 const tileGeom=new THREE.BoxGeometry(1,.025,1);
 const ghost=new THREE.MeshBasicMaterial({color:0x78d5a5,transparent:true,opacity:.44,depthWrite:false,toneMapped:false});
 const blocked=new THREE.MeshBasicMaterial({color:0xff7965,transparent:true,opacity:.56,depthWrite:false,toneMapped:false});
@@ -26,7 +27,7 @@ function labelMaterial(tag){
   }
   return labels.get(tag);
 }
-export function beltPortMark(parent,tag,[x,z],away=[0,0],y=.027){
+export function beltPortMark(parent,tag,[x,z],away=[0,0],y=BELT_PORT_Y){
   const g=new THREE.Group();g.name='Conveyor '+tag;g.position.set(x,y,z);
   const edge=new THREE.Mesh(ring,gold);edge.renderOrder=5;g.add(edge);
   const tagSprite=new THREE.Sprite(labelMaterial(tag));

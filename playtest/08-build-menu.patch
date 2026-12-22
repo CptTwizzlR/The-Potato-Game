@@ -1,0 +1,267 @@
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -11,7 +11,7 @@
+ import { TRANSFER_ARMS, money } from './config.js';
+ import { hasResearch } from './skills.js';
+ import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
+-import { toast } from './ui.js';
++import { openPanel, toast } from './ui.js';
+ import { beginStationCarry } from './station-move-view.js';
+ import { stationMoveBlock } from './station-layout.js';
+ 
+@@ -62,9 +62,15 @@
+   if(!draft)return;
+   draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();hideFloorGrid();hud().hidden=true;
+ }
+-export function toggleBuildMode(){if(draft)endGridEditor();else beginBuildMode();}
++export function openBuildPalette(){
++  if(!session.started||session.panel||session.heldStation||session.mode==='tour')return;
++  if(!draft&&!beginBuildMode())return;
++  if(draft.kind==='belt')draft.drawing=false;
++  openPanel('build');
++}
+ export function updateFactoryEditor(){
+   if(!draft)return;
++  if(session.panel==='build'){hud().hidden=true;group.visible=false;hideFloorGrid();return;}
+   if(session.heldStation){hud().hidden=true;group.visible=false;return;}
+   group.visible=true;
+   const c=cues(), raw=project(.025), tileAt=raw.map(tile);
+@@ -74,7 +80,7 @@
+   showFloorGrid(x,z);spot.position.set(x,draft.kind==='arm'&&onBelt?BELT_Y+.153:.04,z);spot.visible=true;
+   draft.cursor=p;
+   pickMark.visible=dropMark.visible=false;
+-  const tabs=pad.active?'D-pad ◀ Furniture · ▶ Conveyors':'1 Furniture · 2 Conveyors';
++  const tabs=pad.active?'D-pad ↑ build menu':'B build menu';
+   if(draft.kind==='furniture'){
+     const s=session.target;
+     const block=s?.d?stationMoveBlock(s):'';
+--- a/src/input.js
++++ b/src/input.js
+@@ -1,4 +1,4 @@
+-import { aimedGridPort, toggleBuildMode, editorKey, endGridEditor } from './factory-grid-editor.js';
++import { aimedGridPort, openBuildPalette, editorKey, endGridEditor } from './factory-grid-editor.js';
+ // Tangentbord och mus.
+ import { renderer } from './engine.js';
+ import { session } from './state.js';
+@@ -28,12 +28,12 @@
+ export function updateBuildHold(dt) {
+   if(buildHold!==null){
+     if(!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
+-    else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;toggleBuildMode();}
++    else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;openBuildPalette();}
+   }
+   const meter=$('layoutHold');
+   meter.hidden=buildHold===null;
+   if(buildHold!==null){
+-    meter.querySelector('span').textContent=session.factoryEdit?'Leaving Build Mode…':'Entering Build Mode…';
++    meter.querySelector('span').textContent='Opening Build Menu…';
+     meter.querySelector('i').style.width=`${buildHold/BUILD_HOLD_SECONDS*100}%`;
+   }
+ }
+@@ -44,9 +44,21 @@
+     if (!session.started) return;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
++    if(session.panel==='build'){
++      if(!e.repeat){
++        if(e.code==='Escape'||e.code==='KeyB'){closePanel();e.preventDefault();}
++        const tool={Digit1:'furniture',Digit2:'belt',Digit3:'arm'}[e.code];
++        if(tool)document.querySelector(`[data-build-tool="${tool}"]`)?.click();
++        if(e.code==='KeyQ'&&document.activeElement?.matches('#panel [data-build-tool]'))document.activeElement.click();
++      }
++      return;
++    }
+     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
+-      if(e.code==='KeyB'){if(!e.repeat)buildHold=0;return;}
+-      if(e.code==='PadBelt'){if(!e.repeat)toggleBuildMode();return;}
++      if(e.code==='KeyB'){
++        if(!e.repeat){if(session.factoryEdit)openBuildPalette();else buildHold=0;}
++        return;
++      }
++      if(e.code==='PadBelt'){if(!e.repeat)openBuildPalette();return;}
+     }
+     if(session.heldStation){
+       if(!e.repeat)stationCarryKey(e.code);
+@@ -120,7 +132,7 @@
+   });
+   addEventListener('keyup', (e) => {
+     keys[e.code] = false;
+-    if(session.factoryEdit)editorKey(e.code,false);
++    if(session.factoryEdit&&!session.panel)editorKey(e.code,false);
+     if (e.code==='KeyB') buildHold=null;
+     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
+   });
+@@ -136,7 +148,7 @@
+   document.addEventListener('pointerlockchange', () => {
+     const wasLocked=session.locked;
+     session.locked = document.pointerLockElement === cv;
+-    if(wasLocked && !session.locked && session.factoryEdit)endGridEditor();
++    if(wasLocked && !session.locked && session.factoryEdit && session.panel!=='build')endGridEditor();
+     if(wasLocked && !session.locked && session.heldStation) stationCarryKey('Escape');
+     $('lockHint').textContent = session.locked ? 'Esc releases the mouse' : 'click the view to use the mouse';
+   });
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,9 +1,10 @@
+-import { beginGridArm, beginGridBelt, aimedGridPort } from './factory-grid-editor.js';
+-import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen } from './logic.js';
++import { lockPointer } from './input.js';
++import { beginBuildMode, beginGridArm, beginGridBelt, endGridEditor, aimedGridPort } from './factory-grid-editor.js';
++import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock } from './logic.js';
+ import { customPosition, layoutOrderBlock, stationMoveBlock } from './station-layout.js';
+ import { machineInCap, machineOutCount } from './logic.js';
+ // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
+-import { TRAY_CAP, CRATE_SIZE, PLAYTEST_AVAILABLE, ADMIN_PLAYTEST, HOSTED_PLAYTEST, allowAdminPlaytest, lockAdminPlaytest, TRANSFER_ARMS } from './config.js';
++import { TRAY_CAP, CRATE_SIZE, PLAYTEST_AVAILABLE, ADMIN_PLAYTEST, HOSTED_PLAYTEST, allowAdminPlaytest, lockAdminPlaytest, TRANSFER_ARMS, FACTORY_GRID } from './config.js';
+ import { armPickPorts, armDropPorts } from './transfer-arms.js';
+ import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
+ import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
+@@ -71,18 +72,21 @@
+ }
+ 
+ // ---------- paneler ----------
+-let sig = '', confirmReset = false;
++let sig = '', confirmReset = false, buildHadPointer = false;
+ 
+ export function openPanel(t) {
++  if(t==='build')buildHadPointer=session.locked;
+   session.panel = t; sig = ''; confirmReset = false;
+   $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
+   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
+   if(t?.prototypeBench)$('panel').classList.add('pcResearch');
+   if(t?.prototypeBench)researchCloseDetails();
+-  $('panel').classList.toggle('menu', t === 'menu');
++  $('panel').classList.toggle('menu', t === 'menu' || t === 'build');
++  $('panel').classList.toggle('buildPalette', t === 'build');
+   if (session.locked && document.exitPointerLock) document.exitPointerLock();
+   $('panel').style.display = 'block';
+   renderPanel();
++  if(t==='build'&&!pad.active)$('pBody').querySelector('[data-build-tool]:not(:disabled)')?.focus();
+   if ((t === 'office' || t?.prototypeBench) && !thumbsReady()) setTimeout(() => makeThumbs(() => { sig = ''; renderPanel(); }), 50); // produktbilder till shoppen
+ }
+ export function closePanel() {
+@@ -549,7 +553,7 @@
+ 
+ // Factory: se och sköta fabriken. Köp sker under Ordering.
+ function tabFactory() {
+-  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Hold B or press D-pad ↑ to open Build Mode. Aim at a hand station and press Q or ✕ to move it.</p>';
++  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Hold B or press D-pad ↑ to open the Build Menu. Aim at a hand station and press Q or ✕ to move it.</p>';
+   for (const l of lines) {
+     if (!l) continue;
+     const gl = G.lines[l.i];
+@@ -1069,9 +1073,27 @@
+   }
+   updateResearchProgress(body.querySelector('.rsScreen'),active);
+ }
++function renderBuildPalette() {
++  const arms=gridArms(), beltLock=gridBeltBlock();
++  const armLock=!gridGroupsOpen()?'Requires a Workshop.'
++    : !ADMIN_PLAYTEST&&!hasResearch('robotic_handling')?'Research Robotic Handling at the Prototype Bench.'
++      : arms.length>=TRANSFER_ARMS.max?'All available arm slots are in use.':'';
++  const ns=JSON.stringify(['build',session.factoryEdit,beltLock,armLock,arms.map(a=>a.id),G.money,pad.active]);
++  if(ns===sig)return;sig=ns;
++  const tile=(tool,n,title,desc,block='',id=0)=>`<button data-a="buildTool" data-build-tool="${tool}" data-v="${id}" ${block?'disabled':''}>
++    ${n?`<kbd>${n}</kbd>`:''}<span><b>${title}</b><small>${block||desc}</small></span></button>`;
++  $('pBody').innerHTML=`<h2>Build Menu</h2><p class="dim">Choose a tool, then aim at the factory floor.</p>
++    <div class="buildTools">${tile('furniture',1,'Move furniture','Pick up and reposition hand stations.')}
++    ${tile('belt',2,'Conveyor belts',`${money(FACTORY_GRID.beltCellPrice)} per tile · draw on the grid`,beltLock)}
++    ${tile('arm',3,'Install robot arm',`${money(price(TRANSFER_ARMS.price))} · choose pickup and drop tiles`,armLock||(G.money<price(TRANSFER_ARMS.price)?'Not enough cash to install.':''))}
++    ${arms.map(a=>tile('arm-edit',0,`Program robot arm ${a.id}`,gridDropLabel(a.drop),'',a.id)).join('')}</div>
++    <p class="dim">${pad.active?'✕ selects · ○ back to editing':'1–3 select a tool · Esc or B back to editing'}</p>
++    <button class="wide" data-a="exitBuild">Exit Build Mode</button>`;
++}
++
+ function renderPanel() {
+   if (!session.panel) return;
+-  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
++  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else if(session.panel==='build') renderBuildPalette(); else renderStation(session.panel);
+ }
+ 
+ export function initUI() {
+@@ -1096,6 +1118,16 @@
+     const s = session.panel;
+     if (!b || !s) return;
+     const a = b.dataset.a, v = +b.dataset.v;
++    if(s==='build'){
++      if(a==='exitBuild'){closePanel();endGridEditor();return;}
++      if(a==='buildTool'){
++        closePanel();
++        const t=b.dataset.buildTool;
++        if(t==='furniture')beginBuildMode();else if(t==='belt')beginGridBelt();else beginGridArm(v||0);
++        if(buildHadPointer&&!pad.active)lockPointer();
++      }
++      return;
++    }
+     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
+     if(a==='drawGridBelt'||a==='drawGridArm'){
+       closePanel();if(a==='drawGridBelt')beginGridBelt();else beginGridArm(v||0);return;
+@@ -1745,7 +1777,7 @@
+ hudLayout.observe($('goal'));
+ 
+ function stationLabel(s) {
+-  if (s?.k===0 && hasBelt(s.line) && transferArms().some(r=>r.source===s.line.i) && session.carry.some(it=>it.stage===0)) return 'Belt infeed';
++  if (s?.k===0 && s.line && hasBelt(s.line) && transferArms().some(r=>r.source===s.line.i) && session.carry.some(it=>it.stage===0)) return 'Belt infeed';
+   if (!s || session.look) return '';
+   if (s === 'office') return 'Office';
+   if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
+--- a/src/style.css
++++ b/src/style.css
+@@ -511,3 +511,13 @@
+ #stationCarry span,#factoryBuild span{color:#aff0ba;margin:4px 0}
+ #stationCarry.bad span,#factoryBuild.bad span{color:#ffb6a2}
+ #stationCarry small,#factoryBuild small{font-size:.84rem}
++
++/* Byggmenyn använder riktiga knappar för mus, tangentbord och handkontroll. */
++#panel.buildPalette { width:min(440px,calc(100vw - 24px)); }
++.buildTools { display:grid;gap:7px; }
++.buildTools button { display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 11px; }
++.buildTools button b,.buildTools button small { display:block; }
++.buildTools button small { color:#eee0bd; }
++.buildTools button:disabled small { color:inherit; }
++.buildTools kbd { min-width:1.55em;text-align:center;border:1px solid currentColor;border-radius:4px;padding:1px 3px; }
++.pad .buildTools kbd { display:none; }
+--- a/src/gamepad.js
++++ b/src/gamepad.js
+@@ -100,11 +100,11 @@
+ }
+ // Vänster spak flyttar också fokus, med en kort paus innan det upprepas (som styrkorset hållet).
+ // Hållet styrkors upprepar på samma sätt, så stegningen går i jämn takt.
+-let stickDir = null, stickT = 0;
+-function stickNav(gp, dt) {
++let stickDir = null, stickT = 0, buildMenuWasOpen = false, skipPaletteUp = false;
++function stickNav(gp, dt, skipUp=false) {
+   const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
+   const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+-  const dp = bt(B.up) ? 'up' : bt(B.down) ? 'down' : bt(B.left) ? 'left' : bt(B.right) ? 'right' : null;
++  const dp = (!skipUp && bt(B.up)) ? 'up' : bt(B.down) ? 'down' : bt(B.left) ? 'left' : bt(B.right) ? 'right' : null;
+   const dir = dp || (Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
+   if (dir !== stickDir) { stickDir = dir; stickT = PAD.repeatDelay; return dir; }
+   if (!dir) return null;
+@@ -121,9 +121,9 @@
+   if (!session.started && els.includes(go) && !(cls && cls.offsetParent && cls.querySelector('button'))) return go; // Fortsätt: rakt på Start
+   return els.find((el) => !el.disabled && el.id !== 'x' && !el.classList.contains('back') && el.tagName !== 'SUMMARY') || els[0];
+ }
+-function menuButtons(down, gp, dt) {
++function menuButtons(down, gp, dt, skipUp=false) {
+   refocus();
+-  const sd = stickNav(gp, dt);
++  const sd = stickNav(gp, dt, skipUp);
+   down.up = down.down = down.left = down.right = false; // styrkorset går via stickNav, med upprepning
+   if (sd) down[sd] = true;
+   // startskärmen byter innehåll när man väljer: ge fokus till något direkt så att markeringen alltid syns
+@@ -186,10 +186,14 @@
+   const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+   if (Object.values(now).some(Boolean) || lx || ly || rx || ry) setActive(true);
+ 
++  const paletteOpen=session.panel==='build';
++  if(paletteOpen&&!buildMenuWasOpen){skipPaletteUp=now.up;stickDir=null;}
++  if(!paletteOpen||!now.up)skipPaletteUp=false;
++  buildMenuWasOpen=paletteOpen;
+   if (menuOpen()) {
+     // släpp hållen arbets- eller plockknapp om en meny öppnas mitt i
+     for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick' || code === 'PadX')) key('keyup', code);
+-    menuButtons(down, gp, dt);
++    menuButtons(down, gp, dt, skipPaletteUp);
+   } else {
+     setFocus(null);
+     for (const [n, normalCode] of Object.entries(GAME_KEYS)) {

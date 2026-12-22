@@ -2573,16 +2573,17 @@ export function extensionBlock() {
 }
 export function starterShopStep() {
   if (!G.intro) return null;
-  if (G.intro.firstBagMade === false) return 'make';
-  if (!G.intro.russetOrdered) return 'potatoes';
   if (!G.sold) return 'sell';
-  if (!G.intro.basketOrdered && !G.equip.carry) return 'basket';
-  return null;
+  if (!G.intro.russetOrdered) return 'potatoes';
+  return !G.intro.basketOrdered && !G.equip.carry && !G.orders.some(o=>o.kind==='carry' && o.lv===1) ? 'basket' : null;
 }
-// Om alla råvaror tagit slut kan man beställa just samma lilla paket igen.
+// Reservväg om allt råmaterial går förlorat före den första försäljningen.
 export function starterResupply(step) {
-  return (step === 'sell' || (step === 'basket' && G.money < price(CARRY[1].price)))
-    && potTotal() === 0 && incomingPotatoes() === 0;
+  if((step!=='sell'&&(step!=='basket'||G.money>=price(CARRY[1].price)))||potTotal()||incomingPotatoes())return false;
+  const viable=it=>!!it&&!it.bad&&itemProduct(it)==='chips';
+  return ![...session.carry,...loose].some(viable) && !lines.some(l=>l.crate.length||l.payer
+    || l.cust?.list.some(c=>!c.paid&&c.bags.length)||shelfOf(l.i).length||l.items.length
+    || l.st.some(s=>[s.cur,s.busy,s.ready,...s.insp,...s.back,...s.pin,...s.rdy,...s.inQ,...s.out].some(viable)));
 }
 const STARTER_LOCKED_PURCHASES = new Set([
   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',

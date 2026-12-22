@@ -205,8 +205,7 @@ function tabOrder() {
     if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
     if (sub.order === 'keep') return h + '<div class="pcEquipment">' + equipTable(true) + '</div>';
     if (starter === 'potatoes' || resupply) return h + potatoSection(true);
-    if (starter === 'make') return h + '<h3>Make your first bag of chips</h3><p class="dim">Start with a potato from the storage sacks. Follow the goal through each station. Orders unlock once you seal your first bag.</p>';
-    return h + '<h3>Sell your first bag</h3><p class="dim">Head back to the factory. The next goal will guide you through each station.</p>';
+    return h + '<h3>Sell your first bag of chips</h3><p class="dim">Start at the potato sacks and follow the station hints. You can order more potatoes once the customer has paid.</p>';
   }
   h += subTabs('order', [['use', 'Supplies'], ['keep', 'Equipment'], ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']]);
   if (sub.order === 'varieties') return h + potatoVarieties();
@@ -1232,7 +1231,8 @@ function firstBagHint(l, q, e) {
   if (l.payer || l.crate.length) return '7. Selling: wait at the counter for a customer to bring their bag to the register.';
   const carry = session.carry.filter((it) => itemProduct(it) === 'chips');
   const held = (n) => carry.some((it) => it.stage === n);
-  if (held(5)) return `7. Selling: aim at the chips shelf and press ${q} to stock the bag.`;
+  if (held(5)) return `7. Selling: aim at the Stock Bags table and press ${q} to stock the chips shelf.`;
+  if (G.lines[l.i].shelf?.length) return `Take a finished bag from the Bag Shelf with ${q}, then bring it to the Stock Bags table.`;
   if (hasBelt(l)) return `Start at station 1 and hold ${e} to put a potato on the belt. Follow it through the stations, then stock the chips shelf and ring up the customer.`;
   const name = ['Checking', 'Peeling', 'Slicing', 'Frying', 'Seasoning', 'Bagging'];
   const load = [
@@ -1266,55 +1266,26 @@ function firstBagHint(l, q, e) {
   if (loose.some((it) => it.stage === 0)) return `Pick up the potato from the floor with ${q}.`;
   return potTotal() > 0
     ? `1. Checking: use ${q} at the potato storage by the wall to take a Russet to the scale.`
-    : 'Wait for the Russet delivery, then take a potato from storage by the wall.';
+    : starterResupply('sell')
+      ? 'No potatoes left. Order a replacement pack of 10 Russet potatoes under Ordering → Supplies.'
+      : 'Wait for the Russet delivery, then take a potato from storage by the wall.';
 }
 function goal() {
-  const st = G.lines[0].st, machines = G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
-  if (G.intro) {
-    const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E', line = lines[0];
-    if (G.intro.firstBagMade === false && line) return ['Make your first bag of chips', firstBagHint(line,q,e)];
-    if (!G.intro.russetOrdered) return ['Order 10 Russet potatoes',
-      `Open the office computer ${PLACE.shopDivider ? 'beside the shop divider' : 'by the entrance'} with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
-    if (!G.sold && line) return ['Sell your first bag', firstBagHint(line,q,e)];
-    if (!G.intro.basketOrdered && !G.equip.carry) {
-      const cost = price(CARRY[1].price), left = Math.max(0,cost-G.money);
-      return ['Order a basket', (left ? `Earn ${money(left)} more by selling chips. Then order the basket` : `Order the basket for ${money(cost)}`)
-        + ' on the office computer under Ordering → Equipment.'];
-    }
+  const step = starterShopStep();
+  const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E';
+  if (!G.sold && lines[0]) return ['Sell your first bag of chips', firstBagHint(lines[0],q,e)];
+  if (step === 'potatoes') return ['Order more potatoes',
+    `Open the office computer ${PLACE.shopDivider ? 'beside the shop divider' : 'by the entrance'} with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
+  if (step === 'basket') {
+    const cost=price(CARRY[1].price), left=Math.max(0,cost-G.money);
+    return ['Order a basket', (left ? `Earn ${money(left)} more by selling chips. Then order the basket` : `Order the basket for ${money(cost)}`)
+      + ' on the office computer under Ordering → Equipment.'];
   }
-  if (G.sold === 0) return ['Sell your first bag', hasBelt(lines[0])
-    ? 'Start at station 1: hold E to put a potato on the belt. Follow the potato and hold E at every step. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'
-    : 'Fetch potatoes from the storage by the wall with Q and put them on the scale bench at station 1. Hold E to check them, Q to take them, then do the same at every station. Put the bags on the chips shelf (station 7). Customers take them and wait at the register: hold E there to take payment.'];
-  if (G.sold > 0 && potTotal() + incomingPotatoes() >= storageCap() * 0.9 && !pendingStorage().length) return ['Storage is almost full', `Buy a sack, pallet or shelf rack under Ordering → Equipment on the office computer. It is placed along the back wall.`];
-  if (!G.equip.carry && !G.orders.some((o) => o.kind === 'carry') && !hasBelt(lines[0]) && G.sold > 0 && G.sold < 20) return ['Get a basket', `Carrying one potato at a time is slow. Order a basket on the office computer (Ordering → Equipment).`];
-  if (G.premises === SHED_EXPANSION.from) {
-    const parcel = !G.equip.carry && G.orders.find(o=>o.kind==='carry' && o.lv===1);
-    if (parcel) return ['Collect your basket', parcel.arrived
-      ? 'Pick up the parcel beside the office computer.'
-      : 'Your basket is on its way. Pick up the parcel beside the office computer when it arrives.'];
-    // Skjulet fungerar utan utbyggnad. Research och byggköp ligger kvar som frivilliga val på datorn.
-    if (G.shedDeed?.remaining > 0) return ['Pay off the inherited bank loan',
-      'Keep making and selling chips. Pay down the loan under Finances on the office computer.'];
-    return ['Run your potato factory', 'Keep making chips and growing your business at your own pace.'];
-  }
-  if (pointsLeft() && !(me().nodes || []).length) return ['Spend a skill point', 'You have got better at your work. Open Skills on the office computer and unlock something in that skill\'s tree.'];
-  if (researchReady() && !research().done.length) return ['Start a research project', 'You have had an idea. Open Research on the office computer and start the project.'];
-  if (PLACE.opening) {
-    const s = st[2];
-    if (!s.tier) return ['Install a used slicer', 'Order a used slicer under Ordering → Equipment. It fits in the new space.'];
-    return ['Move to a Workshop', 'Feed the slicer by hand. A Workshop has room for more machines and a conveyor.'];
-  }
-  if (!machines) return ['Buy your first machine', 'Go to the office computer by the entrance and open Ordering → Equipment. The intake is the cheapest to automate.'];
-  if (G.offers.length && !G.deals.length && !cartonTotal() && G.sold >= 30) return ['Try a wholesale order', 'A wholesaler wants cartons. Accept the offer on the office computer (Sales → Orders), keep the sales counter for cartons and pack them at the packing table.'];
-  if (!G.export && G.lines.length >= 2 && ownedRecipes().length >= 3) return ['Start exporting', `Other countries pay much more for the right recipes. Sign an export deal on the office computer (Sales → Export).`];
-  if (!G.field && G.sold >= 150) return ['Grow your own potatoes', `Buy a potato field under Supply chain on the office computer. Home-grown potatoes are much cheaper than bought ones.`];
-  if (G.office === 0 && machines >= 4) return ['Upgrade the office', 'Running out of potatoes? Upgrade the office under Supply chain on the office computer to get forecasts, supplier contracts and later a clerk who buys for you.'];
-  if (st.some((s) => !s.tier)) return ['Automate line 1', `${st.filter((s) => s.tier).length} of 7 steps have a machine. Cheap machines break down more often. Keep spare parts in storage so you can fix them.`];
-  if (G.lines.length < LINE_Z.length) return [`Build line ${G.lines.length + 1}`, `Use the office computer by the entrance. Costs ${money(price(LINE_COST[G.lines.length]))}.`];
-  const nx = PREMISES[PLACE.next];
-  if (nx) return [`Move to a ${nx.name.toLowerCase()}`, `${nx.d1} Costs ${money(price(nx.price))} on the office computer (Ordering → Equipment).`];
-  return ['The factory is full', 'Upgrade to Industrial machines. Export and multiplayer are coming in a later version.'];
+  // Startmålen är klara efter beställningen. Paket och forskning finns kvar på datorn.
+  if (G.shedDeed?.remaining > 0) return ['Pay off the inherited bank loan',
+    'Keep making and selling chips. Pay down the loan under Finances on the office computer.'];
+  return ['Run your potato factory', 'Keep making chips and growing your business at your own pace.'];
 }
 
 // Lösa föremål på golvet inom räckhåll (Next 7c)

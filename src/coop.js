@@ -199,7 +199,7 @@ function removeVisual(pid) {
   const v=visuals.get(pid); if(!v)return;
   clearCoopItem(v.item);
   if(v.ghost){
-    v.ghost.removeFromParent();
+    v.ghost.parent?.remove(v.ghost);
     v.ghost.traverse(m=>m.geometry?.dispose());
     v.suit.dispose();v.skin.dispose();
   }

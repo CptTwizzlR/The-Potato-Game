@@ -28,6 +28,7 @@ import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from '.
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
+import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
 import { wholesaleOpen, orderBuyerOpen, orderBuyerLikes } from './sales.js';
 import { rawBuyMult, rawSellMult } from './rawindex.js';
@@ -195,7 +196,7 @@ function rackQ() {
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
 // Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
 export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
-export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
+export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
 export function serviceKind(s, tubIndex = null) {
   if (!s || s.k === undefined || s.frying) return null;
@@ -1302,7 +1303,7 @@ export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machin
 // Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) kommer som paket till kontoret
 // och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
 // Potatis, maskiner, band och lagerplatser levereras och ställs på plats som förut.
-export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool'];
+export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'starterTool'];
 export const parcels = () => G.orders.filter((o) => o.arrived);
 export function orderName(o) {
   switch (o.kind) {
@@ -1318,6 +1319,7 @@ export function orderName(o) {
     case 'srack': return SPICE_RACKS[o.id].n;
     case 'annex': return `${ANNEX.n} (builders)`;
     case 'surf': return SURFACES[o.side][o.lv].n;
+    case 'starterTool': return STARTER_TOOLS[STATIONS[o.k].id].n;
     case 'tool': { const T = TOOLS[STATIONS[o.k].id]; return o.lv ? T.up[o.lv - 1].n : T.n; }
     default: return 'Delivery';
   }
@@ -1353,6 +1355,13 @@ function applyOrders(due) {
     if (o.kind === 'surf') { // IN- eller OUT-yta installeras vid stationen
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (s) { s.data[o.side === 'in' ? 'sin' : 'sout'] = o.lv; buildSurf(s); layoutBench(s); if (s.k === 0) { layoutBack(s); layoutInsp(s); } toast(`Installed: ${SURFACES[o.side][o.lv].n.toLowerCase()} at ${s.d.name}`); }
+    }
+    if (o.kind === 'starterTool') {
+      const s = lines[o.line]?.st[o.k], T = s && STARTER_TOOLS[s.d.id];
+      if (T) {
+        s.data.starterTool = true;
+        toast(`Installed: ${T.n} at ${s.d.name}${s.data.tier ? ' (stored while the machine runs)' : ''}`);
+      }
     }
     if (o.kind === 'tool') {
       const s = lines[o.line] && lines[o.line].st[o.k];
@@ -1907,6 +1916,8 @@ export const toolBatch = (s) => (isTank(s) ? PRODUCTS.vodka.tank : (crankTool(s)
 export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.wornSpeed);
 export const toolQ = (s) => (toolOf(s) ? (toolDef(s).q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
 export const toolFixCost = (s) => price(Math.max(2, Math.round(toolDef(s).price * CRANK.fix)));
+const starterTime = (s) => starterToolActive(s) ? STARTER_TOOLS[s.d.id]?.time ?? 1 : 1;
+export const starterToolPending = (s) => G.orders.find((o) => o.kind === 'starterTool' && o.line === s.line.i && o.k === s.k);
 export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
 const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
 function wearTool(s, n) {
@@ -2065,7 +2076,7 @@ function inspect(s, dt) {
     startInspection(s, it);
   }
   s.wt = 0.12;
-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / INSPECT.hold); // Double basket: två i taget
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / (INSPECT.hold * starterTime(s))); // Double basket: två i taget
   if (s.prog < 1) return;
   const it = s.cur;
   s.cur = null; s.prog = 0; s.done++;
@@ -2108,7 +2119,7 @@ function work(s, dt) {
     s.held = true;
     return;
   }
-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s))));
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s)));
   s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
   if (s.prog < 1) return;
   if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
@@ -2141,7 +2152,7 @@ export function starterResupply(step) {
     && potTotal() === 0 && incomingPotatoes() === 0;
 }
 const STARTER_LOCKED_PURCHASES = new Set([
-  'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
+  'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
   'buyPacker', 'move', 'buyPack', 'buyBelt', 'buyPart', 'upgrade', 'license',
   'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
@@ -2188,9 +2199,18 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'surf', line: s.line.i, k: s.k, side, lv, eta: G.time + DELIVERY.equipment });
       toast(`Ordered: ${S.n.toLowerCase()} for ${s.d.name}`); save(); break;
     }
+    case 'buyStarterTool': {
+      const T = s && STARTER_TOOLS[s.d.id];
+      if (!T || manualStationLevel(s) !== 1 || starterToolPending(s) || toolPending(s)) return;
+      const c = price(T.price);
+      if (G.money < c) return;
+      spend('equipment', c);
+      G.orders.push({ kind: 'starterTool', line: s.line.i, k: s.k, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${T.n}`); save(); break;
+    }
     case 'buyTool': { // Next 21: handverktyg levereras som utrustning
       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
-      if (!T || toolPending(s)) return;
+      if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
       const c = price(T.price);
       if (G.money < c) return;
       spend('equipment', c);

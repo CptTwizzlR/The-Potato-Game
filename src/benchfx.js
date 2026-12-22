@@ -1,3 +1,4 @@
+import { starterToolActive } from './config.js';
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
 import { stationLabel } from './workbench.js';
@@ -191,12 +192,14 @@ function buildPeel(s, p) {
   s.peelScrap = bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.488, 0.98, 1.0, p); // skålen för skalen
   // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
   const g = new THREE.Group();
-  box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
+  const grip = box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
+  const betterGrip = box(0.155, 0.032, 0.042, M(0x44634d), 0.121, 0.012, 0, g);
+  betterGrip.visible = false;
   for (const z of [-0.03, 0.03]) box(0.06, 0.008, 0.008, mat.steel, 0.03, 0.008, z, g);
   box(0.012, 0.006, 0.066, mat.steel, 0, 0.004, 0, g);
   g.scale.setScalar(1.3);
   p.add(g);
-  s.tool = { kind: 'skal', g, ph: 0, a: 0, rest: new THREE.Vector3(-.12,.919,1.37) };
+  s.tool = { kind: 'skal', g, grip, betterGrip, ph: 0, a: 0, rest: new THREE.Vector3(-.12,.919,1.37) };
   g.position.copy(s.tool.rest);
 }
 
@@ -204,10 +207,13 @@ function buildSlice(s, p) {
   const board = box(.74,.055,.48,M(0xcd9f6b),-.12,.9475,1.05,p); // skärbräda
   // kokkniv: bladet står i y–z-planet, handtaget pekar mot spelaren. Origo = eggens mitt.
   const g = new THREE.Group();
-  box(0.005, 0.07, 0.26, mat.steel, 0, 0.035, -0.05, g);
-  box(0.022, 0.034, 0.13, M(0x3a2a1e), 0, 0.045, 0.13, g);
+  const grip = box(0.022, 0.034, 0.13, M(0x3a2a1e), 0, 0.045, 0.13, g);
+  const blade = box(0.005, 0.07, 0.26, mat.steel, 0, 0.035, -0.05, g);
+  const betterGrip = box(.028,.039,.153,M(0x944c2d),0,.049,.142,g);
+  const bolster = box(.029,.039,.018,mat.steel,0,.049,.069,g);
+  betterGrip.visible = bolster.visible = false;
   p.add(g);
-  s.tool = { kind:'skiv', g, board, rest:new THREE.Vector3(-.12,.931,1.395) };
+  s.tool = { kind:'skiv', g, board, grip, blade, betterGrip, bolster, rest:new THREE.Vector3(-.12,.931,1.395) };
   g.position.copy(s.tool.rest); g.rotation.set(0,Math.PI/2,-Math.PI/2);
 }
 
@@ -275,7 +281,10 @@ function buildFryer(p) {
   for (const x of [-0.18, 0.18]) box(0.012, 0.012, 0.29, steel, x, 0.15, 0, g);
   for (const x of [-.15,.15]) box(.028,.03,.021,dark,x,.14,-.146,g);
   const rod = box(0.018, 0.018, 0.34, steel, 0, 0.21, 0.29, g); rod.rotation.x = -0.35;
-  box(0.05, 0.05, 0.16, mat.wood, 0, 0.285, 0.5, g).rotation.x = -0.35;
+  const grip = box(0.05, 0.05, 0.16, mat.wood, 0, 0.285, 0.5, g);
+  const betterGrip = box(.067,.064,.175,M(0x2b3934),0,.285,.5,g);
+  grip.rotation.x = betterGrip.rotation.x = -.35;
+  betterGrip.visible = false;
   g.position.set(FRY.x, FRY.up, FRY.z); p.add(g);
   // Next 21: upp till tre smala korgar sida vid sida, var och en med eget handtag
   const small = [-0.17, 0, 0.17].map((x) => {
@@ -288,7 +297,7 @@ function buildFryer(p) {
     b.position.set(x, FRY.up, FRY.z); b.visible = false; p.add(b);
     return { g: b, x, y: FRY.up };
   });
-  return { kind: 'fry', p, g, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
+  return { kind: 'fry', p, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
 }
 
 function buildSeason(s, p, color) {
@@ -337,6 +346,7 @@ export function animateTools(s, dt) {
   if (seasonModern) return;
   if (has && peeler) { animateCrankPeeler(s, peeler, dt); return; }
   if (has && handTool) { animateHandTool(s, handTool, dt); return; }
+  showStarterUpgrade(s, s.tool);
   const T = s.tool;
   if (!T) return;
   const on = s.wt > 0 && !!s.busy;
@@ -351,6 +361,13 @@ export function animateTools(s, dt) {
   }
   else if (T.kind === 'krydd') season(s, T, on, dt);
   else if (T.kind === 'pase') animateBagging(s, T);
+}
+
+function showStarterUpgrade(s, T) {
+  const upgraded = starterToolActive(s);
+  if (T?.betterGrip) { T.grip.visible = !upgraded; T.betterGrip.visible = upgraded; }
+  if (T?.blade) { T.blade.scale.y = upgraded ? 1.36 : 1; T.blade.position.y = upgraded ? .0476 : .035; T.bolster.visible = upgraded; }
+  if (T?.scoop) T.scoop.scale.set(upgraded ? 1.25 : 1, 1, 1);
 }
 
 const tgt = new THREE.Vector3();
@@ -632,7 +649,7 @@ function buildInspect(s, p) {
   const g = new THREE.Group(); p.add(g);
   // vågen mitt på bordet
   box(.34,.055,.30,M(0xe8e4da),0,.9475,1.14,g);
-  box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
+  const platform = box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
   const tex = ctex(128, 48, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
   const disp = new THREE.Mesh(new THREE.PlaneGeometry(.2,.074), new THREE.MeshBasicMaterial({ map: tex }));
   box(.215,.082,.046,mat.dark,0,.965,1.301,g).rotation.x=-.58;
@@ -644,10 +661,11 @@ function buildInspect(s, p) {
   b.position.set(-1.34,.2,1.21); b.castShadow = true; g.add(b);
   const bot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), bin); bot.rotation.x = -Math.PI / 2; bot.position.set(-1.34,.01,1.21); g.add(bot);
   stationLabel(g,'rejects','REJECTS',-1.34,.29,1.402);
-  s.insG = {g,tex,w:-1};
+  s.insG = {g,platform,tex,w:-1};
 }
 function animateInspect(s, dt) {
   const I = s.insG;
+  I.platform.scale.x = starterToolActive(s) ? 1.20 : 1;
   if (s.pileG) s.pileG.visible = potStock(lineRecipe(s.line.i).variety) > 0;
   const it = s.cur;
   if (it) {

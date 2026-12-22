@@ -36,6 +36,8 @@ import { rawIndex, indexMove, indexHistory, indexName, flavorKey, rawSellMult, a
 import { EVENTS, SHED_DEED, loanMoney } from './config.js';
 import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
 import { orderBuyerOpen, wholesaleOpen } from './sales.js';
+import { STARTER_TOOLS, manualStationLevel } from './config.js';
+import { starterToolPending } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -251,7 +253,7 @@ function orderList() {
     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
-    : o.kind === 'supply' ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+    : ['supply', 'starterTool', 'tool', 'surf'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
@@ -399,20 +401,26 @@ function tabFin() {
 
 // Handverktyg (Otto: före maskinerna i shoppen)
 function toolShop() {
-  let h = '<h3>Hand tools</h3><p class="dim">Tools sit between your hands and a machine. Press E when the moving line is in the green: better timing, better quality. They wear out but never break, and you never need one to buy a machine.</p>';
+  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 add and upgrade hand tools. These upgrades are not required to buy a machine.</p>';
   for (const l of lines) {
     if (!l) continue;
     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
     h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
-      // Otto: bättre varianter av verktygen. Kortet visar nästa variant man kan köpa.
-      const tl = s.data.tool, cur = tl ? toolDef(s) : null, nx = nextTool(s), pend = toolPending(s), T = nx || cur;
+      const level = manualStationLevel(s), tl = s.data.tool;
+      const current = tl ? toolDef(s) : s.data.starterTool ? STARTER_TOOLS[s.d.id] : null;
+      const next = level === 1 ? STARTER_TOOLS[s.d.id] : nextTool(s);
+      const pending = starterToolPending(s) || toolPending(s), T = next || current;
+      if (!T) return '';
       let foot = '';
-      if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
-      else if (nx) { const c = price(nx.price); foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${tl ? 'Upgrade ' : ''}${money(c)}</button>`; }
-      if (tl && tl.w >= 0.05 && !nx) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
+      if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
+      else if (next) {
+        const c = price(next.price), kind = level === 1 ? 'starterTool' : 'tool';
+        foot = `<button data-a="${kind}" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`;
+      }
+      if (tl && tl.w >= 0.05 && !next) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
       if (!foot) foot = owned();
-      const lvl = TOOLS[s.d.id].up ? ` <span class="dim">${nx ? (tl ? (tl.lv || 0) + 2 : 1) : (tl.lv || 0) + 1}/${TOOLS[s.d.id].up.length + 1}</span>` : '';
-      return card('tool:' + s.d.id, T.n + lvl, T.d, foot, tl && nx ? 'Better' : '', tl ? `You have: ${cur.n} · ${Math.round(tl.w * 100)} % worn` : '', tl && !nx ? 'own' : '');
+      const ownedInfo = s.data.tier ? 'Machine installed' : current ? `Level ${level}: ${current.n}${tl ? ` · ${Math.round(tl.w * 100)} % worn` : ''}` : 'Level 1: starter equipment';
+      return card((level === 1 ? 'starter:' : 'tool:') + s.d.id, `${T.n} · Lv. ${level + Number(!!next)}`, T.d, foot, s.d.name, ownedInfo, !next ? 'own' : '');
     }));
   }
   return h;
@@ -1049,6 +1057,7 @@ export function initUI() {
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
     if (a === 'bpack') act('buyPack', { lv: v });
+    if (a === 'starterTool') act('buyStarterTool', { s: target });
     if (a === 'tool') act('buyTool', { s: target });
     if (a === 'surf') act('buySurf', { s: target, side: b.dataset.t });
     if (a === 'fixtool') act('fixTool', { s: target });

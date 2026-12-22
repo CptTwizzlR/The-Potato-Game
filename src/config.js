@@ -614,6 +614,20 @@ export const CONSUME = {
   startOil: 1, // dunkar i lagret från start
 };
 
+// Stationens första köp förbättrar det befintliga handarbetet, utan att ändra interaktionen.
+export const STARTER_TOOLS = {
+  in: { n: 'Digital bench scale', price: 4, time: 0.8, d: 'A steadier platform and a faster reading when you check each potato.' },
+  skal: { n: 'Comfort-grip peeler', price: 6, time: 0.8, d: 'A sharper blade and a better grip. Still peel one potato by hand.' },
+  skiv: { n: 'Chef’s knife', price: 8, time: 0.8, d: 'A heavier, sharper knife. Still slice one potato by hand.' },
+  fry: { n: 'Easy-lift fry basket', price: 6, zone: 1.15, d: 'The same fryer and a single basket with a better grip. A slightly wider green timing window.' },
+  krydd: { n: 'Large salt shaker', price: 5, capacity: 24, d: 'One larger shaker: 24 portions instead of 12. Still season one batch by hand.' },
+  pase: { n: 'Wide packing scoop', price: 7, time: 0.8, d: 'A wider stainless-steel scoop fills the bag faster. Still weigh and seal one bag by hand.' },
+};
+export const STARTER_SHAKER_CAPACITY = 12;
+// Egna fält för gamla sparfiler; köpta handverktyg behåller sin nivå och behöver inte köpas om.
+export const manualStationLevel = (s) => s.data.tool ? 3 + (s.data.tool.lv || 0) : s.data.starterTool ? 2 : 1;
+export const starterToolActive = (s) => !s.data.tier && !s.data.tool && s.data.starterTool === true;
+
 // Next 21: handverktyg, ett steg mellan händerna och maskinen. Valfria, krävs inte för att köpa maskin.
 // batch = varor på bänken samtidigt, time = tid per vara mot handarbete (0,5 = dubbelt så snabbt),
 // q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.

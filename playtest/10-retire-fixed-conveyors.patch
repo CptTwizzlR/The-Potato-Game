@@ -273,7 +273,7 @@ index 38e94b9..50a0653 100644
 @@ -2418,7 +2337,7 @@ export function starterResupply(step) {
  }
  const STARTER_LOCKED_PURCHASES = new Set([
-   'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
+   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
 -  'buyPacker', 'move', 'buyPack', 'buyBelt', 'installTransferArm', 'buySortingSensor', 'buyPart', 'upgrade', 'license',
 +  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license',
    'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',

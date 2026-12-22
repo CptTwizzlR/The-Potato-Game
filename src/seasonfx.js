@@ -3,7 +3,7 @@ import { trayLayout, traySpot, stationArea } from './station-space.js';
 import * as THREE from 'three';
 import { G } from './state.js';
 import { productOf } from './products.js';
-import { FLAVORS, TOOLS, CONSUME } from './config.js';
+import { FLAVORS, TOOLS, CONSUME, STARTER_TOOLS, STARTER_SHAKER_CAPACITY } from './config.js';
 import { M, box, cyl, ctex } from './engine.js';
 import { emit, pm } from './particles.js';
 import { mixChips, resetChips } from './chipfx.js';
@@ -20,7 +20,8 @@ const bowls = [
 export const aimedSeasoning = (s) => !!s && s.k === 4 && s.d.id === 'krydd' && !!s.data && !s.data.tier && !G.lines[s.line.i].belt && productOf(s.line.i) === 'chips';
 const spec = (s) => bowls[s.data.tool ? (s.data.tool.lv ? 2 : 1) : 0];
 export const seasonCompartments = (s) => s.data.tool?.lv ? 3 : 1;
-export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : CONSUME.shaker;
+export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : s.data.tool ? CONSUME.shaker : s.data.starterTool ? STARTER_TOOLS.krydd.capacity : STARTER_SHAKER_CAPACITY;
+const shakerIndex = (s) => seasonCompartments(s) === 3 ? 2 : s.data.tool || s.data.starterTool ? 1 : 0;
 export const isSeasonRefill = (part) => part === 'spiceFill';
 const world = (s, x, y, z) => [s.x + x, y, s.z + z];
 export const seasonWorkArea = (s) => ({
@@ -28,8 +29,8 @@ export const seasonWorkArea = (s) => ({
 });
 export const seasonControls = (s) => {
   const carousel = seasonCompartments(s) === 3;
-  const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + (carousel ? .29 : .235), REST.z),
-    w: carousel ? .25 : .17, d: carousel ? .25 : .17 }];
+  const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + [0.151, 0.235, 0.29][shakerIndex(s)], REST.z),
+    w: carousel ? .25 : shakerIndex(s) ? .17 : .125, d: carousel ? .25 : shakerIndex(s) ? .17 : .125 }];
   if (carousel) a.push({ part: 'spiceDial', xyz: world(s, DIAL.x, DIAL.y, DIAL.z), w: .085, d: .11 });
   return a;
 };
@@ -55,9 +56,9 @@ function buildBowl(p, v) {
   g.visible = false; p.add(g); return g;
 }
 
-function buildShaker(p, n) {
+function buildShaker(p, n, starter = false) {
   const g = new THREE.Group(), rotor = new THREE.Group(), dial = new THREE.Group();
-  const r = n === 1 ? .085 : .138, h = n === 1 ? .20 : .25;
+  const r = starter ? .059 : n === 1 ? .085 : .138, h = starter ? .116 : n === 1 ? .20 : .25;
   cyl(r+.007,r+.007,.026,frame,0,.013,0,g,32);
   cyl(r+.009,r+.009,.032,steel,0,h+.016,0,g,32);
   cyl(r,r,h-.023,M(0xd0eef0,{ transparent:true, opacity:.22, roughness:.25, depthWrite:false }),0,(h+.025)/2,0,g,36);
@@ -99,7 +100,7 @@ export function buildSeasonWorkspace(s) {
   cyl(.035,.035,.092,M(0xf2efe6),0,0,0,jar,14);
   cyl(.038,.038,.023,lid,0,.052,0,jar,14);
   p.add(jar); jar.visible=false;
-  const shakers = [buildShaker(p,1), buildShaker(p,3)];
+  const shakers = [buildShaker(p,1,true), buildShaker(p,1), buildShaker(p,3)];
   s.seasonWorkspace={g:workspace,bowls:bowls.map(v=>buildBowl(p,v)),shakers,jar,lid,phase:0,mix:0,dust:0,pourDust:0};
 }
 
@@ -107,7 +108,7 @@ export function animateSeasonWorkspace(s, modern, dt) {
   const w=s.seasonWorkspace;
   w.g.visible=modern;
   const bowl = modern ? w.bowls[bowls.indexOf(spec(s))] : null;
-  const H = modern ? w.shakers[seasonCompartments(s) === 1 ? 0 : 1] : null;
+  const H = modern ? w.shakers[shakerIndex(s)] : null;
   for (const g of w.bowls) g.visible = g === bowl;
   for (const q of w.shakers) q.g.visible = q === H;
   if (!H) { w.jar.visible=false; return; }
@@ -116,7 +117,7 @@ export function animateSeasonWorkspace(s, modern, dt) {
   if (key !== H.key) {
     H.key=key;
     H.bands.forEach((g,i)=>{
-      const t=s.data.tubs[i], ratio=t.n/cap;
+      const t=s.data.tubs[i], ratio=Math.min(1,t.n/cap);
       g.visible=t.n>0;
       g.material.color.set(t.n>0 ? (t.f===0 ? '#e5e6ee' : FLAVORS[t.f].c) : '#929b98');
       g.scale.y=Math.max(.045,ratio);
@@ -152,7 +153,7 @@ export function animateSeasonWorkspace(s, modern, dt) {
 }
 
 export function animateShakerRefill(s, pour, f, dt) {
-  const w=s.seasonWorkspace, h=w.shakers[seasonCompartments(s)===1 ? 0 : 1].h;
+  const w=s.seasonWorkspace, h=w.shakers[shakerIndex(s)].h;
   w.jar.visible=pour!==null;
   if(pour===null) { w.pourDust=0; return; }
   w.lid.color.set(FLAVORS[f].c);

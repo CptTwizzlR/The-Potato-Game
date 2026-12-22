@@ -949,9 +949,9 @@ index 83c6a0b..6a10cee 100644
      s.held = true;
      return;
    }
--  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s))));
+-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s)));
 +  if (knifeBoard(s)) s.slicePause = 0;
-+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s)) * gripSpeed(s)) / (s.d.hold * stepTime(s.k, busyR(s))));
++  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s)) * gripSpeed(s)) / (s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s)));
    s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
    if (s.prog < 1) return;
    if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
@@ -994,7 +994,7 @@ index 83c6a0b..6a10cee 100644
 @@ -2140,14 +2405,14 @@ export function starterResupply(step) {
  }
  const STARTER_LOCKED_PURCHASES = new Set([
-   'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
+   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
 -  'buyPacker', 'move', 'buyPack', 'buyBelt', 'buyPart', 'upgrade', 'license',
 +  'buyPacker', 'move', 'buyPack', 'buyBelt', 'installTransferArm', 'buySortingSensor', 'buyPart', 'upgrade', 'license',
    'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
@@ -1019,7 +1019,7 @@ index 83c6a0b..6a10cee 100644
 @@ -2186,6 +2452,8 @@ export function act(type, a = {}) {
      case 'buyTool': { // Next 21: handverktyg levereras som utrustning
        const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
-       if (!T || toolPending(s)) return;
+       if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
 +      const block=cuttingToolBlock(s);
 +      if(block)return toast(block);
        const c = price(T.price);
@@ -2492,7 +2492,7 @@ index 2f8d6ca..e4643c9 100644
 @@ -1,6 +1,8 @@
  // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
  // G får bara ändras via act() i logic.js.
- import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
+ import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
 +import { ADMIN_PLAYTEST } from './config.js';
 +import { legacyPointOffset } from './skill-progression.js';
  import { initPotatoBins } from './potatobins.js';
@@ -3102,13 +3102,13 @@ index a10592e..5d2f3ab 100644
  
  // Kontorsdatorn: all management sker här, flik för flik.
 @@ -406,6 +422,7 @@ function toolShop() {
-       const tl = s.data.tool, cur = tl ? toolDef(s) : null, nx = nextTool(s), pend = toolPending(s), T = nx || cur;
+       const pending = starterToolPending(s) || toolPending(s), T = next || current;
+       if (!T) return '';
        let foot = '';
-       if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
-+      else if (nx && cuttingToolBlock(s)) foot = `<small class="lock">${cuttingToolBlock(s)}</small>`;
-       else if (nx) { const c = price(nx.price); foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${tl ? 'Upgrade ' : ''}${money(c)}</button>`; }
-       if (tl && tl.w >= 0.05 && !nx) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
-       if (!foot) foot = owned();
+       if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
++      else if (level > 1 && next && cuttingToolBlock(s)) foot = `<small class="lock">${cuttingToolBlock(s)}</small>`;
+       else if (next) {
+         const c = price(next.price), kind = level === 1 ? 'starterTool' : 'tool';
 @@ -438,7 +455,7 @@ function lineShop() {
    if (G.premises === SHED_EXPANSION.from) {
      return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>';

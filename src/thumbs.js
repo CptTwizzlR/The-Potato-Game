@@ -142,6 +142,34 @@ function packer() {
   box(0.5, 0.02, 0.05, M(0x9c7a48), 0.75, 0.31, 0, g); c.castShadow = false;
   return g;
 }
+// Butikskorten för de första manuella uppgraderingarna visar rätt redskap.
+function starterTool(id) {
+  if (id === 'krydd') return shaker(0xe4dbba);
+  if (id === 'fry') return handTool(id);
+  const g = new THREE.Group(), grip = M(id === 'skiv' ? 0x944c2d : 0x44634d);
+  if (id === 'in') {
+    box(.48,.1,.4,grip,0,.05,0,g);
+    box(.55,.029,.44,mat.steel,0,.116,-.02,g);
+    box(.27,.055,.02,mat.dark,0,.07,.208,g);
+    box(.18,.028,.005,M(0x82c4a0),0,.072,.221,g);
+  } else if (id === 'skiv') {
+    box(.77,.047,.45,wood,0,.045,0,g);
+    box(.38,.022,.15,mat.steel,-.08,.085,0,g);
+    box(.225,.055,.072,grip,.22,.102,.03,g);
+    for (const x of [.16,.23,.30]) cyl(.01,.01,.003,mat.steel,x,.131,.03,g,10);
+  } else if (id === 'skal') {
+    box(.27,.07,.092,grip,.13,.06,0,g);
+    for (const z of [-.055,.055]) box(.16,.02,.025,mat.steel,-.07,.06,z,g);
+    box(.041,.02,.135,mat.steel,-.155,.06,0,g);
+    box(.025,.01,.09,mat.dark,-.16,.071,0,g);
+  } else if (id === 'pase') {
+    const cup = new THREE.Mesh(new THREE.SphereGeometry(.20,18,8,0,Math.PI*2,Math.PI*.5,Math.PI*.5),mat.steel);
+    cup.scale.set(1.11,.47,1.18); cup.position.set(-.12,.105,0); g.add(cup);
+    box(.30,.041,.067,grip,.19,.108,0,g);
+  }
+  g.rotation.y = -.25;
+  return g;
+}
 function handTool(id) {
   const g = new THREE.Group();
   if (id === 'in') { cyl(0.32, 0.26, 0.28, M(0x9aa3ad, { metalness: 0.6 }), 0, 0.14, 0, g, 20); cyl(0.29, 0.29, 0.02, M(0x6fa7c8), 0, 0.25, 0, g, 20); }
@@ -232,7 +260,10 @@ export async function makeThumbs(onDone) {
     for (const id of Object.keys(PARTS)) { const g = partMesh(id, M(0xb8bec4, { metalness: 0.7, roughness: 0.35 })); g.rotation.x = -0.4; shot('part:' + id, g, 0.3); }
     shot('surf', (() => { const g = new THREE.Group(); box(0.9, 0.04, 0.55, mat.steel, 0, 0.88, 0, g); for (const a of [-0.4, 0.4]) for (const b of [-0.22, 0.22]) box(0.04, 0.86, 0.04, mat.wood, a, 0.43, b, g); for (let i = 0; i < 6; i++) potato(g, i, -0.3 + (i % 3) * 0.3, 0.96, i < 3 ? -0.1 : 0.12, 0.9); return g; })());
     shot('belt', beltLine()); shot('packer', packer()); shot('line', newLine());
-    for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) shot('tool:' + id, handTool(id));
+    for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) {
+      shot('tool:' + id, handTool(id));
+      shot('starter:' + id, starterTool(id));
+    }
     shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', tractor('harvester'));
     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
     shot('news', paper());

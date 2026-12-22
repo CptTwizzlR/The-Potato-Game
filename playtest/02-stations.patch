@@ -399,9 +399,10 @@ index 025bdf3..2e51ba1 100644
  // Manuell kryddning: samma positioner för utrustning, varor och sikte.
  import * as THREE from 'three';
  import { G } from './state.js';
-@@ -22,10 +22,8 @@ const spec = (s) => bowls[s.data.tool ? (s.data.tool.lv ? 2 : 1) : 0];
+@@ -22,11 +22,9 @@ const spec = (s) => bowls[s.data.tool ? (s.data.tool.lv ? 2 : 1) : 0];
  export const seasonCompartments = (s) => s.data.tool?.lv ? 3 : 1;
- export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : CONSUME.shaker;
+ export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : s.data.tool ? CONSUME.shaker : s.data.starterTool ? STARTER_TOOLS.krydd.capacity : STARTER_SHAKER_CAPACITY;
+ const shakerIndex = (s) => seasonCompartments(s) === 3 ? 2 : s.data.tool || s.data.starterTool ? 1 : 0;
  export const isSeasonRefill = (part) => part === 'spiceFill';
 -const world = (s, x, y, z) => [s.x + x, y, s.z + z];
 -export const seasonWorkArea = (s) => ({
@@ -411,7 +412,7 @@ index 025bdf3..2e51ba1 100644
 +export const seasonWorkArea = s => stationArea(s,'work',{x:BOWL.x,y:BOWL.top,z:BOWL.z,w:spec(s).r*1.8,d:spec(s).r*1.7});
  export const seasonControls = (s) => {
    const carousel = seasonCompartments(s) === 3;
-   const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + (carousel ? .29 : .235), REST.z),
+   const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + [0.151, 0.235, 0.29][shakerIndex(s)], REST.z),
 @@ -140,7 +138,7 @@ export function animateSeasonWorkspace(s, modern, dt) {
      if(w.dust>.07) {
        w.dust=0;

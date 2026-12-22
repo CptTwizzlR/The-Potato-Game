@@ -1,6 +1,6 @@
 // Next 19: kvalitet i procent och nivåer (en nivå per 10 %). Bara läsfunktioner.
 import { G } from './state.js';
-import { QUALITY, BAGS, TIERS } from './config.js';
+import { QUALITY, BAGS, STANDARD_MACHINE_TIER } from './config.js';
 import { recipeMult } from './recipes.js';
 import { level } from './skills.js';
 
@@ -12,7 +12,7 @@ export function qualityParts(li, r, q) {
   const st = G.lines[li] ? G.lines[li].st.slice(0, 6) : [];
   return {
     proc: clamp((q - QUALITY.procLo) / (QUALITY.procHi - QUALITY.procLo)),
-    equip: st.length ? st.reduce((a, s) => a + s.tier / (TIERS.length - 1), 0) / st.length : 0,
+    equip: st.length ? st.reduce((a, s) => a + Math.min(s.tier, STANDARD_MACHINE_TIER) / STANDARD_MACHINE_TIER, 0) / st.length : 0,
     craft: clamp(CRAFT.reduce((a, sk) => a + level(sk), 0) / CRAFT.length / QUALITY.craftLevel),
     recipe: r ? clamp((recipeMult(r) / BAGS[r.bag].v - 1) / QUALITY.recipeTop) : 0,
   };

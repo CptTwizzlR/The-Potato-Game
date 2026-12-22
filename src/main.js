@@ -1,3 +1,5 @@
+import { lineRecipe, potStock } from './recipes.js';
+import { TRAY_CAP } from './config.js';
 import { updateFactoryEditor } from './factory-grid-editor.js';
 import { updateStationCarry } from './station-move-view.js';
 import { stationPoint } from './station-space.js';
@@ -8,13 +10,13 @@ import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, showCartons, showParcels } from './world.js';
-import { updateLine, ptime, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
+import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
 import { setStage } from './items.js';
 import { emit, updateParticles, pm } from './particles.js';
-import { animateHatch, animatePotato } from './machines.js';
+import { animateHatch, animatePotato, syncChipDispatch } from './machines.js';
 import { animateTools, animatePack } from './benchfx.js';
 import { updateCustomers } from './customers.js';
 import { aimedSeasoning } from './seasonfx.js';
@@ -56,7 +58,7 @@ function tick(now) {
   if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
 
   const blink = Math.sin(flash * 10) > 0;
-  for (const l of lines) if (l) animatePack(l, dt); // packbordet
+  for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
   showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
   for (const l of lines) if (l) for (const s of l.st) {
@@ -66,7 +68,17 @@ function tick(now) {
     if (s.mixer) s.mixer.update(r * dt); // Blender-modellens Run-klipp går i maskinens takt
     s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
     animateHatch(s, dt, blink);
-    if (s.mixer && s.k<=2) animatePotato(s, s.busy ? Math.min(1,s.t/ptime(s)) : 0);
+    if (s.robotPeeler) s.robotPeeler(s.busy ? Math.min(1,s.t/ptime(s)) : 0,s.busy);
+    else if (s.familyAct) {
+      let work=s.busy;
+      if(s.k===0&&works(s)&&machineOutCount(s)<TRAY_CAP){
+        const recipe=lineRecipe(l.i);
+        if(potStock(recipe.variety)>0)work={r:recipe};
+      }
+      if(s.k===6&&works(s)&&G.lines[l.i].crateMode==='shop'&&l.crate.length)work=l.crate[0];
+      s.familyAct(work?Math.min(1,s.t/ptime(s)):0,work);
+    }
+    else if (s.k===1&&s.mg) animatePotato(s, s.busy ? Math.min(1,s.t/ptime(s)) : 0);
     animateTools(s, dt); // handverktygen på bänkarna
     if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
     if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)

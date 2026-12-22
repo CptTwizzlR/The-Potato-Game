@@ -1,0 +1,455 @@
+--- a/src/benchfx.js
++++ b/src/benchfx.js
+@@ -1,3 +1,4 @@
++import { starterToolActive } from './config.js';
+ import { stationPoint, stationYaw } from './station-space.js';
+ import { trayLayout, trayCell } from './station-space.js';
+ import { stationLabel } from './workbench.js';
+@@ -191,12 +192,14 @@
+   s.peelScrap = bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.488, 0.98, 1.0, p); // skålen för skalen
+   // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
+   const g = new THREE.Group();
+-  box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
++  const grip = box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
++  const betterGrip = box(0.155, 0.032, 0.042, M(0x44634d), 0.121, 0.012, 0, g);
++  betterGrip.visible = false;
+   for (const z of [-0.03, 0.03]) box(0.06, 0.008, 0.008, mat.steel, 0.03, 0.008, z, g);
+   box(0.012, 0.006, 0.066, mat.steel, 0, 0.004, 0, g);
+   g.scale.setScalar(1.3);
+   p.add(g);
+-  s.tool = { kind: 'skal', g, ph: 0, a: 0, rest: new THREE.Vector3(-.12,.919,1.37) };
++  s.tool = { kind: 'skal', g, grip, betterGrip, ph: 0, a: 0, rest: new THREE.Vector3(-.12,.919,1.37) };
+   g.position.copy(s.tool.rest);
+ }
+ 
+@@ -204,10 +207,13 @@
+   const board = box(.74,.055,.48,M(0xcd9f6b),-.12,.9475,1.05,p); // skärbräda
+   // kokkniv: bladet står i y–z-planet, handtaget pekar mot spelaren. Origo = eggens mitt.
+   const g = new THREE.Group();
+-  box(0.005, 0.07, 0.26, mat.steel, 0, 0.035, -0.05, g);
+-  box(0.022, 0.034, 0.13, M(0x3a2a1e), 0, 0.045, 0.13, g);
++  const grip = box(0.022, 0.034, 0.13, M(0x3a2a1e), 0, 0.045, 0.13, g);
++  const blade = box(0.005, 0.07, 0.26, mat.steel, 0, 0.035, -0.05, g);
++  const betterGrip = box(.028,.039,.153,M(0x944c2d),0,.049,.142,g);
++  const bolster = box(.029,.039,.018,mat.steel,0,.049,.069,g);
++  betterGrip.visible = bolster.visible = false;
+   p.add(g);
+-  s.tool = { kind:'skiv', g, board, rest:new THREE.Vector3(-.12,.931,1.395) };
++  s.tool = { kind:'skiv', g, board, grip, blade, betterGrip, bolster, rest:new THREE.Vector3(-.12,.931,1.395) };
+   g.position.copy(s.tool.rest); g.rotation.set(0,Math.PI/2,-Math.PI/2);
+ }
+ 
+@@ -275,7 +281,10 @@
+   for (const x of [-0.18, 0.18]) box(0.012, 0.012, 0.29, steel, x, 0.15, 0, g);
+   for (const x of [-.15,.15]) box(.028,.03,.021,dark,x,.14,-.146,g);
+   const rod = box(0.018, 0.018, 0.34, steel, 0, 0.21, 0.29, g); rod.rotation.x = -0.35;
+-  box(0.05, 0.05, 0.16, mat.wood, 0, 0.285, 0.5, g).rotation.x = -0.35;
++  const grip = box(0.05, 0.05, 0.16, mat.wood, 0, 0.285, 0.5, g);
++  const betterGrip = box(.067,.064,.175,M(0x2b3934),0,.285,.5,g);
++  grip.rotation.x = betterGrip.rotation.x = -.35;
++  betterGrip.visible = false;
+   g.position.set(FRY.x, FRY.up, FRY.z); p.add(g);
+   // Next 21: upp till tre smala korgar sida vid sida, var och en med eget handtag
+   const small = [-0.17, 0, 0.17].map((x) => {
+@@ -288,7 +297,7 @@
+     b.position.set(x, FRY.up, FRY.z); b.visible = false; p.add(b);
+     return { g: b, x, y: FRY.up };
+   });
+-  return { kind: 'fry', p, g, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
++  return { kind: 'fry', p, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
+ }
+ 
+ function buildSeason(s, p, color) {
+@@ -337,6 +346,7 @@
+   if (seasonModern) return;
+   if (has && peeler) { animateCrankPeeler(s, peeler, dt); return; }
+   if (has && handTool) { animateHandTool(s, handTool, dt); return; }
++  showStarterUpgrade(s, s.tool);
+   const T = s.tool;
+   if (!T) return;
+   const on = s.wt > 0 && !!s.busy;
+@@ -362,6 +372,13 @@
+   else if (T.kind === 'pase') animateBagging(s, T);
+ }
+ 
++function showStarterUpgrade(s, T) {
++  const upgraded = starterToolActive(s);
++  if (T?.betterGrip) { T.grip.visible = !upgraded; T.betterGrip.visible = upgraded; }
++  if (T?.blade) { T.blade.scale.y = upgraded ? 1.36 : 1; T.blade.position.y = upgraded ? .0476 : .035; T.bolster.visible = upgraded; }
++  if (T?.scoop) T.scoop.scale.set(upgraded ? 1.25 : 1, 1, 1);
++}
++
+ const tgt = new THREE.Vector3();
+ 
+ function peel(s, T, on, dt, peelFocus) {
+@@ -641,7 +658,7 @@
+   const g = new THREE.Group(); p.add(g);
+   // vågen mitt på bordet
+   box(.34,.055,.30,M(0xe8e4da),0,.9475,1.14,g);
+-  box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
++  const platform = box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
+   const tex = ctex(128, 48, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
+   const disp = new THREE.Mesh(new THREE.PlaneGeometry(.2,.074), new THREE.MeshBasicMaterial({ map: tex }));
+   box(.215,.082,.046,mat.dark,0,.965,1.301,g).rotation.x=-.58;
+@@ -653,10 +670,11 @@
+   b.position.set(-1.34,.2,1.21); b.castShadow = true; g.add(b);
+   const bot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), bin); bot.rotation.x = -Math.PI / 2; bot.position.set(-1.34,.01,1.21); g.add(bot);
+   stationLabel(g,'rejects','REJECTS',-1.34,.29,1.402);
+-  s.insG = {g,tex,w:-1};
++  s.insG = {g,platform,tex,w:-1};
+ }
+ function animateInspect(s, dt) {
+   const I = s.insG;
++  I.platform.scale.x = starterToolActive(s) ? 1.20 : 1;
+   if (s.pileG) s.pileG.visible = potStock(lineRecipe(s.line.i).variety) > 0;
+   const it = s.cur;
+   if (it) {
+--- a/src/config.js
++++ b/src/config.js
+@@ -659,6 +659,20 @@
+   startOil: 1, // dunkar i lagret från start
+ };
+ 
++// Stationens första köp förbättrar det befintliga handarbetet, utan att ändra interaktionen.
++export const STARTER_TOOLS = {
++  in: { n: 'Digital bench scale', price: 4, time: 0.8, d: 'A steadier platform and a faster reading when you check each potato.' },
++  skal: { n: 'Comfort-grip peeler', price: 6, time: 0.8, d: 'A sharper blade and a better grip. Still peel one potato by hand.' },
++  skiv: { n: 'Chef’s knife', price: 8, time: 0.8, d: 'A heavier, sharper knife. Still slice one potato by hand.' },
++  fry: { n: 'Easy-lift fry basket', price: 6, zone: 1.15, d: 'The same fryer and a single basket with a better grip. A slightly wider green timing window.' },
++  krydd: { n: 'Large salt shaker', price: 5, capacity: 24, d: 'One larger shaker: 24 portions instead of 12. Still season one batch by hand.' },
++  pase: { n: 'Wide packing scoop', price: 7, time: 0.8, d: 'A wider stainless-steel scoop fills the bag faster. Still weigh and seal one bag by hand.' },
++};
++export const STARTER_SHAKER_CAPACITY = 12;
++// Egna fält för gamla sparfiler; köpta handverktyg behåller sin nivå och behöver inte köpas om.
++export const manualStationLevel = (s) => s.data.tool ? 3 + (s.data.tool.lv || 0) : s.data.starterTool ? 2 : 1;
++export const starterToolActive = (s) => !s.data.tier && !s.data.tool && s.data.starterTool === true;
++
+ // Next 21: handverktyg, ett steg mellan händerna och maskinen. Valfria, krävs inte för att köpa maskin.
+ // batch = varor på bänken samtidigt, time = tid per vara mot handarbete (0,5 = dubbelt så snabbt),
+ // q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -35,6 +35,7 @@
+ import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
+ import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
+ import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
++import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
+ import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
+ import { wholesaleOpen, orderBuyerOpen, orderBuyerLikes } from './sales.js';
+ import { rawBuyMult, rawSellMult } from './rawindex.js';
+@@ -214,7 +215,7 @@
+ export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
+ // Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
+ export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
+-export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
++export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
+ // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
+ export function serviceKind(s, tubIndex = null) {
+   if (!s || s.k === undefined || s.frying) return null;
+@@ -1399,7 +1400,7 @@
+ // Utrustning som spelaren packar upp, inklusive robotarmar och fria banddelar, kommer som paket till kontoret
+ // och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
+ // Potatis, maskiner och lagerplatser levereras och ställs på plats som förut.
+-export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'gridArm', 'gridBeltPack'];
++export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'starterTool', 'gridArm', 'gridBeltPack'];
+ export const parcels = () => G.orders.filter((o) => o.arrived);
+ export function orderName(o) {
+   switch (o.kind) {
+@@ -1417,6 +1418,7 @@
+     case 'srack': return SPICE_RACKS[o.id].n;
+     case 'annex': return `${ANNEX.n} (builders)`;
+     case 'surf': return SURFACES[o.side][o.lv].n;
++    case 'starterTool': return STARTER_TOOLS[STATIONS[o.k].id].n;
+     case 'tool': { const T = TOOLS[STATIONS[o.k].id]; return o.lv ? T.up[o.lv - 1].n : T.n; }
+     default: return 'Delivery';
+   }
+@@ -1474,6 +1476,13 @@
+       const s = lines[o.line] && lines[o.line].st[o.k];
+       if (s) { s.data[o.side === 'in' ? 'sin' : 'sout'] = o.lv; buildSurf(s); layoutBench(s); if (s.k === 0) { layoutBack(s); layoutInsp(s); } toast(`Installed: ${SURFACES[o.side][o.lv].n.toLowerCase()} at ${s.d.name}`); }
+     }
++    if (o.kind === 'starterTool') {
++      const s = lines[o.line]?.st[o.k], T = s && STARTER_TOOLS[s.d.id];
++      if (T) {
++        s.data.starterTool = true;
++        toast(`Installed: ${T.n} at ${s.d.name}${s.data.tier ? ' (stored while the machine runs)' : ''}`);
++      }
++    }
+     if (o.kind === 'tool') {
+       const s = lines[o.line] && lines[o.line].st[o.k];
+       if (s) {
+@@ -2067,6 +2076,8 @@
+ export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.wornSpeed);
+ export const toolQ = (s) => (toolOf(s) ? (toolDef(s).q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
+ export const toolFixCost = (s) => price(Math.max(2, Math.round(toolDef(s).price * CRANK.fix)));
++const starterTime = (s) => starterToolActive(s) ? STARTER_TOOLS[s.d.id]?.time ?? 1 : 1;
++export const starterToolPending = (s) => G.orders.find((o) => o.kind === 'starterTool' && o.line === s.line.i && o.k === s.k);
+ export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
+ const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
+ function wearTool(s, n) {
+@@ -2260,7 +2271,7 @@
+     startInspection(s, it);
+   }
+   s.wt = 0.12;
+-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / INSPECT.hold); // Double basket: två i taget
++  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / (INSPECT.hold * starterTime(s))); // Double basket: två i taget
+   if (s.prog < 1) return;
+   const it = s.cur;
+   s.cur = null; s.prog = 0; s.done++;
+@@ -2304,7 +2315,7 @@
+     return;
+   }
+   if (knifeBoard(s)) s.slicePause = 0;
+-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s)) * gripSpeed(s)) / (s.d.hold * stepTime(s.k, busyR(s))));
++  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s)) * gripSpeed(s)) / (s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s)));
+   s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
+   if (s.prog < 1) return;
+   if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
+@@ -2361,7 +2372,7 @@
+     && potTotal() === 0 && incomingPotatoes() === 0;
+ }
+ const STARTER_LOCKED_PURCHASES = new Set([
+-  'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
++  'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
+   'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
+   'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
+   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
+@@ -2785,9 +2796,19 @@
+       G.orders.push({ kind: 'surf', line: s.line.i, k: s.k, side, lv, eta: G.time + DELIVERY.equipment });
+       toast(`Ordered: ${S.n.toLowerCase()} for ${s.d.name}`); save(); break;
+     }
++    case 'buyStarterTool': {
++      const T = s && STARTER_TOOLS[s.d.id];
++      if (!T || manualStationLevel(s) !== 1 || starterToolPending(s) || toolPending(s)) return;
++      const c = ADMIN_PLAYTEST ? 1 : price(T.price);
++      if (G.money < c) return;
++      spend('equipment', c);
++      G.orders.push({ kind: 'starterTool', line: s.line.i, k: s.k, eta: G.time + DELIVERY.equipment });
++      toast(`Ordered: ${T.n}`); save(); break;
++    }
+     case 'buyTool': { // Next 21: handverktyg levereras som utrustning
++      if (!s?.data) return;
+       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
+-      if (!T || toolPending(s)) return;
++      if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
+       const block=cuttingToolBlock(s);
+       if(block)return toast(block);
+       const c = price(T.price);
+--- a/src/seasonfx.js
++++ b/src/seasonfx.js
+@@ -3,7 +3,7 @@
+ import * as THREE from 'three';
+ import { G } from './state.js';
+ import { productOf } from './products.js';
+-import { FLAVORS, TOOLS, CONSUME } from './config.js';
++import { FLAVORS, TOOLS, CONSUME, STARTER_TOOLS, STARTER_SHAKER_CAPACITY } from './config.js';
+ import { M, box, cyl, ctex } from './engine.js';
+ import { emit, pm } from './particles.js';
+ import { mixChips, resetChips } from './chipfx.js';
+@@ -20,14 +20,15 @@
+ export const aimedSeasoning = (s) => !!s && s.k === 4 && s.d.id === 'krydd' && !!s.data && !s.data.tier && !G.lines[s.line.i].belt && productOf(s.line.i) === 'chips';
+ const spec = (s) => bowls[s.data.tool ? (s.data.tool.lv ? 2 : 1) : 0];
+ export const seasonCompartments = (s) => s.data.tool?.lv ? 3 : 1;
+-export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : CONSUME.shaker;
++export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : s.data.tool ? CONSUME.shaker : s.data.starterTool ? STARTER_TOOLS.krydd.capacity : STARTER_SHAKER_CAPACITY;
++const shakerIndex = (s) => seasonCompartments(s) === 3 ? 2 : s.data.tool || s.data.starterTool ? 1 : 0;
+ export const isSeasonRefill = (part) => part === 'spiceFill';
+ const world = stationPoint;
+ export const seasonWorkArea = s => stationArea(s,'work',{x:BOWL.x,y:BOWL.top,z:BOWL.z,w:spec(s).r*1.8,d:spec(s).r*1.7});
+ export const seasonControls = (s) => {
+   const carousel = seasonCompartments(s) === 3;
+-  const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + (carousel ? .29 : .235), REST.z),
+-    w: carousel ? .25 : .17, d: carousel ? .25 : .17 }];
++  const shaker = shakerIndex(s), size = [.125, .17, .25][shaker];
++  const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + [.151, .235, .29][shaker], REST.z), w: size, d: size }];
+   if (carousel) a.push({ part: 'spiceDial', xyz: world(s, DIAL.x, DIAL.y, DIAL.z), w: .085, d: .11 });
+   return a;
+ };
+@@ -53,9 +54,9 @@
+   g.visible = false; p.add(g); return g;
+ }
+ 
+-function buildShaker(p, n) {
++function buildShaker(p, n, starter = false) {
+   const g = new THREE.Group(), rotor = new THREE.Group(), dial = new THREE.Group();
+-  const r = n === 1 ? .085 : .138, h = n === 1 ? .20 : .25;
++  const r = starter ? .059 : n === 1 ? .085 : .138, h = starter ? .116 : n === 1 ? .20 : .25;
+   cyl(r+.007,r+.007,.026,frame,0,.013,0,g,32);
+   cyl(r+.009,r+.009,.032,steel,0,h+.016,0,g,32);
+   cyl(r,r,h-.023,M(0xd0eef0,{ transparent:true, opacity:.22, roughness:.25, depthWrite:false }),0,(h+.025)/2,0,g,36);
+@@ -97,7 +98,7 @@
+   cyl(.035,.035,.092,M(0xf2efe6),0,0,0,jar,14);
+   cyl(.038,.038,.023,lid,0,.052,0,jar,14);
+   p.add(jar); jar.visible=false;
+-  const shakers = [buildShaker(p,1), buildShaker(p,3)];
++  const shakers = [buildShaker(p,1,true), buildShaker(p,1), buildShaker(p,3)];
+   s.seasonWorkspace={g:workspace,bowls:bowls.map(v=>buildBowl(p,v)),shakers,jar,lid,phase:0,mix:0,dust:0,pourDust:0};
+ }
+ 
+@@ -105,7 +106,7 @@
+   const w=s.seasonWorkspace;
+   w.g.visible=modern;
+   const bowl = modern ? w.bowls[bowls.indexOf(spec(s))] : null;
+-  const H = modern ? w.shakers[seasonCompartments(s) === 1 ? 0 : 1] : null;
++  const H = modern ? w.shakers[shakerIndex(s)] : null;
+   for (const g of w.bowls) g.visible = g === bowl;
+   for (const q of w.shakers) q.g.visible = q === H;
+   if (!H) { w.jar.visible=false; return; }
+@@ -114,7 +115,7 @@
+   if (key !== H.key) {
+     H.key=key;
+     H.bands.forEach((g,i)=>{
+-      const t=s.data.tubs[i], ratio=t.n/cap;
++      const t=s.data.tubs[i], ratio=Math.min(1,t.n/cap);
+       g.visible=t.n>0;
+       g.material.color.set(t.n>0 ? (t.f===0 ? '#e5e6ee' : FLAVORS[t.f].c) : '#929b98');
+       g.scale.y=Math.max(.045,ratio);
+@@ -150,7 +151,7 @@
+ }
+ 
+ export function animateShakerRefill(s, pour, f, dt) {
+-  const w=s.seasonWorkspace, h=w.shakers[seasonCompartments(s)===1 ? 0 : 1].h;
++  const w=s.seasonWorkspace, h=w.shakers[shakerIndex(s)].h;
+   w.jar.visible=pour!==null;
+   if(pour===null) { w.pourDust=0; return; }
+   w.lid.color.set(FLAVORS[f].c);
+--- a/src/state.js
++++ b/src/state.js
+@@ -1,12 +1,12 @@
+ // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
+ // G får bara ändras via act() i logic.js.
+-import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
++import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
+ import { ADMIN_PLAYTEST } from './config.js';
+ import { legacyPointOffset } from './skill-progression.js';
+ import { initPotatoBins } from './potatobins.js';
+ 
+ // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
+-export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
++export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(({id}) => id === 'krydd' ? { tier: 0, lvl: 0, sel: 0, tubs: [{f: 0, n: STARTER_SHAKER_CAPACITY}] } : { tier: 0, lvl: 0 }) });
+ // Next 15: kryddbehållaren (hop) i kryddtrumman och oljans slitage (oil 0–1) i fritösen
+ const consumables = (l) => {
+   const k = l.st[4], f = l.st[3];
+--- a/src/thumbs.js
++++ b/src/thumbs.js
+@@ -144,6 +144,34 @@
+   box(0.5, 0.02, 0.05, M(0x9c7a48), 0.75, 0.31, 0, g); c.castShadow = false;
+   return g;
+ }
++// Butikskorten för de första manuella uppgraderingarna visar rätt redskap.
++function starterTool(id) {
++  if (id === 'krydd') return shaker(0xe4dbba);
++  if (id === 'fry') return handTool(id);
++  const g = new THREE.Group(), grip = M(id === 'skiv' ? 0x944c2d : 0x44634d);
++  if (id === 'in') {
++    box(.48,.1,.4,grip,0,.05,0,g);
++    box(.55,.029,.44,mat.steel,0,.116,-.02,g);
++    box(.27,.055,.02,mat.dark,0,.07,.208,g);
++    box(.18,.028,.005,M(0x82c4a0),0,.072,.221,g);
++  } else if (id === 'skiv') {
++    box(.77,.047,.45,wood,0,.045,0,g);
++    box(.38,.022,.15,mat.steel,-.08,.085,0,g);
++    box(.225,.055,.072,grip,.22,.102,.03,g);
++    for (const x of [.16,.23,.30]) cyl(.01,.01,.003,mat.steel,x,.131,.03,g,10);
++  } else if (id === 'skal') {
++    box(.27,.07,.092,grip,.13,.06,0,g);
++    for (const z of [-.055,.055]) box(.16,.02,.025,mat.steel,-.07,.06,z,g);
++    box(.041,.02,.135,mat.steel,-.155,.06,0,g);
++    box(.025,.01,.09,mat.dark,-.16,.071,0,g);
++  } else if (id === 'pase') {
++    const cup = new THREE.Mesh(new THREE.SphereGeometry(.20,18,8,0,Math.PI*2,Math.PI*.5,Math.PI*.5),mat.steel);
++    cup.scale.set(1.11,.47,1.18); cup.position.set(-.12,.105,0); g.add(cup);
++    box(.30,.041,.067,grip,.19,.108,0,g);
++  }
++  g.rotation.y = -.25;
++  return g;
++}
+ function handTool(id) {
+   const g = new THREE.Group();
+   if (id === 'in') { cyl(0.32, 0.26, 0.28, M(0x9aa3ad, { metalness: 0.6 }), 0, 0.14, 0, g, 20); cyl(0.29, 0.29, 0.02, M(0x6fa7c8), 0, 0.25, 0, g, 20); }
+@@ -240,7 +268,10 @@
+     for (const id of Object.keys(PARTS)) { const g = partMesh(id, M(0xb8bec4, { metalness: 0.7, roughness: 0.35 })); g.rotation.x = -0.4; shot('part:' + id, g, 0.3); }
+     shot('surf', (() => { const g = new THREE.Group(); box(0.9, 0.04, 0.55, mat.steel, 0, 0.88, 0, g); for (const a of [-0.4, 0.4]) for (const b of [-0.22, 0.22]) box(0.04, 0.86, 0.04, mat.wood, a, 0.43, b, g); for (let i = 0; i < 6; i++) potato(g, i, -0.3 + (i % 3) * 0.3, 0.96, i < 3 ? -0.1 : 0.12, 0.9); return g; })());
+     shot('belt', beltLine()); shot('packer', packer()); shot('line', newLine());
+-    for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) shot('tool:' + id, handTool(id));
++    for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) {
++      shot('tool:' + id, handTool(id));
++      shot('starter:' + id, starterTool(id));
++    }
+     shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', tractor('harvester'));
+     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
+     shot('news', paper());
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -38,6 +38,8 @@
+ import { EVENTS, SHED_DEED, loanMoney } from './config.js';
+ import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
+ import { orderBuyerOpen, wholesaleOpen } from './sales.js';
++import { STARTER_TOOLS, manualStationLevel } from './config.js';
++import { starterToolPending } from './logic.js';
+ 
+ const $ = (id) => document.getElementById(id);
+ 
+@@ -289,7 +291,7 @@
+     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
+-    : o.kind === 'supply' || o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
++    : ['supply', 'gridArm', 'gridBeltPack', 'starterTool', 'tool', 'surf'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
+@@ -437,21 +439,28 @@
+ 
+ // Handverktyg (Otto: före maskinerna i shoppen)
+ function toolShop() {
+-  let h = '<h3>Hand tools</h3><p class="dim">Tools sit between your hands and a machine. Press E when the moving line is in the green: better timing, better quality. They wear out but never break, and you never need one to buy a machine.</p>';
++  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 add and upgrade hand tools. These upgrades are not required to buy a machine.</p>';
+   for (const l of lines) {
+     if (!l) continue;
+     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
+     h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
+-      // Otto: bättre varianter av verktygen. Kortet visar nästa variant man kan köpa.
+-      const tl = s.data.tool, cur = tl ? toolDef(s) : null, nx = nextTool(s), pend = toolPending(s), T = nx || cur;
++      const level = manualStationLevel(s), tl = s.data.tool;
++      const current = tl ? toolDef(s) : s.data.starterTool ? STARTER_TOOLS[s.d.id] : null;
++      const next = level === 1 ? STARTER_TOOLS[s.d.id] : nextTool(s);
++      const pending = starterToolPending(s) || toolPending(s), T = next || current;
++      if (!T) return '';
+       let foot = '';
+-      if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
+-      else if (nx && cuttingToolBlock(s)) foot = `<small class="lock">${cuttingToolBlock(s)}</small>`;
+-      else if (nx) { const c = price(nx.price); foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${tl ? 'Upgrade ' : ''}${money(c)}</button>`; }
+-      if (tl && tl.w >= 0.05 && !nx) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
++      const block = level > 1 && next && cuttingToolBlock(s);
++      if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
++      else if (block) foot = `<small class="lock">${block}</small>`;
++      else if (next) {
++        const c = level === 1 && ADMIN_PLAYTEST ? 1 : price(next.price), kind = level === 1 ? 'starterTool' : 'tool';
++        foot = `<button data-a="${kind}" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`;
++      }
++      if (tl && tl.w >= 0.05 && (!next || block)) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
+       if (!foot) foot = owned();
+-      const lvl = TOOLS[s.d.id].up ? ` <span class="dim">${nx ? (tl ? (tl.lv || 0) + 2 : 1) : (tl.lv || 0) + 1}/${TOOLS[s.d.id].up.length + 1}</span>` : '';
+-      return card('tool:' + s.d.id, T.n + lvl, T.d, foot, tl && nx ? 'Better' : '', tl ? `You have: ${cur.n} · ${Math.round(tl.w * 100)} % worn` : '', tl && !nx ? 'own' : '');
++      const ownedInfo = s.data.tier ? 'Machine installed' : current ? `Level ${level}: ${current.n}${tl ? ` · ${Math.round(tl.w * 100)} % worn` : ''}` : 'Level 1: starter equipment';
++      return card((level === 1 ? 'starter:' : 'tool:') + s.d.id, `${T.n} · Lv. ${level + Number(!!next)}`, T.d, foot, s.d.name, ownedInfo, !next ? 'own' : '');
+     }));
+   }
+   return h;
+@@ -946,7 +955,7 @@
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+   const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, ['factory','order'].includes(pcTab) ? [G.retiredBeltCargo?.length,freeBelts().map(b=>b.id),gridArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+-    lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
++    lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+     if (pcTab === 'research') updateResearchProgress($('pBody').querySelector('.rsScreen'), active);
+@@ -1121,6 +1130,7 @@
+     if (a === 'bpack') act('buyPack', { lv: v });
+     if (a === 'buyGridArm') act('buyGridArm');
+     if (a === 'buyGridBeltPack') act('buyGridBeltPack', { n: v });
++    if (a === 'starterTool') act('buyStarterTool', { s: target });
+     if (a === 'tool') act('buyTool', { s: target });
+     if (a === 'surf') act('buySurf', { s: target, side: b.dataset.t });
+     if (a === 'fixtool') act('fixTool', { s: target });

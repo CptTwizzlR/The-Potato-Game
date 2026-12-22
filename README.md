@@ -53,3 +53,18 @@ och publishable key som `VITE_SUPABASE_URL` och
 med två riktiga webbläsarsessioner i Preview före Production. Lägg aldrig
 en service-role-nyckel i klienten. En build utan onlinekonfiguration visar
 att Multiplayer inte är tillgängligt; solo påverkas inte.
+
+## Gemensam spelversion
+
+Ordinarie spelet samlar de speltestade Plan B-miljöerna och byggsystemet,
+Peeling och Slicing (Skills och Research), stationernas fyra manuella nivåer,
+tre fabriksgolv och maskinfamiljerna Used, New, Industrial och Robotics.
+Var femte färdighetsnivå ger en spelarnivå och en gemensam poäng. Gamla
+oanvända poäng och redan köpta färdigheter migreras i både solo och co-op.
+Admin Playtest behåller egna sparningar och har testpriser; de följer inte
+med till ordinarie spel.
+
+Multiplayer delar startfabriken och de manuella momenten, inklusive
+skalputsning och skivningstekniker. Golv och Level 2-verktyg köps av värden
+och synkas. Byggläge och utbyggnad till fler produktionslinjer ligger
+fortfarande i Singleplayer; välj Singleplayer för den stora fabriken.

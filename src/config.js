@@ -121,7 +121,8 @@ export const TIERS = [
   { n: 'Manual' },
   { n: 'Used', mul: 1, brk: 1 / 30, spd: 1, q: 0.95, d: 'Cheap but breaks down often' },
   { n: 'New', mul: 4, brk: 1 / 100, spd: 0.8, q: 0.98, d: 'Breaks down sometimes, a bit faster' },
-  { n: 'Industrial', mul: 12, brk: 1 / 300, spd: 0.6, q: 1, d: 'Almost never breaks down, fastest' },
+  { n: 'Industrial', mul: 12, brk: 1 / 300, spd: 0.6, q: 1, d: 'Almost never breaks down' },
+  { n: 'Robotics', mul: 24, brk: 1 / 500, spd: 0.42, q: 1, d: 'Robotic handling, fastest production and fewest breakdowns' },
 ];
 
 // Reservdelar. Varje station har 2–3 delar (parts i STATIONS) som kan gå sönder.
@@ -143,6 +144,14 @@ export const REPAIR = { open: 1.0, replace: 2.0 }; // sekunder man håller E fö
 // Lokaler. Spelet börjar i träskjulet och byggs ut i steg (Next 5): skjul → verkstad → fabrikshall.
 // Flytten sker via kontorsdatorn och maskinerna följer med. Mått i meter.
 const evenX = (n, step, x0) => Array.from({ length: n }, (_, i) => x0 + i * step);
+// Företagets golvstandard följer med vid utbyggnad och flytt; farten gäller huvudlokalens golvyta.
+export const FLOORING = [
+  { n: 'Original Floor', d: 'The flooring that came with the building.', price: 0, speed: 1 },
+  { n: 'Sealed Tile', d: 'Warm, speckled tiles with a sealed, even finish.', price: 85, speed: 1.10 },
+  { n: 'Industrial Epoxy', d: 'A seamless, grippy green floor for fast movement.', price: 240, speed: 1.20 },
+];
+export const floorLevel = (lv) => Number.isInteger(lv) && lv >= 0 && lv < FLOORING.length ? lv : 0;
+
 export const SHED_EXPANSION = {
   from: 'starter', to: 'starter_extended', research: 'shedextension',
   price: 150, researchSeconds: 15, usedSlicer: { x: 13.35, z: -2.35 },
@@ -462,6 +471,8 @@ export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot sä
 // Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
 export const bagShelfX = PLACE.bagShelf?.x ?? CRATE_X + BAG_SHELF.dx;
 export const bagShelfZ = (i) => (i === LINE_Z.length - 1 ? (PLACE.bagShelf?.z ?? PLACE.d / 2 - 0.3) - LINE_Z[i] : BAG_SHELF.z);
+// Skärmaskinens magasin och parallella kanaler: nivåerna delar recept men inte varor.
+export const SLICER_MACHINE = { hopper: 12, channels: 2, spareOutTrays: 1 };
 export const TRAY_CAP = 6; // max antal varor på varje hylla (in och ut) vid en station
 export const ITEM_GAP = 0.45; // avstånd mellan varor på bandet // leveranstid i sekunder från beställning på datorn
 export const BILLS = {
@@ -476,6 +487,8 @@ export const entryOffset = (k) => { const e = PLACE.entry || { std: 1.6, fry: 2.
 export const SHELF_W = PLACE.shelfW || 0.95; // IN/OUT-hyllornas bredd
 // Otto 2026-12-13: maskinerna ska vara DYRA, tusentals dollar, så att handverktygen blir mellansteget.
 export const MACHINE_PRICE = 40;
+export const STANDARD_MACHINE_TIER = 3;
+export const ROBOTICS_TIER = 4;
 export const buyCost = (k, t) => STATIONS[k].cost * TIERS[t].mul * MACHINE_PRICE;
 export const upgradeCost = (k, t, l) => Math.round(STATIONS[k].cost * TIERS[t].mul * MACHINE_PRICE * 0.3 * (l + 1));
 export const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(v);
@@ -515,6 +528,7 @@ export const SKILLS = {
   farm: { n: 'Farming', d: 'Planting and harvesting on the field' },
 };
 export const SKILL = {
+  perPlayerLevel: 5, // fem färdighetsnivåer ger en spelarnivå och en skill point
   base: 40, growth: 1.4, maxLevel: 20,
   xpHand: 10, // per vara man gör för hand
   xpMachine: 1, // per vara en maskin gör (mindre än handarbete, men inte noll)
@@ -531,12 +545,33 @@ export const SKILL_NODES = [
   { id: 'doublebasket', skill: 'wash', br: 0, par: 'quickrinse', lvl: 6, pts: 2, v: 2, n: 'Double basket', d: 'Wash two potatoes at a time by hand.' },
   { id: 'sharpeye', skill: 'wash', br: 1, lvl: 3, pts: 1, v: 1.03, n: 'Sharp eye', d: 'You spot the bad ones: every potato you check by hand gets 3% better quality.' },
   { id: 'watersaver', skill: 'wash', br: 1, par: 'sharpeye', lvl: 8, pts: 2, v: 0.8, n: 'Water saver', d: 'Water costs 20% less per day.' },
-  { id: 'fastpeel', skill: 'peel', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast peeler', d: 'Peeling by hand goes 15% faster.' },
-  { id: 'steadyhand', skill: 'peel', br: 0, par: 'fastpeel', lvl: 5, pts: 2, v: 0.1, n: 'Steady hand', d: '10% less waste: now and then a potato you peel by hand gives an extra portion.' },
-  { id: 'cleanpeel', skill: 'peel', br: 1, lvl: 3, pts: 1, v: 1.05, n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
-  { id: 'quickknife', skill: 'slice', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick knife', d: 'Slicing by hand goes 15% faster.' },
-  { id: 'knifecare', skill: 'slice', br: 0, par: 'quickknife', lvl: 7, pts: 2, v: 0.5, n: 'Knife care', d: 'Your hand tools wear out half as fast.' },
-  { id: 'evenslices', skill: 'slice', br: 1, lvl: 4, pts: 1, v: 1.05, n: 'Even slices', d: 'Even slices: everything you slice by hand gets 5% better quality.' },
+  { id: 'fastpeel', skill: 'peel', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast peeler', d: 'Peeling by hand goes 15% faster.' },
+  { id: 'steadyhand', skill: 'peel', legacy: true, br: 0, par: 'fastpeel', lvl: 5, pts: 2, v: 0.1, n: 'Steady hand', d: '10% less waste: now and then a potato you peel by hand gives an extra portion.' },
+  { id: 'cleanpeel', skill: 'peel', legacy: true, br: 1, lvl: 3, pts: 1, v: 1.05, n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
+  { id: 'peelquickturn', skill: 'peel', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Quick Turn', d: 'Press 1 to turn the potato and keep peeling the next side.' },
+  { id: 'peelregrip', skill: 'peel', br: 0, row: 1, par: 'peelquickturn', lvl: 4, pts: 1, v: 1, n: 'Regrip', d: 'Turn the potato during a stroke without briefly pausing the peel.' },
+  { id: 'peelspiral', skill: 'peel', br: 0, row: 2, par: 'peelregrip', lvl: 7, pts: 2, v: 1, n: 'Spiral Peel', d: 'Switch to a spiral stroke with 2 and peel around the potato in one continuous pass.' },
+  { id: 'peelreverse', skill: 'peel', br: 0, row: 3, par: 'peelspiral', lvl: 10, pts: 2, v: 1, n: 'Reverse Stroke', d: 'Switch to a reverse finishing stroke to work back over the remaining peel.' },
+  { id: 'peeltip', skill: 'peel', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Tip Control', d: 'Guide the tip of the peeler to work on a smaller area.' },
+  { id: 'peelspot', skill: 'peel', br: 1, row: 1, par: 'peeltip', lvl: 4, pts: 1, v: 1, n: 'Spot Trim', d: 'Use a targeted trim on a stubborn patch rather than peeling the whole side again.' },
+  { id: 'peeleyes', skill: 'peel', br: 1, row: 2, par: 'peelspot', lvl: 7, pts: 2, v: 1, n: 'Eye Scoop', d: 'Select a potato eye and scoop it out with the tip.' },
+  { id: 'peelbruise', skill: 'peel', br: 1, row: 3, par: 'peeleyes', lvl: 10, pts: 2, v: 1, n: 'Bruise Cut', d: 'Trim a bruise locally instead of removing an entire layer.' },
+  { id: 'peelsteadycrank', skill: 'peel', br: 2, row: 0, lvl: 5, pts: 1, v: 1, n: 'Steady Crank', d: 'A steadier grip gives you a wider timing window when cranking.' },
+  { id: 'peelqueue', skill: 'peel', br: 2, row: 1, par: 'peelsteadycrank', lvl: 7, pts: 1, v: 1, n: 'Queue Feed', d: 'Set aside a waiting potato to feed the peeler after the current batch finishes.' },
+  { id: 'peelshortcycle', skill: 'peel', br: 2, row: 2, par: 'peelqueue', lvl: 9, pts: 2, v: 1, n: 'Short Cycle', d: 'Switch to a shorter cycle instead of running the full crank sequence.' },
+  { id: 'peelrescue', skill: 'peel', br: 2, row: 3, par: 'peelshortcycle', lvl: 12, pts: 2, v: 1, n: 'Batch Rescue', d: 'Use a finishing pass to recover a poorly cranked batch.' },
+  { id: 'quickknife', skill: 'slice', br: 0, row: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick Knife', d: 'Slicing by hand goes 15% faster.' },
+  { id: 'steadystart', skill: 'slice', br: 0, row: 1, par: 'quickknife', lvl: 4, pts: 1, v: 1.6, n: 'Steady Start', d: 'Let go briefly while cutting by knife without losing your cut.' },
+  { id: 'knifecare', skill: 'slice', br: 0, row: 2, par: 'quickknife', lvl: 7, pts: 2, v: 0.5, n: 'Knife Care', d: 'Your hand tools wear out half as fast.' },
+  { id: 'boardsweep', skill: 'slice', br: 0, row: 3, par: 'steadystart', lvl: 9, pts: 2, v: 1, n: 'Board Sweep', d: 'When you finish a knife cut, sweep the slices onto the tray and bring your next peeled potato onto the board in one motion.' },
+  { id: 'evenslices', skill: 'slice', br: 1, row: 0, lvl: 4, pts: 1, v: 1.05, n: 'Even Slices', d: 'Everything you slice by hand gets 5% better quality.' },
+  { id: 'secondpass', skill: 'slice', br: 1, row: 1, par: 'evenslices', lvl: 6, pts: 1, v: 0.075, n: 'Second Pass', d: 'Tap E at the OUT tray to correct an uneven portion once before frying.' },
+  { id: 'thincutgrip', skill: 'slice', br: 1, row: 2, par: 'secondpass', research: 'thin', lvl: 8, pts: 2, v: 1.20, n: 'Thin-Cut Grip', d: 'Thin Cut research teaches the cut. This grip lets you make it 20% faster when slicing by hand.' },
+  { id: 'cleanbatch', skill: 'slice', br: 1, row: 3, par: 'secondpass', lvl: 10, pts: 2, v: 2, n: 'Clean Batch', d: 'At the OUT tray, trim two pieces from a portion. You get fewer chips, but the rest fry more evenly.' },
+  { id: 'steadypull', skill: 'slice', br: 2, row: 0, lvl: 5, pts: 1, v: 0.46, n: 'Steady Pull', d: 'The green timing window is wider on the Lever Slicer.' },
+  { id: 'quickreset', skill: 'slice', br: 2, row: 1, par: 'steadypull', lvl: 7, pts: 1, v: 0.24, n: 'Quick Reset', d: 'After a good pull the lever returns sooner, so you can pull again earlier.' },
+  { id: 'recoverypull', skill: 'slice', br: 2, row: 2, par: 'quickreset', lvl: 9, pts: 2, v: 1, n: 'Recovery Pull', d: 'The first missed pull each batch is a free retry. It does not lower quality or break your streak.' },
+  { id: 'batchrhythm', skill: 'slice', br: 2, row: 3, par: 'recoverypull', lvl: 12, pts: 2, v: 1.08, n: 'Batch Rhythm', d: 'Make three accurate pulls in a row to improve the quality of the next batch.' },
   { id: 'hothands', skill: 'fry', br: 0, lvl: 2, pts: 1, v: 1.1, n: 'Hot hands', d: 'Frying by hand goes 10% faster.' },
   { id: 'oilwhisperer', skill: 'fry', br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
   { id: 'perfecttiming', skill: 'fry', br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
@@ -567,15 +602,21 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
 export const PROTOTYPE_BENCH = { id:'prototype_bench' };
 export const RESEARCH = [
   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
-  { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Lets you order transfer arms for the factory from the office computer.' },
+  { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks transfer robot arms and Robotics-tier machine upgrades at stations with Industrial equipment.' },
   { id:'extended_arm_reach', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:360, seconds:20, n:'Extended Arm Reach', d:'Expands the horizontal reach of every transfer arm from 9 to 12 grid tiles.' },
   { id:'variety_sorting', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:320, seconds:20, n:'Variety Sorting', d:'Unlocks a sorting sensor upgrade for each transfer arm. A fitted sensor can filter potatoes by variety.' },
   { id:'conveyor_belts', skill:'premises', lvl:0, tier:1, needsWorkshop:true, price:120, seconds:15, n:'Conveyor Belts', d:'Order conveyor tiles for $20 each, then unpack and lay them out in Build Mode.' },
   { id: 'watercycle', skill: 'wash', lvl: 5, price: 400, days: 2, eff: 'watercycle', v: 0.1, n: 'Water recycling', d: 'Clean and reuse the washing water: water costs almost nothing.' },
+  { id: 'crank_peeler', skill: 'peel', lvl: 4, tier: 4, peelSkills: ['peelquickturn', 'peeltip'], price: 18, seconds: 15, n: 'Crank Peeler', d: 'Unlocks the Crank Peeler in Ordering → Equipment. Process up to three potatoes in one batch.' },
+  { id: 'big_crank_peeler', skill: 'peel', lvl: 5, tier: 5, needsPeelingTool: true, price: 60, seconds: 15, n: 'Big Crank Peeler', d: 'Unlocks a larger crank drum for up to six potatoes in Ordering → Equipment.' },
   { id: 'compost', skill: 'peel', lvl: 6, price: 250, days: 2, eff: 'compost', v: 1, n: 'Peel compost', d: 'The peel becomes fertiliser for the field: every harvest gives 1 more potato.' },
   { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
   { id: 'crinkle', skill: 'slice', lvl: 4, price: 80, days: 1, seconds: 15, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
-  { id: 'fries', skill: 'slice', lvl: 5, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
+  { id:'lever_slicer', skill:'slice', lvl:0, needsSkills:['quickknife','evenslices'], price:45, seconds:15, n:'Lever Slicer', d:'Makes the two-potato hand tool available to order. Once delivered, it opens the hand-tool Skills branch.' },
+  { id:'multi_blade_slicer', skill:'slice', lvl:7, parent:'lever_slicer', price:120, seconds:15, n:'Multi-blade Slicer', d:'Makes the five-potato hand tool available to order.' },
+  { id:'batch_hopper', skill:'slice', lvl:5, needsWorkshop:true, price:120, seconds:15, n:'Batch Hopper', d:'Makes the New slicing machine available to order.' },
+  { id:'twin_cutters', skill:'slice', lvl:8, parent:'batch_hopper', needsWorkshop:true, price:340, seconds:20, n:'Twin Cutters', d:'Makes the Industrial slicing machine available to order.' },
+  { id: 'fries', skill: 'slice', lvl: 10, hideBelow: true, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
   { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
   { id: 'f1', skill: 'season', lvl: 1, price: 30, days: 1, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
   { id: 'f2', skill: 'season', lvl: 2, price: 40, days: 1, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
@@ -621,6 +662,20 @@ export const CONSUME = {
   serviceHold: 2.5, // sekunder för att byta eller filtrera oljan
   startOil: 1, // dunkar i lagret från start
 };
+
+// Stationens första köp förbättrar det befintliga handarbetet, utan att ändra interaktionen.
+export const STARTER_TOOLS = {
+  in: { n: 'Digital bench scale', price: 4, time: 0.8, d: 'A steadier platform and a faster reading when you check each potato.' },
+  skal: { n: 'Comfort-grip peeler', price: 6, time: 0.8, d: 'A sharper blade and a better grip. Still peel one potato by hand.' },
+  skiv: { n: 'Chef’s knife', price: 8, time: 0.8, d: 'A heavier, sharper knife. Still slice one potato by hand.' },
+  fry: { n: 'Easy-lift fry basket', price: 6, zone: 1.15, d: 'The same fryer and a single basket with a better grip. A slightly wider green timing window.' },
+  krydd: { n: 'Large salt shaker', price: 5, capacity: 24, d: 'One larger shaker: 24 portions instead of 12. Still season one batch by hand.' },
+  pase: { n: 'Wide packing scoop', price: 7, time: 0.8, d: 'A wider stainless-steel scoop fills the bag faster. Still weigh and seal one bag by hand.' },
+};
+export const STARTER_SHAKER_CAPACITY = 12;
+// Egna fält för gamla sparfiler; köpta handverktyg behåller sin nivå och behöver inte köpas om.
+export const manualStationLevel = (s) => s.data.tool ? 3 + (s.data.tool.lv || 0) : s.data.starterTool ? 2 : 1;
+export const starterToolActive = (s) => !s.data.tier && !s.data.tool && s.data.starterTool === true;
 
 // Next 21: handverktyg, ett steg mellan händerna och maskinen. Valfria, krävs inte för att köpa maskin.
 // batch = varor på bänken samtidigt, time = tid per vara mot handarbete (0,5 = dubbelt så snabbt),

@@ -1,0 +1,628 @@
+diff --git a/src/benchfx.js b/src/benchfx.js
+index 9445636..6731ab9 100644
+--- a/src/benchfx.js
++++ b/src/benchfx.js
+@@ -2,7 +2,8 @@ import { starterToolActive } from './config.js';
+ import { stationPoint, stationYaw } from './station-space.js';
+ import { trayLayout, trayCell } from './station-space.js';
+ import { stationLabel } from './workbench.js';
+-import { cutProgress, peelProgress, POTATO } from './potato.js';
++import { PEEL } from './peeling-techniques.js';
++import { cutProgress, peelProgress, peelRemainder, POTATO } from './potato.js';
+ import { BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
+ import { buildBagging, animateBagging } from './baggingfx.js';
+ export { PASE_STEPS, paseStep } from './baggingfx.js';
+@@ -323,7 +324,17 @@ const drumFlavor = (s) => { const h = s.data.tubs && s.data.tubs[s.data.sel]; re
+ // Anropas varje bildruta. s.wt sätts av handarbetet i logic.js och betyder "spelaren håller E just nu".
+ export function animateTools(s, dt) {
+   if (!s.mp.visible) return;
+-  if (s.k === 1 && s.busy) for(const it of [s.busy,...s.more]) peelProgress(it,s.prog);
++  if (s.k === 1 && s.busy && !s.data.tier) {
++    const manual = !s.data.tool && !G.lines[s.line.i].belt;
++    for (const it of [s.busy,...s.more]) {
++      peelProgress(it, manual ? (s.peelMask ? 1 : Math.min(1,s.prog/PEEL.bulk)) : s.peelRescue ? .84 : s.prog);
++      if (manual) {
++        if (s.peelMask) peelRemainder(it,s.peelMask,s.peelPatch);
++        const turn = s.peelMask ? (s.peelPatch - 1) * .28 : (s.peelTurn || 0)*Math.PI + (s.peelGrip === 1 ? s.prog*7 : s.peelGrip === 2 ? -s.prog*3 : 0);
++        it.g.rotation.y += Math.atan2(Math.sin(stationYaw(s)+turn-it.g.rotation.y),Math.cos(stationYaw(s)+turn-it.g.rotation.y)) * Math.min(1,dt*12);
++      }
++    }
++  }
+   const has = !!(s.data.tool && !s.data.tier); // köpt handverktyg på bänken
+   const peelFocus = s.peelerModels && !G.lines[s.line.i].belt;
+   const peeler = peelFocus && s.peelerModels[s.data.tool?.lv ? 1 : 0];
+@@ -383,9 +394,11 @@ const tgt = new THREE.Vector3();
+ 
+ function peel(s, T, on, dt, peelFocus) {
+   if (on) {
+-    const u = s.prog*5 % 1, a = Math.PI*(u-.5);
++    const u = s.peelMask ? (s.peelPart || 0) % 1 : s.prog*5 % 1, a = Math.PI*(u-.5);
+     const y = peelFocus ? .947 : .92;
+-    tgt.set(-.079*Math.cos(u*Math.PI), y+.06+.063*Math.cos(a*.75), 1.05+.048*Math.sin(a));
++    const off = s.peelMask ? ((s.peelPatch || 0) - 1) * .055 : 0;
++    const stroke = s.peelMask ? .023 : .079;
++    tgt.set(off - stroke*Math.cos(u*Math.PI), y+.06+.063*Math.cos(a*.75), 1.05+.048*Math.sin(a));
+     if (u<T.ph) {
+       const w=world(s,tgt.x,tgt.y,tgt.z);
+       emit(w.x,w.y,w.z,pm.peel,3,{s:.012,v:.43,vy:.6,g:9,life:.36,size:.024});
+diff --git a/src/config.js b/src/config.js
+index ddb6027..ce07eb7 100644
+--- a/src/config.js
++++ b/src/config.js
+@@ -553,9 +553,21 @@ export const SKILL_NODES = [
+   { id: 'doublebasket', skill: 'wash', br: 0, par: 'quickrinse', lvl: 6, pts: 2, v: 2, n: 'Double basket', d: 'Wash two potatoes at a time by hand.' },
+   { id: 'sharpeye', skill: 'wash', br: 1, lvl: 3, pts: 1, v: 1.03, n: 'Sharp eye', d: 'You spot the bad ones: every potato you check by hand gets 3% better quality.' },
+   { id: 'watersaver', skill: 'wash', br: 1, par: 'sharpeye', lvl: 8, pts: 2, v: 0.8, n: 'Water saver', d: 'Water costs 20% less per day.' },
+-  { id: 'fastpeel', skill: 'peel', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast peeler', d: 'Peeling by hand goes 15% faster.' },
+-  { id: 'steadyhand', skill: 'peel', br: 0, par: 'fastpeel', lvl: 5, pts: 2, v: 0.1, n: 'Steady hand', d: '10% less waste: now and then a potato you peel by hand gives an extra portion.' },
+-  { id: 'cleanpeel', skill: 'peel', br: 1, lvl: 3, pts: 1, v: 1.05, n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
++  { id: 'fastpeel', skill: 'peel', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast peeler', d: 'Peeling by hand goes 15% faster.' },
++  { id: 'steadyhand', skill: 'peel', legacy: true, br: 0, par: 'fastpeel', lvl: 5, pts: 2, v: 0.1, n: 'Steady hand', d: '10% less waste: now and then a potato you peel by hand gives an extra portion.' },
++  { id: 'cleanpeel', skill: 'peel', legacy: true, br: 1, lvl: 3, pts: 1, v: 1.05, n: 'Clean peel', d: 'Everything you peel by hand gets 5% better quality.' },
++  { id: 'peelquickturn', skill: 'peel', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Quick Turn', d: 'Press 1 to turn the potato and keep peeling the next side.' },
++  { id: 'peelregrip', skill: 'peel', br: 0, row: 1, par: 'peelquickturn', lvl: 4, pts: 1, v: 1, n: 'Regrip', d: 'Turn the potato during a stroke without briefly pausing the peel.' },
++  { id: 'peelspiral', skill: 'peel', br: 0, row: 2, par: 'peelregrip', lvl: 7, pts: 2, v: 1, n: 'Spiral Peel', d: 'Switch to a spiral stroke with 2 and peel around the potato in one continuous pass.' },
++  { id: 'peelreverse', skill: 'peel', br: 0, row: 3, par: 'peelspiral', lvl: 10, pts: 2, v: 1, n: 'Reverse Stroke', d: 'Switch to a reverse finishing stroke to work back over the remaining peel.' },
++  { id: 'peeltip', skill: 'peel', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Tip Control', d: 'Guide the tip of the peeler to work on a smaller area.' },
++  { id: 'peelspot', skill: 'peel', br: 1, row: 1, par: 'peeltip', lvl: 4, pts: 1, v: 1, n: 'Spot Trim', d: 'Use a targeted trim on a stubborn patch rather than peeling the whole side again.' },
++  { id: 'peeleyes', skill: 'peel', br: 1, row: 2, par: 'peelspot', lvl: 7, pts: 2, v: 1, n: 'Eye Scoop', d: 'Select a potato eye and scoop it out with the tip.' },
++  { id: 'peelbruise', skill: 'peel', br: 1, row: 3, par: 'peeleyes', lvl: 10, pts: 2, v: 1, n: 'Bruise Cut', d: 'Trim a bruise locally instead of removing an entire layer.' },
++  { id: 'peelsteadycrank', skill: 'peel', br: 2, row: 0, lvl: 5, pts: 1, v: 1, n: 'Steady Crank', d: 'A steadier grip gives you a wider timing window when cranking.' },
++  { id: 'peelqueue', skill: 'peel', br: 2, row: 1, par: 'peelsteadycrank', lvl: 7, pts: 1, v: 1, n: 'Queue Feed', d: 'Set aside a waiting potato to feed the peeler after the current batch finishes.' },
++  { id: 'peelshortcycle', skill: 'peel', br: 2, row: 2, par: 'peelqueue', lvl: 9, pts: 2, v: 1, n: 'Short Cycle', d: 'Switch to a shorter cycle instead of running the full crank sequence.' },
++  { id: 'peelrescue', skill: 'peel', br: 2, row: 3, par: 'peelshortcycle', lvl: 12, pts: 2, v: 1, n: 'Batch Rescue', d: 'Use a finishing pass to recover a poorly cranked batch.' },
+   { id: 'quickknife', skill: 'slice', br: 0, row: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick Knife', d: 'Slicing by hand goes 15% faster.' },
+   { id: 'steadystart', skill: 'slice', br: 0, row: 1, par: 'quickknife', lvl: 4, pts: 1, v: 1.6, n: 'Steady Start', d: 'Let go briefly while cutting by knife without losing your cut.' },
+   { id: 'knifecare', skill: 'slice', br: 0, row: 2, par: 'quickknife', lvl: 7, pts: 2, v: 0.5, n: 'Knife Care', d: 'Your hand tools wear out half as fast.' },
+@@ -601,6 +613,8 @@ export const TOOL_RESEARCH = ['lever_slicer','multi_blade_slicer'];
+ export const SLICER_RESEARCH = { 2:'batch_hopper', 3:'twin_cutters', 4:'robotic_handling' };
+ export const RESEARCH = [
+   { id: 'watercycle', skill: 'wash', lvl: 5, price: 400, days: 2, eff: 'watercycle', v: 0.1, n: 'Water recycling', d: 'Clean and reuse the washing water: water costs almost nothing.' },
++  { id: 'crank_peeler', skill: 'peel', lvl: 4, tier: 4, peelSkills: ['peelquickturn', 'peeltip'], price: 18, seconds: 15, n: 'Crank Peeler', d: 'Unlocks the Crank Peeler in Ordering → Equipment. Process up to three potatoes in one batch.' },
++  { id: 'big_crank_peeler', skill: 'peel', lvl: 5, tier: 5, needsPeelingTool: true, price: 60, seconds: 15, n: 'Big Crank Peeler', d: 'Unlocks a larger crank drum for up to six potatoes in Ordering → Equipment.' },
+   { id: 'compost', skill: 'peel', lvl: 6, price: 250, days: 2, eff: 'compost', v: 1, n: 'Peel compost', d: 'The peel becomes fertiliser for the field: every harvest gives 1 more potato.' },
+   { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
+   { id: 'crinkle', skill: 'slice', lvl: 4, price: 80, days: 1, seconds: 15, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
+diff --git a/src/input.js b/src/input.js
+index 7dcaf3f..ba956a2 100644
+--- a/src/input.js
++++ b/src/input.js
+@@ -4,7 +4,7 @@ import { renderer } from './engine.js';
+ import { session } from './state.js';
+ import { openPanel, closePanel } from './ui.js';
+ import { P, orbit, jump } from './player.js';
+-import { act, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
++import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
+ import { productOf } from './products.js';
+ import { knownParts } from './recipes.js';
+ import { stationCarryKey } from './station-move-view.js';
+@@ -85,6 +85,7 @@ export function initInput() {
+         session.inventoryTransfer = total > 1 && carried() === before - 1
+           ? { s: t, part, taking: false, code: e.code, total, n: 1, elapsed: 0 } : null;
+       }
++      else if (aimedPeeling(t) && !crankTool(t) && session.sliceAim === 'work') act('peelWorkStart', { s: t });
+       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
+       else if (t.k === 2 && session.sliceAim === 'out') act('sliceRefine', { s: t, slicePart: 'out' });
+       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
+@@ -97,7 +98,9 @@ export function initInput() {
+     // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
+     const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;
+     if (step && st?.d && !session.panel) {
+-      if (st.k === 4 && productOf(st.line.i) === 'chips') {
++      if (aimedPeeling(st) && session.sliceAim === 'work') {
++        act('peelTechnique', { s: st, step });
++      } else if (st.k === 4 && productOf(st.line.i) === 'chips') {
+         act('step', { s: st, d: step });
+       } else if (slicerCut(st)) {
+         const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
+diff --git a/src/logic.js b/src/logic.js
+index 002877a..9b2c3c7 100644
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -31,6 +31,8 @@ import { setStage, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE
+ import { emit, pm } from './particles.js';
+ import { leverPan } from './benchfx.js';
+ import { CHECK_SCALE, BAG_TRAY, shopStockOffset } from './handstations.js';
++import { peelingToolResearchBlock } from './skills.js';
++import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
+ import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
+ import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
+ import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
+@@ -302,7 +304,8 @@ export const carryCap = () => handCap() + BACKPACKS[G.equip.pack || 0].cap; // p
+ 
+ // ---------- IN- och OUT-ytor vid stationerna (Otto) ----------
+ export const surfLv = (s, side) => (s.data && s.data[side === 'in' ? 'sin' : 'sout']) || 0;
+-export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap) : SURFACES.in[surfLv(s, 'in')].cap);
++export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap)
++  : Math.max(aimedPeeling(s) && crankTool(s) && sk('peelqueue') ? 1 : 0, SURFACES.in[surfLv(s, 'in')].cap));
+ export const outCap = (s) => (s.k === 0 ? Math.max(INSPECT.tray, SURFACES.out[surfLv(s, 'out')].cap) : Math.max(SURFACES.out[surfLv(s, 'out')].cap, toolBatch(s)));
+ export const outCount = (s) => (s.ready ? 1 : 0) + (s.rdy ? s.rdy.length : 0);
+ export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' && o.line === s.line.i && o.k === s.k && o.side === side);
+@@ -687,6 +690,11 @@ function lineRec(line) {
+       const o = {};
+       for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
+       for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
++      if (s.busy && aimedPeeling(s)) {
++        if (s.peelMask) o.peelMask = s.peelMask;
++        if (s.peelRescue) o.peelRescue = true;
++        if (s.peelRescue && Number.isFinite(s.peelRescueQuality)) o.peelRescueQuality = s.peelRescueQuality;
++      }
+       if (s.k === 2) {
+         if (s.sliceBeat) o.sbt = s.sliceBeat;
+         if (s.nextSliceBoost) o.nsb = s.nextSliceBoost;
+@@ -728,6 +736,15 @@ function restoreLine(rec) {
+       }
+     }
+     if (s.busy || s.cur) { s.t = o.t || 0; s.prog = o.prog || 0; s.frying = false; }
++    if (s.busy && aimedPeeling(s)) {
++      if (!crankTool(s) && Number.isInteger(o.peelMask) && o.peelMask > 0 && o.peelMask <= PEEL.allPatches) {
++        s.peelMask = o.peelMask; s.peelPatch = peelPatch(o.peelMask); s.peelAwait = true;
++      }
++      if (crankTool(s) && o.peelRescue && !s.more.length) {
++        s.peelRescue = true;
++        s.peelRescueQuality = Number.isFinite(o.peelRescueQuality) ? Math.min(1.25, Math.max(.25, o.peelRescueQuality)) : 1;
++      }
++    }
+     if (s.busy && isAuto(s)) for (const it of [s.busy, ...s.more]) it.g.visible = false; // inne i maskinen
+     if (s.cur) { s.cur.g.visible = true; s.cur.g.rotation.y = stationYaw(s); s.cur.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z)); } // på vågen
+     layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
+@@ -921,7 +938,7 @@ function stageAimedInput(s, it) {
+   if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; }
+ }
+ function loadAimedSlot(s, it) {
+-  if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
++  if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
+ }
+ // Kontrollvåg, påsbord och kassa: skilda arbets- och läggytor utan att ändra innehåll eller tider.
+ export const aimedChecking = (s) => !!s && s.k === 0 && s.d.id === 'in' && manualStation(s);
+@@ -1110,6 +1127,13 @@ function aimedBenchQ(s, part, quiet) {
+   }
+   if (aimedWork(part)) {
+     if (isAuto(s)) return toast('Put peeled potatoes on the IN tray.');
++    if (peel && crankTool(s) && sk('peelqueue') && s.prog > 0 && s.pin.length < inCap(s)) {
++      const queued = takeFor(s);
++      if (!queued) return toast('Bring a potato to queue.');
++      stageAimedInput(s, queued); s.pin.push(queued); layoutPin(s);
++      if (!quiet) toast('Queued for the next batch.');
++      return;
++    }
+     if (!canLoadBench(s)) return toast(season
+       ? (inCap(s) ? 'Aim at the IN tray to queue more chips.' : 'Finish seasoning this batch first.')
+       : peel ? (inCap(s) ? 'Aim at the IN tray to queue more potatoes.' : 'Finish peeling this batch first.')
+@@ -1487,6 +1511,10 @@ function applyOrders(due) {
+       const s = lines[o.line] && lines[o.line].st[o.k];
+       if (s) {
+         const d = s.data;
++        if (aimedPeeling(s) && !d.tool) {
++          if (s.busy && s.peelMask) setStage(s.busy, 0); // låt veven göra klart utan den manuella putsvyn
++          resetPeeling(s);
++        }
+         d.tool = d.tool || { w: 0, lv: 0 };
+         d.tool.lv = o.lv || 0; d.tool.w = 0; buildSurf(s); // en bättre variant ersätter den gamla
+         layoutBench(s);
+@@ -1973,7 +2001,7 @@ export function updateLine(line, dt) {
+     let moved = false;
+     while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+       const it = s.pin.shift();
+-      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
++      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
+       moved = true;
+     }
+     if (moved) layoutBench(s);
+@@ -2093,7 +2121,8 @@ export function rhythmPos(s, now) {
+   return { x: Math.floor(ph) % 2 ? 1 - u : u, pass: Math.floor(ph) };
+ }
+ // Träffsäkerhet för ett tryck: 1 mitt i, 0 i kanten. hit = inom det gröna fältet.
+-export const crankZone = (s) => (leverSlicer(s) && sk('steadypull')) || CRANK.zone;
++export const crankZone = (s) => (leverSlicer(s) && sk('steadypull'))
++  || Math.min(.95, CRANK.zone + (aimedPeeling(s) && crankTool(s) && sk('peelsteadycrank') ? PEEL.crankZone : 0));
+ export function rhythmHit(x, s) {
+   const d = Math.abs(x - 0.5);
+   return { acc: Math.max(0, 1 - d / 0.5), hit: d <= crankZone(s) / 2 };
+@@ -2175,6 +2204,7 @@ function layoutBench(s) {
+ // Ett tryck på E vid ett vevat verktyg. now = sekunder (lokal klocka).
+ function crank(s, now) {
+   if (!crankTool(s) || !canWork(s)) return;
++  if (aimedPeeling(s) && s.peelRescue) return;
+   if (s.k === 2 && s.prog >= 1) { finishBatch(s); return; } // full OUT: släpp färdigt utan nya poäng, träffar eller slitage
+   const slicer = leverSlicer(s), { x, pass } = rhythmPos(s, now), { acc, hit } = rhythmHit(x, s);
+   if (s.rhy && s.rhy.pass === pass && (s.rhy.hit || s.rhy.recovered)) return;
+@@ -2213,7 +2243,22 @@ function crank(s, now) {
+   const n = 1 + s.more.length, T = toolDef(s);
+   const dur = (s.d.hold * stepTime(s.k, busyR(s)) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s) * gripSpeed(s));
+   s.prog = Math.min(1, s.prog + (eff * CRANK.sweep) / dur);
+-  if (s.prog >= 1) finishBatch(s);
++  if (s.prog >= 1) {
++    if (aimedPeeling(s)) { finishPeelerBatch(s); save(); }
++    else finishBatch(s);
++  }
++}
++function finishPeelerBatch(s) {
++  const count = 1 + s.more.length, mean = s.accN ? s.acc / s.accN : 1;
++  if (!s.full && sk('peelrescue') && count > 1 && mean < PEEL.rescueAccuracy && outCap(s) - outCount(s) >= count) {
++    // De färdiga går till OUT. Den sista stannar kvar i trumman för ett eget omtag.
++    const last = s.more.pop(), multiplier = toolQ(s) * (CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * .9);
++    finishBatch(s);
++    s.busy = last; s.prog = 1; s.peelRescue = true; s.peelRescueQuality = multiplier;
++    layoutBench(s); toast('Batch Rescue: the last potato needs a finishing turn.');
++    return;
++  }
++  finishBatch(s);
+ }
+ function finishBatch(s, held = false) {
+   const mean = s.accN ? s.acc / s.accN : 0.5; // hur bra takten var över satsen
+@@ -2289,6 +2334,97 @@ function inspect(s, dt) {
+ }
+ 
+ // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
++function resetPeeling(s) {
++  s.peelMask = 0; s.peelPatch = 0; s.peelPart = 0; s.peelGrip = 0; s.peelTurn = 0; s.peelFine = false;
++  s.peelAwait = false; s.peelSideReached = false; s.peelBreak = 0; s.peelRescue = false; s.peelRescueQuality = undefined;
++}
++function peelTechnique(s, step) {
++  if (!aimedPeeling(s) || !s.busy || outCount(s) >= outCap(s)) return;
++  if (crankTool(s)) {
++    if (step < 0) return;
++    if (s.peelRescue) {
++      const it = s.busy, multiplier = s.peelRescueQuality ?? 1;
++      it.q *= multiplier;
++      if (!finish(s)) { it.q /= multiplier; return; }
++      wearTool(s, 1);
++      const i = [s.ready, ...s.rdy].indexOf(it);
++      startPeelerRoll(s, it, 0, peelerOutputSpot(s, i));
++      resetPeeling(s); save();
++    } else if (sk('peelshortcycle') && s.rhy?.hit && s.prog >= PEEL.shortCycle && s.prog < 1) {
++      s.prog = 1; finishPeelerBatch(s); save();
++    }
++    return;
++  }
++  if (s.peelMask) {
++    if (step < 0) {
++      s.peelPatch = peelPatch(s.peelMask, s.peelPatch, 1);
++      s.peelTurn = (s.peelTurn || 0) + 1; s.peelPart = 0; s.peelFine = false;
++    } else if (sk('peelspot')) {
++      s.peelFine = !s.peelFine; s.peelPart = 0;
++    }
++  } else if (step < 0 && sk('peelquickturn')) {
++    s.peelTurn = (s.peelTurn || 0) + 1;
++    // Regrip låter samma drag fortsätta när man vänder mitt i arbetet.
++    if (!sk('peelregrip')) s.peelBreak = .14;
++    if (s.prog >= .25 && !s.peelSideReached) {
++      s.peelSideReached = true;
++      s.prog = Math.min(PEEL.bulk - .005, s.prog + .09);
++    }
++  } else if (step > 0 && sk('peelspiral')) {
++    s.peelGrip = ((s.peelGrip || 0) + 1) % (sk('peelreverse') ? 3 : 2);
++  }
++}
++export function peelingHint(s) {
++  if (!s.busy) return '';
++  if (crankTool(s)) {
++    if (s.peelRescue) return '<b>2</b> finish the last potato';
++    if (sk('peelshortcycle') && s.rhy?.hit && s.prog >= PEEL.shortCycle && s.prog < 1) return ' · <b>2</b> Short Cycle';
++    return '';
++  }
++  if (!s.peelMask) {
++    const turn = sk('peelquickturn') ? ' · <b>1</b> turn' : '';
++    const grip = sk('peelspiral') ? ' · <b>2</b> stroke: ' + PEEL_GRIPS[s.peelGrip || 0] : '';
++    return turn + grip;
++  }
++  const i = s.peelPatch || 0, n = [0,1,2].filter(j => s.peelMask & 1 << j).length;
++  const detail = i === 1 && sk('peeleyes') ? 'Eye Scoop' : i !== 1 && sk('peelbruise') && s.busy.shape % 2 === i / 2 ? 'Bruise Cut' : 'Spot Trim';
++  if (s.peelAwait) return 'Skin remains · release and <b>hold E</b> again to clean it';
++  return '<b>Hold E</b> clean ' + PEEL_PATCHES[i] + ' (' + n + ' left)' +
++    (n > 1 ? ' · <b>1</b> turn' : '') + (sk('peelspot') ? ' · <b>2</b> ' + detail + (s.peelFine ? ' on' : '') : '');
++}
++function workHandPeeler(s, dt) {
++  if (outCount(s) >= outCap(s)) {
++    if (!s.full) toast('The OUT tray is full. Take the finished potatoes with Q.');
++    s.full = true; return;
++  }
++  s.full = false;
++  const speed = workSpeed() * skillSpeed('peel');
++  const dur = s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s);
++  if (s.peelBreak > 0) { s.peelBreak -= dt; return; }
++  if (!s.peelMask) {
++    const direction = s.peelGrip || 0;
++    const rate = direction === 1 ? PEEL.spiralRate : direction === 2 && s.prog >= PEEL.bulk / 2 ? PEEL.reverseRate : 1;
++    s.prog = Math.min(PEEL.bulk, s.prog + dt * speed * rate / dur);
++    if (s.prog < PEEL.bulk) return;
++    s.peelMask = PEEL.allPatches; s.peelPatch = Math.abs(s.peelTurn || 0) % 3; s.peelPart = 0; s.peelAwait = true;
++    save(); return;
++  }
++  if (s.peelAwait) return;
++  const i = peelPatch(s.peelMask, s.peelPatch);
++  s.peelPatch = i;
++  const fine = s.peelFine && sk('peelspot');
++  const eye = fine && i === 1 && sk('peeleyes');
++  const bruise = fine && i !== 1 && sk('peelbruise') && s.busy.shape % 2 === i / 2;
++  const mod = eye ? PEEL.eyeTime : bruise ? PEEL.bruiseTime : fine ? PEEL.spotTime : i !== 1 && sk('peeltip') ? PEEL.tipTime : 1;
++  s.peelPart = (s.peelPart || 0) + dt * speed / (PEEL.cleanupSeconds * mod * starterTime(s));
++  if (s.peelPart < 1) return;
++  if (bruise && s.busy.w) s.busy.w = Math.round(s.busy.w * PEEL.bruiseYield);
++  s.peelMask &= ~(1 << i); // endast den valda skalbiten försvinner
++  s.prog = PEEL.bulk + .2 * (3 - [0,1,2].filter(j => s.peelMask & 1 << j).length) / 3;
++  s.peelPart = 0; s.peelPatch = peelPatch(s.peelMask, i);
++  if (!s.peelMask && finish(s)) resetPeeling(s);
++  save();
++}
+ function work(s, dt) {
+   if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
+   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
+@@ -2314,6 +2450,7 @@ function work(s, dt) {
+     s.held = true;
+     return;
+   }
++  if (aimedPeeling(s)) { s.wt = .12; workHandPeeler(s, dt); return; }
+   if (knifeBoard(s)) s.slicePause = 0;
+   s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s)) * gripSpeed(s)) / (s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s)));
+   s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
+@@ -2786,6 +2923,8 @@ export function act(type, a = {}) {
+     }
+     case 'work': work(s, a.dt); break;
+     case 'crank': crank(s, a.now); break;
++    case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;
++    case 'peelTechnique': peelTechnique(s, a.step); break;
+     case 'sliceRefine': refineSlices(s, a.slicePart); break;
+     case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna
+       const side = a.side, lv = surfLv(s, side) + 1, S = SURFACES[side][lv];
+@@ -2809,7 +2948,7 @@ export function act(type, a = {}) {
+       if (!s?.data) return;
+       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
+       if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
+-      const block=cuttingToolBlock(s);
++      const block=peelingToolResearchBlock(s) || cuttingToolBlock(s);
+       if(block)return toast(block);
+       const c = price(T.price);
+       if (G.money < c) return;
+diff --git a/src/peeling-techniques.js b/src/peeling-techniques.js
+new file mode 100644
+index 0000000..12ae01e
+--- /dev/null
++++ b/src/peeling-techniques.js
+@@ -0,0 +1,16 @@
++// Gränser för det manuella skalsteget. Makulerar inte tidigare kvalitet eller XP.
++export const PEEL = Object.freeze({
++  bulk: .8, cleanupSeconds: .38, shortCycle: .83, crankZone: .13,
++  spotTime: .52, tipTime: .65, eyeTime: .4, bruiseTime: .47,
++  spiralRate: 1.22, reverseRate: 1.28, bruiseYield: .98,
++  rescueAccuracy: .72, allPatches: 7,
++});
++export const PEEL_PATCHES = ['left tip', 'potato eye', 'right tip'];
++export const PEEL_GRIPS = ['Straight stroke', 'Spiral Peel', 'Reverse Stroke'];
++export function peelPatch(mask, current = 0, step = 0) {
++  for (let i=0; i<3; i++) {
++    const j = (current + step + i + 3) % 3;
++    if (mask & 1 << j) return j;
++  }
++  return 0;
++}
+diff --git a/src/potato.js b/src/potato.js
+index 08ab7ba..41be985 100644
+--- a/src/potato.js
++++ b/src/potato.js
+@@ -159,3 +159,35 @@ export function cutProgress(it, progress, dest, knife, press=false) {
+     m.rotation.z = p.angle*t;
+   });
+ }
++
++// Tre små skalrester använder potatisens egen yta. Gul kant visar den valda biten.
++const patchTint = M(0xd38c37, { roughness: .8, emissive: 0x7d3908, emissiveIntensity: .28 });
++const patchSets = new Map();
++function makePeelPatches(id) {
++  const ref = potato(id).whole, pos = ref.attributes.position;
++  return [[2,5,1,5],[7,10,1,4],[12,15,1,5]].map(([r0,r1,a0,a1]) => {
++    const g = new THREE.BufferGeometry(), v = [], c = [];
++    for (let a=a0; a<a1; a++) for (let r=r0; r<r1; r++) {
++      const i = r*sides + a, j = i + sides;
++      for (const k of [i,i+1,j,j+1,j,i+1]) {
++        v.push(pos.getX(k)*1.012, (pos.getY(k)-height/2)*1.025 + height/2, pos.getZ(k)*1.025);
++        c.push(1,1,1);
++      }
++    }
++    g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); g.computeVertexNormals();
++    return g;
++  });
++}
++export function peelRemainder(it, mask, target) {
++  let geos = patchSets.get(it.shape);
++  if (!geos) { geos = makePeelPatches(it.shape); patchSets.set(it.shape,geos); }
++  let patches = it.g.getObjectByName('peelRemainder');
++  if (!patches) {
++    patches = new THREE.Group(); patches.name = 'peelRemainder';
++    for (const g of geos) { const m = new THREE.Mesh(g, skinFor(it.r?.variety)); m.receiveShadow = true; patches.add(m); }
++    it.g.add(patches);
++  }
++  patches.children.forEach((m, i) => {
++    m.visible = !!(mask & 1 << i); m.material = target === i ? patchTint : skinFor(it.r?.variety);
++  });
++}
+diff --git a/src/skills.js b/src/skills.js
+index 52805f1..2843114 100644
+--- a/src/skills.js
++++ b/src/skills.js
+@@ -20,12 +20,17 @@ export const sk = (id) => (hasNode(id) ? nodeById(id).v : null); // nodens värd
+ export const pointsLeft = (p = me()) => skillWallet(p);
+ // Synlig i trädet: roten och noderna direkt under det man låst upp. Resten syns inte alls.
+ export const ownsSlicingTool = () => G.lines.some((line) => !!line?.st?.[2]?.tool);
++export const ownsPeelingTool = () => G.lines.some((line) => !!line?.st?.[1]?.tool);
++const needsPeelingTool = (n) => n.skill === 'peel' && n.br === 2;
+ const needsSlicingTool = (n) => n.skill === 'slice' && n.br === 2;
+-export const nodeVisible = (n, p = me()) => ADMIN_PLAYTEST || hasNode(n.id,p) || ((!needsSlicingTool(n) || ownsSlicingTool()) && (!n.par || hasNode(n.par,p)));
++export const nodeVisible = (n, p = me()) => !n.legacy && (ADMIN_PLAYTEST || hasNode(n.id,p)
++  || ((!needsSlicingTool(n) || ownsSlicingTool()) && (!needsPeelingTool(n) || ownsPeelingTool()) && (!n.par || hasNode(n.par,p))));
+ export const nodeKnown = (n, p = me()) => ADMIN_PLAYTEST || hasNode(n.id,p) || level(n.skill,p) >= n.lvl;
+ export function nodeBlock(n, p = me()) {
+   if (hasNode(n.id,p)) return 'Unlocked';
++  if (n.legacy) return 'This legacy skill cannot be purchased';
+   if (ADMIN_PLAYTEST) return G.money>=1 ? null : 'Needs $1';
++  if (needsPeelingTool(n) && !ownsPeelingTool()) return 'Install a Crank Peeler first';
+   if (needsSlicingTool(n) && !ownsSlicingTool()) return 'Install a Lever Slicer first';
+   if (n.research && !hasResearch(n.research)) return `Research ${researchById(n.research)?.n || 'Thin Cut'} first`;
+   if (n.par && !hasNode(n.par, p)) return `Unlock ${nodeById(n.par).n} first`;
+@@ -47,6 +52,20 @@ export const researchDurationLabel = (r) => ADMIN_PLAYTEST ? `${PLAYTEST_RESEARC
+ export const research = () => G.research || { done: [], seen: [], active: null };
+ export const researchById = (id) => RESEARCH.find((r) => r.id === id);
+ export const hasResearch = (id) => research().done.includes(id);
++// Använd en gemensam spärr i butikens kort och köphandlingen. Redan monterade verktyg påverkas inte.
++export function peelingToolResearchBlock(s) {
++  if (s?.d?.id !== 'skal') return null;
++  const tool = s.data.tool;
++  if (tool && tool.lv >= 1) return null;
++  if (!tool && !hasResearch('crank_peeler') && !ownsPeelingTool()) return 'Complete Crank Peeler under Research → Peeling.';
++  if (tool && !hasResearch('big_crank_peeler') && !G.lines.some(line => (line?.st?.[1]?.tool?.lv || 0) >= 1)) return 'Complete Big Crank Peeler under Research → Peeling.';
++  return null;
++}
++export function peelingResearchBlock(r) {
++  if (r.peelSkills && !Object.values(G.players).some(p => r.peelSkills.every(id => hasNode(id, p)))) return 'Learn both Quick Turn and Tip Control in Skills.';
++  if (r.needsPeelingTool && !ownsPeelingTool()) return 'Install a Crank Peeler first.';
++  return null;
++}
+ export const hasEff = (e) => RESEARCH.some((r) => r.eff === e && hasResearch(r.id));
+ export const effV = (e) => { const r = RESEARCH.find((x) => x.eff === e); return r && hasResearch(r.id) ? r.v : null; };
+ // Piloten använder befintliga projekt och nivåer. Den räfflade skärningen är nästa steg på snittgrenen.
+@@ -79,6 +98,7 @@ export function researchKnownAt(r, state, atLevel) {
+   if (savedResearch(r,state)) return true;
+   // Även snabbtestet kräver en verkstad för att upptäcka fria band.
+   if (r.id===GRID_BELT_RESEARCH && !workshopResearch()) return false;
++  if (r.peelSkills || r.needsPeelingTool) return !peelingResearchBlock(r);
+   if (ADMIN_PLAYTEST) return true;
+   if (!researchNodeExposed(r,state) || (r.needsWorkshop&&!workshopResearch())) return false;
+   if (r.experimental && !state.done.includes(PROTOTYPE_BENCH.id)) return false;
+diff --git a/src/tree.js b/src/tree.js
+index d913938..fbc2c0a 100644
+--- a/src/tree.js
++++ b/src/tree.js
+@@ -6,7 +6,7 @@
+ // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
+ import { G } from './state.js';
+ import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE, ADMIN_PLAYTEST, PROTOTYPE_BENCH, GRID_BELT_RESEARCH, PLAYTEST_RESEARCH_SECONDS } from './config.js';
+-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, researchRequirement } from './skills.js';
++import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, researchRequirement } from './skills.js';
+ import { price, act, researchCost } from './logic.js';
+ import { thumb } from './thumbs.js';
+ 
+@@ -23,10 +23,11 @@ const ROOT = { x: W / 2 - V.w / 2, y: 6 };
+ // Ett träd som HTML. ghost = grannträdet i kanten: bara former, inga knappar.
+ function treeOf(s, ghost) {
+   const nodes = SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n));
+-  const slicing = s === 'slice', w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
+-  const hgt = slicing ? top + 3 * gap + V.h + 12 : H;
+-  const root = slicing ? { x: (w - V.w) / 2, y: 6 } : ROOT;
+-  const xy = !slicing ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
++  const slicing = s === 'slice', peeling = s === 'peel', three = slicing || peeling;
++  const w = three ? V.dx * 3 : W, gap = 69, top = 108;
++  const hgt = three ? top + 3 * gap + V.h + 12 : H;
++  const root = three ? { x: (w - V.w) / 2, y: 6 } : ROOT;
++  const xy = !three ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
+   let svg = `<svg class="tlines" width="${w}" height="${hgt}">`;
+   for (const n of nodes) {
+     const a = n.par ? xy(SKILL_NODES.find((x) => x.id === n.par)) : root, b = xy(n);
+@@ -41,9 +42,11 @@ function treeOf(s, ghost) {
+     : `<button class="tn ${cls}${sel === id ? ' sel' : ''}" data-a="tnode" data-t="${id}" style="left:${p.x}px;top:${p.y}px;width:${V.w}px;height:${V.h}px"><b>${b}</b><small>${small}</small></button>`;
+   const li = levelInfo(s);
+   let h = box('root', root, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
+-  if (slicing) {
++  if (three) {
+     const hasTools = nodes.some((n) => n.br === 2);
+-    h += ['Knife Technique', 'Precision', 'Hand Tools'].map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools ? '<small>Install a Lever Slicer</small>' : ''}</div>`).join('');
++    const labels = peeling ? ['Grip', 'Precision', 'Hand Tools'] : ['Knife Technique', 'Precision', 'Hand Tools'];
++    const tool = peeling ? 'Crank Peeler' : 'Lever Slicer';
++    h += labels.map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools ? `<small>Install a ${tool}</small>` : ''}</div>`).join('');
+   }
+   for (const n of nodes) {
+     const known = nodeKnown(n), own = hasNode(n.id), open = !own && !nodeBlock(n);
+@@ -80,14 +83,14 @@ export function skillsHTML() {
+   // färdigheterna som en rad överst: var man är, och var det finns något att låsa upp
+   h += '<div class="skdots">' + SKILL_ORDER.map((k, i) => { const c = canUnlockIn(k); return `<button data-a="skgo" data-v="${i}" class="${i === cur ? 'on' : ''}">${SKILLS[k].n}${c ? ` <i class="badge">${c}</i>` : ''}</button>`; }).join('') + '</div>';
+   h += `<div class="skview"><div class="skghost l">${treeOf(prev, true)}<span>${SKILLS[prev].n}</span></div><button class="skarrow" data-a="skstep" data-v="-1" title="Previous skill (A or ←)">◀</button>` +
+-    `<div class="skmain${s === 'slice' ? ' sliceSkills' : ''}">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
++    `<div class="skmain${s === 'slice' || s === 'peel' ? ' sliceSkills' : ''}">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
+     `<div class="tinfo skinfo">${infoHTML(s)}</div></div>`;
+   h += `<div class="skfoot"><b>${SKILLS[s].n}</b> <span class="dim">level ${li.lvl}</span><div class="xpbar"><i style="width:${pct}%"></i></div>` +
+     `<small class="dim">${li.next ? `${fmt(li.into)} / ${fmt(li.next)} XP` : 'Max level'} · ${can ? `<span class="ok">${can} can be unlocked</span>` : 'nothing to unlock right now'}</small></div>`;
+   return h;
+ }
+ // Signatur för omritning: vald nod och vilket träd som visas.
+-export const skillsSig = () => [cur, sel];
++export const skillsSig = () => [cur, sel, ownsPeelingTool()];
+ export function skillClick(id) {
+   if (sel === id && id !== 'root') {
+     const n = SKILL_NODES.find((x) => x.id === id);
+@@ -126,7 +129,7 @@ const RESEARCH_HINT = {
+ };
+ let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
+ let researchSelected = null;
+-export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
++export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
+ const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
+ export function researchGo(skill) {
+   if (!RESEARCH_GROUPS.includes(skill)) return;
+@@ -166,13 +169,14 @@ const researchArt = (key, className = '') => `<span class="rsArt ${className}">$
+ function researchNodeHTML(r, st, p, h) {
+   const sel = r.id === researchSelected, active = st === 'active';
+   const req=researchRequirement(r);
+-  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: req ? (r.needsSkills?'Requires two Skills':'Requires a Workshop') : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
++  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.peelSkills&&peelingResearchBlock(r) ? 'Learn two skills' : r.needsPeelingTool&&peelingResearchBlock(r) ? 'Install a Crank Peeler' : req ? (r.needsSkills?'Requires two Skills':'Requires a Workshop') : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
+   const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
+   return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' && !r.showLockedName ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
+ }
+ function researchDetailsHTML(r, st, current) {
+   const details = st !== 'locked'
+     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
++    : peelingResearchBlock(r) ? `<h4>???</h4><p class="rsRequirement">${peelingResearchBlock(r)}</p>`
+     : `<h4>${r.showLockedName ? esc(r.n) : '???'}</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${researchRequirement(r) || (r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` :  `Reveals at ${SKILLS[r.skill]?.n || 'factory'} level ${r.lvl}.`)}</p>`;
+   const cta = st === 'available' ? researchStart(r, current)
+     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
+diff --git a/src/ui.js b/src/ui.js
+index c9c4056..3326326 100644
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,3 +1,4 @@
++import { peelingHint } from './logic.js';
+ import { aimedGridPort } from './factory-grid-editor.js';
+ import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock } from './logic.js';
+ import { customPosition, layoutOrderBlock, stationMoveBlock } from './station-layout.js';
+@@ -27,6 +28,7 @@ import { bagMat } from './bags.js';
+ import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
+ import { PASE_STEPS, paseStep } from './benchfx.js';
+ import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
++import { peelingToolResearchBlock } from './skills.js';
+ import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
+ import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
+ import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
+@@ -450,7 +452,7 @@ function toolShop() {
+       const pending = starterToolPending(s) || toolPending(s), T = next || current;
+       if (!T) return '';
+       let foot = '';
+-      const block = level > 1 && next && cuttingToolBlock(s);
++      const block = level > 1 && next && (peelingToolResearchBlock(s) || cuttingToolBlock(s));
+       if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
+       else if (block) foot = `<small class="lock">${block}</small>`;
+       else if (next) {
+@@ -1192,6 +1194,7 @@ function firstBagHint(l, q, e) {
+     if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
+     if (s.busy || s.pin?.length || s.inQ.length) {
+       if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
++      if (k === 1 && s.peelMask) return `${title} release and hold ${e} again to clean the remaining skin.`;
+       if (k === 3 && s.frying) return `${title} release ${e} when the marker reaches the green band.`;
+       if (k === 4 && !spiceOk(s)) return `${title} take a jar from the spice shelf with ${q}, then hold ${e} at the shaker to refill it.`;
+       if (crankTool(s)) return `${title} tap ${e} when the marker is in the green band.`;
+@@ -1366,10 +1369,14 @@ function peelingPrompt(s, part) {
+   const add = !s.prog && n < cap && fit ? '<b>Q</b> load one potato' + loaded : '';
+   if (out >= outCap(s)) return ready ? 'OUT is full. Aim at it and press Q to take peeled potatoes.' : 'Wait for the peeled potatoes to land.';
+   if (!n) return add || 'Aim here with a potato and press Q';
+-  const hint = crank ? '<b>Tap E</b> in the green to peel' : '<b>Hold E</b> to peel';
+-  const meter = crank ? rhythmBar(s) : '';
++  const options = peelingHint(s);
++  const primary = s.peelRescue || (!crank && s.peelMask) ? options : (crank ? '<b>Tap E</b> in the green to peel' : '<b>Hold E</b> to peel') + options;
++  const queued = crank && s.pin.length ? ` <span class="dim">(${s.pin.length} queued)</span>` : '';
++  const feed = crank && s.prog > 0 && sk('peelqueue') && fit && s.pin.length < inCap(s) ? ' · <b>Q</b> queue next' : '';
++  const meter = crank && !s.peelRescue ? rhythmBar(s) : '';
+   const pb = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+-  return (add ? add + ' · ' + hint : hint + loaded) + meter + pb;
++  const prompt = (add ? add + ' · ' + primary : primary + loaded) + queued + feed;
++  return (pad.active ? prompt.replaceAll('<b>1</b>', '<b>D-pad ←</b>').replaceAll('<b>2</b>', '<b>D-pad →</b>').replaceAll('<b>Hold E</b>', '<b>Hold R2</b>').replaceAll('<b>hold E</b>', '<b>hold R2</b>').replaceAll('<b>Tap E</b>', '<b>Tap R2</b>').replaceAll('<b>Q</b>', '<b>L2</b>') : prompt) + meter + pb;
+ }
+ 
+ function seasoningAimPrompt(s, part) {

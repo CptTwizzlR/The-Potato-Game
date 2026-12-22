@@ -1,4 +1,5 @@
-import { FACTORY_GRID, GRID_BELT_RESEARCH, OFFICE, TRANSFER_ARMS } from './config.js';
+import { progressAtXp } from './skill-progression.js';
+import { FACTORY_GRID, GRID_BELT_RESEARCH, OFFICE, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
 import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
 import { roomBounds, customPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
 import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
@@ -11,10 +12,10 @@ import { resetChips } from './chipfx.js';
 import { scene, rnd, M } from './engine.js';
 import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
-import { SHED_DEED, loanMoney } from './config.js';
+import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
-import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
-import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
+import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
+import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
 import { buildFarm, plots } from './farm.js';
@@ -28,16 +29,19 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
 import { CHECK_SCALE, BAG_TRAY, shopStockOffset } from './handstations.js';
+import { peelingToolResearchBlock } from './skills.js';
+import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
+import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
 import { wholesaleOpen, orderBuyerOpen, orderBuyerLikes } from './sales.js';
 import { rawBuyMult, rawSellMult } from './rawindex.js';
 import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
-import { toast } from './ui.js';
+import { toast, showSkillProgress } from './ui.js';
 import { PRODUCT_RECIPES, productOf, productOpen, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
 import { P } from './player.js';
 
@@ -65,18 +69,28 @@ function gainXp(sk, n) {
   p.xp = p.xp || {};
   const cls = p.cls, factory = sk !== 'farm';
   if ((cls === 'worker' && factory) || (cls === 'farmer' && !factory)) n *= SKILL.classXp;
-  const before = level(sk, p);
-  p.xp[sk] = (p.xp[sk] || 0) + n;
-  const after = level(sk, p);
-  if (after > before) {
-    toast(`${SKILLS[sk].n} reached level ${after}! +1 ${SKILLS[sk].n} point (office computer, Skills)`);
-    // Next 29: att bli bra på något väcker idéer. Dolda Research-projekt dyker upp när färdigheten når sin nivå.
-    const R0 = research();
-    for (const r of RESEARCH) if (!r.experimental && r.skill === sk && r.lvl <= after && researchVisible(r) && !R0.seen.includes(r.id) && !R0.done.includes(r.id)) {
-      R0.seen.push(r.id); toast(`New idea: ${r.n}! Start it under Research on the office computer.`);
-    }
+  const currentXp = p.xp[sk] || 0;
+  const before = level(sk, p), after = progressAtXp(currentXp + n).lvl;
+  if (after <= before) { p.xp[sk] = currentXp + n; return; }
+  const mainBefore = mainLevelInfo(p);
+  const availableBefore = new Set(SKILL_NODES.filter((node) => !nodeBlock(node,p)).map((node) => node.id));
+  const researchBefore = new Set(RESEARCH.filter((r) => r.skill === sk && researchVisible(r)).map((r) => r.id));
+  p.xp[sk] = currentXp + n;
+  const main = mainLevelInfo(p), gained = main.earned - mainBefore.earned;
+  const newSkill = SKILL_NODES.some((node) => !availableBefore.has(node.id) && !nodeBlock(node,p));
+  const R0 = research();
+  let newResearch = false;
+  for (const r of RESEARCH) {
+    if (r.experimental || r.skill !== sk || !researchVisible(r) || R0.seen.includes(r.id) || R0.done.includes(r.id)) continue;
+    R0.seen.push(r.id);
+    newResearch ||= !researchBefore.has(r.id);
   }
+  const note = newSkill && newResearch ? 'New skills and research available.'
+    : newSkill ? 'New skills available.' : newResearch ? 'New research available.' : '';
+  const count = gained > 1 ? gained + ' skill points' : '1 skill point';
+  showSkillProgress(SKILLS[sk].n, gained ? `Player level ${main.level} · +${count}` : '', note);
 }
+
 const stationSkill = (s) => SKILL_OF_STATION[s.k];
 
 // ---------- förbrukning (Next 15) ----------
@@ -199,7 +213,7 @@ function rackQ() {
 export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
 // Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
 export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
-export const fryZone = (s) => FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
+export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
 // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
 export function serviceKind(s, tubIndex = null) {
   if (!s || s.k === undefined || s.frying) return null;
@@ -287,7 +301,8 @@ export const carryCap = () => handCap() + BACKPACKS[G.equip.pack || 0].cap; // p
 
 // ---------- IN- och OUT-ytor vid stationerna (Otto) ----------
 export const surfLv = (s, side) => (s.data && s.data[side === 'in' ? 'sin' : 'sout']) || 0;
-export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap) : SURFACES.in[surfLv(s, 'in')].cap);
+export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap)
+  : Math.max(aimedPeeling(s) && crankTool(s) && sk('peelqueue') ? 1 : 0, SURFACES.in[surfLv(s, 'in')].cap));
 export const outCap = (s) => (s.k === 0 ? Math.max(INSPECT.tray, SURFACES.out[surfLv(s, 'out')].cap) : Math.max(SURFACES.out[surfLv(s, 'out')].cap, toolBatch(s)));
 export const outCount = (s) => (s.ready ? 1 : 0) + (s.rdy ? s.rdy.length : 0);
 export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' && o.line === s.line.i && o.k === s.k && o.side === side);
@@ -311,16 +326,62 @@ function layoutTray(arr, x, z) {
     it.g.position.set(...machineSlot(x,z,i));
   });
 }
-const layoutIn = (s) => layoutTray(s.inQ, s.inX, s.z);
-const layoutOut = (s) => layoutTray(s.out, s.outX, s.z);
-// Existing machine trays keep their current production capacity.
-export const machineInCap = () => TRAY_CAP;
-export const machineOutCount = (s) => s.out.length;
-
+// Begagnad skärmaskin matas med en potatis; från New kan hela lasten gå i magasinet.
+const hasCutHopper = (s) => s.k === 2 && s.data.tier >= 2;
+const canSwapCutTray = (s) => s.k === 2 && s.data.tier >= 4;
+export const machineInCap = (s) => hasCutHopper(s) ? SLICER_MACHINE.hopper : s.k === 2 && isAuto(s) ? 1 : TRAY_CAP;
+const queuedCutOut = (s) => s.cutReserve?.length || 0;
+export const machineOutCount = (s) => queuedCutOut(s) + s.out.length;
+const machineInputSlot = (s, i) => {
+  if (!hasCutHopper(s) || i < TRAY_CAP) return machineSlot(s.inX,s.z,i);
+  const row = i - TRAY_CAP;
+  return [s.x-.43+(row%3-1)*.19,2.9+Math.floor(row/3)*.055,s.z-.39+Math.floor(row/3)*.23];
+};
+const layoutIn = (s) => {
+  s.inQ.forEach((it,i)=>{
+    if(it.armFlight)return;
+    it.g.visible=true;it.g.rotation.set(0,0,0);
+    it.g.position.set(...machineInputSlot(s,i));
+  });
+};
+const layoutOut = (s) => {
+  layoutTray(s.out, s.outX, s.z);
+  if (s.cutReserve?.length) {
+    layoutTray(s.cutReserve, s.outX, s.z);
+    const y = s.outSwapTray?.position.y ?? BELT_Y - .34;
+    for (const it of s.cutReserve) it.g.position.y = y + .045;
+  }
+};
+const takeMachineOut = (s) => (queuedCutOut(s) ? s.cutReserve : s.out).shift();
+function cutTrayExchange(s) {
+  if (!canSwapCutTray(s) || !works(s) || hasBelt(s.line)
+    || s.out.length < TRAY_CAP || queuedCutOut(s) + s.out.length > TRAY_CAP * SLICER_MACHINE.spareOutTrays) return false;
+  // Reservfacket rymmer exakt en hel bricka. Det töms före den aktiva brickan.
+  s.cutReserve = [...(s.cutReserve || []), ...s.out.splice(0, TRAY_CAP)];
+  s.cutSwapClock = .38;
+  if (s.outSwapTray) s.outSwapTray.position.y = BELT_Y + .03;
+  layoutOut(s);
+  return true;
+}
+function loadMachineInput(s, quiet, reject = ()=>false) {
+  const capacity = machineInCap(s), maxLoad = hasCutHopper(s) ? capacity : 1;
+  let n = 0;
+  while (s.inQ.length < capacity && n < maxLoad) {
+    const it = takeFor(s, reject);
+    if (!it) break;
+    s.inQ.push(it); n++;
+  }
+  if (n) {
+    layoutIn(s);
+    if (!quiet) toast(hasCutHopper(s) ? `Loaded ${n} into the batch hopper (${s.inQ.length}/${capacity}).` : 'Put one item on the IN tray.');
+  }
+  return n;
+}
+// En färdig vara lämnas efter stationen, där nästa arm eller spelaren kan hämta den.
 // En färdig vara lämnas vidare: på bandet om det finns plats, annars på hyllan efter stationen.
 function release(s, it) {
   const line = s.line;
-  if (hasBelt(line) && !s.out.length && spotFree(line, s.outX)) { it.x = s.outX; placeOnBelt(it, line); line.items.push(it); return true; }
+  if (hasBelt(line) && !machineOutCount(s) && spotFree(line, s.outX)) { it.x = s.outX; placeOnBelt(it, line); line.items.push(it); return true; }
   if (s.out.length >= TRAY_CAP) return false;
   it.x = s.outX; s.out.push(it); layoutOut(s);
   return true;
@@ -329,7 +390,7 @@ function release(s, it) {
 // En påse som data (pris, kvalitet, recept). fl: påsens smak, för att kunna ritas om efter laddning.
 function bagRec(line, it) {
   const g = qualityPct(line.i, it.r, it.q); // Next 19: kvalitet i procent
-  return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl };
+  return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g) * (it.trimmed ? 0.9 : 1)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl };
 }
 function addToCrate(line, it) {
   if (line.crate.length >= CRATE_SIZE) return false;
@@ -378,6 +439,16 @@ function takeCartons(rid, n, minG = 1) {
     left -= k; sum += k * (g * 10 - 5);
   }
   c.n -= n - left; if (c.n <= 0) delete G.cartons[rid];
+  // Bara ett grafiskt kvitto på kartonger som faktiskt lämnade lagret.
+  if(n>left){
+    const equipped = lines.filter(l=>l&&productOf(l.i)==='chips'&&l.st[5].data.tier);
+    const line=equipped.find(l=>lineRecipe(l.i).id===rid)||equipped[0];
+    if(line){
+      if(!line.dispatchFX?.n)line.dispatchFX={t:0,n:0};
+      line.dispatchFX.n=Math.min(8,line.dispatchFX.n+n-left);
+    }
+  }
+
   return n - left ? sum / (n - left) : 0;
 }
 // Snittkvaliteten i procent för ett recepts kartonger.
@@ -585,6 +656,10 @@ export function itemRec(it) {
   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
   if (session.coopRole) o.id = coopItemId(it);
   if (it.extraPortion) o.extra = 1;
+  if (it.secondPass) o.sp = 1;
+  if (it.trimmed) o.trim = it.trimmed;
+  if (it.sliceRecovered) o.sr = 1;
+  if (it.sliceBoost) o.sb = it.sliceBoost;
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
   if (it.stage === 0 && it.stockDay) o.sd = it.stockDay;
@@ -601,6 +676,10 @@ export function itemFrom(o) {
     coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
   }
   if (o.extra) it.extraPortion = true;
+  if (o.sp) it.secondPass = true;
+  if (o.trim) it.trimmed = o.trim;
+  if (o.sr) it.sliceRecovered = true;
+  if (o.sb) it.sliceBoost = o.sb;
   if (o.sd) it.stockDay = o.sd;
   if (o.w) it.w = o.w;
   if (o.c !== undefined) {
@@ -615,7 +694,7 @@ let restored = false; // innan restoreWorld har körts finns inget i scenen att 
 beforeSave.push(() => {
   if (!restored) return;
   if (PLACE.layoutVersion) G.shedLayoutVersion = PLACE.layoutVersion;
-  const p = G.players[session.pid] || (G.players[session.pid] = { cls: null });
+  const p = G.players[session.pid] || (G.players[session.pid] = { cls: null, mainPointOffset:0 });
   if (session.started && !session.heldStation) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
   p.carry = session.carry.map(itemRec);
   G.floor = loose.map((it) => ({ ...itemRec(it), x: it.gridPendingDrop ? meter(it.gridPendingDrop[0]) : +it.g.position.x.toFixed(3), z: it.gridPendingDrop ? meter(it.gridPendingDrop[1]) : +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
@@ -624,7 +703,7 @@ beforeSave.push(() => {
 });
 // Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
 // bandet (med läge) och påsarna på säljbordet. Det som är inne i en maskin ligger i busy och sparas där, inte på bandet.
-const BENCH_LISTS = ['back', 'insp', 'pin', 'inQ', 'out', 'more', 'rdy'];
+const BENCH_LISTS = ['back', 'insp', 'pin', 'inQ', 'out', 'cutReserve', 'more', 'rdy'];
 const BENCH_ONE = ['busy', 'ready', 'cur'];
 function lineRec(line) {
   return {
@@ -633,6 +712,17 @@ function lineRec(line) {
       const o = {};
       for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
       for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+      if (s.k === 2) {
+        if (s.sliceBeat) o.sbt = s.sliceBeat;
+        if (s.nextSliceBoost) o.nsb = s.nextSliceBoost;
+        if (s.sliceBatchQ) o.sbq = s.sliceBatchQ;
+        if (s.accN) { o.sn = s.accN; o.sa = s.acc; }
+      }
+      if (s.busy && aimedPeeling(s)) {
+        if (s.peelMask) o.peelMask = s.peelMask;
+        if (s.peelRescue) o.peelRescue = true;
+        if (s.peelRescue && Number.isFinite(s.peelRescueQuality)) o.peelRescueQuality = s.peelRescueQuality;
+      }
       if (s.busy || s.cur) { o.t = +(s.t || 0).toFixed(3); o.prog = +(s.prog || 0).toFixed(4); }
       if (session.coopRole && s.frying) o.frying = true;
       return o;
@@ -654,7 +744,22 @@ function restoreLine(rec) {
     const mk = (r, key) => { const it = itemFrom(r); it.inside = !!INSIDE[key]; return it; };
     for (const key of BENCH_LISTS) if (o[key]) { if (!s[key]) s[key] = []; s[key].push(...o[key].map((r) => mk(r, key))); }
     for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
+    if (k === 2) {
+      s.sliceBeat = o.sbt || 0;
+      s.nextSliceBoost = o.nsb || 0;
+      s.sliceBatchQ = o.sbq || 0;
+      s.accN = o.sn || 0; s.acc = o.sa || 0;
+    }
     if (s.busy || s.cur) { s.t = o.t || 0; s.prog = o.prog || 0; s.frying = false; }
+    if (s.busy && aimedPeeling(s)) {
+      if (!crankTool(s) && Number.isInteger(o.peelMask) && o.peelMask > 0 && o.peelMask <= PEEL.allPatches) {
+        s.peelMask = o.peelMask; s.peelPatch = peelPatch(o.peelMask); s.peelAwait = true;
+      }
+      if (crankTool(s) && o.peelRescue && !s.more.length) {
+        s.peelRescue = true;
+        s.peelRescueQuality = Number.isFinite(o.peelRescueQuality) ? Math.min(1.25, Math.max(.25, o.peelRescueQuality)) : 1;
+      }
+    }
     if (s.busy && isAuto(s)) for (const it of [s.busy, ...s.more]) it.g.visible = false; // inne i maskinen
     if (s.cur) { s.cur.g.visible = true; s.cur.g.rotation.y = stationYaw(s); s.cur.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z)); } // på vågen
     layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
@@ -788,9 +893,9 @@ export function putSpot(s, look) {
     return pin.length < inCap(s) ? surfSpot(s, -1, pin.length) : null;
   }
   if (s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) {
-    if (s.out.length && !invFull()) return null;
-    if (s.inQ.length >= TRAY_CAP || !c.some((it) => fitsStation(it, s) && !(reseason(it, s) && !spiceOk(s)))) return null;
-    const i = s.inQ.length;
+    if (machineOutCount(s) && !invFull()) return null;
+    if (s.inQ.length >= machineInCap(s) || !c.some((it) => fitsStation(it, s) && !(reseason(it, s) && !spiceOk(s)))) return null;
+    const i = Math.min(s.inQ.length, TRAY_CAP - 1);
     return machineSlot(s.inX,s.z,i);
   }
   return null;
@@ -849,7 +954,7 @@ function stageAimedInput(s, it) {
   if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; }
 }
 function loadAimedSlot(s, it) {
-  if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+  if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
 }
 // Kontrollvåg, påsbord och kassa: skilda arbets- och läggytor utan att ändra innehåll eller tider.
 export const aimedChecking = (s) => !!s && s.k === 0 && s.d.id === 'in' && manualStation(s);
@@ -1001,19 +1106,19 @@ function aimedBenchQ(s, part, quiet) {
   if (season && part === 'spiceDial') return toast('Press E at the dial to switch seasoning.');
   if (season && isSeasonRefill(part)) return toast(jarOf() ? 'Hold E while aiming at the shaker to pour the jar.' : 'Take a jar from the spice shelf with Q, then hold E at the shaker.');
   if (part === 'out') {
-    const n = isAuto(s) ? s.out.length : season ? seasonedReady(s) : peel ? peeledReady(s) : outCount(s);
+    const n = isAuto(s) ? machineOutCount(s) : season ? seasonedReady(s) : peel ? peeledReady(s) : outCount(s);
     if (!n) return toast(season ? 'No portions to collect yet.' : peel
       ? (outCount(s) ? 'Wait for the peeled potatoes to land.' : 'There are no peeled potatoes to collect yet.')
       : 'There are no slices on the OUT tray yet.');
     if (invFull()) return fullMsg();
-    if (isAuto(s)) { toHand(s.out.shift()); layoutOut(s); }
+    if (isAuto(s)) { toHand(takeMachineOut(s)); layoutOut(s); }
     else {
       if (peel || season) {
         const left = [s.ready, ...s.rdy], i = left.findIndex(it => !it.peelRoll && !it.seasonSlide);
         toHand(left.splice(i, 1)[0]);
         s.ready = left.shift() || null; s.rdy = left;
       } else {
-        delete s.ready.sliceFall; toHand(s.ready); s.ready = s.rdy.shift() || null;
+        delete s.ready.sliceFall; delete s.ready.boardSweep; toHand(s.ready); s.ready = s.rdy.shift() || null;
       }
       layoutBench(s);
     }
@@ -1024,19 +1129,27 @@ function aimedBenchQ(s, part, quiet) {
     return toast('Refill the shaker before seasoning unsalted chips again.');
   }
   if (part === 'in') {
-    const auto = isAuto(s), cap = auto ? TRAY_CAP : inCap(s), q = auto ? s.inQ : s.pin;
+    const auto = isAuto(s), cap = auto ? machineInCap(s) : inCap(s), q = auto ? s.inQ : s.pin;
     if (!cap || q.length >= cap) return toast('The IN tray is full.');
     if (handFor(s) < 0) return toast(`Bring ${crops} to the IN tray.`);
+    if (auto) { loadMachineInput(s, quiet, rejectUnsalted); return; }
     const it = takeFor(s, rejectUnsalted);
     if (!it) return;
-    if (!auto) stageAimedInput(s, it);
+    stageAimedInput(s, it);
     q.push(it);
-    if (auto) layoutIn(s); else layoutPin(s);
+    layoutPin(s);
     if (!quiet) toast('Put one item on the IN tray.');
     return;
   }
   if (aimedWork(part)) {
     if (isAuto(s)) return toast('Put peeled potatoes on the IN tray.');
+    if (peel && crankTool(s) && sk('peelqueue') && s.prog > 0 && s.pin.length < inCap(s)) {
+      const queued = takeFor(s);
+      if (!queued) return toast('Bring a potato to queue.');
+      stageAimedInput(s, queued); s.pin.push(queued); layoutPin(s);
+      if (!quiet) toast('Queued for the next batch.');
+      return;
+    }
     if (!canLoadBench(s)) return toast(season
       ? (inCap(s) ? 'Aim at the IN tray to queue more chips.' : 'Finish seasoning this batch first.')
       : peel ? (inCap(s) ? 'Aim at the IN tray to queue more potatoes.' : 'Finish peeling this batch first.')
@@ -1073,13 +1186,13 @@ export function inventoryTransferAt(s, part) {
   if (aimedBench(s)) {
     const checking = aimedChecking(s);
     if (part === 'out' || (checking && part === 'overflow')) {
-      const n = checking ? s.insp.length : isAuto(s) ? s.out.length
+      const n = checking ? s.insp.length : isAuto(s) ? machineOutCount(s)
         : aimedPeeling(s) ? peeledReady(s) : aimedSeasoning(s) ? seasonedReady(s) : outCount(s);
       return result(true, Math.min(n, room));
     }
     if (part !== 'in' && !(checking && part === 'queue')) return null;
     if (checking) return result(false, Math.min(part === 'in' ? 1 : Infinity, inCap(s) - s.back.length, c.filter(unchecked).length));
-    const auto = isAuto(s), cap = auto ? TRAY_CAP : inCap(s), q = auto ? s.inQ : s.pin;
+    const auto = isAuto(s), cap = auto ? machineInCap(s) : inCap(s), q = auto ? s.inQ : s.pin;
     return result(false, Math.min(cap - q.length, c.filter(it => fitsStation(it, s) &&
       !(aimedSeasoning(s) && reseason(it, s) && !spiceOk(s))).length));
   }
@@ -1091,8 +1204,8 @@ export function inventoryTransferAt(s, part) {
   }
   // Äldre maskinbord utan separat siktpunkt följer samma prioritet som Q: OUT före IN.
   if (s.d && isAuto(s) && !hasBelt(s.line)) {
-    if (s.k === 0 || (s.k < 6 && s.out.length && room)) return result(true, Math.min(s.out.length, room));
-    if (s.k > 0 && s.k < 6) return result(false, Math.min(TRAY_CAP - s.inQ.length,
+    if (s.k === 0 || (s.k < 6 && machineOutCount(s) && room)) return result(true, Math.min(machineOutCount(s), room));
+    if (s.k > 0 && s.k < 6) return result(false, Math.min(machineInCap(s) - s.inQ.length,
       c.filter(it => fitsStation(it, s) && !(reseason(it, s) && !spiceOk(s))).length));
   }
   return null;
@@ -1186,10 +1299,8 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
     if (n) { toast(`Put ${n} on the chips shelf`); return; }
   }
   if (s && s.k > 0 && s.k < 6 && isAuto(s) && !hasBelt(s.line)) { // maskin utan band: IN- och OUT-borden
-    if (pick && s.out.length && !invFull()) { toHand(s.out.shift()); layoutOut(s); return; }
-    let n = 0;
-    if (put) for (let i = c.length - 1; i >= 0; i--) { if (!fitsStation(c[i], s) || (reseason(c[i], s) && !spiceOk(s)) || s.inQ.length >= TRAY_CAP) continue; s.inQ.push(c[i]); c.splice(i, 1); n++; break; }
-    if (n) { layoutIn(s); if (!quiet) toast(`Put ${n} on the IN table`); return; }
+    if (pick && machineOutCount(s) && !invFull()) { toHand(takeMachineOut(s)); layoutOut(s); return; }
+    if (put && loadMachineInput(s, quiet, (it)=>reseason(it,s) && !spiceOk(s))) return;
   }
   if (pick && s && s.k === 0 && isAuto(s) && !hasBelt(s.line) && s.out.length) { // intagsmaskinens OUT-bord
     if (invFull()) return fullMsg();
@@ -1329,7 +1440,7 @@ export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machin
 // Utrustning som spelaren packar upp, inklusive robotarmar och fria banddelar, kommer som paket till kontoret
 // och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
 // Potatis, maskiner och lagerplatser levereras och ställs på plats som förut.
-export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'gridArm', 'gridBeltPack'];
+export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'starterTool', 'gridArm', 'gridBeltPack'];
 export const parcels = () => G.orders.filter((o) => o.arrived);
 export function orderName(o) {
   switch (o.kind) {
@@ -1347,6 +1458,7 @@ export function orderName(o) {
     case 'srack': return SPICE_RACKS[o.id].n;
     case 'annex': return `${ANNEX.n} (builders)`;
     case 'surf': return SURFACES[o.side][o.lv].n;
+    case 'starterTool': return STARTER_TOOLS[STATIONS[o.k].id].n;
     case 'tool': { const T = TOOLS[STATIONS[o.k].id]; return o.lv ? T.up[o.lv - 1].n : T.n; }
     default: return 'Delivery';
   }
@@ -1404,10 +1516,21 @@ function applyOrders(due) {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (s) { s.data[o.side === 'in' ? 'sin' : 'sout'] = o.lv; buildSurf(s); layoutBench(s); if (s.k === 0) { layoutBack(s); layoutInsp(s); } toast(`Installed: ${SURFACES[o.side][o.lv].n.toLowerCase()} at ${s.d.name}`); }
     }
+    if (o.kind === 'starterTool') {
+      const s = lines[o.line]?.st[o.k], T = s && STARTER_TOOLS[s.d.id];
+      if (T) {
+        s.data.starterTool = true;
+        toast(`Installed: ${T.n} at ${s.d.name}${s.data.tier ? ' (stored while the machine runs)' : ''}`);
+      }
+    }
     if (o.kind === 'tool') {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (s) {
         const d = s.data;
+        if (aimedPeeling(s) && !d.tool) {
+          if (s.busy && s.peelMask) setStage(s.busy, 0); // låt veven göra klart utan den manuella putsvyn
+          resetPeeling(s);
+        }
         d.tool = d.tool || { w: 0, lv: 0 };
         d.tool.lv = o.lv || 0; d.tool.w = 0; buildSurf(s); // en bättre variant ersätter den gamla
         layoutBench(s);
@@ -1417,20 +1540,22 @@ function applyOrders(due) {
     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
     if (o.kind === 'machine') {
       const s = lines[o.line] && lines[o.line].st[o.k];
-      if (!s || o.tier <= s.data.tier) continue;
+      if (!s || !TIERS[o.tier] || o.tier <= s.data.tier || machineSpaceBlock(s.k,o.tier)
+        || (o.tier === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1)) continue;
       settlePeelerRolls(s); settleSeasonSlides(s); settleFryingVisuals(s);
       if (aimedSeasoning(s)) fitLegacySpiceTubs(s);
-      if (PLACE.opening && s.k === 2 && !s.data.tier) {
-        const input = [s.busy, ...s.more, ...s.pin].filter(Boolean);
-        const output = [s.ready, ...s.rdy].filter(Boolean);
+      if (s.k === 2 && !s.data.tier) {
+        const input = [s.busy, ...s.more, ...s.pin, ...s.inQ].filter(Boolean);
+        const output = [s.ready, ...s.rdy, ...s.out].filter(Boolean);
         const old = { x: s.x, z: s.z, turn: s.turn };
         s.busy = s.ready = null; s.more = []; s.pin = []; s.rdy = []; s.prog = 0;
-        s.inQ = input.splice(0, TRAY_CAP); s.out = output.splice(0, TRAY_CAP);
+        s.inQ = input.splice(0, o.tier >= 2 ? SLICER_MACHINE.hopper : 1); s.out = output.splice(0, TRAY_CAP);
         for (const [i, it] of [...input, ...output].entries()) {
           it.inside = false; const [x, , z] = stationPoint(old, (i % 5) * 0.25 - 0.5, 0, 1.65 + Math.floor(i / 5) * 0.26);
           dropNear(it, x, z);
         }
-        placeStation(s, o.tier); layoutIn(s); layoutOut(s);
+        if (PLACE.opening) placeStation(s, o.tier);
+        layoutIn(s); layoutOut(s);
       }
       s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
@@ -1539,7 +1664,7 @@ function farmAuto(dt) {
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
   if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
-  return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !s.out.length)));
+  return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !machineOutCount(s))));
 }
 
 // Leveranser och skörd fyller lediga platser. Maskinintaget hämtar vald sort från första behållaren som har den.
@@ -1591,10 +1716,13 @@ function seasonItem(s, it) {
 function discover(r) {
   G.found.push(r.id);
   const b = DISCOVERY.bonus[r.id] || {}, got = [];
-  let pts = b.pts || 0;
-  const n = G.found.filter((id) => id !== 'classic').length;
-  if (DISCOVERY.every && n % DISCOVERY.every === 0) pts++;
-  if (pts) { G.bonusPts = (G.bonusPts || 0) + pts; got.push(`+${pts} skill point${pts > 1 ? 's' : ''}`); }
+  const count = G.found.filter(id=>id!=='classic').length;
+  const bonus = (b.pts || 0) + Number(!!DISCOVERY.every && count % DISCOVERY.every === 0);
+  if (bonus) {
+    const player = me();
+    player.mainPointOffset = (player.mainPointOffset || 0) + bonus;
+    got.push(`+${bonus} skill point${bonus === 1 ? '' : 's'}`);
+  }
   if (b.money) { earn(b.money); got.push(`+${money(b.money)}`); }
   if (b.price) got.push(`sells for ${Math.round((b.price - 1) * 100)} % more`);
   toast(`New recipe discovered: ${r.n}!${got.length ? ` Bonus: ${got.join(', ')}.` : ''} It is now in the recipe book under Production. Sell a bag to see how much people want it.`);
@@ -1606,6 +1734,34 @@ function discover(r) {
 const cutAt = (s, r) => (!r || r.product ? r : s.k === 2 ? recipeFor({ ...partsOf(r), cut: planOf(s.line.i).cut })
   : s.k === 3 ? recipeFor({ ...partsOf(r), fry: planOf(s.line.i).fry }) : r);
 const busyR = (s) => cutAt(s, s.busy && s.busy.r);
+const knifeBoard = (s) => aimedSlicing(s) && !isAuto(s) && !crankTool(s) && productOf(s.line.i) === 'chips';
+const leverSlicer = (s) => aimedSlicing(s) && crankTool(s) && productOf(s.line.i) === 'chips';
+const gripSpeed = (s) => s.k === 2 && !isAuto(s) && busyR(s)?.cut === 'thin' ? sk('thincutgrip') || 1 : 1;
+
+// Bara första portionen på OUT bearbetas: samma som Q plockar upp. Ingen extra erfarenhet eller extra portion.
+export function sliceRefineAction(s) {
+  const it = aimedSlicing(s) && !isAuto(s) && s.ready;
+  if (!it || it.stage !== 2 || itemProduct(it) !== 'chips' || it.sliceFall || it.boardSweep) return null;
+  if (sk('secondpass') && !it.secondPass && !it.trimmed && it.q < 1.12) return 'Second Pass';
+  if (sk('cleanbatch') && !it.trimmed) return 'Clean Batch';
+  return null;
+}
+function refineSlices(s, part) {
+  if (part !== 'out') return;
+  const action = sliceRefineAction(s);
+  if (!action) return;
+  const it = s.ready;
+  if (action === 'Second Pass') {
+    it.secondPass = true;
+    it.q = Math.min(1.12, it.q + sk('secondpass'));
+    toast(`Second Pass: evened out one portion · ${itemPct(it)} %`);
+  } else {
+    it.trimmed = sk('cleanbatch');
+    setStage(it, 2);
+    toast('Clean Batch: two pieces trimmed · a smaller portion with more even frying');
+  }
+  save();
+}
 export const slicerCut = (s) => s.k === 2 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).cut : null;
 export const fryerFry = (s) => s.k === 3 && productOf(s.line.i) === 'chips' ? planOf(s.line.i).fry : null;
 // sekunder i oljan för perfekt fritering av varan i just den här fritösen
@@ -1613,7 +1769,7 @@ export const fryIdealAt = (s, r) => fryIdeal(cutAt(s, r));
 const HAND_Q = { 1: 'cleanpeel', 2: 'evenslices', 4: 'evencoating', 5: 'tightseal' }; // kvalitetsnoderna per station
 // Next 29: en extra vara likadan som it (Steady hand, Less air). Får den inte plats blir det ingen.
 function extraItem(s, it) {
-  const x = { g: new THREE.Group(), x: it.x, inside: false, q: it.q, fl: it.fl, r: it.r, ok: it.ok, shape: it.shape, extraPortion: true };
+  const x = { g: new THREE.Group(), x: it.x, inside: false, q: it.q, fl: it.fl, r: it.r, ok: it.ok, shape: it.shape, trimmed: it.trimmed, extraPortion: true };
   scene.add(x.g); setStage(x, it.stage);
   if (it.mat && x.mat) x.mat.color.copy(it.mat.color);
   const bench = !isAuto(s) && !hasBelt(s.line);
@@ -1629,13 +1785,14 @@ function extraItem(s, it) {
 function finish(s, manualQ, batchIndex = 0) {
   const line = s.line, it = s.busy;
   const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
-  if (!bench && s.out.length >= TRAY_CAP && !(hasBelt(line) && spotFree(line, s.outX))) return false;
+  if (!bench && s.out.length >= TRAY_CAP && !cutTrayExchange(s)) return false;
   if (bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
   if (k === 3 && itemProduct(it) === 'vodka') { // Next 26: jäst mos, ingen olja
     if (auto) it.q *= TIERS[s.data.tier].q;
     setStage(it, 3);
   } else if (k === 3) {
-    const q = auto ? TIERS[s.data.tier].q * oilQ(s.data.oil || 0) : manualQ; // sliten olja: sämre chips i maskinen, mindre grönt fält för hand
+    const q = auto ? TIERS[s.data.tier].q * oilQ(s.data.oil || 0)
+      : it.trimmed ? Math.max(manualQ, fryQuality(s.t, fryIdealAt(s, it.r), fryZone(s) + 0.22) * toolQ(s)) : manualQ; // sliten olja: sämre chips i maskinen, mindre grönt fält för hand
     it.q *= q;
     s.data.oil = Math.min(1, (s.data.oil || 0) + CONSUME.oilWear * (sk('oilwhisperer') || 1));
     if (s.data.oil >= 0.8 && !s.oilWarned) { s.oilWarned = true; toast(`The oil in the fryer on line ${line.i + 1} is nearly spent. Change or filter it.`); }
@@ -1798,6 +1955,23 @@ export function loosePrice(rid) {
   return salePrice(CARTON.size * bagPrice(0.9, recipeMult(r)) * LOOSE_CARTON.pay * marketMult(rid) * rawSellMult(r) * (0.8 + 0.2 * (c ? c.q : 0.9)) * gradePrice(cartonPct(rid)));
 }
 
+// Två kanaler får varsin verklig potatis vid samma cykelstart. En utgång som
+// blockerar den bakre kanalen håller kvar potatisen med färdig tid (även vid sparning).
+function takeCutChannel(s) {
+  if (!s.inQ.length || s.inQ[0].armFlight) return null;
+  const it = s.inQ.shift(); it.inside = true; it.g.visible = false;
+  return it;
+}
+function finishCutChannels(s) {
+  const elapsed = s.t;
+  while (s.busy && works(s)) {
+    if (!finish(s)) break;
+    if (!s.more.length) break;
+    s.busy = s.more.shift();
+    s.t = elapsed;
+  }
+}
+
 export function updateLine(line, dt) {
   const S = line.st;
   ensureShelf(line);
@@ -1807,11 +1981,29 @@ export function updateLine(line, dt) {
   for (let k = 1; k < 6; k++) {
     const s = S[k];
     if (session.heldStation === s) continue;
+    if (k === 2 && knifeBoard(s) && s.busy && s.prog > 0 && s.prog < 1) {
+      s.slicePause = (s.slicePause || 0) + dt;
+      if (s.slicePause > (sk('steadystart') || 0.6)) { s.prog = 0; s.slicePause = 0; }
+    }
     if (k === 3 && s.fryLiftWait) {
       if (!s.fryWorkHeld) s.fryLiftWait = false;
       s.fryWorkHeld = false;
     }
-    if (s.busy && works(s)) {
+    if (k === 2 && isAuto(s)) {
+      if (s.outSwapTray) {
+        s.outSwapTray.visible=canSwapCutTray(s) && !hasBelt(line);
+        if (s.cutSwapClock > 0) {
+          s.cutSwapClock=Math.max(0,s.cutSwapClock-dt);
+          s.outSwapTray.position.y=BELT_Y-.34+.37*(s.cutSwapClock/.38);
+          layoutOut(s);
+        }
+      }
+      cutTrayExchange(s);
+      if (s.busy && works(s)) {
+        s.t += dt;
+        if (s.t >= ptime(s)) finishCutChannels(s);
+      }
+    } else if (s.busy && works(s)) {
       if (k === 4 && productOf(line.i) === 'chips' && !spiceOk(s) && !s.spiceWarned) { s.spiceWarned = true; toast(`The seasoning drum on line ${line.i + 1} is empty, so the chips come out unsalted. Refill it with E.`); }
       if (k === 4 && spiceOk(s)) s.spiceWarned = false;
       s.t += dt; if (s.t >= ptime(s)) finish(s);
@@ -1832,7 +2024,7 @@ export function updateLine(line, dt) {
     let moved = false;
     while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
       const it = s.pin.shift();
-      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
       moved = true;
     }
     if (moved) layoutBench(s);
@@ -1841,7 +2033,13 @@ export function updateLine(line, dt) {
   for (let k = 1; k < 6; k++) {
     const s = S[k];
     if (session.heldStation === s) continue;
-    if (!s.busy && !s.ready && s.inQ.length && !s.inQ[0].armFlight && (!isAuto(s) || !s.broken)) {
+    if (!s.busy && s.k === 2 && isAuto(s) && works(s)) {
+      s.busy = takeCutChannel(s);
+      if (s.busy) {
+        while (s.data.tier >= 3 && s.inQ.length && !s.inQ[0].armFlight && s.more.length + 1 < SLICER_MACHINE.channels) s.more.push(takeCutChannel(s));
+        s.t = 0; s.prog = 0; layoutIn(s);
+      }
+    } else if (!s.busy && !s.ready && s.inQ.length && !s.inQ[0].armFlight && (!isAuto(s) || !s.broken)) {
       const it = s.inQ.shift(); layoutIn(s);
       it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
       if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
@@ -1868,7 +2066,11 @@ export function updateLine(line, dt) {
       const s = S[it.stage + 1], en = s.x - entryOffset(s.k);
       if (it.x <= en + 0.001) {
         lim = Math.min(lim, en);
-        if (it.x >= en - 0.01 && !s.busy && (!isAuto(s) || !s.broken)) {
+        if (it.x >= en - 0.01 && s.k === 2 && isAuto(s)) {
+          if (works(s) && s.inQ.length < machineInCap(s)) {
+            it.inside = true; s.inQ.push(it); layoutIn(s); continue;
+          }
+        } else if (it.x >= en - 0.01 && !s.busy && (!isAuto(s) || !s.broken)) {
           it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
           if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
           continue;
@@ -1882,7 +2084,7 @@ export function updateLine(line, dt) {
     it.g.position.x = it.x;
     ahead = it.x;
   }
-  for (let i = items.length - 1; i >= 0; i--) if (items[i].done) items.splice(i, 1);
+  for (let i = items.length - 1; i >= 0; i--) if (items[i].done || items[i].inside) items.splice(i, 1);
 }
 
 
@@ -1914,7 +2116,7 @@ function liftBasket(s) {
 }
 
 // Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)
-export const lineBusy = (line) => line.items.some((it) => it.stage >= 2) || line.st.some((st) => st.k >= 2 && (onBench(st) || st.inQ.length || st.out.length || (st.pin && st.pin.length) || st.data.tank));
+export const lineBusy = (line) => line.items.some((it) => it.stage >= 2) || line.st.some((st) => st.k >= 2 && (onBench(st) || st.inQ.length || machineOutCount(st) || (st.pin && st.pin.length) || st.data.tank));
 // Kan stationen arbetas på för hand just nu?
 export function canWork(s) {
   if (s.k === 6) return !!payer(s.line); // Otto 2026-12-16: kassaapparaten, även när skåpbilen finns
@@ -1960,6 +2162,8 @@ export const toolBatch = (s) => (isTank(s) ? PRODUCTS.vodka.tank : (crankTool(s)
 export const toolSpeed = (s) => 1 - (toolOf(s) ? toolOf(s).w : 0) * (1 - CRANK.wornSpeed);
 export const toolQ = (s) => (toolOf(s) ? (toolDef(s).q || 1) * (1 - toolOf(s).w * (1 - CRANK.wornQ)) : 1);
 export const toolFixCost = (s) => price(Math.max(2, Math.round(toolDef(s).price * CRANK.fix)));
+const starterTime = (s) => starterToolActive(s) ? STARTER_TOOLS[s.d.id]?.time ?? 1 : 1;
+export const starterToolPending = (s) => G.orders.find((o) => o.kind === 'starterTool' && o.line === s.line.i && o.k === s.k);
 export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
 const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
 function wearTool(s, n) {
@@ -1970,14 +2174,16 @@ function wearTool(s, n) {
   if (was < 0.8 && t.w >= 0.8) toast(`The ${toolDef(s).n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts on the office computer (Factory).`);
 }
 // Taktmätaren: strecket pendlar fram och tillbaka (0–1). pass = vilken väg det är på, så att man bara får en träff per väg.
+export const rhythmZone = (s) => (leverSlicer(s) && sk('steadypull')) || Math.min(.95, CRANK.zone + (aimedPeeling(s) && crankTool(s) && sk('peelsteadycrank') ? PEEL.crankZone : 0));
+export const crankZone = rhythmZone;
 export function rhythmPos(s, now) {
   const ph = (now + s.k * 0.37) / CRANK.sweep, u = ph % 1;
   return { x: Math.floor(ph) % 2 ? 1 - u : u, pass: Math.floor(ph) };
 }
 // Träffsäkerhet för ett tryck: 1 mitt i, 0 i kanten. hit = inom det gröna fältet.
-export function rhythmHit(x) {
+export function rhythmHit(x, zone = CRANK.zone) {
   const d = Math.abs(x - 0.5);
-  return { acc: Math.max(0, 1 - d / 0.5), hit: d <= CRANK.zone / 2 };
+  return { acc: Math.max(0, 1 - d / 0.5), hit: d <= zone / 2 };
 }
 // Varans egen kvalitet i procent (0–100), det som visas när man håller den. Samma skala som processdelen i Next 19.
 export const itemPct = (it) => Math.round(100 * Math.max(0, Math.min(1, (it.q - QUALITY.procLo) / (QUALITY.procHi - QUALITY.procLo))));
@@ -1992,6 +2198,7 @@ function layoutSlicerOutputs(s) {
   [s.ready, ...s.rdy].forEach((it, i) => {
     const p = traySpot(s, 'out', i);
     if (it.sliceFall) { it.sliceFall.to = p; return; }
+    if (it.boardSweep) { it.boardSweep.to = p; return; }
     it.g.visible = true;
     it.g.rotation.set(0, stationYaw(s), 0);
     it.g.position.set(...p);
@@ -2054,28 +2261,74 @@ function layoutBench(s) {
 }
 // Ett tryck på E vid ett vevat verktyg. now = sekunder (lokal klocka).
 function crank(s, now) {
-  if (!crankTool(s) || !canWork(s)) return;
-  const { x, pass } = rhythmPos(s, now), { acc, hit } = rhythmHit(x);
-  if (s.rhy && s.rhy.pass === pass && s.rhy.hit) return; // en träff per väg, att hamra hjälper inte
+  if (!crankTool(s) || !canWork(s) || s.peelRescue) return;
+  if (s.k === 2 && s.prog >= 1) { finishBatch(s); return; } // full OUT: släpp färdigt utan nya poäng, träffar eller slitage
+  const slicer = leverSlicer(s), { x, pass } = rhythmPos(s, now), { acc, hit } = rhythmHit(x, rhythmZone(s));
+  if (s.rhy && s.rhy.pass === pass && (s.rhy.hit || s.rhy.recovered)) return;
+  if (slicer && now < (s.leverReady || 0)) return;
+  if (slicer) {
+    const quick = hit && sk('quickreset');
+    s.leverReady = now + (quick || 0.50);
+    s.leverDown = quick ? 0.11 : 0.22;
+    s.leverReturn = quick ? 23 : 12;
+    if (s.nextSliceBoost && !s.prog && !s.accN && !s.busy.sliceBoost) {
+      for (const it of [s.busy, ...s.more]) it.sliceBoost = s.nextSliceBoost;
+      s.nextSliceBoost = 0;
+    }
+    if (!hit && sk('recoverypull') && !s.busy.sliceRecovered) {
+      s.busy.sliceRecovered = true;
+      s.rhy = { pass, recovered: true };
+      s.cr = (s.cr || 0) + 1; s.crT = now;
+      toast('Recovery Pull: try again on the next swing');
+      save();
+      return;
+    }
+    if (sk('batchrhythm')) {
+      s.sliceBeat = hit && acc >= 0.72 ? (s.sliceBeat || 0) + 1 : 0;
+      if (s.sliceBeat >= 3) {
+        s.sliceBeat = 0;
+        s.nextSliceBoost = sk('batchrhythm');
+        toast('Batch Rhythm: the next batch gets a quality boost');
+      }
+    }
+  }
   s.lastCrank = now;
   const eff = hit ? 1 : CRANK.slow;
   s.rhy = { eff, hit, pass, early: x < 0.5 };
   s.acc = (s.acc || 0) + acc; s.accN = (s.accN || 0) + 1;
   s.cr = (s.cr || 0) + 1; s.crT = now; s.wt = 0.45;
   const n = 1 + s.more.length, T = toolDef(s);
-  const dur = (s.d.hold * stepTime(s.k, busyR(s)) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s));
+  const dur = (s.d.hold * stepTime(s.k, busyR(s)) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s) * gripSpeed(s));
   s.prog = Math.min(1, s.prog + (eff * CRANK.sweep) / dur);
-  if (s.prog >= 1) finishBatch(s);
+  if (s.prog >= 1) {
+    if (aimedPeeling(s)) { finishPeelerBatch(s); save(); }
+    else finishBatch(s);
+  }
+}
+function finishPeelerBatch(s) {
+  const count = 1 + s.more.length, mean = s.accN ? s.acc / s.accN : 1;
+  if (!s.full && sk('peelrescue') && count > 1 && mean < PEEL.rescueAccuracy && outCap(s) - outCount(s) >= count) {
+    // De färdiga går till OUT. Den sista stannar kvar i trumman för ett eget omtag.
+    const last = s.more.pop(), multiplier = toolQ(s) * (CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * .9);
+    finishBatch(s);
+    s.busy = last; s.prog = 1; s.peelRescue = true; s.peelRescueQuality = multiplier;
+    layoutBench(s); toast('Batch Rescue: the last potato needs a finishing turn.');
+    return;
+  }
+  finishBatch(s);
 }
 function finishBatch(s, held = false) {
   const mean = s.accN ? s.acc / s.accN : 0.5; // hur bra takten var över satsen
-  const all = [s.busy, ...s.more], qm = toolQ(s) * (held ? 1 : CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * mean), left = [];
+  const slicing = s.k === 2;
+  const all = [s.busy, ...s.more], qm = (slicing && s.sliceBatchQ) || toolQ(s) * (held ? 1 : CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * mean), left = [];
   s.more = []; s.acc = 0; s.accN = 0;
   for (const [i, it] of all.entries()) {
     if (left.length) { left.push(it); continue; }
-    s.busy = it; it.q *= qm;
-    if (!finish(s, undefined, i)) { it.q /= qm; left.push(it); }
+    const q0 = it.q;
+    s.busy = it; it.q *= qm * (it.sliceBoost || 1);
+    if (!finish(s, undefined, i)) { it.q = q0; left.push(it); }
     else if (aimedSlicing(s)) {
+      delete it.sliceBoost; delete it.sliceRecovered;
       it.sliceFall = { t: 0, delay:(all.length-1-i)*.13, pan:leverPan(s,i) };
       it.g.visible = false;
     } else if (aimedPeeling(s)) {
@@ -2086,6 +2339,7 @@ function finishBatch(s, held = false) {
       for (let k = j + 1; k < out.length; k++) startPeelerRoll(s, out[k], i + (k - j) * 0.5, peelerOutputSpot(s, k));
     }
   }
+  if (slicing) s.sliceBatchQ = left.length ? qm : 0;
   wearTool(s, all.length - left.length);
   if (left.length) { s.busy = left.shift(); s.more = left; s.prog = 1; if (!s.full) { s.full = true; toast('No room after the station, carry the finished ones away'); } }
   else s.full = false;
@@ -2119,7 +2373,7 @@ function inspect(s, dt) {
     startInspection(s, it);
   }
   s.wt = 0.12;
-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / INSPECT.hold); // Double basket: två i taget
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / (INSPECT.hold * starterTime(s))); // Double basket: två i taget
   if (s.prog < 1) return;
   const it = s.cur;
   s.cur = null; s.prog = 0; s.done++;
@@ -2137,6 +2391,97 @@ function inspect(s, dt) {
 }
 
 // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
+function resetPeeling(s) {
+  s.peelMask = 0; s.peelPatch = 0; s.peelPart = 0; s.peelGrip = 0; s.peelTurn = 0; s.peelFine = false;
+  s.peelAwait = false; s.peelSideReached = false; s.peelBreak = 0; s.peelRescue = false; s.peelRescueQuality = undefined;
+}
+function peelTechnique(s, step) {
+  if (!aimedPeeling(s) || !s.busy || outCount(s) >= outCap(s)) return;
+  if (crankTool(s)) {
+    if (step < 0) return;
+    if (s.peelRescue) {
+      const it = s.busy, multiplier = s.peelRescueQuality ?? 1;
+      it.q *= multiplier;
+      if (!finish(s)) { it.q /= multiplier; return; }
+      wearTool(s, 1);
+      const i = [s.ready, ...s.rdy].indexOf(it);
+      startPeelerRoll(s, it, 0, peelerOutputSpot(s, i));
+      resetPeeling(s); save();
+    } else if (sk('peelshortcycle') && s.rhy?.hit && s.prog >= PEEL.shortCycle && s.prog < 1) {
+      s.prog = 1; finishPeelerBatch(s); save();
+    }
+    return;
+  }
+  if (s.peelMask) {
+    if (step < 0) {
+      s.peelPatch = peelPatch(s.peelMask, s.peelPatch, 1);
+      s.peelTurn = (s.peelTurn || 0) + 1; s.peelPart = 0; s.peelFine = false;
+    } else if (sk('peelspot')) {
+      s.peelFine = !s.peelFine; s.peelPart = 0;
+    }
+  } else if (step < 0 && sk('peelquickturn')) {
+    s.peelTurn = (s.peelTurn || 0) + 1;
+    // Regrip låter samma drag fortsätta när man vänder mitt i arbetet.
+    if (!sk('peelregrip')) s.peelBreak = .14;
+    if (s.prog >= .25 && !s.peelSideReached) {
+      s.peelSideReached = true;
+      s.prog = Math.min(PEEL.bulk - .005, s.prog + .09);
+    }
+  } else if (step > 0 && sk('peelspiral')) {
+    s.peelGrip = ((s.peelGrip || 0) + 1) % (sk('peelreverse') ? 3 : 2);
+  }
+}
+export function peelingHint(s) {
+  if (!s.busy) return '';
+  if (crankTool(s)) {
+    if (s.peelRescue) return '<b>2</b> finish the last potato';
+    if (sk('peelshortcycle') && s.rhy?.hit && s.prog >= PEEL.shortCycle && s.prog < 1) return ' · <b>2</b> Short Cycle';
+    return '';
+  }
+  if (!s.peelMask) {
+    const turn = sk('peelquickturn') ? ' · <b>1</b> turn' : '';
+    const grip = sk('peelspiral') ? ' · <b>2</b> stroke: ' + PEEL_GRIPS[s.peelGrip || 0] : '';
+    return turn + grip;
+  }
+  const i = s.peelPatch || 0, n = [0,1,2].filter(j => s.peelMask & 1 << j).length;
+  const detail = i === 1 && sk('peeleyes') ? 'Eye Scoop' : i !== 1 && sk('peelbruise') && s.busy.shape % 2 === i / 2 ? 'Bruise Cut' : 'Spot Trim';
+  if (s.peelAwait) return 'Skin remains · release and <b>hold E</b> again to clean it';
+  return '<b>Hold E</b> clean ' + PEEL_PATCHES[i] + ' (' + n + ' left)' +
+    (n > 1 ? ' · <b>1</b> turn' : '') + (sk('peelspot') ? ' · <b>2</b> ' + detail + (s.peelFine ? ' on' : '') : '');
+}
+function workHandPeeler(s, dt) {
+  if (outCount(s) >= outCap(s)) {
+    if (!s.full) toast('The OUT tray is full. Take the finished potatoes with Q.');
+    s.full = true; return;
+  }
+  s.full = false;
+  const speed = workSpeed() * skillSpeed('peel');
+  const dur = s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s);
+  if (s.peelBreak > 0) { s.peelBreak -= dt; return; }
+  if (!s.peelMask) {
+    const direction = s.peelGrip || 0;
+    const rate = direction === 1 ? PEEL.spiralRate : direction === 2 && s.prog >= PEEL.bulk / 2 ? PEEL.reverseRate : 1;
+    s.prog = Math.min(PEEL.bulk, s.prog + dt * speed * rate / dur);
+    if (s.prog < PEEL.bulk) return;
+    s.peelMask = PEEL.allPatches; s.peelPatch = Math.abs(s.peelTurn || 0) % 3; s.peelPart = 0; s.peelAwait = true;
+    save(); return;
+  }
+  if (s.peelAwait) return;
+  const i = peelPatch(s.peelMask, s.peelPatch);
+  s.peelPatch = i;
+  const fine = s.peelFine && sk('peelspot');
+  const eye = fine && i === 1 && sk('peeleyes');
+  const bruise = fine && i !== 1 && sk('peelbruise') && s.busy.shape % 2 === i / 2;
+  const mod = eye ? PEEL.eyeTime : bruise ? PEEL.bruiseTime : fine ? PEEL.spotTime : i !== 1 && sk('peeltip') ? PEEL.tipTime : 1;
+  s.peelPart = (s.peelPart || 0) + dt * speed / (PEEL.cleanupSeconds * mod * starterTime(s));
+  if (s.peelPart < 1) return;
+  if (bruise && s.busy.w) s.busy.w = Math.round(s.busy.w * PEEL.bruiseYield);
+  s.peelMask &= ~(1 << i); // endast den valda skalbiten försvinner
+  s.prog = PEEL.bulk + .2 * (3 - [0,1,2].filter(j => s.peelMask & 1 << j).length) / 3;
+  s.peelPart = 0; s.peelPatch = peelPatch(s.peelMask, i);
+  if (!s.peelMask && finish(s)) resetPeeling(s);
+  save();
+}
 function work(s, dt) {
   if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
@@ -2162,17 +2507,42 @@ function work(s, dt) {
     s.held = true;
     return;
   }
-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s))));
+  if (aimedPeeling(s)) { s.wt = .12; workHandPeeler(s, dt); return; }
+  if (knifeBoard(s)) s.slicePause = 0;
+  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s)) * gripSpeed(s)) / (s.d.hold * stepTime(s.k, busyR(s)) * starterTime(s)));
   s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
   if (s.prog < 1) return;
   if (s.k === 0) { spawnPotato(s.line, false); s.done++; s.prog = 0; gainXp('wash', SKILL.xpHand); return; }
-  if (finish(s)) s.full = false;
+  const cut = s.busy;
+  const sweep = knifeBoard(s) && sk('boardsweep');
+  if (finish(s)) {
+    s.full = false;
+    if (sweep) {
+      cut.boardSweep = { t: 0, from: benchSpot(s), to: traySpot(s, 'out', outCount(s) - 1) };
+      cut.g.position.set(...cut.boardSweep.from);
+      if (!s.pin.length && outCount(s) < outCap(s)) {
+        const next = takeFor(s);
+        if (next) { stageAimedInput(s, next); loadAimedSlot(s, next); layoutBench(s); }
+      }
+    }
+  }
   else if (!s.full) { s.full = true; toast(hasBelt(s.line) ? 'No room after the station, carry the finished ones away' : 'The OUT side is full. Take the finished ones with Q, or buy a bigger OUT table.'); }
 }
 
 // Alla ändringar av spelstatus går hit. I multiplayer skickas samma handlingar till servern.
 // Under de nya startuppdragen får spelaren inte köpa något som förbrukar
 // potatisbudgeten eller pengarna man sparar till korgen.
+// Handverktyg låses upp genom fabrikens forskning, inte genom ett extra kontantköp i Skills.
+export function cuttingToolBlock(s) {
+  if(s.k!==2)return '';
+  const id=s.data.tool?'multi_blade_slicer':'lever_slicer';
+  return hasResearch(id)?'':`Research ${researchById(id).n} first.`;
+}
+export function machineResearchBlock(k,tier){
+  const id=tier===ROBOTICS_TIER?'robotic_handling':k===2?({2:'batch_hopper',3:'twin_cutters'})[tier]:null;
+  if(!id||hasResearch(id))return '';
+  return tier===ROBOTICS_TIER?'Requires Prototype Bench research.':`Research ${researchById(id).n} first.`;
+}
 export function machineSpaceBlock(k, tier) {
   if (!PLACE.folded || (PLACE.opening && k === 2 && tier === 1)) return '';
   return k === 2 && tier === 1 ? 'Extend the shed to fit a used slicer.' : 'Requires a Workshop.';
@@ -2195,11 +2565,11 @@ export function starterResupply(step) {
     && potTotal() === 0 && incomingPotatoes() === 0;
 }
 const STARTER_LOCKED_PURCHASES = new Set([
-  'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
+  'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
   'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
   'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
-  'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
+  'buySeeds', 'newsSub', 'upgradeOffice', 'buyFloor', 'addRule', 'addContract',
 ]);
 // ---------- fria transportband och robotarmar på byggrutnätet ----------
 export const freeBelts=()=>G.gridBelts||[];
@@ -2240,7 +2610,7 @@ const itemTile=it=>[tile(it.g.position.x),tile(it.g.position.z)];
 const sameTile=(a,b)=>a[0]===b[0]&&a[1]===b[1];
 const freeAt=p=>!loose.some(it=>sameTile(it.gridPendingDrop||itemTile(it),p));
 export function gridInputPoint(s,i=0){
-  if(isAuto(s)) return machineSlot(s.inX,s.z,i);
+  if(isAuto(s)) return machineInputSlot(s,i);
   return traySpot(s,'in',i);
 }
 // Paket öppnas vid kontoret, men får aldrig blockera platsen framför datorn.
@@ -2445,12 +2815,13 @@ export function tickFreeFactory(dt){
   }
   if(pickups.size||stationPickups.size)for(const l of lines)for(const s of l.st){
     if(session.heldStation===s||s.k>=6)continue;
-    const out=isAuto(s)?s.out:s.k===0?s.insp:[s.ready,...s.rdy].filter(Boolean);
+    const out=isAuto(s)?[...(s.cutReserve||[]), ...s.out]:s.k===0?s.insp:[s.ready,...s.rdy].filter(Boolean);
     let relayout=false;
     for(const it of out.slice())if(gridReady(it)&&[
       ...(stationPickups.get(`${l.i}:${s.k}`) || []), ...(pickups.get(tileKey(itemTile(it))) || [])
     ].some(a=>takeGridSource(a,it,gridDropFor(a.drop)))){
-      if(out===s.insp||out===s.out)out.splice(out.indexOf(it),1);
+      if (isAuto(s)) { const q = s.cutReserve?.includes(it) ? s.cutReserve : s.out; q.splice(q.indexOf(it), 1); }
+      else if(out===s.insp)out.splice(out.indexOf(it),1);
       else if(s.ready===it)s.ready=s.rdy.shift()||null;
       else s.rdy.splice(s.rdy.indexOf(it),1);
       relayout=true;
@@ -2484,7 +2855,14 @@ const poseItem = (it) => {
   const g = it.g;
   return { id: coopItemId(it), p: g.position.toArray(), q: g.quaternion.toArray(), s: g.scale.toArray(), visible: g.visible };
 };
-const stationPose = (s) => ({ items: stationItems(s).map(poseItem), wt: s.wt || 0 });
+const stationPose = (s) => ({
+  items: stationItems(s).map(poseItem), wt: s.wt || 0,
+  // Bara visuellt/läsbart på gästen. Spelreglerna körs av värden.
+  ...(aimedPeeling(s) ? { peel: [
+    s.peelMask || 0, s.peelPatch || 0, s.peelPart || 0, s.peelGrip || 0,
+    s.peelTurn || 0, !!s.peelFine, !!s.peelAwait, !!s.peelRescue, !!s.rhy?.hit, s.cr || 0, s.crT,
+  ] } : {}),
+});
 let coopStationPoses;
 const coopTargetP = new THREE.Vector3(), coopTargetQ = new THREE.Quaternion(), coopTargetS = new THREE.Vector3();
 export function applyCoopStationVisuals(dt = 0) {
@@ -2506,7 +2884,7 @@ export function applyCoopStationVisuals(dt = 0) {
   }
 }
 const COOP_SHARED = ['stock','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
-  'found','unlocked','varieties','field','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+  'found','unlocked','varieties','field','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
 export function coopSnapshot(guestCarry) {
   return {
     shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
@@ -2534,9 +2912,10 @@ function applyCoopSnapshot(b) {
   if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.p2) ||
       !b.players || !Array.isArray(b.data) || !Array.isArray(b.floor) || !b.shared) return;
   const line = lines[0];
-  const debt = G.shedDeed?.remaining;
-  for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = b.shared[k];
+  const debt = G.shedDeed?.remaining, floor = floorLevel(G.flooring);
+  for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+  if (floor !== G.flooring) updateMainFloor();
   G.players = b.players;
   line.payer = Array.isArray(b.payer) ? { ready:true, paid:false, bags:b.payer.map(c=>({c})) } : null;
   G.lines[0].plan = b.plan;
@@ -2544,7 +2923,7 @@ function applyCoopSnapshot(b) {
   b.data.forEach((v, k) => {
     const s = line.st[k]; if (!s || !v) return;
     if (v.tier !== s.data.tier) { s.data.tier = v.tier; setTier(s,v.tier); }
-    const rebuild = s.data.sin !== v.sin || s.data.sout !== v.sout || s.data.tool?.lv !== v.tool?.lv;
+    const rebuild = s.data.sin !== v.sin || s.data.sout !== v.sout || s.data.tool?.lv !== v.tool?.lv || s.data.starterTool !== v.starterTool;
     Object.assign(s.data, v); if (rebuild) buildSurf(s);
   });
   if (changed('carry', b.carry.p2)) {
@@ -2560,7 +2939,7 @@ function applyCoopSnapshot(b) {
     for (const it of line.shelfItems || []) clearCoopItem(it);
     line.shelfItems = null; ensureShelf(line);
   }
-  const stationContents = b.line.st.map(({ t, prog, frying, ...o }) => o);
+  const stationContents = b.line.st.map(({ t, prog, frying, peelMask, peelRescue, peelRescueQuality, ...o }) => o);
   if (changed('bench', [stationContents, b.line.crate, b.line.box])) {
     for (const s of line.st) {
       for (const key of BENCH_LISTS) for (const it of s[key]?.splice(0) || []) clearCoopItem(it);
@@ -2574,6 +2953,13 @@ function applyCoopSnapshot(b) {
   b.line.st.forEach((o, k) => {
     const s = line.st[k]; s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
+    const peel = b.stationPoses?.[k]?.peel;
+    if (aimedPeeling(s) && Array.isArray(peel)) {
+      [s.peelMask,s.peelPatch,s.peelPart,s.peelGrip,s.peelTurn,s.peelFine,s.peelAwait,s.peelRescue] = peel;
+      s.rhy = { hit: !!peel[8] };
+      if (s.cr !== peel[9]) s.crT = performance.now()/1000;
+      s.cr = peel[9] || 0;
+    }
   });
 }
 export function act(type, a = {}) {
@@ -2713,13 +3099,16 @@ export function act(type, a = {}) {
     }
     case 'coopEnter':
       if (session.coopRole) {
-        (G.players.p1 ||= {}).cls ||= 'worker';
-        (G.players.p2 ||= {}).cls ||= 'worker';
+        (G.players.p1 ||= {mainPointOffset:0}).cls ||= 'worker';
+        (G.players.p2 ||= {mainPointOffset:0}).cls ||= 'worker';
       }
       break;
     case 'coopSync': if (session.coopRole === 'guest') applyCoopSnapshot(a.snapshot); break;
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;
+    case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;
+    case 'peelTechnique': peelTechnique(s, a.step); break;
+    case 'sliceRefine': refineSlices(s, a.slicePart); break;
     case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna
       const side = a.side, lv = surfLv(s, side) + 1, S = SURFACES[side][lv];
       if (!S || surfPending(s, side)) return;
@@ -2729,9 +3118,21 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'surf', line: s.line.i, k: s.k, side, lv, eta: G.time + DELIVERY.equipment });
       toast(`Ordered: ${S.n.toLowerCase()} for ${s.d.name}`); save(); break;
     }
+    case 'buyStarterTool': {
+      const T = s?.data && STARTER_TOOLS[s.d.id];
+      if (!T || manualStationLevel(s) !== 1 || starterToolPending(s) || toolPending(s)) return;
+      const c = price(T.price);
+      if (G.money < c) return;
+      spend('equipment', c);
+      G.orders.push({ kind: 'starterTool', line: s.line.i, k: s.k, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered: ${T.n}`); save(); break;
+    }
     case 'buyTool': { // Next 21: handverktyg levereras som utrustning
+      if (!s?.data) return;
       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
-      if (!T || toolPending(s)) return;
+      if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
+      const block = peelingToolResearchBlock(s) || cuttingToolBlock(s);
+      if (block) return toast(block);
       const c = price(T.price);
       if (G.money < c) return;
       spend('equipment', c);
@@ -2750,7 +3151,8 @@ export function act(type, a = {}) {
       if (!s || !TIERS[a.t] || a.t < 1 || (s.k === 6 && productOf(s.line.i) === 'chips')) return;
       if (gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k)))
         return toast('Disconnect the grid arm before changing this machine.');
-      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t);
+      if (a.t === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1) return toast('Robotics requires the Industrial machine at this station.');
+      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t) || machineResearchBlock(s.k,a.t);
       if (block) return toast(block);
       const c = price(buyCost(s.k, a.t));
       if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
@@ -2854,7 +3256,7 @@ export function act(type, a = {}) {
       session.carry.length = 0; loose.length = 0; restored = false; // annars sparas de en gång till (bänkarna och bandet räknades in ovan)
       G.floor = []; G.benches = []; G.players[session.pid].carry = [];
       for (const l of lines) if (l) {
-        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + st.out.length + onBench(st), 0);
+        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + machineOutCount(st) + onBench(st), 0);
         G.benches.push({ i: l.i, st: [], crate: l.crate.concat(l.cust?.list.filter(c => !c.paid).flatMap(c => c.bags.map(b => b.c)) || []), box: boxOf(l) });
       }
       if (back) addPotatoes('russet', back, potatoQ('russet'));
@@ -2864,6 +3266,17 @@ export function act(type, a = {}) {
       session.moving = nx.name;
       setTimeout(() => location.reload(), 900);
       break;
+    }
+    case 'buyFloor': {
+      const current=floorLevel(G.flooring), lv=a.lv, floor=FLOORING[lv];
+      if (!floor || lv !== current + 1 || session.moving || session.coopRole === 'guest') return;
+      const cost=price(floor.price);
+      if (G.money < cost) return;
+      spend('building', cost);
+      G.flooring=lv;
+      updateMainFloor();
+      toast(`Installed: ${floor.n} · +${Math.round((floor.speed-1)*100)}% movement speed indoors.`);
+      save(); break;
     }
     case 'buyCarry': { // bärredskap: korg, trälåda
       const lv = a.lv, c = CARRY[lv];

@@ -216,6 +216,9 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .skview{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
 .skmain{position:relative;padding:10px;border:1px solid var(--crtd,#3f8a5f);background:radial-gradient(circle at 50% 20%,rgba(141,252,176,.07),transparent 70%),repeating-linear-gradient(0deg,transparent 0 23px,rgba(141,252,176,.04) 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,rgba(141,252,176,.04) 23px 24px),var(--crtbg,#04100a)}
 .skt{position:relative}
+.skmain.sliceSkills{min-width:0;overflow-x:auto}
+.sliceBranch{position:absolute;top:69px;text-align:center;color:var(--crt,#a2f5af);font-size:13px;font-weight:bold;text-shadow:0 0 6px var(--crtbg,#04100a);background:var(--crtbg,#04100a)}
+.sliceBranch small{display:block;color:var(--crtd,#7aa889);font-size:10px;font-weight:normal}
 .skghost{position:relative;width:56px;height:240px;overflow:hidden;opacity:.35;pointer-events:none}
 .skghost .skt{position:absolute;top:10px;transform:scale(.45);transform-origin:0 0}
 .skghost.l .skt{right:-110px;left:auto;transform-origin:100% 0}
@@ -486,3 +489,15 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #layoutHold .pb i{height:100%;display:block;background:var(--y)}
 #stationCarry,#factoryBuild{left:50%;bottom:82px;transform:translateX(-50%);max-width:calc(100vw - 24px);text-align:center;min-width:220px}
 #stationCarry b,#stationCarry span,#stationCarry small,#factoryBuild b,#factoryBuild span,#factoryBuild small{display:block}
+
+#levelToast{top:26vh;left:50%;transform:translateX(-50%);z-index:4;opacity:0;pointer-events:none;transition:opacity .22s;color:#fff4d6;background:#303e2b;border:1px solid #9fa377;border-radius:10px;box-shadow:0 6px 28px #21170d50;min-width:min(245px,80vw);max-width:90vw;padding:9px 18px;text-align:center}
+#levelToast>b{display:block;font:700 25px 'Barlow Condensed',sans-serif}
+#levelToast>span,#levelToast>small{display:block;font:600 15px Barlow,sans-serif}
+#levelToast>span{color:#f5dc8c;padding-top:3px}
+#levelToast>small{padding-top:2px;color:#edebd2}
+#levelToast>:empty{display:none}
+#panel.pc .playerProgress>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+#panel.pc .playerProgress .xpbar{margin:8px 0 4px}
+#panel.pc .playerProgress strong{color:inherit}
+@media(max-width:760px){#levelToast{top:17vh}}
+@media(prefers-reduced-motion:reduce){#levelToast{transition:none}}

@@ -1,3 +1,5 @@
+import { floorLevel } from './config.js';
+import { flooringTexture } from './flooring.js';
 import { mountPrototypeBench } from './prototype-bench.js';
 import { anchoredPosition, customPosition } from './station-layout.js';
 // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
@@ -187,6 +189,26 @@ export function updateShedDeedSign() {
   }
 }
 
+let mainFloor, originalFloor, loadedShedShell = false;
+const legacyFloorMeshes = [];
+const floorFinishes = new Map();
+// När ett golv installeras byts ytan, inte kolliderare, inredning eller lösa föremål.
+export function updateMainFloor() {
+  if (!mainFloor) return;
+  const lv = floorLevel(G.flooring);
+  if (lv && !floorFinishes.has(lv)) {
+    const map = flooringTexture(lv);
+    map.name = FLOOR_FINISH_NAMES[lv];
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(PLACE.w / 4, PLACE.d / 4);
+    floorFinishes.set(lv, M(0xffffff, { map, roughness: lv === 1 ? .72 : .49, metalness: .035 }));
+  }
+  mainFloor.material = lv ? floorFinishes.get(lv) : originalFloor;
+  mainFloor.visible = lv > 0 || !loadedShedShell;
+  for (const o of legacyFloorMeshes) o.visible = lv === 0;
+}
+const FLOOR_FINISH_NAMES = ['Original floor', 'Sealed tile finish', 'Industrial epoxy finish'];
+
 export function buildPremises() {
   const P = PLACE, left = ROOM_LEFT, right = ROOM_RIGHT, cx = (left + right) / 2, hd = P.d / 2, st = P.style;
   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
@@ -197,6 +219,7 @@ export function buildPremises() {
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.d), M(0xffffff, { map: ft, roughness: 0.95 }));
   fl.position.x = cx; fl.name = 'Workshop floor';
   fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
+  mainFloor = fl; originalFloor = fl.material; updateMainFloor();
 
   // väggar: stående bräder, plåt eller paneler
   const wt = st === 'wood' ? planks(512, 512, 3, 10, true) : st === 'metal' ? sheet(256, 256, '#5d7184', 16) : sheet(256, 256, '#c9ccc8', 4);
@@ -704,6 +727,7 @@ export function placeStation(s, tier = s.data.tier) {
   s.g.rotation.y = stationYaw(s);
   alignStationMounts(s, tier);
   s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
+  if (s.outSwapTray) s.outSwapTray.position.set(s.outX, s.outSwapTray.position.y, s.z - line.z);
   const shelves = line.shelves[k];
   shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
   if (PLACE.folded) shelves.visible = tier > 0 && k === 2;
@@ -746,6 +770,13 @@ function makeStation(line, k) {
     inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
   placeStation(s);
+  if (k === 2) {
+    // Tom reservbricka under OUT. Den lyfts till samma höjd som huvudbrickan under bytet.
+    const tray = new THREE.Group();
+    tray.position.set(s.outX, BELT_Y - .34, s.z - line.z);
+    createSteelTray(tray, { x: 0, z: 0, w: SHELF_W - .07, d: .72, name: 'Slicer reserve', side: 'out' }, .025);
+    tray.visible = false; line.g.add(tray); s.outSwapTray = tray;
+  }
   if (PLACE.style === 'wood' && k < 6) {
     const shade = new THREE.Mesh(shadePlane, benchShade);
     shade.rotation.x = -Math.PI / 2;
@@ -940,9 +971,14 @@ function useDeskModel(parts) {
 function useShedModels(shell, props, hw, hd, folded, left = -hw) {
   if (!folded) loadModel('shed').then((g) => {
     const root = prepare(g.scene);
-    root.traverse((o) => { if (o.isMesh && o.material.name === 'WindowGlass') o.castShadow = false; }); // dagsljuset går genom glaset
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.material.name === 'WindowGlass') o.castShadow = false; // dagsljus genom glaset
+      if (/^(Shed_)?Floor[0-9]+$/i.test(o.material.name) || /^Shed_Floor[0-9]+$/i.test(o.name)) legacyFloorMeshes.push(o);
+    });
     scene.add(root); shellObjs.push(root); applyClip([root]);
     for (const o of shell) o.visible = false;
+    loadedShedShell = true; updateMainFloor();
     const door = root.getObjectByName('Door');
     if (door) { door.rotation.y = DOOR.mesh ? DOOR.mesh.rotation.y : 0; DOOR.mesh = door; }
     // flytta det blå fönsterljuset till modellens fönster

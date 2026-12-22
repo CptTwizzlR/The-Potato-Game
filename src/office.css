@@ -300,3 +300,6 @@
   #panel.pc button:enabled:hover { filter:brightness(1.07); }
   #panel.pc button:enabled:active { transform:translateY(1px); }
 }
+
+#panel.pc .sliceBranch { color:var(--ink); background:#f4ead2; padding:2px 0; text-shadow:none; }
+#panel.pc .sliceBranch small { color:var(--muted); }

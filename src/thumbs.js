@@ -1,3 +1,6 @@
+import { flooringTexture } from './flooring.js';
+import { planks } from './world.js';
+import { PLACE } from './config.js';
 // Produktbilder till webbshoppen i Ordering (Otto 2026-12-13): små renderingar av spelets egna
 // 3D-modeller i färg mot transparent bakgrund.
 // Bilderna ritas en gång med en egen liten renderare och sparas som data-URL:er.
@@ -5,7 +8,9 @@ import * as THREE from 'three';
 import { M, mat, box, cyl } from './engine.js';
 import { loadModel, prepare, potatoMat, potatoMesh } from './models.js';
 import { partMesh } from './machines.js';
-import { PARTS, VARIETIES } from './config.js';
+import { buildPeelerMachine } from './peeler-machines.js';
+import { buildMachineFamily } from './machine-families.js';
+import { PARTS, VARIETIES, STATIONS, TIERS } from './config.js';
 import { potatoSack, wovenBasket } from './inventoryfx.js';
 
 const W = 256, H = 192;
@@ -142,6 +147,34 @@ function packer() {
   box(0.5, 0.02, 0.05, M(0x9c7a48), 0.75, 0.31, 0, g); c.castShadow = false;
   return g;
 }
+// Butikskorten för de första manuella uppgraderingarna visar rätt redskap.
+function starterTool(id) {
+  if (id === 'krydd') return shaker(0xe4dbba);
+  if (id === 'fry') return handTool(id);
+  const g = new THREE.Group(), grip = M(id === 'skiv' ? 0x944c2d : 0x44634d);
+  if (id === 'in') {
+    box(.48,.1,.4,grip,0,.05,0,g);
+    box(.55,.029,.44,mat.steel,0,.116,-.02,g);
+    box(.27,.055,.02,mat.dark,0,.07,.208,g);
+    box(.18,.028,.005,M(0x82c4a0),0,.072,.221,g);
+  } else if (id === 'skiv') {
+    box(.77,.047,.45,wood,0,.045,0,g);
+    box(.38,.022,.15,mat.steel,-.08,.085,0,g);
+    box(.225,.055,.072,grip,.22,.102,.03,g);
+    for (const x of [.16,.23,.30]) cyl(.01,.01,.003,mat.steel,x,.131,.03,g,10);
+  } else if (id === 'skal') {
+    box(.27,.07,.092,grip,.13,.06,0,g);
+    for (const z of [-.055,.055]) box(.16,.02,.025,mat.steel,-.07,.06,z,g);
+    box(.041,.02,.135,mat.steel,-.155,.06,0,g);
+    box(.025,.01,.09,mat.dark,-.16,.071,0,g);
+  } else if (id === 'pase') {
+    const cup = new THREE.Mesh(new THREE.SphereGeometry(.20,18,8,0,Math.PI*2,Math.PI*.5,Math.PI*.5),mat.steel);
+    cup.scale.set(1.11,.47,1.18); cup.position.set(-.12,.105,0); g.add(cup);
+    box(.30,.041,.067,grip,.19,.108,0,g);
+  }
+  g.rotation.y = -.25;
+  return g;
+}
 function handTool(id) {
   const g = new THREE.Group();
   if (id === 'in') { cyl(0.32, 0.26, 0.28, M(0x9aa3ad, { metalness: 0.6 }), 0, 0.14, 0, g, 20); cyl(0.29, 0.29, 0.02, M(0x6fa7c8), 0, 0.25, 0, g, 20); }
@@ -191,19 +224,19 @@ function building(size) {
 function newLine() { const g = beltLine(); const m = box(0.5, 0.6, 0.5, M(0x7b8a94, { metalness: 0.5 }), -0.6, 1.1, 0, g); m.scale.set(1, 1, 1); return g; }
 
 let R, S, C;
-function shot(key, obj, yaw = 0.6) {
+function shot(key, obj, yaw = 0.6, scale = 1) {
   if (!obj) return;
   obj.rotation.y += yaw;
   S.add(obj);
   const b = new THREE.Box3().setFromObject(obj), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
-  const r = Math.max(sz.x, sz.y * 1.3, sz.z) * 0.95 + 0.05;
+  const r = (Math.max(sz.x, sz.y * 1.3, sz.z) * 0.95 + 0.05)*scale;
   C.position.set(c.x + r * 0.15, c.y + r * 0.55, c.z + r * 1.25); C.lookAt(c);
   R.render(S, C);
   IMG[key] = R.domElement.toDataURL('image/png');
   S.remove(obj);
 }
 
-// Ritar alla bilder. Maskinerna och skåpbilen kommer från Blender-filerna.
+// Ritar alla produktbilder mot transparent bakgrund.
 export async function makeThumbs(onDone) {
   if (ready || busy) return; busy = true;
   try {
@@ -213,12 +246,18 @@ export async function makeThumbs(onDone) {
     S = new THREE.Scene(); C = new THREE.PerspectiveCamera(32, W / H, 0.05, 100);
     S.add(new THREE.HemisphereLight(0xffffff, 0x665040, 0.9));
     const sun = new THREE.DirectionalLight(0xfff1de, 1.05); sun.position.set(2, 4, 3); S.add(sun);
-    const glb = {};
-    await Promise.all(['washer', 'peeler', 'slicer', 'fryer', 'seasoner', 'bagger', 'van'].map((n) => loadModel(n).then((g) => { glb[n] = g; }).catch(() => {})));
-    const model = (n) => (glb[n] ? prepare(glb[n].scene.clone(true)) : null);
-    const MACH = { in: 'washer', skal: 'peeler', skiv: 'slicer', fry: 'fryer', krydd: 'seasoner', pase: 'bagger' };
-    for (const [id, n] of Object.entries(MACH)) shot('m:' + id, model(n) || box(0.8, 0.9, 0.7, mat.steel, 0, 0.45, 0), 0.5);
-    shot('truck', model('van') || box(1.8, 1, 0.9, mat.wall, 0, 0.5, 0), 0.9);
+    const peeler=await loadModel('peeler').catch(()=>null);
+    // Samma modeller i datorn som på produktionsgolvet.
+    for(const d of STATIONS)for(let t=1;t<TIERS.length;t++){
+      const preview=new THREE.Group(), info={d,line:{i:-1},sp:[],preview:true};
+      if(d.id==='skal'){
+        if(t===1&&peeler)preview.add(prepare(peeler.scene.clone(true)));
+        else buildPeelerMachine(preview,info,t===1?2:t);
+      }else buildMachineFamily(preview,info,t);
+      shot('m:'+d.id+':'+t,preview,.49,1.31);
+      if(t===1)IMG['m:'+d.id]=IMG['m:'+d.id+':1'];
+    }
+    IMG.truck=IMG['m:salj:1'];
     [6, 12, 20].forEach((n, i) => shot('pot:' + i, pile(n, 0.18 + i * 0.08)));
     shot('carry:1', basket()); shot('carry:2', (() => { const g = crate(); for (let i = 0; i < 5; i++) potato(g, i, -0.2 + i * 0.1, 0.3, 0); return g; })());
     [1, 2, 3].forEach((i) => shot('pack:' + i, backpack(i - 1)));
@@ -232,10 +271,20 @@ export async function makeThumbs(onDone) {
     for (const id of Object.keys(PARTS)) { const g = partMesh(id, M(0xb8bec4, { metalness: 0.7, roughness: 0.35 })); g.rotation.x = -0.4; shot('part:' + id, g, 0.3); }
     shot('surf', (() => { const g = new THREE.Group(); box(0.9, 0.04, 0.55, mat.steel, 0, 0.88, 0, g); for (const a of [-0.4, 0.4]) for (const b of [-0.22, 0.22]) box(0.04, 0.86, 0.04, mat.wood, a, 0.43, b, g); for (let i = 0; i < 6; i++) potato(g, i, -0.3 + (i % 3) * 0.3, 0.96, i < 3 ? -0.1 : 0.12, 0.9); return g; })());
     shot('belt', beltLine()); shot('packer', packer()); shot('line', newLine());
-    for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) shot('tool:' + id, handTool(id));
+    for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) {
+      shot('tool:' + id, handTool(id));
+      shot('starter:' + id, starterTool(id));
+    }
     shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', tractor('harvester'));
     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
     shot('news', paper());
+    for(let lv=0;lv<3;lv++){
+      const g=new THREE.Group(), map=lv?flooringTexture(lv):PLACE.style==='wood'?planks(256,256,1,7,false):null;
+      const tile=box(1.02,.16,.86,M(map?0xffffff:0x888d89,{roughness:.72}),0,.08,0,g);
+      const slab=box(1.02,.012,.86,M(map?0xffffff:0x888d89,{map,roughness:.69}),0,.168,0,g);
+      shot('floor:'+lv,g,.50);
+      map?.dispose(); tile.material.dispose();tile.geometry.dispose();slab.material.dispose();slab.geometry.dispose();
+    }
     [0, 1, 2].forEach((s) => shot('prem:' + s, building(s)));
   } catch (e) { console.warn('thumbs', e); }
   if (R) { R.dispose(); R.forceContextLoss(); R = null; }

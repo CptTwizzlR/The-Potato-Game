@@ -1,12 +1,14 @@
+import { floorLevel } from './config.js';
+import { legacyPointOffset } from './skill-progression.js';
 import { coopRole, coopRoom } from './coop-config.js';
 import { loadCoopWorld } from './coop-persistence.js';
 // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
 // G får bara ändras via act() i logic.js.
-import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
+import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
 import { initPotatoBins } from './potatobins.js';
 
 // crateMode: shop = den egna butiken, pack = påsarna sparas till kartonger.
-export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(() => ({ tier: 0, lvl: 0 })) });
+export const newLine = () => consumables({ belt: false, recipe: 'classic', packer: false, crateMode: 'shop', st: STATIONS.map(({id}) => id === 'krydd' ? { tier: 0, lvl: 0, sel: 0, tubs: [{f: 0, n: STARTER_SHAKER_CAPACITY}] } : { tier: 0, lvl: 0 }) });
 // Next 15: kryddbehållaren (hop) i kryddtrumman och oljans slitage (oil 0–1) i fritösen
 const consumables = (l) => {
   const k = l.st[4], f = l.st[3];
@@ -29,10 +31,11 @@ export const fresh = () => ({
   shedDeed: { total: SHED_DEED.total, remaining: SHED_DEED.total }, chipPotatoes: 0,
   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
   equip: { carry: 0 },
+  flooring: 0,
   recipes: ['classic'], custom: [], found: ['classic'], soldR: {}, checked: 0, varieties: [], // upptäckta recept och sålda påsar per recept (Otto 2026-12-14)
   cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
   offers: [], deals: [], rep: WHOLESALE.repStart, orderRepPeak: WHOLESALE.repStart, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
-  players: { p1: { cls: null } }, // spelare och deras klass (worker, manager, farmer)
+  players: { p1: { cls: null, mainPointOffset: 0 } }, // spelare och deras klass (worker, manager, farmer)
   ...supplyChain(), ...farm(), export: null,
   storage: [...START_STORAGE], // köpt förvaring i platsordning (Next 7d)
   spiceRacks: [...START_SPICE_RACKS], annex: false, // kryddhyllor i platsordning och förrådsrummet (Next 24)
@@ -107,6 +110,7 @@ function load() {
         s.varieties = ['yukon', 'sweet'].filter((v) => (s.tree || []).includes(v));
       }
       if (!s.research) splitTree(s); // före Next 29
+      for (const p of Object.values(s.players)) if (!Number.isSafeInteger(p.mainPointOffset)) p.mainPointOffset = legacyPointOffset(p, s.bonusPts);
       // Redan köpta tomtuppgraderingar behålls när Research-kraven införs.
       for (const [owned, id] of [[s.field?.land, FARM_SITE.landResearch], [s.field?.shelter, FARM_SITE.shedResearch]]) {
         if (owned && !s.research.done.includes(id)) s.research.done.push(id);
@@ -144,6 +148,11 @@ function load() {
 
 export const mountedCoopCheckpoint = coopRole === 'host' ? loadCoopWorld(coopRoom) : null;
 export const G = initPotatoBins(coopRole ? mountedCoopCheckpoint?.world || fresh() : load());
+G.flooring = floorLevel(G.flooring);
+// Migrera även värdens multiplayerfil; gästens tidigare intjänade poäng och köp ska inte försvinna.
+if (mountedCoopCheckpoint) for (const p of Object.values(G.players)) {
+  if (!Number.isSafeInteger(p.mainPointOffset)) p.mainPointOffset = legacyPointOffset(p, G.bonusPts);
+}
 for (const l of G.lines) {
   consumables(l);
   const k = l.st[4];

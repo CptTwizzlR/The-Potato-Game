@@ -1,0 +1,272 @@
+--- a/src/config.js
++++ b/src/config.js
+@@ -143,6 +143,14 @@
+ // Lokaler. Spelet börjar i träskjulet och byggs ut i steg (Next 5): skjul → verkstad → fabrikshall.
+ // Flytten sker via kontorsdatorn och maskinerna följer med. Mått i meter.
+ const evenX = (n, step, x0) => Array.from({ length: n }, (_, i) => x0 + i * step);
++// Företagets golvstandard följer med vid utbyggnad och flytt; farten gäller huvudlokalens golvyta.
++export const FLOORING = [
++  { n: 'Original Floor', d: 'The flooring that came with the building.', price: 0, speed: 1 },
++  { n: 'Sealed Tile', d: 'Warm, speckled tiles with a sealed, even finish.', price: 85, speed: 1.10 },
++  { n: 'Industrial Epoxy', d: 'A seamless, grippy green floor for fast movement.', price: 240, speed: 1.20 },
++];
++export const floorLevel = (lv) => Number.isInteger(lv) && lv >= 0 && lv < FLOORING.length ? lv : 0;
++
+ export const SHED_EXPANSION = {
+   from: 'starter', to: 'starter_extended', research: 'shedextension',
+   price: 150, researchSeconds: 15, usedSlicer: { x: 13.35, z: -2.35 },
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -13,11 +13,11 @@
+ import { scene, rnd, M } from './engine.js';
+ import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
+ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, MAX_LEVEL, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, SKILL_NODES, CARRY, TRAY_CAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
+-import { SHED_DEED, loanMoney } from './config.js';
++import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
+ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
+ import { progressAtXp } from './skill-progression.js';
+ import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, workshopResearch, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
+-import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
++import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { buildFarm, plots } from './farm.js';
+@@ -2513,7 +2513,7 @@
+   'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
+   'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
+   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
+-  'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
++  'buySeeds', 'newsSub', 'upgradeOffice', 'buyFloor', 'addRule', 'addContract',
+ ]);
+ // ---------- fria transportband och robotarmar på byggrutnätet ----------
+ export const freeBelts=()=>G.gridBelts||[];
+@@ -3083,6 +3083,17 @@
+       setTimeout(() => location.reload(), 900);
+       break;
+     }
++    case 'buyFloor': {
++      const current=floorLevel(G.flooring), lv=a.lv, floor=FLOORING[lv];
++      if (!floor || lv !== current + 1 || session.moving || session.coopRole === 'guest') return;
++      const cost=price(floor.price);
++      if (G.money < cost) return;
++      spend('building', cost);
++      G.flooring=lv;
++      updateMainFloor();
++      toast(`Installed: ${floor.n} · +${Math.round((floor.speed-1)*100)}% movement speed indoors.`);
++      save(); break;
++    }
+     case 'buyCarry': { // bärredskap: korg, trälåda
+       const lv = a.lv, c = CARRY[lv];
+       if (!c || lv <= G.equip.carry || G.orders.some((o) => o.kind === 'carry' && o.lv === lv) || G.money < price(c.price)) return; // nivåerna kan beställas var för sig
+--- a/src/state.js
++++ b/src/state.js
+@@ -1,3 +1,4 @@
++import { floorLevel } from './config.js';
+ // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
+ // G får bara ändras via act() i logic.js.
+ import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED, STARTER_SHAKER_CAPACITY } from './config.js';
+@@ -29,6 +30,7 @@
+   shedDeed: { total: SHED_DEED.total, remaining: SHED_DEED.total }, chipPotatoes: 0,
+   orders: [], // beställningar på väg: { kind: 'potatoes' | 'machine', ..., eta }
+   equip: { carry: 0 },
++  flooring: 0,
+   recipes: ['classic'], custom: [], found: ['classic'], soldR: {}, checked: 0, varieties: [], // upptäckta recept och sålda påsar per recept (Otto 2026-12-14)
+   cartons: {}, // kartonger i lagret per recept: { classic: { n, q } }
+   offers: [], deals: [], rep: WHOLESALE.repStart, orderRepPeak: WHOLESALE.repStart, nextOffer: 60, // grossisternas erbjudanden, accepterade ordrar och rykte // ägda recept och egna recept från testköket // bärredskap, index i CARRY
+@@ -145,6 +147,7 @@
+ }
+ 
+ export const G = initPotatoBins(load());
++G.flooring = floorLevel(G.flooring); // även äldre sparningar och co-op-checkpoints
+ for (const l of G.lines) {
+   consumables(l);
+   const k = l.st[4];
+--- a/src/world.js
++++ b/src/world.js
+@@ -1,3 +1,5 @@
++import { floorLevel } from './config.js';
++import { flooringTexture } from './flooring.js';
+ import { anchoredPosition, customPosition } from './station-layout.js';
+ // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
+ import * as THREE from 'three';
+@@ -185,6 +187,26 @@
+   }
+ }
+ 
++let mainFloor, originalFloor, loadedShedShell = false;
++const legacyFloorMeshes = [];
++const floorFinishes = new Map();
++// När ett golv installeras byts ytan, inte kolliderare, inredning eller lösa föremål.
++export function updateMainFloor() {
++  if (!mainFloor) return;
++  const lv = floorLevel(G.flooring);
++  if (lv && !floorFinishes.has(lv)) {
++    const map = flooringTexture(lv);
++    map.name = FLOOR_FINISH_NAMES[lv];
++    map.wrapS = map.wrapT = THREE.RepeatWrapping;
++    map.repeat.set(PLACE.w / 4, PLACE.d / 4);
++    floorFinishes.set(lv, M(0xffffff, { map, roughness: lv === 1 ? .72 : .49, metalness: .035 }));
++  }
++  mainFloor.material = lv ? floorFinishes.get(lv) : originalFloor;
++  mainFloor.visible = lv > 0 || !loadedShedShell;
++  for (const o of legacyFloorMeshes) o.visible = lv === 0;
++}
++const FLOOR_FINISH_NAMES = ['Original floor', 'Sealed tile finish', 'Industrial epoxy finish'];
++
+ export function buildPremises() {
+   const P = PLACE, left = ROOM_LEFT, right = ROOM_RIGHT, cx = (left + right) / 2, hd = P.d / 2, st = P.style;
+   const shellStart = new Set(scene.children); // allt som byggs fram till dörren är skalet (golv, väggar, tak, lampor)
+@@ -195,6 +217,7 @@
+   const fl = new THREE.Mesh(new THREE.PlaneGeometry(P.w, P.d), M(0xffffff, { map: ft, roughness: 0.95 }));
+   fl.position.x = cx; fl.name = 'Workshop floor';
+   fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; scene.add(fl);
++  mainFloor = fl; originalFloor = fl.material; updateMainFloor();
+ 
+   // väggar: stående bräder, plåt eller paneler
+   const wt = st === 'wood' ? planks(512, 512, 3, 10, true) : st === 'metal' ? sheet(256, 256, '#5d7184', 16) : sheet(256, 256, '#c9ccc8', 4);
+@@ -938,9 +961,14 @@
+ function useShedModels(shell, props, hw, hd, folded, left = -hw) {
+   if (!folded) loadModel('shed').then((g) => {
+     const root = prepare(g.scene);
+-    root.traverse((o) => { if (o.isMesh && o.material.name === 'WindowGlass') o.castShadow = false; }); // dagsljuset går genom glaset
++    root.traverse((o) => {
++      if (!o.isMesh) return;
++      if (o.material.name === 'WindowGlass') o.castShadow = false; // dagsljus genom glaset
++      if (/^(Shed_)?Floor[0-9]+$/i.test(o.material.name) || /^Shed_Floor[0-9]+$/i.test(o.name)) legacyFloorMeshes.push(o);
++    });
+     scene.add(root); shellObjs.push(root); applyClip([root]);
+     for (const o of shell) o.visible = false;
++    loadedShedShell = true; updateMainFloor();
+     const door = root.getObjectByName('Door');
+     if (door) { door.rotation.y = DOOR.mesh ? DOOR.mesh.rotation.y : 0; DOOR.mesh = door; }
+     // flytta det blå fönsterljuset till modellens fönster
+--- a/src/player.js
++++ b/src/player.js
+@@ -1,3 +1,4 @@
++import { FLOORING, floorLevel } from './config.js';
+ import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
+ import { prototypeTarget } from './prototype-bench.js';
+ import { stationPoint } from './station-space.js';
+@@ -361,7 +362,9 @@
+   }
+   let analog = false;
+   if (can && !mx && !mz && (pad.mx || pad.mz)) { mx = pad.mx; mz = pad.mz; analog = true; } // vänster spak
+-  const sp = keys.ShiftLeft || keys.ShiftRight || pad.run ? 7 : 4.2;
++  const indoors = P.x >= ROOM_LEFT && P.x <= ROOM_RIGHT && Math.abs(P.z) <= PLACE.d / 2;
++  const surface = indoors ? FLOORING[floorLevel(G.flooring)].speed : 1;
++  const sp = (keys.ShiftLeft || keys.ShiftRight || pad.run ? 7 : 4.2) * surface;
+   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+   const l = analog ? Math.max(1, Math.hypot(mx, mz)) : Math.hypot(mx, mz) || 1, moving = mx || mz; // spaken ger mjuk fart
+   const dx = (fx * mz + rx * mx) * sp * dt / l, dz = (fz * mz + rz * mx) * sp * dt / l;
+--- a/src/thumbs.js
++++ b/src/thumbs.js
+@@ -1,3 +1,6 @@
++import { flooringTexture } from './flooring.js';
++import { planks } from './world.js';
++import { PLACE } from './config.js';
+ // Produktbilder till webbshoppen i Ordering (Otto 2026-12-13): små renderingar av spelets egna
+ // 3D-modeller i färg mot transparent bakgrund.
+ // Bilderna ritas en gång med en egen liten renderare och sparas som data-URL:er.
+@@ -275,6 +278,13 @@
+     shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', tractor('harvester'));
+     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
+     shot('news', paper());
++    for(let lv=0;lv<3;lv++){
++      const g=new THREE.Group(), map=lv?flooringTexture(lv):PLACE.style==='wood'?planks(256,256,1,7,false):null;
++      const tile=box(1.02,.16,.86,M(map?0xffffff:0x888d89,{roughness:.72}),0,.08,0,g);
++      const slab=box(1.02,.012,.86,M(map?0xffffff:0x888d89,{map,roughness:.69}),0,.168,0,g);
++      shot('floor:'+lv,g,.50);
++      map?.dispose(); tile.material.dispose();tile.geometry.dispose();slab.material.dispose();slab.geometry.dispose();
++    }
+     [0, 1, 2].forEach((s) => shot('prem:' + s, building(s)));
+   } catch (e) { console.warn('thumbs', e); }
+   if (R) { R.dispose(); R.forceContextLoss(); R = null; }
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,3 +1,4 @@
++import { FLOORING, floorLevel } from './config.js';
+ import { peelingHint } from './logic.js';
+ import { aimedGridPort } from './factory-grid-editor.js';
+ import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock } from './logic.js';
+@@ -212,7 +213,7 @@
+   const ns = EVENTS.sub[G.news.sub + 1], nc = EVENTS.sub[G.news.sub];
+   big.push(card('news', ns ? ns.n : nc.n, ns ? `${ns.d}${ns.wage ? ` Costs ${money(ns.wage)} a day.` : ''}` : nc.d,
+     ns ? `<button data-a="newssub" ${G.money < price(ns.price) ? 'disabled' : ''}>🛒 ${money(price(ns.price))}</button>` : owned(), 'News', ns ? `Now: ${nc.n}` : '', ns ? '' : 'own'));
+-  h += '<h3>Factory and office</h3>' + shop(big);
++  h += floorShop() + '<h3>Factory and office</h3>' + shop(big);
+   h += '<h3>Farm</h3>' + farmBuy();
+   return h + premisesBox() + '</div>';
+ }
+@@ -238,6 +239,19 @@
+       `<button data-a="buyGridBeltPack" data-v="${n}" ${block || G.money < c ? 'disabled' : ''}>Order ${n} tiles · ${money(c)}</button>`);
+   }));
+ }
++function floorShop() {
++  const current=floorLevel(G.flooring);
++  return '<h3>Flooring</h3><p class="dim">Move faster inside the main building. The finish carries over when you extend or move. Outdoor areas and machine speeds stay the same.</p>'
++    + shop(FLOORING.map((f,lv)=>{
++      const cost=price(f.price);
++      const note=lv?`+${Math.round((f.speed-1)*100)}% movement speed indoors`:'Normal movement speed';
++      const action=lv===current?'<span class="ok">✓ Installed</span>'
++        : lv<current?'<small class="dim">Replaced</small>'
++        : lv!==current+1?`<small class="dim">Install ${FLOORING[lv-1].n} first</small>`
++        : `<button data-a="floor" data-v="${lv}" ${G.money<cost?'disabled':''}>Install · ${money(cost)}</button>`;
++      return card('floor:'+lv,f.n,f.d,action,'',note,lv===current?'own':'');
++    }));
++}
+ function equipTable(starter = false) {
+   // Varje nivå har ett eget kort: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
+   const one = (kind, list, cur, i, label) => {
+@@ -956,7 +970,7 @@
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, ['factory','order'].includes(pcTab) ? [G.retiredBeltCargo?.length,freeBelts().map(b=>b.id),gridArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pcTab, G.flooring, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, ['factory','order'].includes(pcTab) ? [G.retiredBeltCargo?.length,freeBelts().map(b=>b.id),gridArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1141,6 +1155,7 @@
+     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
+     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
+     if (a === 'office') act('upgradeOffice');
++    if (a === 'floor') act('buyFloor', { lv: v });
+     if (a === 'newssub') act('newsSub');
+     if (a === 'stor') act('buyStorage', { id: b.dataset.t });
+     if (a === 'srack') act('buySpiceRack', { id: b.dataset.t });
+--- /dev/null
++++ b/src/flooring.js
+@@ -0,0 +1,33 @@
++// Samma materialprov används i lokalen och i kontorets butik.
++import { ctex } from './engine.js';
++
++export function flooringTexture(level) {
++  const size=512;
++  return ctex(size,size,(c,w,h)=>{
++    const epoxy=level===2;
++    // En sammanhängande matta av epoxi, eller varma terrazzo-plattor med tunna fogar.
++    c.fillStyle=epoxy?'#53695d':'#b39676';c.fillRect(0,0,w,h);
++    const tones=epoxy?['#647c6c','#435b53','#809485']:['#967b60','#c7aa8d','#d5ba95','#806d5d'];
++    let seed=63871;
++    const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
++    if(!epoxy){
++      const step=w/4, t=['#b99b78','#ae9273','#b39676','#bca182','#aa9073'];
++      for(let y=0;y<4;y++)for(let x=0;x<4;x++){
++        c.fillStyle=t[(x*3+y*2)%t.length];c.fillRect(x*step,y*step,step,step);
++      }
++    }
++    for(let i=0;i<2300;i++){
++      const x=next()*w,y=next()*h,r=next()*(epoxy?1.7:3.2)+.32;
++      c.globalAlpha=epoxy?.17:.38;
++      c.fillStyle=tones[i%tones.length];
++      c.fillRect(x,y,r,r*(.35+next()));
++    }
++    c.globalAlpha=1;
++    if(!epoxy){
++      for(let i=0;i<4;i++){
++        c.fillStyle='#8c7561';c.fillRect(w*i/4,0,1.35,h);c.fillRect(0,h*i/4,w,1.35);
++        c.fillStyle='rgba(236,209,171,.32)';c.fillRect(w*i/4+1.4,0,1,h);c.fillRect(0,h*i/4+1.4,w,1);
++      }
++    }
++  });
++}

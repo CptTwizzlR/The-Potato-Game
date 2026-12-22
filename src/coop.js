@@ -13,16 +13,16 @@ import { keys } from './input.js';
 import { lines } from './world.js';
 import { storeTargets } from './storage.js';
 import { collide } from './collision.js';
-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem } from './logic.js';
+import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling } from './logic.js';
 import { toast, openPanel } from './ui.js';
 
-const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode']);
+const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
 const guestHeld = new Set(['work']);
-const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode']);
-const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyTool','fixTool',
+const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone']);
+const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
 const parts = new Set(['in', 'out', 'queue', 'work', 'cutter', 'spiceDial', 'drain', 'rack', 'cooker', 'shaker', 'load', 'lid', 'stock', 'carton', 'storeReturn', 'overflow']);
@@ -191,7 +191,7 @@ function canReach(p, s) {
 function toWire(type, a) {
   if(type==='unlockNode')return {type,id:a.id};
   return { type, ref: stationRef(a.s, a.line), part: partOf(a.slicePart ?? session.sliceAim),
-    look: a.look ? coopItemId(a.look) : null, d: a.d === -1 ? -1 : 1 };
+    look: a.look ? coopItemId(a.look) : null, d: (a.step ?? a.d) === -1 ? -1 : 1 };
 }
 function asGuest(p, f) {
   const previous = { pid: session.pid, carry: session.carry, pose: pose() };
@@ -234,8 +234,13 @@ function guestAction(a, p, dt, now) {
     asGuest(p, () => act('q', { s, slicePart: partOf(a.part), look }));
   } else if (type === 'work' && s && !s.store && !s.pack && !s.bagShelf && (!aimedBench(s) || aimedWork(partOf(a.part)))) {
     if (hostClaim !== s) asGuest(p, () => act('work', { s, dt }));
+  } else if ((type === 'peelWorkStart' || type === 'peelTechnique') &&
+      aimedPeeling(s) && a.part === 'work' && hostClaim !== s) {
+    asGuest(p, () => act(type, { s, step: a.d === -1 ? -1 : 1 }));
   } else if (type === 'crank' && s?.d && hostClaim !== s) {
     asGuest(p, () => act('crank', { s, now: now / 1000 }));
+  } else if (type === 'sliceRefine' && s?.k === 2 && a.part === 'out' && hostClaim !== s) {
+    asGuest(p, () => act('sliceRefine', { s, slicePart: 'out' }));
   } else if (type === 'step' && s?.k === 4) {
     asGuest(p, () => act('step', { s, d: a.d === -1 ? -1 : 1 }));
   } else if (type === 'packStep' && s?.pack) {
@@ -393,14 +398,25 @@ function button(label, fn) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
   b.addEventListener('click', fn); return b;
 }
+function navigateCoop(href) {
+  const target = new URL(href), current = new URL(location.href);
+  if (target.origin === current.origin && target.pathname === current.pathname && target.search === current.search) {
+    history.replaceState(null, '', target.href); location.reload();
+  } else location.assign(target.href);
+}
 export function initCoop(start){
   const saved=lastCoopFactory(), initialMode=new URL(location.href).searchParams.has('multiplayer') ? 'multiplayer' : 'singleplayer';
   lobbyMenu=initCoopMenu({
     role:coopRole, available:coopAvailable, savedFactory:!!saved, initialMode,
     onCreate:()=>location.assign(coopHostLink(randomHex(24))),
     onContinue:saved ? ()=>location.assign(coopHostLink(saved)) : null,
-    onJoin:({room,host})=>location.assign(coopLink(room,host)),
-    onSolo:()=>location.assign(soloLink()),
+    onJoin:({room,host})=>{
+      const target = new URL(coopLink(room,host));
+      // Ett ändrat fragment laddar inte om spelet. Gå genom en egen gäst-URL också.
+      target.searchParams.set('coop','guest');
+      navigateCoop(target.href);
+    },
+    onSolo:()=>navigateCoop(soloLink()),
   });
   if(!coopRole)return;
   begin=start;
@@ -428,7 +444,7 @@ export function initCoop(start){
     if(closing)return;
     closing=true;clearControls();checkpoint();
     await Promise.race([send('leave',{to:peer,n:++seq}),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
-    location.assign(soloLink());
+    navigateCoop(soloLink());
   }));
   document.body.append(gui);
   announce(coopAvailable?'Connecting to the co-op room…':'Multiplayer is not configured in this build.');

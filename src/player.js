@@ -1,3 +1,4 @@
+import { FLOORING, floorLevel } from './config.js';
 import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
 import { prototypeTarget } from './prototype-bench.js';
 import { stationPoint } from './station-space.js';
@@ -361,7 +362,9 @@ export function updatePlayer(dt) {
   }
   let analog = false;
   if (can && !mx && !mz && (pad.mx || pad.mz)) { mx = pad.mx; mz = pad.mz; analog = true; } // vänster spak
-  const sp = keys.ShiftLeft || keys.ShiftRight || pad.run ? 7 : 4.2;
+  const indoors = P.x >= ROOM_LEFT && P.x <= ROOM_RIGHT && Math.abs(P.z) <= PLACE.d / 2;
+  const surface = indoors ? FLOORING[floorLevel(G.flooring)].speed : 1;
+  const sp = (keys.ShiftLeft || keys.ShiftRight || pad.run ? 7 : 4.2) * surface;
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
   const l = analog ? Math.max(1, Math.hypot(mx, mz)) : Math.hypot(mx, mz) || 1, moving = mx || mz; // spaken ger mjuk fart
   const dx = (fx * mz + rx * mx) * sp * dt / l, dz = (fz * mz + rz * mx) * sp * dt / l;

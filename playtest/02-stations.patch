@@ -1,0 +1,818 @@
+diff --git a/index.html b/index.html
+index 2cb5187..e21f428 100644
+--- a/index.html
++++ b/index.html
+@@ -39,8 +39,10 @@
+ <div id="goal" class="box"><small id="gLong" style="display:block;font-weight:700;margin-bottom:6px"></small><small>Next step</small><h3 id="gTitle" style="font-size:22px">–</h3><div id="gTxt" class="dim"></div></div></div>
+ <div id="prompt" class="hud"></div>
+ <div id="cross" class="hud"></div>
+-<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
+-<div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span></div>
++<div id="stationCarry" class="hud box" hidden><b></b><span></span><small></small></div>
++<div id="layoutHold" class="hud box" hidden>Picking up station…<div class="pb"><i></i></div></div>
++<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · hold <b>↓</b> to pick up a hand station · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
++<div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · hold <b>Z</b> to pick up a hand station · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span></div>
+ <div id="cap" class="hud"><h2 id="capH"></h2><p id="capP"></p><p class="dim">Press T to go back</p></div>
+ <div id="toast" class="hud"></div>
+ <div id="levelToast" class="hud" role="status" aria-live="polite"><b></b><span></span><small></small></div>
+diff --git a/src/benchfx.js b/src/benchfx.js
+index 46bd081..59df07a 100644
+--- a/src/benchfx.js
++++ b/src/benchfx.js
+@@ -409,14 +409,14 @@ function fry(s, T, dt, precise) {
+     const it = its[i];
+     if (it) {
+       it.g.visible = true; it.g.rotation.set(0, 0, 0);
+-      it.g.position.set(s.x + (precise ? FRY_SHIFT + x * FRY_SCALE_X : x), b.y + 0.005, s.z + FRY.z);
++      it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT + x * FRY_SCALE_X : x,b.y+.005,FRY.z));
+     }
+   });
+   const down = !!s.frying, it = multi ? null : s.busy || (precise ? null : s.ready);
+   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
+   T.g.position.y = T.y;
+   if (it) {
+-    it.g.position.set(s.x + (precise ? FRY_SHIFT : FRY.x), T.y + 0.005, s.z + FRY.z);
++    it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT : FRY.x,T.y+.005,FRY.z));
+   }
+   T.temp += ((down ? 1 : 0) - T.temp) * ease(dt, 1.5);
+   T.needle.rotation.z = 0.9 - T.temp * 1.8; // termometern sjunker när kall mat läggs i, stiger igen
+@@ -479,7 +479,7 @@ function animateHandTool(s, H, dt) {
+     items.forEach((it, i) => {
+       const a = i * 2.1 + spin, bob = s.busy && since < 0.3 ? Math.abs(Math.sin(H.ang * 2 + i)) * 0.025 : 0;
+       const r = drumR(id), lift = id === 'krydd' ? i * 0.03 : 0;
+-      it.g.position.set(s.x + DRUM.x + Math.cos(a) * r, DRUM.floor + lift + bob, s.z + DRUM.z + Math.sin(a) * r);
++      it.g.position.set(...stationPoint(s,DRUM.x+Math.cos(a)*r,DRUM.floor+lift+bob,DRUM.z+Math.sin(a)*r));
+       it.g.rotation.y = a;
+     });
+     if (s.busy && s.cr !== H.last) { // ett nytt varv: skal eller krydda yr
+diff --git a/src/fryerfx.js b/src/fryerfx.js
+index 10540f4..fbc167f 100644
+--- a/src/fryerfx.js
++++ b/src/fryerfx.js
+@@ -1,5 +1,5 @@
+ import { MathUtils } from 'three';
+-import { trayLayout, traySpot, stationArea } from './station-space.js';
++import { trayLayout, traySpot, stationArea, stationPoint } from './station-space.js';
+ // Handfritösens korgar och dräneringsbricka. Här finns bara mått, modeller och animation.
+ import { G } from './state.js';
+ import { TOOLS } from './config.js';
+@@ -12,16 +12,16 @@ export const preciseFryer = (s) => !!s && s.k === 3 && s.d.id === 'fry' &&
+ const fryerCount = (s) => s.data.tool ? s.data.tool.lv ? TOOLS.fry.up[0].batch : TOOLS.fry.batch : 1;
+ export const fryBasketX = (i, n) => (i - (n - 1) / 2) * FRY_BASKET_GAP;
+ 
+-export const fryWorkArea = (s) => ({
++export const fryWorkArea = (s) => stationArea(s,'work',{
+   // Samma siktplan oavsett korgens höjd; sikte på både upplyft korg och oljebad fungerar.
+-  part: 'work', xyz: [s.x + FRY_SHIFT, 1.34, s.z + FRY_WELL.z],
++  x:FRY_SHIFT, y:1.34, z:FRY_WELL.z,
+   w: 0.70, d: 0.89,
+ });
+ export const fryDrainArea = s => stationArea(s,'out',trayLayout(s,'out'));
+ export const fryDrainSlot = (s,i) => traySpot(s,'out',i);
+ export function fryBasketSpot(s, i) {
+   const x = FRY_SHIFT + fryBasketX(i, fryerCount(s)) * FRY_SCALE_X;
+-  return [s.x + x, FRY_WELL.up + 0.005, s.z + FRY_WELL.z];
++  return stationPoint(s,x,FRY_WELL.up + .005,FRY_WELL.z);
+ }
+ 
+ export function startFryDrain(s, it, index, to) {
+diff --git a/src/gamepad.js b/src/gamepad.js
+index e1d1d89..d0241fd 100644
+--- a/src/gamepad.js
++++ b/src/gamepad.js
+@@ -12,7 +12,7 @@ import { PAD } from './config.js';
+ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
+ // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
+ // ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L2 plockar upp och lägger ned (som Q).
+-const GAME_KEYS = { r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
++const GAME_KEYS = { down:'PadLayout', l1:'PadRotateBench', triangle:'KeyF', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+ 
+ export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
+ const prev = [];
+@@ -174,6 +174,7 @@ export function pollGamepad(dt) {
+   const gp = getPad();
+   pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
+   if (!gp) {
++    if (prev[B.down]) { key('keyup','PadLayout'); prev[B.down]=false; }
+     if (prev[B.l2]) { key('keyup', 'PadPick'); prev[B.l2] = false; }
+     return;
+   }
+@@ -187,11 +188,12 @@ export function pollGamepad(dt) {
+ 
+   if (menuOpen()) {
+     // släpp hållen arbets- eller plockknapp om en meny öppnas mitt i
+-    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick')) key('keyup', code);
++    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick' || code === 'PadLayout')) key('keyup', code);
+     menuButtons(down, gp, dt);
+   } else {
+     setFocus(null);
+-    for (const [n, code] of Object.entries(GAME_KEYS)) {
++    for (const [n, normalCode] of Object.entries(GAME_KEYS)) {
++      const code=session.heldStation && n==='triangle' ? 'PadOriginalBench' : normalCode;
+       if (down[n]) key('keydown', code);
+       if (up[n]) key('keyup', code);
+     }
+diff --git a/src/input.js b/src/input.js
+index 2088f69..cd8a4bb 100644
+--- a/src/input.js
++++ b/src/input.js
+@@ -6,6 +6,8 @@ import { P, orbit, jump } from './player.js';
+ import { act, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
+ import { productOf } from './products.js';
+ import { knownParts } from './recipes.js';
++import { beginStationCarry, stationCarryKey } from './station-move-view.js';
++import { stationMoveBlock } from './station-layout.js';
+ import { clamp } from './engine.js';
+ 
+ export const keys = {};
+@@ -20,12 +22,42 @@ export function setMode(m) {
+   $('camName').textContent = m === 'fp' ? 'first person' : 'third person';
+ }
+ 
++const LAYOUT_HOLD_SECONDS = 0.8;
++const layoutKeys = new Set(['KeyZ','PadLayout']);
++let layoutHold = null;
++
++export function updateLayoutHold(dt) {
++  if (layoutHold) {
++    const {code,s} = layoutHold;
++    if (!keys[code] || !session.started || session.panel || session.mode==='tour'
++      || session.target!==s || stationMoveBlock(s) || document.hidden) layoutHold=null;
++    else if ((layoutHold.t+=dt) >= LAYOUT_HOLD_SECONDS) {
++      layoutHold=null;
++      beginStationCarry(s);
++    }
++  }
++  const meter=$('layoutHold');
++  meter.hidden=!layoutHold;
++  if (layoutHold) meter.querySelector('i').style.width=`${layoutHold.t/LAYOUT_HOLD_SECONDS*100}%`;
++}
++
+ export function initInput() {
+   addEventListener('keydown', (e) => {
+     if (e.target && e.target.tagName === 'INPUT') return; // skriver man i ett textfält ska tangenterna inte styra spelet
+     if (!session.started) return;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
++    if (session.heldStation) {
++      if (!e.repeat) stationCarryKey(e.code);
++      if (e.code==='Escape') e.preventDefault();
++      return; // gå och titta som vanligt, men plocka inte varor eller öppna andra menyer
++    }
++    if (layoutKeys.has(e.code)) {
++      if (!e.repeat && !layoutHold && !session.panel && session.mode!=='tour'
++        && session.target?.d && !stationMoveBlock(session.target))
++        layoutHold={code:e.code,s:session.target,t:0};
++      return;
++    }
+     if (e.repeat) return;
+     if (e.code === 'KeyV' && session.mode !== 'tour') setMode(session.mode === 'fp' ? 'tp' : 'fp');
+     if (e.code === 'KeyT') {
+@@ -87,9 +119,11 @@ export function initInput() {
+   });
+   addEventListener('keyup', (e) => {
+     keys[e.code] = false;
++    if (layoutHold?.code === e.code) layoutHold=null;
+     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
+   });
+   addEventListener('blur', () => {
++    layoutHold=null;
+     for (const k in keys) keys[k] = false;
+     session.inventoryTransfer = null;
+   });
+@@ -98,7 +132,9 @@ export function initInput() {
+   let drag = false, lx = 0, ly = 0;
+   cv.addEventListener('click', () => { if (session.started && !session.panel && session.mode !== 'tour') lockPointer(); });
+   document.addEventListener('pointerlockchange', () => {
++    const wasLocked=session.locked;
+     session.locked = document.pointerLockElement === cv;
++    if(wasLocked && !session.locked && session.heldStation) stationCarryKey('Escape');
+     $('lockHint').textContent = session.locked ? 'Esc releases the mouse' : 'click the view to use the mouse';
+   });
+   cv.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; });
+diff --git a/src/logic.js b/src/logic.js
+index 6a10cee..4f711d0 100644
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -1,3 +1,4 @@
++import { customPosition, currentPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
+ import { mountPrototypeBench, prototypeTarget } from './prototype-bench.js';
+ import { ROBOTICS_TIER, PROTOTYPE_BENCH, TOOL_RESEARCH, SLICER_RESEARCH, SLICER_MACHINE, ADMIN_PLAYTEST, PLAYTEST_RESEARCH_SECONDS } from './config.js';
+ import { trayLayout, traySpot, stationPoint, stationArea, stationYaw } from './station-space.js';
+@@ -13,7 +14,7 @@ import { progressAtXp } from './skill-progression.js';
+ import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
+ import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
+ import { setTier } from './machines.js';
+-import { clearFraction, COL } from './collision.js';
++import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { buildFarm, plots } from './farm.js';
+ import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
+ import { buildStorage, storeTargets } from './storage.js';
+@@ -693,7 +694,7 @@ beforeSave.push(() => {
+   if (!restored) return;
+   if (PLACE.layoutVersion) G.shedLayoutVersion = PLACE.layoutVersion;
+   const p = G.players[session.pid] || (G.players[session.pid] = { cls: null });
+-  if (session.started) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
++  if (session.started && !session.heldStation) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
+   p.carry = session.carry.map(itemRec);
+   G.floor = loose.map((it) => ({ ...itemRec(it), x: +it.g.position.x.toFixed(3), z: +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
+   G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
+@@ -1925,6 +1926,7 @@ export function updateLine(line, dt) {
+   if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
+   for (let k = 1; k < 6; k++) {
+     const s = S[k];
++    if (session.heldStation===s) continue;
+     if (k === 2 && knifeBoard(s) && s.busy && s.prog > 0 && s.prog < 1) {
+       s.slicePause = (s.slicePause || 0) + dt;
+       if (s.slicePause > (sk('steadystart') || 0.6)) { s.prog = 0; s.slicePause = 0; }
+@@ -1963,6 +1965,7 @@ export function updateLine(line, dt) {
+   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
+   for (let k = 1; k < 6; k++) {
+     const s = S[k];
++    if (session.heldStation===s) continue;
+     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
+     let moved = false;
+     while (s.pin.length && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+@@ -1975,6 +1978,7 @@ export function updateLine(line, dt) {
+   // stationer tar nästa vara från hyllan före sig
+   for (let k = 1; k < 6; k++) {
+     const s = S[k];
++    if (session.heldStation===s) continue;
+     if (!s.busy && s.k === 2 && isAuto(s) && works(s)) {
+       s.busy = takeCutChannel(s);
+       if (s.busy) {
+@@ -2340,7 +2344,7 @@ function work(s, dt) {
+   }
+   if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan
+   P.stamp = P.stamp || 0.25;
+-  const bx = s.x, bz = s.z + 1.05;
++  const [bx, , bz] = stationPoint(s,0,0,1.05);
+   if (s.k === 3) {
+     if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
+     s.held = true;
+@@ -2410,6 +2414,8 @@ const STARTER_LOCKED_PURCHASES = new Set([
+   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
+   'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
+ ]);
++export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset);
++const hasManualLayout = (line) => line.st.some(customPosition);
+ export function act(type, a = {}) {
+   const s = a.s;
+   if (!ADMIN_PLAYTEST && STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
+@@ -2437,6 +2443,25 @@ export function act(type, a = {}) {
+         : 'Main goal complete: the bank loan is paid in full! You can keep running your factory.');
+       save(); break;
+     }
++    case 'moveStation': {
++      if (!s || lines[s.line.i]?.st[s.k] !== s || session.moving) return false;
++      const p = a.reset ? defaultStationPosition(s) : a.position;
++      const problem = stationMoveCheck(s,p,!!a.reset);
++      if (problem) { toast(problem); return false; }
++      settlePeelerRolls(s); settleSeasonSlides(s); settleFryingVisuals(s);
++      for (const it of [s.ready,...s.rdy].filter(Boolean)) { delete it.sliceFall; delete it.boardSweep; }
++      for (const {it} of s.toss) scene.remove(it.g);
++      s.toss.length = 0;
++      if (a.reset) delete s.data.position; else s.data.position = savePosition(p);
++      placeStation(s); fitStationCol(s);
++      if (s.cur) {
++        s.cur.g.position.set(...stationPoint(s,CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z));
++        s.cur.g.rotation.y = stationYaw(s);
++      }
++      layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s); layoutBench(s);
++      save(); toast(a.reset ? `${s.d.name} returned to its original spot.` : `${s.d.name} moved.`);
++      return true;
++    }
+     case 'work': work(s, a.dt); break;
+     case 'crank': crank(s, a.now); break;
+     case 'sliceRefine': refineSlices(s, a.slicePart); break;
+@@ -2470,7 +2495,7 @@ export function act(type, a = {}) {
+     }
+     case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
+       if (!s || !TIERS[a.t] || a.t < 1 || (s.k === 6 && productOf(s.line.i) === 'chips')) return;
+-      const block = machineSpaceBlock(s.k, a.t) || machineResearchBlock(s.k,a.t);
++      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t) || machineResearchBlock(s.k,a.t);
+       if (block) return toast(block);
+       if (a.t === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1) return toast('Install the Industrial machine at this station first.');
+       const c = price(buyCost(s.k, a.t));
+@@ -2578,6 +2603,7 @@ export function act(type, a = {}) {
+         G.benches.push({ i: l.i, st: [], crate: l.crate.concat(l.cust?.list.filter(c => !c.paid).flatMap(c => c.bags.map(b => b.c)) || []), box: boxOf(l) });
+       }
+       if (back) addPotatoes('russet', back, potatoQ('russet'));
++      for (const l of G.lines) for (const st of l.st) delete st.position;
+       G.premises = PLACE.next;
+       save();
+       session.moving = nx.name;
+@@ -2635,6 +2661,7 @@ export function act(type, a = {}) {
+     case 'buyBelt': { // transportband för en linje, levereras och monteras som en maskin
+       if (PLACE.folded) return toast('Requires a Workshop.');
+       const li = a.line, cost = price(BELT_COST);
++      if (lines[li] && hasManualLayout(lines[li])) return toast(layoutOrderBlock());
+       if (G.lines[li].belt || G.orders.some((o) => o.kind === 'belt' && o.line === li) || G.money < cost) return;
+       spend('equipment', cost);
+       G.orders.push({ kind: 'belt', line: li, eta: G.time + DELIVERY.machine });
+@@ -2754,6 +2781,7 @@ export function act(type, a = {}) {
+       toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
+     }
+     case 'line': {
++      if (lines.some(hasManualLayout)) return toast(layoutOrderBlock());
+       const i = G.lines.length;
+       if (i >= LINE_Z.length || G.money < price(LINE_COST[i])) return;
+       spend('building', price(LINE_COST[i])); G.lines.push(newLine()); buildLine(i);
+diff --git a/src/main.js b/src/main.js
+index 1beb62a..e0cd0f4 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,3 +1,5 @@
++import { updateStationCarry } from './station-move-view.js';
++import { stationPoint } from './station-space.js';
+ import { mountPrototypeBench } from './prototype-bench.js';
+ // Startpunkt: bygger världen, kopplar in input och kör spelloopen.
+ import './style.css';
+@@ -23,7 +25,7 @@ import { updateFryBoard } from './fryboard.js';
+ import { productOf } from './products.js';
+ import { lineRecipe, potStock } from './recipes.js';
+ import { renderView, updatePlayer, updateCamera, P } from './player.js';
+-import { initInput, lockPointer, setMode } from './input.js';
++import { initInput, lockPointer, setMode, updateLayoutHold } from './input.js';
+ import { pollGamepad } from './gamepad.js';
+ import { updateWeather } from './weather.js';
+ import * as THREE from 'three';
+@@ -59,6 +61,7 @@ function tick(now) {
+   for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
+   showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
+   for (const l of lines) if (l) for (const s of l.st) {
++    if (session.heldStation===s) continue;
+     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;
+     for (const p of s.sp) p[0].rotation[p[1]] += p[2] * r * dt;
+     if (s.mixer) s.mixer.update(r * dt); // Blender-modellens Run-klipp går i maskinens takt
+@@ -98,7 +101,7 @@ function tick(now) {
+       if (!l) continue;
+       const f = l.st[3], sk = l.st[1], kr = l.st[4];
+       if (works(f)) emit(f.x + rnd(-1.5, 1.5), 2, f.z + rnd(-0.8, 0.8), pm.steam, 1, { s: 0.2, v: 0.2, vy: 1.2, life: 2.2, size: 0.25, grow: 3 });
+-      if (f.frying) emit(f.x, 1.4, f.z + 1.05, pm.steam, 1, { s: 0.15, v: 0.15, vy: 1, life: 1.4, size: 0.12, grow: 2 });
++      if (f.frying) emit(...stationPoint(f,0,1.4,1.05), pm.steam, 1, { s: 0.15, v: 0.15, vy: 1, life: 1.4, size: 0.12, grow: 2 });
+       if (sk.busy && works(sk)) emit(sk.x + 1.4, 2, sk.z, pm.peel, 2, { s: 0.3, v: 1.2, vy: 1.5, g: 9, life: 0.9, size: 0.07 });
+       if (kr.busy && works(kr)) emit(kr.x + rnd(-1, 1), 3.6, kr.z + rnd(-0.6, 0.6), pm.dust[kr.busy.r ? kr.busy.r.flavor : 0], 2, { s: 0.4, v: 0.4, vy: -0.6, life: 1, size: 0.05 });
+       for (const s of l.st) if (s.broken && Math.random() < 0.3) emit(s.x + rnd(-1, 1), 3, s.z, pm.steam, 1, { s: 0.3, v: 0.3, vy: 0.8, life: 1.5, size: 0.2, grow: 2 });
+@@ -108,7 +111,9 @@ function tick(now) {
+   updateParticles(dt);
+   pollGamepad(dt);
+   updatePlayer(dt);
++  updateLayoutHold(dt);
+   updateCamera(dt);
++  if (session.started) updateStationCarry();
+   if (session.started) updateHUD(dt);
+   if (saveT > 5) { saveT = 0; if (session.started) save(); }
+   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
+diff --git a/src/player.js b/src/player.js
+index bbc8801..026b194 100644
+--- a/src/player.js
++++ b/src/player.js
+@@ -392,7 +392,7 @@ export function updatePlayer(dt) {
+     const grip = c.length ? [0.42, 0.16, 0.055][lv] : 0;
+     armL.rotation.z = grip; armR.rotation.z = -grip;
+     if (c.length) armL.rotation.x = armR.rotation.x = [0.98, 0.90, 0.87][lv];
+-  } else if (c.length) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
++  } else if (c.length || session.heldStation) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
+   holders.forEach((h, i) => { h.visible = i === lv && c.length > 0; });
+   packs.forEach((m, i) => { m.visible = i === (G.equip.pack || 0); });
+   const fx2 = -Math.sin(P.yaw), fz2 = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
+@@ -405,6 +405,11 @@ export function updatePlayer(dt) {
+     it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
+   });
+ 
++  if (session.heldStation) {
++    Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
++    lookRing.visible=putRing.visible=sliceOutline.visible=false;
++    return;
++  }
+   // närmaste station eller kontoret
+   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
+   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
+diff --git a/src/seasonfx.js b/src/seasonfx.js
+index 025bdf3..2e51ba1 100644
+--- a/src/seasonfx.js
++++ b/src/seasonfx.js
+@@ -1,4 +1,4 @@
+-import { trayLayout, traySpot, stationArea } from './station-space.js';
++import { trayLayout, traySpot, stationArea, stationPoint } from './station-space.js';
+ // Manuell kryddning: samma positioner för utrustning, varor och sikte.
+ import * as THREE from 'three';
+ import { G } from './state.js';
+@@ -22,10 +22,8 @@ const spec = (s) => bowls[s.data.tool ? (s.data.tool.lv ? 2 : 1) : 0];
+ export const seasonCompartments = (s) => s.data.tool?.lv ? 3 : 1;
+ export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : CONSUME.shaker;
+ export const isSeasonRefill = (part) => part === 'spiceFill';
+-const world = (s, x, y, z) => [s.x + x, y, s.z + z];
+-export const seasonWorkArea = (s) => ({
+-  part: 'work', xyz: world(s, BOWL.x, BOWL.top, BOWL.z), w: spec(s).r * 1.8, d: spec(s).r * 1.7,
+-});
++const world = stationPoint;
++export const seasonWorkArea = s => stationArea(s,'work',{x:BOWL.x,y:BOWL.top,z:BOWL.z,w:spec(s).r*1.8,d:spec(s).r*1.7});
+ export const seasonControls = (s) => {
+   const carousel = seasonCompartments(s) === 3;
+   const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + (carousel ? .29 : .235), REST.z),
+@@ -140,7 +138,7 @@ export function animateSeasonWorkspace(s, modern, dt) {
+     if(w.dust>.07) {
+       w.dust=0;
+       const lip=new THREE.Vector3(0,H.h+.05,.04).applyEuler(H.g.rotation).add(H.g.position);
+-      emit(s.x+lip.x,lip.y,s.z+lip.z,pm.dust[tub.f],7,{s:.035,v:.18,vy:-.72,life:.29,size:.012});
++      emit(...world(s,lip.x,lip.y,lip.z),pm.dust[tub.f],7,{s:.035,v:.18,vy:-.72,life:.29,size:.012});
+     }
+   }
+   if(s.busy) [s.busy,...s.more].forEach((it,i)=>{
+@@ -162,7 +160,7 @@ export function animateShakerRefill(s, pour, f, dt) {
+   w.pourDust+=dt;
+   if(tilt>.8&&w.pourDust>.05) {
+     w.pourDust=0;
+-    emit(s.x+REST.x,REST.y+h+.09,s.z+REST.z,pm.dust[f],3,{s:.02,v:.04,vy:-.55,life:.38,size:.021});
++    emit(...world(s,REST.x,REST.y+h+.09,REST.z),pm.dust[f],3,{s:.02,v:.04,vy:-.55,life:.38,size:.021});
+   }
+ }
+ 
+diff --git a/src/station-layout.js b/src/station-layout.js
+new file mode 100644
+index 0000000..a167ffc
+--- /dev/null
++++ b/src/station-layout.js
+@@ -0,0 +1,82 @@
++// Planritning för handstationer. Ankaret i sparfilen är bänkens mitt på golvet.
++import { PLACE, ROOM_LEFT, ROOM_RIGHT, SHED_EXPANSION, STATION_X } from './config.js';
++import { G } from './state.js';
++import { COL } from './collision.js';
++import { benchLayout, stationBounds } from './station-space.js';
++
++export const roomBounds = [ROOM_LEFT, ROOM_RIGHT, -PLACE.d/2, PLACE.d/2];
++const roomId = () => G.premises === SHED_EXPANSION.to ? SHED_EXPANSION.from : G.premises;
++export const customPosition = s => {
++  const p = s.data.position;
++  return !s.data.tier && !G.lines[s.line.i].belt && p?.room === roomId()
++    && Number.isFinite(p.x) && Number.isFinite(p.z) && [0,1,2,3].includes(p.facing) ? p : null;
++};
++export function anchoredPosition(s, p) {
++  const {x,z,facing} = p;
++  return {x:x-[0,1.09,0,-1.09][facing], z:z-[1.09,0,-1.09,0][facing], facing, turn:!!(facing%2)};
++}
++export const savePosition = ({x,z,facing}) => ({ x, z, facing, room:roomId() });
++export const currentPosition = s => ({ x:s.x+[0,1.09,0,-1.09][s.facing], z:s.z+[1.09,0,-1.09,0][s.facing], facing:s.facing });
++export const layoutOrderBlock = () => 'Return the moved stations to their original spots first.';
++export function stationMoveBlock(s) {
++  if (!s || s.k < 0 || s.k >= 6) return 'This fixture has a fixed position.';
++  if (s.data.tier) return 'Only hand stations can be moved.';
++  if (G.lines[s.line.i].belt || G.orders.some(o=>o.line===s.line.i && o.kind==='belt')) return 'This line uses a fixed conveyor.';
++  if (G.orders.some(o=>o.kind==='machine' && o.line===s.line.i)) return 'A machine is on its way.';
++  if (s.frying || s.held || s.svc > 0) return 'Finish the current operation before moving this station.';
++  return '';
++}
++const overlap = (a,b,gap=0) => a[0]<b[1]+gap && a[1]>b[0]-gap && a[2]<b[3]+gap && a[3]>b[2]-gap;
++const inside = (a,b,gap=0) => a[0]>=b[0]+gap && a[1]<=b[1]-gap && a[2]>=b[2]+gap && a[3]<=b[3]-gap;
++function benchRects(s, p, large=false) {
++  const rig = {...s,...anchoredPosition(s,p),data:large ? {...s.data,sin:3,sout:3} : s.data};
++  const b = benchLayout(rig);
++  const a = [stationBounds(rig,b.x,b.z,b.w,b.d)];
++  if (!s.k) a.push(stationBounds(rig,-1.34,1.21,.4,.4));
++  return a;
++}
++const access = (s,p) => stationBounds({...s,...anchoredPosition(s,p)},0,2.13,1.06,1.16);
++export const layoutFootprints = (s,p) => benchRects(s,p);
++export function defaultStationPosition(s) {
++  const k = s.k, facing = PLACE.stationTurn?.[k] ? 1 : 0;
++  const z = (k>=3 && k<=5 ? PLACE.rearBenchZ : null) ?? PLACE.stationZ?.[k] ?? s.line.z;
++  return currentPosition({x:STATION_X[k],z,facing});
++}
++function keepClear() {
++  const [left,right,z0,z1]=roomBounds, f=left+7;
++  const rects = [[f-1.02,f+1.02,z1-1.32,z1]];
++  if (PLACE.shopDivider) {
++    const d=PLACE.shopDivider;
++    rects.push([d.left,d.right,d.z,z1],[d.staffFrom,d.staffTo,d.z-0.95,d.z+0.12]);
++  }
++  if (PLACE.annexDoor != null) {
++    const edge=PLACE.annexWall==='west'?left:right, w=(PLACE.annexDoorW||2.45)/2;
++    rects.push([Math.max(left,edge-1.0),Math.min(right,edge+1.0),PLACE.annexDoor-w,PLACE.annexDoor+w]);
++  }
++  if (PLACE.opening) rects.push([PLACE.opening.x-.65,PLACE.opening.x+.65,-1.05,1.05]);
++  if (PLACE.prototypeBenchPos) {
++    const [x,z]=PLACE.prototypeBenchPos;
++    rects.push([x-1.06,x+1.06,z-.69,z+1.08]);
++  }
++  return rects;
++}
++export function layoutObstacles(s) {
++  return COL.filter(b=>b!==s.col && b!==s.binCol && overlap(b,roomBounds)).concat(keepClear());
++}
++export function validateStationMove(s,p,all,player,floor,reset=false) {
++  const blocked=stationMoveBlock(s);
++  if (blocked) return blocked;
++  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z) || ![0,1,2,3].includes(p.facing)) return 'Choose a spot on the floor plan.';
++  const physical=benchRects(s,p), reserve=reset?physical:benchRects(s,p,true), approach=access(s,p);
++  if (![...reserve,approach].every(r=>inside(r,roomBounds,0.045))) return 'Keep the bench and working space inside the room.';
++  if (layoutObstacles(s).some(b=>[...reserve,approach].some(r=>overlap(r,b,.075)))) return 'Leave space around walls, doors and other fixtures.';
++  if (all.some(o=>o!==s && o.k<6 && !o.data.tier
++    && reserve.some(r=>overlap(r,access(o,currentPosition(o)),.07)
++      || (!reset && benchRects(o,defaultStationPosition(o),true).some(b=>overlap(r,b,.08))))))
++    return 'Keep other stations accessible and leave room for their original spots.';
++  for (const [x,z] of [[player.x,player.z],...floor.map(it=>[it.g.position.x,it.g.position.z])]) {
++    const r=x===player.x&&z===player.z ? .46 : .16;
++    if (physical.some(b=>overlap(b,[x-r,x+r,z-r,z+r]))) return 'Clear the player and loose items from that spot first.';
++  }
++  return '';
++}
+diff --git a/src/station-move-view.js b/src/station-move-view.js
+new file mode 100644
+index 0000000..600c087
+--- /dev/null
++++ b/src/station-move-view.js
+@@ -0,0 +1,118 @@
++// Bordet bärs i den vanliga spelvyn. Den gröna/röda modellen är en lokal
++// förhandsvisning; först när spelaren ställer ned det ändras spelstatus.
++import * as THREE from 'three';
++import { scene, clamp } from './engine.js';
++import { session } from './state.js';
++import { P } from './player.js';
++import { pad } from './gamepad.js';
++import { COL, clearFraction, fitStationCol, collide } from './collision.js';
++import { act, stationMoveCheck } from './logic.js';
++import { anchoredPosition, customPosition, currentPosition, defaultStationPosition, stationMoveBlock, roomBounds } from './station-layout.js';
++import { stationYaw } from './station-space.js';
++
++let held = null;
++const previewMat=new THREE.MeshBasicMaterial({color:0x7fdb9a,transparent:true,opacity:.50,depthWrite:false,side:THREE.FrontSide});
++const cell = .25; // samma världsrutnät som placeringssnäppet, även efter vridning
++const [left,right,back,front]=roomBounds;
++const cursor = new THREE.Vector2();
++const gridMat = new THREE.ShaderMaterial({
++  transparent:true, depthWrite:false, extensions:{derivatives:true},
++  uniforms:{ cursor:{value:cursor}, cell:{value:cell} },
++  vertexShader:`
++    varying vec2 floorXZ;
++    void main(){
++      vec4 world=modelMatrix*vec4(position,1.0); floorXZ=world.xz;
++      gl_Position=projectionMatrix*viewMatrix*world;
++    }`,
++  fragmentShader:`
++    varying vec2 floorXZ;
++    uniform vec2 cursor;
++    uniform float cell;
++    float lines(vec2 p,float width){
++      vec2 edge=abs(fract(p+0.5)-0.5)/max(fwidth(p),vec2(.0001));
++      return 1.0-smoothstep(0.0,width,min(edge.x,edge.y));
++    }
++    void main(){
++      float major=lines(floorXZ,1.15);
++      float minor=lines(floorXZ/cell,.84);
++      float fade=1.0-smoothstep(2.6,4.0,length(floorXZ-cursor));
++      gl_FragColor=vec4(.91,.97,.86,fade*max(major*.62,minor*.32));
++    }`,
++});
++const grid = new THREE.Mesh(new THREE.PlaneGeometry(right-left,front-back),gridMat);
++grid.rotation.x=-Math.PI/2;
++grid.position.set((left+right)/2,.022,(back+front)/2);
++grid.visible=false; grid.raycast=()=>{}; scene.add(grid);
++const kitIds=['inQ','out','more','rdy','insp','back','pin'];
++const itemObjects = s => new Set([...kitIds.flatMap(k=>s[k]||[]),s.busy,s.ready,s.cur,...s.toss.map(x=>x.it)].filter(Boolean).map(it=>it.g));
++const startPoint = () => ({x:P.x,z:P.z});
++const removeColliders = s => {
++  for (const c of [s.col,s.binCol]) {
++    const i=COL.indexOf(c);
++    if(i>=0) COL.splice(i,1);
++  }
++};
++export function beginStationCarry(s) {
++  if (held || session.panel || stationMoveBlock(s)) return;
++  // Klona bänk och verktyg, inte taklamporna. Delad geometri rör inte originalet.
++  const ghost=s.mp.clone(true);
++  ghost.traverse(o=>{
++    if(o.isMesh){o.material=previewMat;o.castShadow=false;o.receiveShadow=false;o.raycast=()=>{};}
++  });
++  const visibility=new Map([...itemObjects(s)].map(o=>[o,o.visible]));
++  for(const [o] of visibility) o.visible=false;
++  scene.add(ghost); s.g.visible=false; removeColliders(s);
++  session.heldStation=s;
++  if (s.k===4) act('stopShakerRefill',{s});
++  held={s,ghost,visibility,facing:currentPosition(s).facing,start:startPoint(),snapHome:false,problem:''};
++  updateStationCarry();
++}
++function finish(placed) {
++  const {s,ghost,visibility,start}=held;
++  scene.remove(ghost); s.g.visible=true;
++  if (!placed) {
++    for(const [o,wasVisible] of visibility) o.visible=wasVisible;
++    fitStationCol(s);
++    // Står spelaren precis där bordet kom tillbaka, välj närmaste fria sida.
++    collide(P,.46);
++    if (s.col && P.x>s.col[0]&&P.x<s.col[1]&&P.z>s.col[2]&&P.z<s.col[3]) Object.assign(P,start);
++  }
++  held=null; session.heldStation=null;grid.visible=false;
++  document.getElementById('stationCarry').hidden=true;
++}
++export function updateStationCarry() {
++  if (!held) return;
++  const {s,facing,snapHome,ghost}=held;
++  // Håll golvprojektionen framför spelaren även när blicken är horisontell.
++  const reach=clamp((1.68+P.jy)/Math.max(.35,Math.tan(-P.pitch)),1.9,4.0);
++  const snap=v=>Math.round(v/cell)*cell;
++  const p=snapHome ? defaultStationPosition(s) : {x:snap(P.x-Math.sin(P.yaw)*reach),z:snap(P.z-Math.cos(P.yaw)*reach),facing};
++  const dist=Math.hypot(p.x-P.x,p.z-P.z);
++  const clipped=clearFraction(P.x,P.z,p.x-P.x,p.z-P.z,.025,.75);
++  const problem=dist>4.6?'Walk closer to the original spot.':clipped<.995?'Move around the obstacle.':stationMoveCheck(s,p,snapHome);
++  held.position=p; held.problem=problem;
++  const rig=anchoredPosition(s,p);
++  ghost.position.set(rig.x,.012,rig.z);
++  ghost.rotation.y=stationYaw(rig); ghost.visible=dist<=5.2;
++  grid.visible=ghost.visible;cursor.set(p.x,p.z);
++  previewMat.color.setHex(problem?0xf66a57:0x80e4a5);
++  const hud=document.getElementById('stationCarry');
++  hud.hidden=false;hud.classList.toggle('bad',!!problem);
++  hud.querySelector('b').textContent=`Carrying ${s.d.name}`;
++  hud.querySelector('span').textContent=problem||'Ready to place';
++  hud.querySelector('small').textContent=(pad.active?'✕ Place · L1 Rotate · ○ Cancel':'Q Place · R Rotate · Esc Cancel')
++    +(customPosition(s)?(pad.active?' · △ Original spot':' · H Original spot'):'');
++}
++export function stationCarryKey(code) {
++  if (!held) return;
++  if (code==='Escape') { finish(false); return; }
++  if (code==='KeyR'||code==='PadRotateBench') {
++    held.facing=(held.facing+3)%4; held.snapHome=false;
++  } else if ((code==='Home'||code==='PadOriginalBench'||code==='KeyH') && customPosition(held.s)) {
++    held.snapHome=!held.snapHome;
++  } else if (code==='KeyQ'||code==='PadX') {
++    updateStationCarry();
++    if (held.problem) return;
++    if(act('moveStation',{s:held.s,position:held.position,reset:held.snapHome}))finish(true);
++  }
++}
+diff --git a/src/station-space.js b/src/station-space.js
+index aef99a0..d4bd864 100644
+--- a/src/station-space.js
++++ b/src/station-space.js
+@@ -1,11 +1,17 @@
+ // Omvandla stationens lokala mått till världen. I startskjulet vrids västbänkarna
+ // ett kvarts varv så att deras framsida (+z) pekar ut i mittgången.
+-export const stationYaw = (s) => s.turn ? Math.PI / 2 : 0;
+-export const stationPoint = (s, x, y, z) => s.turn
+-  ? [s.x + z, y, s.z - x]
+-  : [s.x + x, y, s.z + z];
++const facingOf = (s) => s.facing ?? (s.turn ? 1 : 0);
++export const stationYaw = (s) => facingOf(s) * Math.PI / 2;
++export const stationPoint = (s, x, y, z) => {
++  switch (facingOf(s)) {
++    case 1: return [s.x + z, y, s.z - x];
++    case 2: return [s.x - x, y, s.z - z];
++    case 3: return [s.x - z, y, s.z + x];
++    default: return [s.x + x, y, s.z + z];
++  }
++};
+ export const stationArea = (s, part, { x, y, z, w, d }) => ({
+-  part, xyz: stationPoint(s, x, y, z), w: s.turn ? d : w, d: s.turn ? w : d,
++  part, xyz: stationPoint(s, x, y, z), w: facingOf(s)%2 ? d : w, d: facingOf(s)%2 ? w : d,
+ });
+ export const stationBounds = (s, x, z, w, d) => {
+   const { xyz: [wx, , wz], w: ww, d: wd } = stationArea(s, null, { x, y: 0, z, w, d });
+diff --git a/src/style.css b/src/style.css
+index f978012..29920c3 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -499,3 +499,15 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
+ #panel.pc .rsFour .rsBranchLabel{font-size:clamp(9px,1.3vw,15px)}
+ #panel.pc.pcPrototype .pcTop h2{margin:0 12px 8px;font-size:23px}
+ #panel.pc.pcPrototype .rsViewport{max-height:395px}
++
++/* Bärläge: informationsrutan ligger under siktet och tar inga klick. */
++#layoutHold{left:50%;top:calc(50% + 28px);transform:translateX(-50%);width:170px;text-align:center;padding:8px;pointer-events:none}
++#layoutHold[hidden],#stationCarry[hidden]{display:none}
++#layoutHold .pb{height:5px;border-radius:4px;background:#282c2a;margin-top:6px;overflow:hidden}
++#layoutHold .pb i{height:100%;display:block;background:var(--y)}
++#stationCarry{left:50%;bottom:82px;transform:translateX(-50%);max-width:calc(100vw - 24px);text-align:center;min-width:220px}
++#stationCarry b,#stationCarry span,#stationCarry small{display:block}
++#stationCarry b{color:#f3d170}
++#stationCarry span{color:#aff0ba;margin:4px 0}
++#stationCarry.bad span{color:#ffb6a2}
++#stationCarry small{font-size:.84rem}
+diff --git a/src/ui.js b/src/ui.js
+index 5d2f3ab..54f7d7a 100644
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,3 +1,4 @@
++import { customPosition, layoutOrderBlock, stationMoveBlock } from './station-layout.js';
+ import { machineInCap, machineOutCount } from './logic.js';
+ // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
+ import { TRAY_CAP, CRATE_SIZE, PLAYTEST_AVAILABLE, ADMIN_PLAYTEST, allowAdminPlaytest, lockAdminPlaytest, TRANSFER_ARMS } from './config.js';
+@@ -466,6 +467,7 @@ function lineShop() {
+       if (pend) foot = `<span class="dim">${TIERS[pend.tier].n} on its way · ${eta(pend)}</span>`;
+       else {
+         foot = TIERS.map((_,k)=>k).filter((k) => k > t).map((k) => {
++          if(l.st.some(customPosition))return k===t+1?`<small class="dim">${layoutOrderBlock()}</small>`:'';
+           const c = price(buyCost(s.k, k)), block = machineSpaceBlock(s.k, k);
+           if (block) return k === 1 && s.k === 2 ? `<small class="dim">${block}</small>` : '';
+           const researchLock=machineResearchBlock(s.k,k);
+@@ -489,7 +491,7 @@ function lineShop() {
+     }
+     const bp = G.orders.find((o) => o.kind === 'belt' && o.line === l.i), lp = G.lines[l.i].packer, pc = price(CARTON.packerCost);
+     cards.push(card('belt', 'Conveyor belt', 'Goods roll from station to station by themselves',
+-      hasBelt(l) ? owned() : bp ? `<span class="dim">On its way · ${eta(bp)}</span>` : `<button data-a="belt" data-l="${l.i}" ${G.money < price(BELT_COST) ? 'disabled' : ''}>🛒 ${money(price(BELT_COST))}</button>`, '', '', hasBelt(l) ? 'own' : ''));
++      hasBelt(l) ? owned() : bp ? `<span class="dim">On its way · ${eta(bp)}</span>` : l.st.some(customPosition) ? `<small class="dim">${layoutOrderBlock()}</small>` : `<button data-a="belt" data-l="${l.i}" ${G.money < price(BELT_COST) ? 'disabled' : ''}>🛒 ${money(price(BELT_COST))}</button>`, '', '', hasBelt(l) ? 'own' : ''));
+     cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are on the chips shelf',
+       lp ? owned() : `<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
+     h += shop(cards);
+@@ -532,7 +534,7 @@ function armManagement() {
+ 
+ // Factory: se och sköta fabriken. Köp sker under Ordering.
+ function tabFactory() {
+-  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.');
++  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Face a hand station on the factory floor and hold Z or D-pad ↓ to pick it up.</p>';
+   for (const l of lines) {
+     if (!l) continue;
+     const gl = G.lines[l.i];
+@@ -542,7 +544,8 @@ function tabFactory() {
+       const m = t ? `${TIERS[t].n}, level ${s.data.lvl + 1}${s.broken ? ` · <span class="bad">broken ${PARTS[s.part].n.toLowerCase()}</span>` : ' · <span class="ok">running</span>'}` : 'Hand work';
+       const tool = tl && T ? `<small class="${tl.w >= 0.8 ? 'bad' : 'dim'}">${toolDef(s).n} · ${Math.round(tl.w * 100)} % worn${t ? ' · stored while the machine runs' : ''}</small>` : '';
+       const fix = tl && tl.w >= 0.05 ? `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < toolFixCost(s) ? 'disabled' : ''}>New parts ${money(toolFixCost(s))}</button>` : '';
+-      return `<tr><td><b>${s.k + 1}. ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${fix}</td></tr>`;
++      const layout = customPosition(s) ? '<small class="dim">Custom position</small>' : '';
++      return `<tr><td><b>${s.k + 1}. ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${layout}${fix}</td></tr>`;
+     }).join('') + '</table>';
+   }
+   return h + armManagement() + `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} per day.</p><p class="dim">Order a bigger place under Ordering.</p>`;
+@@ -942,7 +945,7 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), pcTab === 'factory' ? transferArms() : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), ['factory','order'].includes(pcTab) ? [transferArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1027,6 +1030,7 @@ function renderStation(s) {
+   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
+   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
+     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
++  if (s.k<6 && !t && !stationMoveBlock(s)) h += '<p class="dim">Face this station and hold Z or D-pad ↓ to pick it up.</p>';
+   h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? '<i class="ps t">△</i> or <i class="ps o">○</i>' : 'F or Esc') + ' closes</p>';
+   $('pBody').innerHTML = h;
+ }
+@@ -1687,7 +1691,7 @@ function renderSideHud() {
+   const parts = n <= 8 ? c.slice().sort((a, b) => a.stage - b.stage || b.q - a.q).map((it) => `<div class="qi"><span>${cap1(stageName(it))}</span><b class="${itemPct(it) >= 70 ? 'ok' : itemPct(it) < 40 ? 'bad' : ''}">${itemPct(it)} %</b></div>`).join('')
+     : Object.entries(byStage).map(([key, k]) => { const [pr, st] = key.split('|'), its = c.filter((it) => it.stage === +st && itemProduct(it) === pr); return `${k} ${stageNameOf(pr, +st, k > 1)} <span class="dim">(${Math.min(...its.map(itemPct))}–${Math.max(...its.map(itemPct))} %)</span>`; }).join(' · ');
+   const cells = cap <= 40 ? `<div class="cells">${Array.from({ length: cap }, (_, i) => `<i class="${i < n ? 'on' : ''}${i === handCap() ? ' bp' : ''}"></i>`).join('')}</div>` : `<div class="pb"><i style="width:${Math.round((n / cap) * 100)}%"></i></div>`;
+-  const carry = `<div class="box side"><small>Carrying</small><div class="cnt"><b class="big">${n}</b><span>/ ${cap}</span></div>${cells}<div class="dim">${n ? parts + jarRow : 'Empty hands'}</div></div>`;
++  const carry = session.heldStation ? '' : `<div class="box side"><small>Inventory carried</small><div class="cnt"><b class="big">${n}</b><span>/ ${cap}</span></div>${cells}<div class="dim">${n ? parts + jarRow : 'Empty hands'}</div></div>`;
+   const os = G.orders.slice().sort((a, b) => a.eta - b.eta);
+   const rows = os.map((o) => {
+     if (!orderT0.has(o)) orderT0.set(o, { t0: G.time, tot: Math.max(1, o.eta - G.time) });
+diff --git a/src/world.js b/src/world.js
+index 8c6222c..32a072d 100644
+--- a/src/world.js
++++ b/src/world.js
+@@ -1,3 +1,4 @@
++import { anchoredPosition, customPosition } from './station-layout.js';
+ // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
+ import * as THREE from 'three';
+ import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
+@@ -659,6 +660,17 @@ function handBenchZ(p, k, lineZ, tier = 0) {
+ 
+ function alignStationMounts(s, tier = s.data.tier) {
+   if (s.signRails) s.signRails.visible = !!tier;
++  if (s.layoutPosts) s.layoutPosts.visible = !!customPosition(s);
++  for (const r of s.ceilingRails || []) r.visible = !customPosition(s);
++  if (s.layoutPosts && customPosition(s)) {
++    s.sign.position.set(0, 2.04, .66);
++    s.lampMount.visible = s.lamp.visible = false;
++    return;
++  }
++  if (s.layoutPosts) {
++    s.sign.position.set(0, PLACE.folded ? 2.62 : PLACE.loadingBay ? 3.35 : 4.1, PLACE.folded ? .40 : PLACE.loadingBay ? -1.38 : 1.75);
++    s.lampMount.visible = s.lamp.visible = true;
++  }
+   if (s.lampMount && PLACE.shopDivider && s.k === 2 && tier) {
+     s.sign.position.set(0, 3.64, 1.34);
+     s.lampMount.position.set(1.26, 4.08, 1.34);
+@@ -704,6 +716,9 @@ export function placeStation(s, tier = s.data.tier) {
+   s.x = bay?.x ?? STATION_X[k];
+   s.z = bay?.z ?? handBenchZ(PLACE, k, line.z, tier);
+   s.turn = !bay && !!PLACE.stationTurn?.[k];
++  s.facing = s.turn ? 1 : 0;
++  const custom = !tier && customPosition(s);
++  if (custom) Object.assign(s, anchoredPosition(s,custom));
+   [s.sx, , s.sz] = k === 6 && PLACE.salesWall
+     ? shopPoint(line, 0, 0, 2.35)
+     : stationPoint(s, 0, 0, 2.45);
+@@ -787,10 +802,17 @@ function makeStation(line, k) {
+     for (const x of [-1.12, 1.12]) box(0.025, 2.9, 0.025, mat.dark, x, 5.5, 1.34, s.signRails);
+     s.signRails.visible = !!s.data.tier;
+   }
+-  if (!PLACE.rearBenchZ) for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
++  if (!PLACE.rearBenchZ) for (const xx of [-1.1, 1.1]) {
++    const rail=box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
++    (s.ceilingRails ||= []).push(rail);
++  }
+   s.lampMount = box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
+   s.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0x555555 }));
+   s.lamp.position.set(1.4, 5.5, -1.25); g.add(s.lamp);
++  if (k < 6) {
++    s.layoutPosts = new THREE.Group(); g.add(s.layoutPosts);
++    for (const x of [-.77,.77]) box(.055,1.11,.055,mat.wood,x,1.47,.62,s.layoutPosts);
++  }
+   alignStationMounts(s);
+   g.add(k === 6 && PLACE.salesWall ? ring(s.sx - s.x, s.sz - s.z, 0.55) : ring(0, 2.45, 0.55));
+   s.mp = new THREE.Group(); g.add(s.mp);

@@ -1,0 +1,135 @@
+--- a/src/config.js
++++ b/src/config.js
+@@ -227,13 +227,14 @@
+ };
+ // Prototypen delar varken speldata, dagskopior eller vald plats med det vanliga spelet.
+ export const PLAYTEST_AVAILABLE = import.meta.env?.DEV === true || import.meta.env?.VITE_PRIVATE_PLAYTEST === '1';
+-const ADMIN_SESSION_KEY = 'potatogame-admin-pin-ok';
++export const HOSTED_PLAYTEST = import.meta.env?.VITE_HOSTED_PLAYTEST === '1';
++const ADMIN_SESSION_KEY = HOSTED_PLAYTEST ? 'potatogame-web-playtest-pin' : 'potatogame-admin-pin-ok';
+ const hasPlaytestPIN = () => {
+   try { return sessionStorage.getItem(ADMIN_SESSION_KEY) === '1'; } catch { return false; }
+ };
+ export const ADMIN_PLAYTEST = PLAYTEST_AVAILABLE && typeof location !== 'undefined'
+   && new URLSearchParams(location.search).get('playtest') === 'admin' && hasPlaytestPIN();
+-// Lokalt testlås. Det är inte kontoautentisering och ligger aldrig i den vanliga produktionsmenyn.
++// Lokalt testlås. Det är inte kontoautentisering och ger ingen åtkomst till något användarkonto.
+ export function allowAdminPlaytest(pin) {
+   if(!PLAYTEST_AVAILABLE || pin !== '111')return false;
+   try { sessionStorage.setItem(ADMIN_SESSION_KEY,'1');return true; } catch { return false; }
+@@ -244,8 +245,8 @@
+ export const PLAYTEST_RESEARCH_SECONDS = 1;
+ 
+ export const SLOTS = 3;
+-export const SLOT_SELECTION_KEY = ADMIN_PLAYTEST ? 'potatogame-admin-slot' : 'potatogame-slot';
+-const SAVE_PREFIX = ADMIN_PLAYTEST ? 'potatogame-admin-v1' : 'potatogame-v4';
++export const SLOT_SELECTION_KEY = HOSTED_PLAYTEST ? 'potatogame-web-playtest-slot' : ADMIN_PLAYTEST ? 'potatogame-admin-slot' : 'potatogame-slot';
++const SAVE_PREFIX = HOSTED_PLAYTEST ? (ADMIN_PLAYTEST ? 'potatogame-web-playtest-v1' : 'potatogame-web-playtest-locked') : ADMIN_PLAYTEST ? 'potatogame-admin-v1' : 'potatogame-v4';
+ export const slotKey = (n) => n === 1 ? SAVE_PREFIX : SAVE_PREFIX + '-s' + n;
+ function activeSlot() {
+   try { const n = +localStorage.getItem(SLOT_SELECTION_KEY); return n >= 1 && n <= SLOTS ? n : 1; } catch (e) { return 1; }
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -3,7 +3,7 @@
+ import { customPosition, layoutOrderBlock, stationMoveBlock } from './station-layout.js';
+ import { machineInCap, machineOutCount } from './logic.js';
+ // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
+-import { TRAY_CAP, CRATE_SIZE, PLAYTEST_AVAILABLE, ADMIN_PLAYTEST, allowAdminPlaytest, lockAdminPlaytest, TRANSFER_ARMS } from './config.js';
++import { TRAY_CAP, CRATE_SIZE, PLAYTEST_AVAILABLE, ADMIN_PLAYTEST, HOSTED_PLAYTEST, allowAdminPlaytest, lockAdminPlaytest, TRANSFER_ARMS } from './config.js';
+ import { armPickPorts, armDropPorts } from './transfer-arms.js';
+ import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
+ import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
+@@ -1845,7 +1845,7 @@
+   try {
+     if (wipe) { localStorage.removeItem(slotKey(n)); localStorage.removeItem(autoKey(n)); }
+     localStorage.setItem(SLOT_SELECTION_KEY, String(n));
+-    sessionStorage.setItem('potatogame-view', view);
++    sessionStorage.setItem(START_VIEW_KEY, view);
+   } catch (err) { /* lagring saknas */ }
+   location.reload(); // config och spelstatus läses om för den nya platsen
+ };
+@@ -1862,12 +1862,15 @@
+       : `↺ Day ${a.day} · ${money(a.money)} <span class="dim">· ${back <= 0 ? 'today' : back === 1 ? '1 day back' : back + ' days back'}</span>`}</button>`;
+   }).join('') + '</div>';
+ };
++const START_VIEW_KEY = HOSTED_PLAYTEST ? 'potatogame-web-playtest-view' : 'potatogame-view';
+ export function startView() {
++  if (HOSTED_PLAYTEST && !ADMIN_PLAYTEST) return 'pin';
+   let v = null;
+-  try { v = sessionStorage.getItem('potatogame-view'); sessionStorage.removeItem('potatogame-view'); } catch (e) { /* ingen lagring */ }
++  try { v = sessionStorage.getItem(START_VIEW_KEY); sessionStorage.removeItem(START_VIEW_KEY); } catch (e) { /* ingen lagring */ }
+   return v || 'menu';
+ }
+ export function renderStartMenu(view, onReady) {
++  if (HOSTED_PLAYTEST && !ADMIN_PLAYTEST) view='pin';
+   if (onReady) menuReady = onReady;
+   const box = $('slotPick'), show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+   const cur = slotInfo(SLOT), saved = slotsAll().filter((n) => hasGame(slotInfo(n)));
+@@ -1893,8 +1896,11 @@
+   } else if (view === 'cont') {
+     box.innerHTML = back + `<h3>Slot ${SLOT}</h3><p>${slotText(cur).replace(/<\/?small>/g, '')}</p>`;
+   }
+-  if(PLAYTEST_AVAILABLE && view==='menu'){
+-    box.insertAdjacentHTML('beforeend',`<button class="back" data-mode="${ADMIN_PLAYTEST?'regular':'admin'}">${ADMIN_PLAYTEST?'Return to regular game':'Admin Playtest'}</button>${ADMIN_PLAYTEST?'<p class="dim">Admin Playtest · separate save slots · $1 skills and research</p>':`<form class="adminPin" hidden>
++  if(PLAYTEST_AVAILABLE && (view==='menu'||view==='pin')){
++    if(view==='pin') box.innerHTML='';
++    const gate=view==='pin';
++
++    box.insertAdjacentHTML('beforeend',`<button class="back" data-mode="${(ADMIN_PLAYTEST||gate)?'regular':'admin'}">${(ADMIN_PLAYTEST||gate)?'Return to regular game':'Admin Playtest'}</button>${ADMIN_PLAYTEST?'<p class="dim">Admin Playtest · separate save slots · $1 skills and research</p>':`<form class="adminPin" ${gate?'':'hidden'}>
+       <label for="adminPin">Admin Playtest PIN</label>
+       <div><input id="adminPin" type="password" inputmode="numeric" maxlength="3" autocomplete="off" required><button type="button" data-admin-unlock>Unlock</button></div>
+       <small role="alert"></small>
+@@ -1939,6 +1945,7 @@
+         if(form){form.hidden=false;form.querySelector('input').focus();}
+       }else{
+         lockAdminPlaytest();
++        if(HOSTED_PLAYTEST){location.assign('/');return;}
+         const url=new URL(location.href);url.searchParams.delete('playtest');location.href=url.href;
+       }
+       return;
+@@ -1967,7 +1974,7 @@
+       const n = +b.dataset.del;
+       if (slotDel !== n) { slotDel = n; return renderStartMenu('load'); }
+       try { localStorage.removeItem(slotKey(n)); localStorage.removeItem(autoKey(n)); } catch (err) { /* lagring saknas */ }
+-      if (n === SLOT) { try { sessionStorage.setItem('potatogame-view', 'load'); } catch (err) { /* */ } location.reload(); return; }
++      if (n === SLOT) { try { sessionStorage.setItem(START_VIEW_KEY, 'load'); } catch (err) { /* */ } location.reload(); return; }
+       slotDel = 0; renderStartMenu(slotsAll().some((k) => hasGame(slotInfo(k))) ? 'load' : 'menu');
+     }
+   };
+--- a/src/models.js
++++ b/src/models.js
+@@ -10,7 +10,7 @@
+ // bäddar in modellerna som data-URL:er i window.__MODELS.
+ export function loadModel(name) {
+   if (!cache[name]) {
+-    const url = (window.__MODELS && window.__MODELS[name]) || `models/${name}.glb`;
++    const url = (window.__MODELS && window.__MODELS[name]) || `/models/${name}.glb`;
+     cache[name] = new Promise((ok, fail) => loader.load(url, (g) => ok(g), undefined, fail));
+   }
+   return cache[name];
+--- a/src/state.js
++++ b/src/state.js
+@@ -1,7 +1,7 @@
+ // Spelstatus G: allt som ska sparas (och i framtiden synkas mellan spelare i multiplayer).
+ // G får bara ändras via act() i logic.js.
+ import { SHED_EXPANSION, FARM_SITE, WHOLESALE, PRODUCTS, STATIONS, SAVE_KEY, SLOT, AUTOSAVES, autoKey, slotKey, DAY_LENGTH, START, START_STORAGE, RESEARCH, SKILL_NODES, RECIPES, CONSUME, START_SPICE_RACKS, SPICE_RACKS, SPICE_JAR, SPICE_TUBS, SHED_DEED } from './config.js';
+-import { ADMIN_PLAYTEST } from './config.js';
++import { ADMIN_PLAYTEST, HOSTED_PLAYTEST } from './config.js';
+ import { legacyPointOffset } from './skill-progression.js';
+ import { initPotatoBins } from './potatobins.js';
+ 
+@@ -19,8 +19,13 @@
+ }; // belt: har linjen transportband
+ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // used = potatis som gått in i produktionen // dagens intäkter och utgifter per kategori
+ export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
++function starterPlaytestLines(){
++  const fixed=newLine(), free=newLine();
++  fixed.belt=true;fixed.st[1].tier=1;fixed.st[2].tier=3;
++  return [fixed,free];
++}
+ export const fresh = () => ({
+-  v: 4, premises: ADMIN_PLAYTEST ? 'workshop' : SHED_EXPANSION.from, money: ADMIN_PLAYTEST ? 500000 : START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
++  v: 4, premises: ADMIN_PLAYTEST ? 'workshop' : SHED_EXPANSION.from, money: ADMIN_PLAYTEST ? 500000 : START.money, sold: 0, flavor: 0, qs: [], lines: HOSTED_PLAYTEST && ADMIN_PLAYTEST ? starterPlaytestLines() : [newLine()],
+   time: 0, // spelade sekunder, ger dag och klocka
+   intro: ADMIN_PLAYTEST ? null : { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
+   stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }

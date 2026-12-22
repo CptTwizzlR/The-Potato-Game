@@ -1,0 +1,50 @@
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1896,14 +1896,14 @@
+   if(PLAYTEST_AVAILABLE && view==='menu'){
+     box.insertAdjacentHTML('beforeend',`<button class="back" data-mode="${ADMIN_PLAYTEST?'regular':'admin'}">${ADMIN_PLAYTEST?'Return to regular game':'Admin Playtest'}</button>${ADMIN_PLAYTEST?'<p class="dim">Admin Playtest · separate save slots · $1 skills and research</p>':`<form class="adminPin" hidden>
+       <label for="adminPin">Admin Playtest PIN</label>
+-      <div><input id="adminPin" type="password" inputmode="numeric" maxlength="3" autocomplete="off" required><button type="submit">Unlock</button></div>
++      <div><input id="adminPin" type="password" inputmode="numeric" maxlength="3" autocomplete="off" required><button type="button" data-admin-unlock>Unlock</button></div>
+       <small role="alert"></small>
+     </form>`}`);
+   }
+-  box.onsubmit=(e)=>{
+-    const form=e.target.closest('.adminPin');
+-    if(!form||!PLAYTEST_AVAILABLE)return;
+-    e.preventDefault();
++  // Samma kontroll för mus, touch och tangentbord. Filförhandsvisningar kan blockera
++  // inbyggda formulärsändningar även när klick och skript är tillåtna.
++  const submitAdminPin=(form)=>{
++    if(!form||!PLAYTEST_AVAILABLE||form.hidden)return;
+     const pin=form.querySelector('input');
+     if(!allowAdminPlaytest(pin.value)){
+       form.querySelector('small').textContent='Incorrect PIN';
+@@ -1912,11 +1912,27 @@
+     }
+     const url=new URL(location.href);url.searchParams.set('playtest','admin');location.href=url.href;
+   };
++  box.onsubmit=(e)=>{
++    const form=e.target.closest('.adminPin');
++    if(!form)return;
++    e.preventDefault();
++    submitAdminPin(form);
++  };
++  box.onkeydown=(e)=>{
++    const form=e.target.closest('.adminPin');
++    if(e.key!=='Enter'||e.isComposing||!form||e.target.id!=='adminPin')return;
++    e.preventDefault();
++    if(!e.repeat)submitAdminPin(form);
++  };
+   if (view === 'setup') renderClassPicker(menuReady);
+   else if (view === 'cont') menuReady(true);
+   box.onclick = (e) => {
+     const b = e.target.closest('button');
+     if (!b || b.disabled) return;
++    if (b.hasAttribute('data-admin-unlock')) {
++      submitAdminPin(b.closest('.adminPin'));
++      return;
++    }
+     if (b.dataset.mode && PLAYTEST_AVAILABLE) {
+       if(b.dataset.mode==='admin'){
+         const form=box.querySelector('.adminPin');

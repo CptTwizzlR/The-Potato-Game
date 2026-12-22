@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node tools/build-vercel.mjs",
     "preview": "vite preview",
     "artifact": "node tools/build-artifact.mjs"
   },

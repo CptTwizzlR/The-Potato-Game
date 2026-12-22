@@ -1,0 +1,174 @@
+diff --git a/src/config.js b/src/config.js
+index 3e255a1..991edba 100644
+--- a/src/config.js
++++ b/src/config.js
+@@ -474,7 +474,7 @@ export const BACKPACKS = [
+ // Provisoriska värden för transferarmen på en befintlig linje.
+ export const TRANSFER_ARMS = { price: 250, sensorPrice: 120, max: 8, travel: 1.22, tapBack: [.95,.38] };
+ export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
+-export const FACTORY_GRID = { cell: .25, beltWidth: .56, beltSpeed: 1.65, beltGap: .62, minCells: 5, maxCells: 145, maxBelts: 12, beltBase: 60, beltMetre: 80, armReach: 5.2 };
++export const FACTORY_GRID = { cell: .25, beltWidth: .56, beltSpeed: 1.65, beltGap: .62, minCells: 5, maxCells: 145, maxBelts: 12, beltCellPrice: 20, armReach: 5.2 };
+ // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
+ export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
+ // Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
+@@ -596,6 +596,7 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
+ // då kommer en idé som notis. Det kostar price och tar days speldagar, ett projekt i taget, sedan har hela fabriken det.
+ // part = receptdel som låses upp, eff = en fördel (v = dess värde).
+ export const PROTOTYPE_BENCH = { id: 'prototype_bench' };
++export const GRID_BELT_RESEARCH = 'conveyor_belts';
+ export const TOOL_RESEARCH = ['lever_slicer','multi_blade_slicer'];
+ export const SLICER_RESEARCH = { 2:'batch_hopper', 3:'twin_cutters', 4:'robotic_handling' };
+ export const RESEARCH = [
+@@ -609,6 +610,7 @@ export const RESEARCH = [
+   { id:'batch_hopper', skill:'slice', lvl:5, needsWorkshop:true, price:120, seconds:15, n:'Batch Hopper', d:'Makes the New slicing machine available to order.' },
+   { id:'twin_cutters', skill:'slice', lvl:8, parent:'batch_hopper', needsWorkshop:true, price:340, seconds:20, n:'Twin Cutters', d:'Makes the Industrial slicing machine available to order.' },
+   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench in the workshop for advanced research.' },
++  { id:GRID_BELT_RESEARCH, skill:'premises', lvl:0, tier:1, needsWorkshop:true, showLockedName:true, price:120, seconds:15, n:'Conveyor Belts', d:`Lets you build custom conveyor routes in Build Mode. Every grid square costs ${money(FACTORY_GRID.beltCellPrice)}, including the first square and corners.` },
+   { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks orders for Robotics machines at stations with Industrial equipment installed.' },
+   { id:'variety_sorting', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:320, seconds:20, n:'Variety Sorting', d:'Unlocks a sorting sensor upgrade for each transfer arm. A fitted sensor can filter potatoes by variety.' },
+   { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+diff --git a/src/grid-belts.js b/src/grid-belts.js
+index 9b3e618..2daa8a4 100644
+--- a/src/grid-belts.js
++++ b/src/grid-belts.js
+@@ -44,7 +44,8 @@ export function routeProblem(path) {
+   }
+   return '';
+ }
+-export const beltCostBase=path=>Math.ceil(C.beltBase+C.beltMetre*(path.length-1)*C.cell);
++// En avgift per upptagen ruta; den första rutan och varje sväng ingår.
++export const beltCostBase=path=>path.length*C.beltCellPrice;
+ export const length=b=>meter(b.rec.path.length-1);
+ export function runs(path) {
+   const seg=[];
+diff --git a/src/logic.js b/src/logic.js
+index 4d4508f..38e94b9 100644
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -1,4 +1,4 @@
+-import { FACTORY_GRID } from './config.js';
++import { FACTORY_GRID, GRID_BELT_RESEARCH } from './config.js';
+ import { roomBounds } from './station-layout.js';
+ import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
+ import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
+@@ -15,7 +15,7 @@ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST,
+ import { SHED_DEED, loanMoney } from './config.js';
+ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
+ import { progressAtXp } from './skill-progression.js';
+-import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
++import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, workshopResearch, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
+ import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+@@ -2427,7 +2427,12 @@ const STARTER_LOCKED_PURCHASES = new Set([
+ export const freeBelts=()=>G.gridBelts||[];
+ export const gridArms=()=>G.gridArms||[];
+ const armBases=new Map();
+-export const gridBeltPrice=path=>price(beltCostBase(path));
++export const gridBeltPrice=beltCostBase;
++export function gridBeltBlock() {
++  if (!workshopResearch()) return 'Move into a Workshop to build conveyor belts.';
++  if (!hasResearch(GRID_BELT_RESEARCH)) return 'Research Conveyor Belts on the office computer under Premises.';
++  return '';
++}
+ export const gridGroupsOpen=()=>!PLACE.folded;
+ const gridArmOpen=()=>gridGroupsOpen()&&(ADMIN_PLAYTEST||hasResearch('robotic_handling'));
+ const dist2=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+@@ -2625,7 +2630,8 @@ export function act(type, a = {}) {
+       save(); break;
+     }
+     case 'buildGridBelt': {
+-      if(!gridGroupsOpen())return false;
++      const lock=gridBeltBlock();
++      if(lock){toast(lock);return false;}
+       const path=a.path,error=routeProblem(path);
+       if(error||path.length<FACTORY_GRID.minCells||freeBelts().length>=FACTORY_GRID.maxBelts){
+         toast(error||(path.length<FACTORY_GRID.minCells?'Draw a belt at least one metre long.':'No more free belts can be placed.'));return false;
+@@ -2999,7 +3005,7 @@ export function act(type, a = {}) {
+         save(); break;
+       }
+       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
+-      const next = r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
++      const next = r.id === GRID_BELT_RESEARCH ? ' Open Build Mode to draw a conveyor route.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
+       toast(`Research done: ${r.n}!${next}`);
+       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.
+diff --git a/src/skills.js b/src/skills.js
+index 26d2106..52805f1 100644
+--- a/src/skills.js
++++ b/src/skills.js
+@@ -1,7 +1,7 @@
+ // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
+ // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
+ import { G, session } from './state.js';
+-import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH, ADMIN_PLAYTEST, PLAYTEST_RESEARCH_SECONDS } from './config.js';
++import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH, GRID_BELT_RESEARCH, ADMIN_PLAYTEST, PLAYTEST_RESEARCH_SECONDS } from './config.js';
+ import { playerProgress, skillProgress, skillWallet } from './skill-progression.js';
+ 
+ export const SKILL_OF_STATION = Object.keys(SKILLS).filter((k) => SKILLS[k].k !== undefined).sort((a, b) => SKILLS[a].k - SKILLS[b].k);
+@@ -76,7 +76,10 @@ export function researchRequirement(r) {
+   return null;
+ }
+ export function researchKnownAt(r, state, atLevel) {
+-  if (ADMIN_PLAYTEST || savedResearch(r,state)) return true;
++  if (savedResearch(r,state)) return true;
++  // Även snabbtestet kräver en verkstad för att upptäcka fria band.
++  if (r.id===GRID_BELT_RESEARCH && !workshopResearch()) return false;
++  if (ADMIN_PLAYTEST) return true;
+   if (!researchNodeExposed(r,state) || (r.needsWorkshop&&!workshopResearch())) return false;
+   if (r.experimental && !state.done.includes(PROTOTYPE_BENCH.id)) return false;
+   if (r.needsSkills && !Object.values(G.players).some(p=>r.needsSkills.every(id=>hasNode(id,p)))) return false;
+diff --git a/src/tree.js b/src/tree.js
+index c9b4c03..fac81df 100644
+--- a/src/tree.js
++++ b/src/tree.js
+@@ -5,7 +5,7 @@
+ // Research: företagets projekt, dolda tills en färdighet når rätt nivå.
+ // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
+ import { G } from './state.js';
+-import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE, ADMIN_PLAYTEST, PROTOTYPE_BENCH, PLAYTEST_RESEARCH_SECONDS } from './config.js';
++import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE, ADMIN_PLAYTEST, PROTOTYPE_BENCH, GRID_BELT_RESEARCH, PLAYTEST_RESEARCH_SECONDS } from './config.js';
+ import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, researchRequirement } from './skills.js';
+ import { price, act, researchCost } from './logic.js';
+ import { thumb } from './thumbs.js';
+@@ -100,7 +100,7 @@ export function skillGo(i) { cur = i; sel = null; }
+ 
+ // ---------- Research ----------
+ const RESEARCH_GROUPS = SKILL_ORDER.filter((skill) => RESEARCH.some((r) => r.skill === skill));
+-if (ADMIN_PLAYTEST || G.premises === 'starter' || G.premises === 'starter_extended' || PLACE.prototypeBenchPos || hasResearch('shedextension')) RESEARCH_GROUPS.push('premises');
++if (ADMIN_PLAYTEST || G.premises === 'starter' || G.premises === 'starter_extended' || G.premises === 'shed' || PLACE.prototypeBenchPos || hasResearch('shedextension')) RESEARCH_GROUPS.push('premises');
+ const researchGroupName = (id) => id === 'premises' ? 'Premises' : id === 'experimental' ? 'Experimental' : SKILLS[id].n;
+ const RESEARCH_HINT = {
+   watercycle: 'The washing station might not need a fresh supply every time.',
+@@ -116,6 +116,7 @@ const RESEARCH_HINT = {
+   f7: 'An idea for the premium shelf.',
+   maxi: 'A different way to portion the chips.',
+   shedextension: 'The end wall could open up into more space.',
++  [GRID_BELT_RESEARCH]: 'Build your own transport routes once the factory has room for them.',
+   wholesaleorders: 'The shop might not be the only place to sell your chips.',
+   exportcontacts: 'The next customers might be farther away.',
+   ownparts: 'What if the workshop could do more than repairs?',
+@@ -156,7 +157,7 @@ function researchMeter(semantic = false) {
+   return `<span class="rsMeter" ${semantic ? 'role="progressbar" aria-label="Research progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"' : 'aria-hidden="true"'}><span></span></span>`;
+ }
+ const researchThumb = (r) => {
+-  const projects = { prototype_bench:'office:2',robotic_handling:'m:skiv:4',variety_sorting:'belt',lever_slicer:'tool:skiv',multi_blade_slicer:'tool:skiv',batch_hopper:'m:skiv:2',twin_cutters:'m:skiv:3',thin:'cut:thin', crinkle:'cut:crinkle', fries:'cut:thin', maxi:'carton', exportcontacts:'truck', wholesaleorders:'carton', ownparts:'part:gear' };
++  const projects = { [GRID_BELT_RESEARCH]:'belt', prototype_bench:'office:2',robotic_handling:'m:skiv:4',variety_sorting:'belt',lever_slicer:'tool:skiv',multi_blade_slicer:'tool:skiv',batch_hopper:'m:skiv:2',twin_cutters:'m:skiv:3',thin:'cut:thin', crinkle:'cut:crinkle', fries:'cut:thin', maxi:'carton', exportcontacts:'truck', wholesaleorders:'carton', ownparts:'part:gear' };
+   const work = { wash:'m:in', peel:'tool:skal', slice:'tool:skiv', fry:'m:fry', season:'spice', bag:'m:pase', sell:'carton', farm:'field', premises:'prem:0', repair:'tool:skiv' };
+   return projects[r.id] || work[r.skill] || 'news';
+ };
+@@ -167,12 +168,12 @@ function researchNodeHTML(r, st, p, h) {
+   const req=researchRequirement(r);
+   const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: req ? (r.needsSkills?'Requires two Skills':'Requires a Workshop') : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
+   const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
+-  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
++  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' && !r.showLockedName ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
+ }
+ function researchDetailsHTML(r, st, current) {
+   const details = st !== 'locked'
+     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
+-    : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${researchRequirement(r) || (r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` :  `Reveals at ${SKILLS[r.skill]?.n || 'factory'} level ${r.lvl}.`)}</p>`;
++    : `<h4>${r.showLockedName ? esc(r.n) : '???'}</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${researchRequirement(r) || (r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` :  `Reveals at ${SKILLS[r.skill]?.n || 'factory'} level ${r.lvl}.`)}</p>`;
+   const cta = st === 'available' ? researchStart(r, current)
+     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
+     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';

@@ -40,7 +40,7 @@ export function updateBuildHold(dt) {
 
 export function initInput() {
   addEventListener('keydown', (e) => {
-    if (e.target && e.target.tagName === 'INPUT') return; // skriver man i ett textfält ska tangenterna inte styra spelet
+    if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && e.target.readOnly)) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
     if (!session.started) return;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();

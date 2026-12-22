@@ -1,5 +1,5 @@
 import { progressAtXp } from './skill-progression.js';
-import { FACTORY_GRID, GRID_BELT_RESEARCH, OFFICE, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
+import { FACTORY_GRID, GRID_BELT_RESEARCH, OFFICE, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
 import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
 import { roomBounds, customPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
 import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';

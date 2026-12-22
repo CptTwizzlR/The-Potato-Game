@@ -6,7 +6,7 @@
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
 import { G } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch } from './skills.js';
+import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, peelingResearchBlock, ptsFor, ownPts, bonusLeft, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch } from './skills.js';
 import { price, act } from './logic.js';
 import { thumb } from './thumbs.js';
 
@@ -23,9 +23,13 @@ const ROOT = { x: W / 2 - V.w / 2, y: 6 };
 // Ett träd som HTML. ghost = grannträdet i kanten: bara former, inga knappar.
 function treeOf(s, ghost) {
   const nodes = SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n));
-  let svg = `<svg class="tlines" width="${W}" height="${H}">`;
+  const peel = s === 'peel', w = peel ? V.dx * 3 : W, y0 = 104, rowGap = 68;
+  const height = peel ? y0 + 3 * rowGap + V.h + 12 : H;
+  const root = peel ? { x: (w - V.w) / 2, y: 6 } : ROOT;
+  const xy = !peel ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: y0 + n.row * rowGap });
+  let svg = `<svg class="tlines" width="${w}" height="${height}">`;
   for (const n of nodes) {
-    const a = n.par ? pos(SKILL_NODES.find((x) => x.id === n.par)) : ROOT, b = pos(n);
+    const a = n.par ? xy(SKILL_NODES.find((x) => x.id === n.par)) : root, b = xy(n);
     const x1 = a.x + V.w / 2, y1 = a.y + V.h, x2 = b.x + V.w / 2, y2 = b.y, m = (y1 + y2) / 2;
     svg += `<path class="tl${hasNode(n.id) ? ' own' : ''}${!ghost && sel === n.id ? ' hi' : ''}" d="M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}"/>`;
   }
@@ -33,12 +37,15 @@ function treeOf(s, ghost) {
   const box = (id, p, cls, b, small) => ghost ? `<div class="tn ${cls}" style="left:${p.x}px;top:${p.y}px;width:${V.w}px;height:${V.h}px"><b>${b}</b></div>`
     : `<button class="tn ${cls}${sel === id ? ' sel' : ''}" data-a="tnode" data-t="${id}" style="left:${p.x}px;top:${p.y}px;width:${V.w}px;height:${V.h}px"><b>${b}</b><small>${small}</small></button>`;
   const li = levelInfo(s);
-  let h = box('root', ROOT, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
+  let h = box('root', root, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
+  if (peel && !ghost) {
+    h += ['Grip', 'Precision', 'Hand Tools'].map((label, br) => `<div style="position:absolute;top:69px;left:${br*V.dx}px;width:${V.dx}px;text-align:center;font-size:13px;font-weight:bold;background:var(--card,#142519)">${label}${br === 2 && !nodes.some(n => n.br === br) ? '<small class="dim" style="display:block">Install a Crank Peeler</small>' : ''}</div>`).join('');
+  }
   for (const n of nodes) {
     const known = nodeKnown(n), own = hasNode(n.id), open = !own && !nodeBlock(n);
-    h += box(n.id, pos(n), own ? 'own' : open ? 'open' : 'locked', known ? esc(n.n) : '???', own ? '✓ unlocked' : known ? `${n.pts} point${n.pts > 1 ? 's' : ''}` : 'keep working');
+    h += box(n.id, xy(n), own ? 'own' : open ? 'open' : 'locked', known ? esc(n.n) : '???', own ? '✓ unlocked' : known ? `${n.pts} point${n.pts > 1 ? 's' : ''}` : 'keep working');
   }
-  return `<div class="skt" style="width:${W}px;height:${H}px">${svg}${h}</div>`;
+  return `<div class="skt" style="width:${w}px;height:${height}px">${svg}${h}</div>`;
 }
 
 function infoHTML(s) {
@@ -65,14 +72,14 @@ export function skillsHTML() {
   // färdigheterna som en rad överst: var man är, och var det finns något att låsa upp
   h += '<div class="skdots">' + SKILL_ORDER.map((k, i) => { const c = canUnlockIn(k); return `<button data-a="skgo" data-v="${i}" class="${i === cur ? 'on' : ''}">${SKILLS[k].n}${c ? ` <i class="badge">${c}</i>` : ''}</button>`; }).join('') + '</div>';
   h += `<div class="skview"><div class="skghost l">${treeOf(prev, true)}<span>${SKILLS[prev].n}</span></div><button class="skarrow" data-a="skstep" data-v="-1" title="Previous skill (A or ←)">◀</button>` +
-    `<div class="skmain">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
+    `<div class="skmain"${s === 'peel' ? ' style="max-width:100%;min-width:0;overflow-x:auto"' : ''}>${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
     `<div class="tinfo skinfo">${infoHTML(s)}</div></div>`;
   h += `<div class="skfoot"><b>${SKILLS[s].n}</b> <span class="dim">level ${li.lvl}</span><div class="xpbar"><i style="width:${pct}%"></i></div>` +
     `<small class="dim">${li.next ? `${fmt(li.into)} / ${fmt(li.next)} XP` : 'Max level'} · ${ownPts(s)} point${ownPts(s) === 1 ? '' : 's'} to spend${bl ? ` (+${bl} from discoveries, any tree)` : ''} · ${can ? `<span class="ok">${can} can be unlocked</span>` : 'nothing to unlock right now'}</small></div>`;
   return h;
 }
 // Signatur för omritning: vald nod och vilket träd som visas.
-export const skillsSig = () => [cur, sel];
+export const skillsSig = () => [cur, sel, ownsPeelingTool()];
 export function skillClick(id) {
   if (sel === id && id !== 'root') {
     const n = SKILL_NODES.find((x) => x.id === id);
@@ -110,7 +117,7 @@ const RESEARCH_HINT = {
 };
 let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
 let researchSelected = null;
-export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
+export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
 const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
 export function researchGo(skill) {
   if (!RESEARCH_GROUPS.includes(skill)) return;
@@ -149,13 +156,14 @@ const researchArt = (key, className = '') => `<span class="rsArt ${className}">$
 
 function researchNodeHTML(r, st, p, h) {
   const sel = r.id === researchSelected, active = st === 'active';
-  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.needsWorkshop ? 'Requires a Workshop' : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
+  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.peelSkills ? 'Learn two skills' : r.needsPeelingTool ? 'Install a Crank Peeler' : r.needsWorkshop ? 'Requires a Workshop' : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
   const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
   return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' && !r.needsWorkshop ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
 }
 function researchDetailsHTML(r, st, current) {
   const details = st !== 'locked'
     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
+    : peelingResearchBlock(r) ? `<h4>???</h4><p class="rsRequirement">${peelingResearchBlock(r)}</p>`
     : r.needsWorkshop ? `<h4>${esc(r.n)}</h4><p>Requires a Workshop.</p>` : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` : `Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`}</p>`;
   const cta = st === 'available' ? researchStart(r, current)
     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`

@@ -1,3 +1,4 @@
+import { peelingHint, rhythmZone } from './logic.js';
 import { aimedGridPort } from './factory-grid-editor.js';
 import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock, gridArmOrderBlock, BELT_PACK_SIZES, beltPackPrice, availableBeltTiles } from './logic.js';
 import { TRANSFER_ARMS } from './config.js';
@@ -26,6 +27,7 @@ import { bagMat } from './bags.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
+import { peelingToolResearchBlock } from './skills.js';
 import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
@@ -431,10 +433,12 @@ function toolShop() {
     h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
       // Otto: bättre varianter av verktygen. Kortet visar nästa variant man kan köpa.
       const tl = s.data.tool, cur = tl ? toolDef(s) : null, nx = nextTool(s), pend = toolPending(s), T = nx || cur;
+      const unlock = nx && peelingToolResearchBlock(s);
       let foot = '';
       if (pend) foot = `<span class="dim">On its way · ${eta(pend)}</span>`;
+      else if (unlock) foot = `<span class="dim">${unlock}</span>`;
       else if (nx) { const c = price(nx.price); foot = `<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${tl ? 'Upgrade ' : ''}${money(c)}</button>`; }
-      if (tl && tl.w >= 0.05 && !nx) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
+      if (tl && tl.w >= 0.05 && (!nx || unlock)) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
       if (!foot) foot = owned();
       const lvl = TOOLS[s.d.id].up ? ` <span class="dim">${nx ? (tl ? (tl.lv || 0) + 2 : 1) : (tl.lv || 0) + 1}/${TOOLS[s.d.id].up.length + 1}</span>` : '';
       return card('tool:' + s.d.id, T.n + lvl, T.d, foot, tl && nx ? 'Better' : '', tl ? `You have: ${cur.n} · ${Math.round(tl.w * 100)} % worn` : '', tl && !nx ? 'own' : '');
@@ -1158,6 +1162,7 @@ function firstBagHint(l, q, e) {
     if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
     if (s.busy || s.pin?.length || s.inQ.length) {
       if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
+      if (k === 1 && s.peelMask) return `${title} release and hold ${e} again to clean the remaining skin.`;
       if (k === 3 && s.frying) return `${title} release ${e} when the marker reaches the green band.`;
       if (k === 4 && !spiceOk(s)) return `${title} take a jar from the spice shelf with ${q}, then hold ${e} at the shaker to refill it.`;
       if (crankTool(s)) return `${title} tap ${e} when the marker is in the green band.`;
@@ -1234,7 +1239,7 @@ function toolWear(s) {
 }
 // Strecket pendlar fram och tillbaka. Tryck E när det är i det gröna fältet.
 function rhythmBar(s) {
-  const x = rhythmPos(s, performance.now() / 1000).x * 100, lo = ((1 - CRANK.zone) / 2) * 100, hi = ((1 + CRANK.zone) / 2) * 100;
+  const x = rhythmPos(s, performance.now() / 1000).x * 100, zone = rhythmZone(s), lo = ((1 - zone) / 2) * 100, hi = ((1 + zone) / 2) * 100;
   return `<div class="rhy"><b style="left:${lo}%;width:${hi - lo}%"></b><i style="left:${x.toFixed(1)}%"></i></div>`;
 }
 // Fritösens mätare: från rått (vänster) till bränt (höger), det gröna fältet är perfekt gyllene.
@@ -1329,10 +1334,14 @@ function peelingPrompt(s, part) {
   const add = !s.prog && n < cap && fit ? '<b>Q</b> load one potato' + loaded : '';
   if (out >= outCap(s)) return ready ? 'OUT is full. Aim at it and press Q to take peeled potatoes.' : 'Wait for the peeled potatoes to land.';
   if (!n) return add || 'Aim here with a potato and press Q';
-  const hint = crank ? '<b>Tap E</b> in the green to peel' : '<b>Hold E</b> to peel';
-  const meter = crank ? rhythmBar(s) : '';
+  const options = peelingHint(s);
+  const primary = s.peelRescue || (!crank && s.peelMask) ? options : (crank ? '<b>Tap E</b> in the green to peel' : '<b>Hold E</b> to peel') + options;
+  const queued = crank && s.pin.length ? ` <span class="dim">(${s.pin.length} queued)</span>` : '';
+  const feed = crank && s.prog > 0 && sk('peelqueue') && fit && s.pin.length < inCap(s) ? ' · <b>Q</b> queue next' : '';
+  const meter = crank && !s.peelRescue ? rhythmBar(s) : '';
   const pb = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
-  return (add ? add + ' · ' + hint : hint + loaded) + meter + pb;
+  const prompt = (add ? add + ' · ' + primary : primary + loaded) + queued + feed;
+  return (pad.active ? prompt.replaceAll('<b>1</b>', '<b>D-pad ←</b>').replaceAll('<b>2</b>', '<b>D-pad →</b>').replaceAll('<b>Hold E</b>', '<b>Hold R2</b>').replaceAll('<b>hold E</b>', '<b>hold R2</b>').replaceAll('<b>Tap E</b>', '<b>Tap R2</b>').replaceAll('<b>Q</b>', '<b>L2</b>') : prompt) + meter + pb;
 }
 
 function seasoningAimPrompt(s, part) {

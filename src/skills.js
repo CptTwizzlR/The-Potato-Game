@@ -31,11 +31,16 @@ export const ownPts = (s, p = me()) => Math.max(0, level(s, p) - spentIn(s, p));
 export const ptsFor = (s, p = me()) => ownPts(s, p) + Math.max(0, bonusLeft(p));
 export const pointsLeft = (p = me()) => SKILL_ORDER.reduce((a, s) => a + ownPts(s, p), 0) + Math.max(0, bonusLeft(p));
 // Synlig i trädet: roten och noderna direkt under det man låst upp. Resten syns inte alls.
-export const nodeVisible = (n, p = me()) => !n.par || hasNode(n.par, p);
+export const ownsPeelingTool = () => G.lines.some((line) => !!line?.st?.[1]?.tool);
+const needsPeelingTool = (n) => n.skill === 'peel' && n.br === 2;
+export const nodeVisible = (n, p = me()) => !n.legacy && (hasNode(n.id, p)
+  || ((!needsPeelingTool(n) || ownsPeelingTool()) && (!n.par || hasNode(n.par, p))));
 export const nodeKnown = (n, p = me()) => hasNode(n.id, p) || level(n.skill, p) >= n.lvl; // annars visas ???
 // Kan spelaren låsa upp noden nu? Returnerar en orsak om inte.
 export function nodeBlock(n, p = me()) {
   if (hasNode(n.id, p)) return 'Unlocked';
+  if (n.legacy) return 'This legacy skill cannot be purchased';
+  if (needsPeelingTool(n) && !ownsPeelingTool()) return 'Install a Crank Peeler first';
   if (n.par && !hasNode(n.par, p)) return `Unlock ${nodeById(n.par).n} first`;
   if (level(n.skill, p) < n.lvl) return `Needs ${SKILLS[n.skill].n} level ${n.lvl}`;
   if (ptsFor(n.skill, p) < n.pts) return `Needs ${n.pts} ${SKILLS[n.skill].n} point${n.pts > 1 ? 's' : ''}`;
@@ -55,6 +60,20 @@ export const researchDurationLabel = (r) => r.seconds == null
 export const research = () => G.research || { done: [], seen: [], active: null };
 export const researchById = (id) => RESEARCH.find((r) => r.id === id);
 export const hasResearch = (id) => research().done.includes(id);
+// Använd en gemensam spärr i butikens kort och köphandlingen. Redan monterade verktyg påverkas inte.
+export function peelingToolResearchBlock(s) {
+  if (s?.d?.id !== 'skal') return null;
+  const tool = s.data.tool;
+  if (tool && tool.lv >= 1) return null;
+  if (!tool && !hasResearch('crank_peeler') && !ownsPeelingTool()) return 'Complete Crank Peeler under Research → Peeling.';
+  if (tool && !hasResearch('big_crank_peeler') && !G.lines.some(line => (line?.st?.[1]?.tool?.lv || 0) >= 1)) return 'Complete Big Crank Peeler under Research → Peeling.';
+  return null;
+}
+export function peelingResearchBlock(r) {
+  if (r.peelSkills && !Object.values(G.players).some(p => r.peelSkills.every(id => hasNode(id, p)))) return 'Learn both Quick Turn and Tip Control in Skills.';
+  if (r.needsPeelingTool && !ownsPeelingTool()) return 'Install a Crank Peeler first.';
+  return null;
+}
 export const hasEff = (e) => RESEARCH.some((r) => r.eff === e && hasResearch(r.id));
 export const effV = (e) => { const r = RESEARCH.find((x) => x.eff === e); return r && hasResearch(r.id) ? r.v : null; };
 // Piloten använder befintliga projekt och nivåer. Den räfflade skärningen är nästa steg på snittgrenen.
@@ -72,6 +91,7 @@ export function researchNodeExposed(r, state = research()) {
 }
 export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
 export function researchKnownAt(r, state, atLevel) {
+  if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
   if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
   if(r.needsWorkshop)return savedResearch(r,state)||workshopResearch();
   if (r.farmSite) return savedResearch(r, state) || (!!PLACE.shopDivider && researchNodeExposed(r, state)

@@ -1,7 +1,8 @@
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
 import { stationLabel } from './workbench.js';
-import { cutProgress, peelProgress, POTATO } from './potato.js';
+import { PEEL } from './peeling-techniques.js';
+import { cutProgress, peelProgress, peelRemainder, POTATO } from './potato.js';
 import { BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
 import { buildBagging, animateBagging } from './baggingfx.js';
 export { PASE_STEPS, paseStep } from './baggingfx.js';
@@ -314,7 +315,17 @@ const drumFlavor = (s) => { const h = s.data.tubs && s.data.tubs[s.data.sel]; re
 // Anropas varje bildruta. s.wt sätts av handarbetet i logic.js och betyder "spelaren håller E just nu".
 export function animateTools(s, dt) {
   if (!s.mp.visible) return;
-  if (s.k === 1 && s.busy) for(const it of [s.busy,...s.more]) peelProgress(it,s.prog);
+  if (s.k === 1 && s.busy && !s.data.tier) {
+    const manual = !s.data.tool && !G.lines[s.line.i].belt;
+    for (const it of [s.busy,...s.more]) {
+      peelProgress(it, manual ? (s.peelMask ? 1 : Math.min(1,s.prog/PEEL.bulk)) : s.peelRescue ? .84 : s.prog);
+      if (manual) {
+        if (s.peelMask) peelRemainder(it,s.peelMask,s.peelPatch);
+        const turn = s.peelMask ? (s.peelPatch - 1) * .28 : (s.peelTurn || 0)*Math.PI + (s.peelGrip === 1 ? s.prog*7 : s.peelGrip === 2 ? -s.prog*3 : 0);
+        it.g.rotation.y += Math.atan2(Math.sin(stationYaw(s)+turn-it.g.rotation.y),Math.cos(stationYaw(s)+turn-it.g.rotation.y)) * Math.min(1,dt*12);
+      }
+    }
+  }
   const has = !!(s.data.tool && !s.data.tier); // köpt handverktyg på bänken
   const peelFocus = s.peelerModels && !G.lines[s.line.i].belt;
   const peeler = peelFocus && s.peelerModels[s.data.tool?.lv ? 1 : 0];
@@ -357,9 +368,11 @@ const tgt = new THREE.Vector3();
 
 function peel(s, T, on, dt, peelFocus) {
   if (on) {
-    const u = s.prog*5 % 1, a = Math.PI*(u-.5);
+    const u = s.peelMask ? (s.peelPart || 0) % 1 : s.prog*5 % 1, a = Math.PI*(u-.5);
     const y = peelFocus ? .947 : .92;
-    tgt.set(-.079*Math.cos(u*Math.PI), y+.06+.063*Math.cos(a*.75), 1.05+.048*Math.sin(a));
+    const off = s.peelMask ? ((s.peelPatch || 0) - 1) * .055 : 0;
+    const stroke = s.peelMask ? .023 : .079;
+    tgt.set(off - stroke*Math.cos(u*Math.PI), y+.06+.063*Math.cos(a*.75), 1.05+.048*Math.sin(a));
     if (u<T.ph) {
       const w=world(s,tgt.x,tgt.y,tgt.z);
       emit(w.x,w.y,w.z,pm.peel,3,{s:.012,v:.43,vy:.6,g:9,life:.36,size:.024});

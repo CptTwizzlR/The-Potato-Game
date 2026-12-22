@@ -157,3 +157,35 @@ export function cutProgress(it, progress, dest, knife, press=false) {
     m.rotation.z = p.angle*t;
   });
 }
+
+// Tre små skalrester använder potatisens egen yta. Gul kant visar den valda biten.
+const patchTint = M(0xd38c37, { roughness: .8, emissive: 0x7d3908, emissiveIntensity: .28 });
+const patchSets = new Map();
+function makePeelPatches(id) {
+  const ref = potato(id).whole, pos = ref.attributes.position;
+  return [[2,5,1,5],[7,10,1,4],[12,15,1,5]].map(([r0,r1,a0,a1]) => {
+    const g = new THREE.BufferGeometry(), v = [], c = [];
+    for (let a=a0; a<a1; a++) for (let r=r0; r<r1; r++) {
+      const i = r*sides + a, j = i + sides;
+      for (const k of [i,i+1,j,j+1,j,i+1]) {
+        v.push(pos.getX(k)*1.012, (pos.getY(k)-height/2)*1.025 + height/2, pos.getZ(k)*1.025);
+        c.push(1,1,1);
+      }
+    }
+    g.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(c,3)); g.computeVertexNormals();
+    return g;
+  });
+}
+export function peelRemainder(it, mask, target) {
+  let geos = patchSets.get(it.shape);
+  if (!geos) { geos = makePeelPatches(it.shape); patchSets.set(it.shape,geos); }
+  let patches = it.g.getObjectByName('peelRemainder');
+  if (!patches) {
+    patches = new THREE.Group(); patches.name = 'peelRemainder';
+    for (const g of geos) { const m = new THREE.Mesh(g, skinFor(it.r?.variety)); m.receiveShadow = true; patches.add(m); }
+    it.g.add(patches);
+  }
+  patches.children.forEach((m, i) => {
+    m.visible = !!(mask & 1 << i); m.material = target === i ? patchTint : skinFor(it.r?.variety);
+  });
+}

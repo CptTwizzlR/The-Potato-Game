@@ -28,6 +28,8 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
 import { CHECK_SCALE, BAG_TRAY, shopStockOffset } from './handstations.js';
+import { peelingToolResearchBlock } from './skills.js';
+import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
@@ -287,7 +289,8 @@ export const carryCap = () => handCap() + BACKPACKS[G.equip.pack || 0].cap; // p
 
 // ---------- IN- och OUT-ytor vid stationerna (Otto) ----------
 export const surfLv = (s, side) => (s.data && s.data[side === 'in' ? 'sin' : 'sout']) || 0;
-export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap) : SURFACES.in[surfLv(s, 'in')].cap);
+export const inCap = (s) => (s.k === 0 ? Math.max(INSPECT.bench, SURFACES.in[surfLv(s, 'in')].cap)
+  : Math.max(aimedPeeling(s) && crankTool(s) && sk('peelqueue') ? 1 : 0, SURFACES.in[surfLv(s, 'in')].cap));
 export const outCap = (s) => (s.k === 0 ? Math.max(INSPECT.tray, SURFACES.out[surfLv(s, 'out')].cap) : Math.max(SURFACES.out[surfLv(s, 'out')].cap, toolBatch(s)));
 export const outCount = (s) => (s.ready ? 1 : 0) + (s.rdy ? s.rdy.length : 0);
 export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' && o.line === s.line.i && o.k === s.k && o.side === side);
@@ -614,6 +617,11 @@ function lineRec(line) {
       const o = {};
       for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
       for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+      if (s.busy && aimedPeeling(s)) {
+        if (s.peelMask) o.peelMask = s.peelMask;
+        if (s.peelRescue) o.peelRescue = true;
+        if (s.peelRescue && Number.isFinite(s.peelRescueQuality)) o.peelRescueQuality = s.peelRescueQuality;
+      }
       if (s.busy || s.cur) { o.t = +(s.t || 0).toFixed(3); o.prog = +(s.prog || 0).toFixed(4); }
       return o;
     }),
@@ -633,6 +641,15 @@ function restoreLine(rec) {
     for (const key of BENCH_LISTS) if (o[key]) { if (!s[key]) s[key] = []; s[key].push(...o[key].map((r) => mk(r, key))); }
     for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
     if (s.busy || s.cur) { s.t = o.t || 0; s.prog = o.prog || 0; s.frying = false; }
+    if (s.busy && aimedPeeling(s)) {
+      if (!crankTool(s) && Number.isInteger(o.peelMask) && o.peelMask > 0 && o.peelMask <= PEEL.allPatches) {
+        s.peelMask = o.peelMask; s.peelPatch = peelPatch(o.peelMask); s.peelAwait = true;
+      }
+      if (crankTool(s) && o.peelRescue && !s.more.length) {
+        s.peelRescue = true;
+        s.peelRescueQuality = Number.isFinite(o.peelRescueQuality) ? Math.min(1.25, Math.max(.25, o.peelRescueQuality)) : 1;
+      }
+    }
     if (s.busy && isAuto(s)) for (const it of [s.busy, ...s.more]) it.g.visible = false; // inne i maskinen
     if (s.cur) { s.cur.g.visible = true; s.cur.g.rotation.y = stationYaw(s); s.cur.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z)); } // på vågen
     layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
@@ -827,7 +844,7 @@ function stageAimedInput(s, it) {
   if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; }
 }
 function loadAimedSlot(s, it) {
-  if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+  if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
 }
 // Kontrollvåg, påsbord och kassa: skilda arbets- och läggytor utan att ändra innehåll eller tider.
 export const aimedChecking = (s) => !!s && s.k === 0 && s.d.id === 'in' && manualStation(s);
@@ -1015,6 +1032,13 @@ function aimedBenchQ(s, part, quiet) {
   }
   if (aimedWork(part)) {
     if (isAuto(s)) return toast('Put peeled potatoes on the IN tray.');
+    if (peel && crankTool(s) && sk('peelqueue') && s.prog > 0 && s.pin.length < inCap(s)) {
+      const queued = takeFor(s);
+      if (!queued) return toast('Bring a potato to queue.');
+      stageAimedInput(s, queued); s.pin.push(queued); layoutPin(s);
+      if (!quiet) toast('Queued for the next batch.');
+      return;
+    }
     if (!canLoadBench(s)) return toast(season
       ? (inCap(s) ? 'Aim at the IN tray to queue more chips.' : 'Finish seasoning this batch first.')
       : peel ? (inCap(s) ? 'Aim at the IN tray to queue more potatoes.' : 'Finish peeling this batch first.')
@@ -1386,6 +1410,10 @@ function applyOrders(due) {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (s) {
         const d = s.data;
+        if (aimedPeeling(s) && !d.tool) {
+          if (s.busy && s.peelMask) setStage(s.busy, 0); // låt veven göra klart utan den manuella putsvyn
+          resetPeeling(s);
+        }
         d.tool = d.tool || { w: 0, lv: 0 };
         d.tool.lv = o.lv || 0; d.tool.w = 0; buildSurf(s); // en bättre variant ersätter den gamla
         layoutBench(s);
@@ -1810,7 +1838,7 @@ export function updateLine(line, dt) {
     let moved = false;
     while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
       const it = s.pin.shift();
-      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
       moved = true;
     }
     if (moved) layoutBench(s);
@@ -1948,14 +1976,15 @@ function wearTool(s, n) {
   if (was < 0.8 && t.w >= 0.8) toast(`The ${toolDef(s).n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts on the office computer (Factory).`);
 }
 // Taktmätaren: strecket pendlar fram och tillbaka (0–1). pass = vilken väg det är på, så att man bara får en träff per väg.
+export const rhythmZone = (s) => Math.min(.95, CRANK.zone + (aimedPeeling(s) && crankTool(s) && sk('peelsteadycrank') ? PEEL.crankZone : 0));
 export function rhythmPos(s, now) {
   const ph = (now + s.k * 0.37) / CRANK.sweep, u = ph % 1;
   return { x: Math.floor(ph) % 2 ? 1 - u : u, pass: Math.floor(ph) };
 }
 // Träffsäkerhet för ett tryck: 1 mitt i, 0 i kanten. hit = inom det gröna fältet.
-export function rhythmHit(x) {
+export function rhythmHit(x, zone = CRANK.zone) {
   const d = Math.abs(x - 0.5);
-  return { acc: Math.max(0, 1 - d / 0.5), hit: d <= CRANK.zone / 2 };
+  return { acc: Math.max(0, 1 - d / 0.5), hit: d <= zone / 2 };
 }
 // Varans egen kvalitet i procent (0–100), det som visas när man håller den. Samma skala som processdelen i Next 19.
 export const itemPct = (it) => Math.round(100 * Math.max(0, Math.min(1, (it.q - QUALITY.procLo) / (QUALITY.procHi - QUALITY.procLo))));
@@ -2033,7 +2062,8 @@ function layoutBench(s) {
 // Ett tryck på E vid ett vevat verktyg. now = sekunder (lokal klocka).
 function crank(s, now) {
   if (!crankTool(s) || !canWork(s)) return;
-  const { x, pass } = rhythmPos(s, now), { acc, hit } = rhythmHit(x);
+  if (s.peelRescue) return;
+  const { x, pass } = rhythmPos(s, now), { acc, hit } = rhythmHit(x, rhythmZone(s));
   if (s.rhy && s.rhy.pass === pass && s.rhy.hit) return; // en träff per väg, att hamra hjälper inte
   s.lastCrank = now;
   const eff = hit ? 1 : CRANK.slow;
@@ -2043,7 +2073,22 @@ function crank(s, now) {
   const n = 1 + s.more.length, T = toolDef(s);
   const dur = (s.d.hold * stepTime(s.k, busyR(s)) * T.time * n) / (workSpeed() * skillSpeed(stationSkill(s)) * toolSpeed(s));
   s.prog = Math.min(1, s.prog + (eff * CRANK.sweep) / dur);
-  if (s.prog >= 1) finishBatch(s);
+  if (s.prog >= 1) {
+    if (aimedPeeling(s)) { finishPeelerBatch(s); save(); }
+    else finishBatch(s);
+  }
+}
+function finishPeelerBatch(s) {
+  const count = 1 + s.more.length, mean = s.accN ? s.acc / s.accN : 1;
+  if (!s.full && sk('peelrescue') && count > 1 && mean < PEEL.rescueAccuracy && outCap(s) - outCount(s) >= count) {
+    // De färdiga går till OUT. Den sista stannar kvar i trumman för ett eget omtag.
+    const last = s.more.pop(), multiplier = toolQ(s) * (CRANK.missQ + (CRANK.hitQ - CRANK.missQ) * .9);
+    finishBatch(s);
+    s.busy = last; s.prog = 1; s.peelRescue = true; s.peelRescueQuality = multiplier;
+    layoutBench(s); toast('Batch Rescue: the last potato needs a finishing turn.');
+    return;
+  }
+  finishBatch(s);
 }
 function finishBatch(s, held = false) {
   const mean = s.accN ? s.acc / s.accN : 0.5; // hur bra takten var över satsen
@@ -2115,6 +2160,97 @@ function inspect(s, dt) {
 }
 
 // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
+function resetPeeling(s) {
+  s.peelMask = 0; s.peelPatch = 0; s.peelPart = 0; s.peelGrip = 0; s.peelTurn = 0; s.peelFine = false;
+  s.peelAwait = false; s.peelSideReached = false; s.peelBreak = 0; s.peelRescue = false; s.peelRescueQuality = undefined;
+}
+function peelTechnique(s, step) {
+  if (!aimedPeeling(s) || !s.busy || outCount(s) >= outCap(s)) return;
+  if (crankTool(s)) {
+    if (step < 0) return;
+    if (s.peelRescue) {
+      const it = s.busy, multiplier = s.peelRescueQuality ?? 1;
+      it.q *= multiplier;
+      if (!finish(s)) { it.q /= multiplier; return; }
+      wearTool(s, 1);
+      const i = [s.ready, ...s.rdy].indexOf(it);
+      startPeelerRoll(s, it, 0, peelerOutputSpot(s, i));
+      resetPeeling(s); save();
+    } else if (sk('peelshortcycle') && s.rhy?.hit && s.prog >= PEEL.shortCycle && s.prog < 1) {
+      s.prog = 1; finishPeelerBatch(s); save();
+    }
+    return;
+  }
+  if (s.peelMask) {
+    if (step < 0) {
+      s.peelPatch = peelPatch(s.peelMask, s.peelPatch, 1);
+      s.peelTurn = (s.peelTurn || 0) + 1; s.peelPart = 0; s.peelFine = false;
+    } else if (sk('peelspot')) {
+      s.peelFine = !s.peelFine; s.peelPart = 0;
+    }
+  } else if (step < 0 && sk('peelquickturn')) {
+    s.peelTurn = (s.peelTurn || 0) + 1;
+    // Regrip låter samma drag fortsätta när man vänder mitt i arbetet.
+    if (!sk('peelregrip')) s.peelBreak = .14;
+    if (s.prog >= .25 && !s.peelSideReached) {
+      s.peelSideReached = true;
+      s.prog = Math.min(PEEL.bulk - .005, s.prog + .09);
+    }
+  } else if (step > 0 && sk('peelspiral')) {
+    s.peelGrip = ((s.peelGrip || 0) + 1) % (sk('peelreverse') ? 3 : 2);
+  }
+}
+export function peelingHint(s) {
+  if (!s.busy) return '';
+  if (crankTool(s)) {
+    if (s.peelRescue) return '<b>2</b> finish the last potato';
+    if (sk('peelshortcycle') && s.rhy?.hit && s.prog >= PEEL.shortCycle && s.prog < 1) return ' · <b>2</b> Short Cycle';
+    return '';
+  }
+  if (!s.peelMask) {
+    const turn = sk('peelquickturn') ? ' · <b>1</b> turn' : '';
+    const grip = sk('peelspiral') ? ' · <b>2</b> stroke: ' + PEEL_GRIPS[s.peelGrip || 0] : '';
+    return turn + grip;
+  }
+  const i = s.peelPatch || 0, n = [0,1,2].filter(j => s.peelMask & 1 << j).length;
+  const detail = i === 1 && sk('peeleyes') ? 'Eye Scoop' : i !== 1 && sk('peelbruise') && s.busy.shape % 2 === i / 2 ? 'Bruise Cut' : 'Spot Trim';
+  if (s.peelAwait) return 'Skin remains · release and <b>hold E</b> again to clean it';
+  return '<b>Hold E</b> clean ' + PEEL_PATCHES[i] + ' (' + n + ' left)' +
+    (n > 1 ? ' · <b>1</b> turn' : '') + (sk('peelspot') ? ' · <b>2</b> ' + detail + (s.peelFine ? ' on' : '') : '');
+}
+function workHandPeeler(s, dt) {
+  if (outCount(s) >= outCap(s)) {
+    if (!s.full) toast('The OUT tray is full. Take the finished potatoes with Q.');
+    s.full = true; return;
+  }
+  s.full = false;
+  const speed = workSpeed() * skillSpeed('peel');
+  const dur = s.d.hold * stepTime(s.k, busyR(s));
+  if (s.peelBreak > 0) { s.peelBreak -= dt; return; }
+  if (!s.peelMask) {
+    const direction = s.peelGrip || 0;
+    const rate = direction === 1 ? PEEL.spiralRate : direction === 2 && s.prog >= PEEL.bulk / 2 ? PEEL.reverseRate : 1;
+    s.prog = Math.min(PEEL.bulk, s.prog + dt * speed * rate / dur);
+    if (s.prog < PEEL.bulk) return;
+    s.peelMask = PEEL.allPatches; s.peelPatch = Math.abs(s.peelTurn || 0) % 3; s.peelPart = 0; s.peelAwait = true;
+    save(); return;
+  }
+  if (s.peelAwait) return;
+  const i = peelPatch(s.peelMask, s.peelPatch);
+  s.peelPatch = i;
+  const fine = s.peelFine && sk('peelspot');
+  const eye = fine && i === 1 && sk('peeleyes');
+  const bruise = fine && i !== 1 && sk('peelbruise') && s.busy.shape % 2 === i / 2;
+  const mod = eye ? PEEL.eyeTime : bruise ? PEEL.bruiseTime : fine ? PEEL.spotTime : i !== 1 && sk('peeltip') ? PEEL.tipTime : 1;
+  s.peelPart = (s.peelPart || 0) + dt * speed / (PEEL.cleanupSeconds * mod);
+  if (s.peelPart < 1) return;
+  if (bruise && s.busy.w) s.busy.w = Math.round(s.busy.w * PEEL.bruiseYield);
+  s.peelMask &= ~(1 << i); // endast den valda skalbiten försvinner
+  s.prog = PEEL.bulk + .2 * (3 - [0,1,2].filter(j => s.peelMask & 1 << j).length) / 3;
+  s.peelPart = 0; s.peelPatch = peelPatch(s.peelMask, i);
+  if (!s.peelMask && finish(s)) resetPeeling(s);
+  save();
+}
 function work(s, dt) {
   if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
@@ -2140,6 +2276,7 @@ function work(s, dt) {
     s.held = true;
     return;
   }
+  if (aimedPeeling(s)) { s.wt = .12; workHandPeeler(s, dt); return; }
   s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed(stationSkill(s))) / (s.d.hold * stepTime(s.k, busyR(s))));
   s.wt = 0.12; // verktyget på bänken rör sig så länge E hålls in (benchfx.js)
   if (s.prog < 1) return;
@@ -2592,6 +2729,8 @@ export function act(type, a = {}) {
     }
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;
+    case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;
+    case 'peelTechnique': peelTechnique(s, a.step); break;
     case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna
       const side = a.side, lv = surfLv(s, side) + 1, S = SURFACES[side][lv];
       if (!S || surfPending(s, side)) return;
@@ -2602,6 +2741,9 @@ export function act(type, a = {}) {
       toast(`Ordered: ${S.n.toLowerCase()} for ${s.d.name}`); save(); break;
     }
     case 'buyTool': { // Next 21: handverktyg levereras som utrustning
+      if (!s?.data) return;
+      const block = peelingToolResearchBlock(s);
+      if (block) return toast(block);
       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
       if (!T || toolPending(s)) return;
       const c = price(T.price);

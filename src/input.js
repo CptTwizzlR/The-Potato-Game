@@ -4,7 +4,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
+import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { stationCarryKey } from './station-move-view.js';
@@ -85,6 +85,7 @@ export function initInput() {
         session.inventoryTransfer = total > 1 && carried() === before - 1
           ? { s: t, part, taking: false, code: e.code, total, n: 1, elapsed: 0 } : null;
       }
+      else if (aimedPeeling(t) && !crankTool(t) && session.sliceAim === 'work') act('peelWorkStart', { s: t });
       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
@@ -96,7 +97,9 @@ export function initInput() {
     // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
     const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;
     if (step && st?.d && !session.panel) {
-      if (st.k === 4 && productOf(st.line.i) === 'chips') {
+      if (aimedPeeling(st) && session.sliceAim === 'work') {
+        act('peelTechnique', { s: st, step });
+      } else if (st.k === 4 && productOf(st.line.i) === 'chips') {
         act('step', { s: st, d: step });
       } else if (slicerCut(st)) {
         const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));

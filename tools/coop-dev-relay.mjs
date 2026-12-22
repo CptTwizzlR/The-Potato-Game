@@ -1,14 +1,53 @@
+import { randomBytes } from 'node:crypto';
+
 // Endast Vites lokala devserver. Ingen spelstatus lagras eller laddas upp.
 export default function coopDevRelay() {
-  const rooms = new Map();
+  const rooms = new Map(), codes=new Map();
+  const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', room=/^[a-f0-9]{48}$/, host=/^[a-f0-9]{64}$/, pin=/^[A-HJ-NP-Z2-9]{6}$/;
+  function roomCode(req,res,action){
+    const reply=(status,value)=>res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(value));
+    if(req.method!=='POST')return reply(405,null);
+    let raw='',tooLarge=false;
+    req.setEncoding('utf8');
+    req.on('data',chunk=>{
+      if(tooLarge)return;
+      if(raw.length+chunk.length>512){tooLarge=true;return reply(413,null);}
+      raw+=chunk;
+    });
+    req.on('end',()=>{
+      if(tooLarge)return;
+      let body;
+      try{body=JSON.parse(raw);}catch{return reply(400,null);}
+      if(!body||typeof body!=='object')return reply(400,null);
+      const now=Date.now();
+      for(const [code,rec] of codes)if(rec.expires<=now)codes.delete(code);
+      if(action==='open'){
+        if(!room.test(body.room||'')||!host.test(body.host||''))return reply(400,null);
+        for(const rec of codes.values())if(rec.room===body.room&&rec.host===body.host)rec.closed=true;
+        if(codes.size>=500)return reply(429,null);
+        let code;
+        do{code=Array.from(randomBytes(6),n=>alphabet[n&31]).join('');}while(codes.has(code));
+        const expires=now+300000;
+        codes.set(code,{room:body.room,host:body.host,expires,closed:false});
+        return reply(200,{code,expires_at:new Date(expires).toISOString()});
+      }
+      if(!pin.test(body.code||''))return reply(400,null);
+      const rec=codes.get(body.code);
+      if(action==='find')return reply(200,(!rec||rec.closed)?null:{room:rec.room,host:rec.host});
+      if(!rec||rec.closed||rec.room!==body.room)return reply(200,false);
+      rec.closed=true;return reply(200,true);
+    });
+  }
   return { name: 'potato-coop-dev-relay', apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
+        const registry=/^\/__potato_room_code\/(open|find|close)$/.exec(req.url);
         const path = /^\/__potato_coop\/([a-f0-9]{48})$/.exec(req.url);
-        if (!path) return next();
+        if (!path&&!registry) return next();
         if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {
           res.writeHead(403).end(); return;
         }
+        if(registry)return roomCode(req,res,registry[1]);
         const id = path[1];
         if (req.method === 'GET') {
           if (!rooms.has(id)) rooms.set(id, new Set());

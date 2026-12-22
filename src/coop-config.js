@@ -1,17 +1,11 @@
 // Multiplayer has its own resumable factory; ordinary save slots are never used.
-// Egen signaleringstyp inom Realtime-policyns befintliga 48-hex-ämnen.
-const lookupPrefix = '700000000000000000000000000000000000';
+// Tidigare uppslagsämnen är reserverade och kan inte användas som spelrum.
 export const roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const normalizeRoomCode = raw => {
   const x = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
   return x.length === 6 && [...x].every(c => roomCodeAlphabet.includes(c)) ? x : null;
 };
 export const isLookupTopic = id => typeof id === 'string' && /^700000000000000000000000000000000000(?:[01][0-9a-f]){6}$/.test(id);
-export function roomCodeTopic(raw) {
-  const code = normalizeRoomCode(raw);
-  if (!code) throw Error('Invalid room code');
-  return lookupPrefix + [...code].map(c => roomCodeAlphabet.indexOf(c).toString(16).padStart(2, '0')).join('');
-}
 export const isGameplayRoom = id => roomPattern.test(id || '') && !isLookupTopic(id);
 export const roomPattern = /^[a-f0-9]{48}$/;
 export const ownerKeyPattern = /^[a-f0-9]{64}$/;

@@ -1,0 +1,458 @@
+--- a/src/coop-config.js
++++ b/src/coop-config.js
+@@ -1,11 +1,17 @@
+ // Multiplayer has its own resumable factory; ordinary save slots are never used.
+-// Tidigare uppslagsämnen är reserverade och kan inte användas som spelrum.
++// Egen signaleringstyp inom Realtime-policyns befintliga 48-hex-ämnen.
++const lookupPrefix = '700000000000000000000000000000000000';
+ export const roomCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ export const normalizeRoomCode = raw => {
+   const x = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+   return x.length === 6 && [...x].every(c => roomCodeAlphabet.includes(c)) ? x : null;
+ };
+ export const isLookupTopic = id => typeof id === 'string' && /^700000000000000000000000000000000000(?:[01][0-9a-f]){6}$/.test(id);
++export function roomCodeTopic(raw) {
++  const code = normalizeRoomCode(raw);
++  if (!code) throw Error('Invalid room code');
++  return lookupPrefix + [...code].map(c => roomCodeAlphabet.indexOf(c).toString(16).padStart(2, '0')).join('');
++}
+ export const isGameplayRoom = id => roomPattern.test(id || '') && !isLookupTopic(id);
+ export const roomPattern = /^[a-f0-9]{48}$/;
+ export const ownerKeyPattern = /^[a-f0-9]{64}$/;
+--- a/src/coop.js
++++ b/src/coop.js
+@@ -576,8 +576,9 @@
+   codeOpening=true;
+   clearTimeout(codeExpiry);roomCodeHandle?.close();
+   try{
+-    lobbyMenu.setRoomCode({code:null,status:'Preparing room code…'});
++    lobbyMenu.setRoomCode({code:null,request:null,approvalTag:null,status:'Preparing room code…'});
+     const code=await openRoomCode({invitation:{room,host:identity.fingerprint},identity,
++      onRequest:request=>lobbyMenu.setRoomCode({request}),
+       onStatus:status=>lobbyMenu.setRoomCode({status})
+     });
+     if(closing){code.close();return;}
+@@ -586,11 +587,10 @@
+     codeExpiry=setTimeout(()=>{
+       if(roomCodeHandle!==code)return;
+       code.close();roomCodeHandle=null;
+-      lobbyMenu.setRoomCode({code:null,status:'Room code expired. Create a new code to invite someone.'});
++      lobbyMenu.setRoomCode({code:null,request:null,approvalTag:null,status:'Room code expired. Create a new code to invite someone.'});
+     },Math.max(0,code.expiresAt-Date.now())+100);
+   }catch(error){
+-    lobbyMenu.setRoomCode({status:error?.kind==='rate'?
+-      'Too many codes created. Wait a minute and try again.':'Could not create a room code. Try again.'});
++    lobbyMenu.setRoomCode({status:'Could not create a room code. Try again.'});
+   }finally{codeOpening=false;}
+ }
+ export function initCoop(start){
+@@ -632,9 +632,9 @@
+   }});
+   gui.append(button('Exit Multiplayer',async()=>{
+     if(closing)return;
+-    closing=true;clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
++    closing=true;clearControls();checkpoint();roomCodeHandle?.close();clearTimeout(codeExpiry);
+     const targets=coopRole==='host'?activeGuests().map(g=>({to:g.id,lease:g.lease})):peer?[{to:peer}]:[];
+-    await Promise.race([Promise.all([revoke,...targets.map(target=>send('leave',{...target,n:++seq}))]),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
++    await Promise.race([Promise.all(targets.map(target=>send('leave',{...target,n:++seq}))),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
+     navigateCoop(soloLink());
+   }));
+   announce(coopAvailable?'Connecting to the co-op room…':'Multiplayer is not configured in this build.');
+--- a/src/coop-discovery.js
++++ b/src/coop-discovery.js
+@@ -1,66 +1,125 @@
+-import { isGameplayRoom, localRelay, normalizeRoomCode, ownerKeyPattern } from './coop-config.js';
+-import { getAuthenticatedCoopClient } from './coop-transport.js';
++import { isGameplayRoom, ownerKeyPattern, peerPattern, randomHex, roomCodeAlphabet, roomCodeTopic, normalizeRoomCode } from './coop-config.js';
++import { connectLookup } from './coop-transport.js';
++import { signPacket, verifyPacket } from './coop-persistence.js';
+ 
+-// Rumskoden är en tillfällig, uttrycklig inbjudan från värden.
+-// Servern begränsar uppslag och giltighet; koden är aldrig ett spelämne eller spelar-ID.
+-const endpoints = {
+-  open: ['potato_open_room_code', (d) => ({p_room:d.room,p_host:d.host})],
+-  find: ['potato_find_room_code', (d) => ({p_code:d.code})],
+-  close: ['potato_close_room_code', (d) => ({p_room:d.room,p_code:d.code})],
+-};
+-const timeout = 15_000;
+-class RoomCodeError extends Error {
+-  constructor(kind) { super('Room code request failed'); this.kind=kind; }
++const shareFor = 5 * 60_000, requestFor = 100_000, resendEvery = 2750;
++const encoder = new TextEncoder(), decoder = new TextDecoder();
++const signing = { name:'ECDSA', namedCurve:'P-256' };
++const wrapping = { name:'RSA-OAEP', modulusLength:2048, publicExponent:Uint8Array.of(1,0,1), hash:'SHA-256' };
++const toHex = bytes => Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2,'0')).join('');
++const fromHex = s => Uint8Array.from(s.match(/../g), x => parseInt(x,16));
++const randomCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => roomCodeAlphabet[x % roomCodeAlphabet.length]).join('');
++const labelFor = (topic,id) => encoder.encode('potato-room-invitation:' + topic + ':' + id);
++const localFuture = t => Number.isSafeInteger(t) && t > Date.now() - 60_000 && t <= Date.now() + requestFor + 60_000;
++const toTag = data => [...new Uint8Array(data).slice(0,6)].map(x => roomCodeAlphabet[x % roomCodeAlphabet.length]).join('');
++async function requestTag(key, id) {
++  return toTag(await crypto.subtle.digest('SHA-256',encoder.encode('potato-room-request:'+key+':'+id)));
+ }
+-const validInvite = d => isGameplayRoom(d?.room) && ownerKeyPattern.test(d?.host||'');
+-const checkRate = (status, error) => {
+-  if (status===429 || error?.code==='PT429' || error?.code==='429') throw new RoomCodeError('rate');
+-};
+-async function call(action, input, parentSignal, keepalive=false) {
+-  const request = new AbortController();
+-  const cancel = () => request.abort();
+-  if (parentSignal?.aborted) cancel();
+-  parentSignal?.addEventListener('abort',cancel,{once:true});
+-  const timer = setTimeout(cancel,timeout);
++async function ephemeralSigner() {
++  const key = await crypto.subtle.generateKey(signing,false,['sign','verify']);
++  return { privateKey:key.privateKey, wireKey:toHex(await crypto.subtle.exportKey('spki',key.publicKey)) };
++}
++
++// Room codes route only consent requests. Never broadcast the factory ID or a usable invitation on this topic.
++export async function openRoomCode({ invitation, identity, onRequest = ()=>{}, onStatus = ()=>{} }) {
++  if (!isGameplayRoom(invitation?.room) || !ownerKeyPattern.test(invitation?.host||'') || identity?.fingerprint !== invitation.host) throw Error('Invalid host identity');
++  const code=randomCode(), topic=roomCodeTopic(code), expiresAt=Date.now()+shareFor, handled=new Map();
++  let active=true, channel=null, current=null, connected=false;
++  function clearRequest() {
++    current=null; onRequest(null);
++  }
++  function close() {
++    if (!active) return;
++    active=false; clearTimeout(timer); clearInterval(sweep); channel?.close(); clearRequest();
++    window.removeEventListener('pagehide', close);
++  }
++  const timer=setTimeout(()=>{close();onStatus('Room code expired. Create a new code to invite someone.');},shareFor);
++  const sweep=setInterval(()=>{if (current && current.expiresAt<=Date.now()) clearRequest();},1000);
++  window.addEventListener('pagehide',close,{once:true});
++  async function observe(wire) {
++    if (!active || typeof wire?.json!=='string' || wire.json.length>1800) return;
++    const verified=await verifyPacket(topic,wire);
++    const m=verified?.m;
++    if (!active || m?.kind!=='request'|| !peerPattern.test(m.id||'') || m.id!==m.from || !localFuture(m.expiresAt)
++      || typeof m.encryption!=='string' || !/^[a-f0-9]{588}$/.test(m.encryption)) return;
++    const previous=handled.get(m.id);
++    if (previous) {
++      if (previous.fingerprint===verified.fingerprint && previous.encryption===m.encryption && previous.response && connected) await channel?.send(previous.response);
++      return;
++    }
++    if (current || handled.size>=10) return;
++    const entry={id:m.id,expiresAt:Math.min(Date.now()+requestFor,m.expiresAt+60_000),fingerprint:verified.fingerprint,encryption:m.encryption,response:null};
++    const tag=await requestTag(wire.key,m.id);
++    if (current || !active) return;
++    current=entry;handled.set(m.id,entry);
++    const reject=()=>{if(current===entry)clearRequest();};
++    const approve=async()=>{
++      if (!active || !connected || current!==entry || entry.expiresAt <= Date.now()) throw Error('Request expired');
++      const publicKey=await crypto.subtle.importKey('spki',fromHex(m.encryption),wrapping,false,['encrypt']);
++      const approvalTag=randomCode();
++      const sealed=await crypto.subtle.encrypt({name:'RSA-OAEP',label:labelFor(topic,m.id)}, publicKey,
++        encoder.encode(invitation.room+invitation.host+approvalTag));
++      const response=await signPacket(identity,{v:2,room:topic,kind:'approved',from:randomHex(16),id:m.id,sealed:toHex(sealed)});
++      if (!active || !connected || current!==entry || entry.expiresAt<=Date.now()) throw Error('Request expired');
++      entry.response=response; await channel.send(response); clearRequest(); return approvalTag;
++    };
++    onRequest({tag,approve,reject});
++  }
+   try {
+-    if(request.signal.aborted)throw new DOMException('Aborted','AbortError');
+-    if (localRelay) {
+-      const r=await fetch('/__potato_room_code/'+action,{method:'POST',
+-        headers:{'Content-Type':'application/json'}, body:JSON.stringify(input), signal:request.signal, keepalive});
+-      checkRate(r.status);
+-      if (action==='find'&&(r.status===404||r.status===410)) return null;
+-      if (!r.ok) throw new RoomCodeError('service');
+-      return r.status===204?null:r.json();
++    channel = await connectLookup(topic,wire=>{observe(wire).catch(()=>{});}, up=>{
++      if(!active)return;
++      connected=up;onStatus(up?'Room code ready. Keep this screen open.':'Connecting room code…');
++    });
++    if(!active)channel.close();
++    return {code,expiresAt,close};
++  } catch (e) { close();throw e; }
++}
++
++// The guest must also compare a private approval tag from the actual host before accepting an invitation.
++export async function requestRoomCode(raw,{signal,onStatus=()=>{},onRequestTag=()=>{},onApproval=()=>{}}={}) {
++  const code=normalizeRoomCode(raw), topic=roomCodeTopic(code), id=randomHex(16), expiresAt=Date.now()+requestFor;
++  const [signer,rsa]=await Promise.all([ephemeralSigner(),crypto.subtle.generateKey(wrapping,false,['encrypt','decrypt'])]);
++  if(signal?.aborted)throw new DOMException('Request canceled','AbortError');
++  const encryption=toHex(await crypto.subtle.exportKey('spki',rsa.publicKey));
++  const packet=await signPacket(signer,{v:2,room:topic,kind:'request',id,from:id,encryption,expiresAt});
++  onRequestTag(await requestTag(signer.wireKey,id));
++  return new Promise((resolve,reject)=>{
++    let channel,connected=false,done=false,nextSend=0;
++    const candidates=new Map();
++    const finish=(error,result)=>{
++      if(done)return;
++      done=true;clearTimeout(timer);clearInterval(replay);channel?.close();signal?.removeEventListener('abort',cancel);
++      if(error)reject(error);else resolve(result);
++    };
++    const cancel=()=>finish(new DOMException('Request canceled','AbortError'));
++    const timer=setTimeout(()=>finish(new Error('No matching approval. Check the room code and try again.')),Math.max(0,expiresAt-Date.now()));
++    function repeat(){
++      if(connected && channel && Date.now()>=nextSend && !done) { nextSend=Date.now()+resendEvery; channel.send(packet); }
+     }
+-    const sb=await getAuthenticatedCoopClient();
+-    if(request.signal.aborted)throw new DOMException('Aborted','AbortError');
+-    const [method,params]=endpoints[action];
+-    const { data,error,status }=await sb.rpc(method,params(input)).abortSignal(request.signal);
+-    checkRate(status,error);
+-    if(error)throw new RoomCodeError('service');
+-    return data;
+-  } finally {
+-    clearTimeout(timer);
+-    parentSignal?.removeEventListener('abort',cancel);
+-  }
++    const replay=setInterval(repeat,300);
++    async function observe(wire) {
++      if(done || typeof wire?.json!=='string'||wire.json.length>1300) return;
++      const verified=await verifyPacket(topic,wire), m=verified?.m;
++      if(done||m?.kind!=='approved'||m.id!==id||typeof m.sealed!=='string'||!(/^[a-f0-9]{512}$/).test(m.sealed))return;
++      const original=decoder.decode(await crypto.subtle.decrypt({name:'RSA-OAEP',label:labelFor(topic,id)},rsa.privateKey,fromHex(m.sealed)));
++      const room=original.slice(0,48),host=original.slice(48,112),tag=normalizeRoomCode(original.slice(112));
++      if(done||!tag||!isGameplayRoom(room)||host!==verified.fingerprint)return;
++      if(candidates.size>=12||candidates.has(tag))return;
++      candidates.set(tag,{room,host});
++      onStatus('Approval received. Ask the host for their verification code.');
++      onApproval((text)=>{
++        const invitation=candidates.get(normalizeRoomCode(text));
++        if(!invitation||done)return false;
++        finish(null,invitation);return true;
++      },[...candidates.keys()]);
++    }
++    if(signal?.aborted){cancel();return;}
++    signal?.addEventListener('abort',cancel,{once:true});
++    connectLookup(topic,wire=>{observe(wire).catch(()=>{});},up=>{
++      if(done)return;
++      connected=up;
++      if(!candidates.size)onStatus(up?'Waiting for the host to approve your request…':'Searching for the room…');
++      repeat();
++    }).then(c=>{channel=c;if(done)c.close();else repeat();}).catch(error=>finish(error));
++  });
+ }
+-export async function openRoomCode({invitation, identity, onStatus=()=>{}}) {
+-  if (!validInvite(invitation) || invitation.host!==identity?.fingerprint) throw new RoomCodeError('invalid');
+-  const data=await call('open',invitation);
+-  const code=normalizeRoomCode(data?.code);
+-  const expiresAt=typeof data?.expires_at==='number'?data.expires_at:Date.parse(data?.expires_at);
+-  if (!code||!Number.isFinite(expiresAt)||expiresAt<=Date.now()) throw new RoomCodeError('service');
+-  let closed;
+-  const close=()=>closed ??= call('close',{room:invitation.room,code},undefined,true).catch(()=>false);
+-  onStatus('Share this code with your friends. Anyone you share it with can join while it’s valid.');
+-  return {code,expiresAt,close};
+-}
+-export async function requestRoomCode(raw,{signal,onStatus=()=>{}}={}) {
+-  const code=normalizeRoomCode(raw);
+-  if (!code) throw new RoomCodeError('invalid');
+-  onStatus('Joining the factory…');
+-  const data=await call('find',{code},signal);
+-  if (data===null) throw new RoomCodeError('not-found');
+-  if (!validInvite(data)) throw new RoomCodeError('service');
+-  return {room:data.room,host:data.host};
+-}
+--- a/src/coop-menu-ui.js
++++ b/src/coop-menu-ui.js
+@@ -34,25 +34,39 @@
+   const form = byId('coopJoinForm'), share = byId('coopInviteShare'), output = byId('coopInviteOutput');
+   const copy = byId('coopCopyInvite'), enter = byId('coopEnter');
+   const hostShare = document.createElement('section'); hostShare.id='coopRoomCodeShare'; hostShare.hidden=true;
+-  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Create room code</button>'
+-    +'<div id="coopDisplayCode" hidden><span>Room code · Valid for 5 minutes</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
+-    +'<div id="coopRoomCodeStatus" role="status"></div>';
++  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Create room code</button><div id="coopDisplayCode" hidden><span>Room code</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
++    +'<div id="coopRoomCodeStatus" role="status"></div><div id="coopRoomCodeRequest" hidden><span>Verify this request with your guest: <strong id="coopGuestRequestTag"></strong></span>'
++    +' <button type="button" id="coopApproveRequest">Approve</button> <button type="button" id="coopRejectRequest">Decline</button></div>'
++    +'<div id="coopHostApproval" hidden>Give your guest this verification code privately: <strong id="coopApprovalTag"></strong></div>';
+   lobby.insertBefore(hostShare,enter);
+   const label = form.querySelector('label');
+-  label.textContent='Join with a room code'; input.placeholder='6-character code'; input.autocapitalize='characters';
++  label.textContent='Join with a room code'; input.placeholder='Room code';
+   const fallbackText = document.createElement('small'); fallbackText.className='dim coopLinkHint';
+   fallbackText.textContent='You can still paste an invite link here.';
+   form.append(fallbackText);
+   const legacyShare=document.createElement('details');legacyShare.id='coopLegacyShare';legacyShare.hidden=true;
+   const legacySummary=document.createElement('summary');legacySummary.textContent='Use an invite link instead';
+   share.before(legacyShare);legacyShare.append(legacySummary,share);
+-  const cancelCode=document.createElement('button');cancelCode.type='button';cancelCode.id='coopCancelCode';
+-  cancelCode.textContent='Cancel';cancelCode.hidden=true;form.after(cancelCode);
+-  const hostCodeData={code:null,onOpen:null,status:'',expiresAt:0};
+-  const openCode=byId('coopOpenCode');
+-  let activeSearch=null, openingCode=false;
++  const actions=document.createElement('div');
++  actions.innerHTML='<p id="coopRequestVerification" hidden>Tell your host this request code privately: <strong id="coopRequestTag"></strong></p>'
++    +'<section id="coopVerifyPane" hidden><p>Select the verification code your host told you privately.</p><div id="coopApprovalChoices"></div>'
++    +'<details id="coopApprovalFallback"><summary>Type the host verification code instead</summary>'
++    +'<label for="coopApprovalInput" class="coopVisuallyHidden">Host verification code</label>'
++    +'<div><input type="text" id="coopApprovalInput" autocomplete="off" autocapitalize="characters" maxlength="6" spellcheck="false" placeholder="6 characters">'
++    +' <button type="button" id="coopVerifyApproval">Verify &amp; join</button></div></details></section>'
++    +'<button type="button" id="coopCancelCode" hidden>Cancel request</button>';
++  form.after(actions);
++  const verification=byId('coopRequestVerification'), codeField=byId('coopApprovalInput'), verifyPane=byId('coopVerifyPane'), cancelCode=byId('coopCancelCode');
++  const hostCodeData={code:null,request:null,onOpen:null,status:'',approvalTag:null,expiresAt:0};
++  const openCode=byId('coopOpenCode'), approveRequest=byId('coopApproveRequest');
++  let activeSearch=null, verifyApproval=null, openingCode=false, approving=false;
++  const showApprovalField=(show)=>{
++    verifyPane.hidden=!show;
++  };
+   function resetSearch(){
+-    activeSearch?.abort(); activeSearch=null;cancelCode.hidden=true;
++    activeSearch?.abort(); activeSearch=null; verifyApproval=null;
++    verification.hidden=true;showApprovalField(false);cancelCode.hidden=true;codeField.value='';
++    byId('coopApprovalChoices').replaceChildren();byId('coopApprovalFallback').open=false;
+   }
+   function renderHostCode(){
+     const x=hostCodeData;
+@@ -60,6 +74,11 @@
+     byId('coopRoomCode').textContent=x.code||'';byId('coopDisplayCode').hidden=!x.code;
+     openCode.hidden=!!x.code; openCode.disabled=openingCode||!x.onOpen;
+     byId('coopRoomCodeStatus').textContent=x.status||'';
++    byId('coopRoomCodeRequest').hidden=!x.request;
++    byId('coopGuestRequestTag').textContent=x.request?.tag||'';
++    approveRequest.disabled=approving;byId('coopRejectRequest').disabled=approving;
++    byId('coopHostApproval').hidden=!x.approvalTag;
++    byId('coopApprovalTag').textContent=x.approvalTag||'';
+   }
+   openCode.onclick=async()=>{
+     if(openingCode||!hostCodeData.onOpen)return;
+@@ -76,22 +95,46 @@
+       const selection=getSelection();selection.removeAllRanges();selection.addRange(area);
+     }
+   };
+-  cancelCode.onclick=()=>{resetSearch();say('Canceled.');enabled();input.focus();};
++  approveRequest.onclick=async()=>{
++    if(!hostCodeData.request||approving)return;
++    approving=true;renderHostCode();
++    try{hostCodeData.approvalTag=(await hostCodeData.request.approve())||null;}
++    catch{hostCodeData.status='Could not approve this request. Ask your guest to try again.';}
++    finally{approving=false;renderHostCode();}
++  };
++  byId('coopRejectRequest').onclick=()=>hostCodeData.request?.reject();
++  function verify(){
++    if(!verifyApproval)return;
++    if(!verifyApproval(codeField.value))say('That verification code does not match. Ask the host for their approval code.',true);
++  }
++  byId('coopVerifyApproval').onclick=verify;
++  codeField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();verify();}};
++  cancelCode.onclick=()=>{resetSearch();say('Room-code request canceled.');enabled();};
+   async function search(code){
+     resetSearch(); const mission=new AbortController();activeSearch=mission;cancelCode.hidden=false;
+-    say('Joining the factory…');enabled();
++    say('Searching for the room…');enabled();
+     try{
+-      const data=await requestRoomCode(code,{signal:mission.signal,onStatus:text=>{if(activeSearch===mission)say(text);}});
+-      if(activeSearch===mission){resetSearch();run(onJoin,data);}
++      const data=await requestRoomCode(code,{signal:mission.signal,
++        onStatus:text=>{if(activeSearch===mission)say(text);},
++        onRequestTag:tag=>{if(activeSearch===mission){byId('coopRequestTag').textContent=tag;verification.hidden=false;}},
++        onApproval:(accept,tags)=>{
++          if(activeSearch!==mission)return;
++          verifyApproval=accept;showApprovalField(true);
++          const list=byId('coopApprovalChoices');
++          for(const tag of tags){
++            if([...list.children].some(b=>b.dataset.approvalTag===tag))continue;
++            const button=document.createElement('button');button.type='button';button.textContent=tag;
++            button.dataset.approvalTag=tag;button.setAttribute('aria-label','Use matching host code '+tag);
++            button.onclick=()=>{if(!accept(tag))say('This approval is no longer available.',true);};
++            list.append(button);
++          }
++        },
++      });
++      if(activeSearch===mission){resetSearch();say('Opening the invitation…');run(onJoin,data);}
+     }catch(error){
+       if(activeSearch!==mission)return;
+       resetSearch();
+-      if(error.kind==='not-found'){
+-        input.setAttribute('aria-invalid','true');
+-        say('That room code is invalid or has expired. Ask the host for a new one.',true);
+-      }else if(error.kind==='rate')say('Too many tries. Wait a minute before trying again.',true);
+-      else say('Could not reach that room. Try again, or use an invite link.',true);
+-      enabled();input.focus();
++      say(error.message==='No matching approval. Check the room code and try again.' ? error.message : 'Could not reach that room. Try again.',true);
+     }finally{enabled();}
+   }
+   let activeOperation = false, lobbyAction = null, lobbyBusy = false;
+@@ -111,7 +154,7 @@
+     solo.hidden = isMulti; coop.hidden = !isMulti; enabled();
+     single.classList.toggle('on', !isMulti); multi.classList.toggle('on', isMulti);
+     single.setAttribute('aria-pressed', String(!isMulti)); multi.setAttribute('aria-pressed', String(isMulti));
+-    if (isMulti && !role && !activeSearch) say(available ? '' : 'Multiplayer is unavailable in this build.');
++    if (isMulti && !role) say(available ? '' : 'Multiplayer is unavailable in this build.');
+     input.removeAttribute('aria-invalid');
+   }
+   async function run(action, arg) {
+--- a/src/coop-persistence.js
++++ b/src/coop-persistence.js
+@@ -1,4 +1,4 @@
+-import { ownerKeyPattern, peerPattern, roomPattern } from './coop-config.js';
++import { ownerKeyPattern, peerPattern, roomPattern, isLookupTopic } from './coop-config.js';
+ 
+ // Different namespace from single-player. Only the host writes room progression.
+ const storageKey=room=>'potato-coop-world-v1:'+room;
+@@ -82,7 +82,7 @@
+   if(typeof wire?.json!=='string'||wire.json.length>92000||typeof wire.proof!=='string'||!(/^[a-f0-9]{128}$/).test(wire.proof))return null;
+   let m;
+   try{m=JSON.parse(wire.json);}catch{return null;}
+-  if(m?.v!==4||m.room!==room||!peerPattern.test(m.from||''))return null;
++  if(m?.v!==(isLookupTopic(room)?2:4)||m.room!==room||!peerPattern.test(m.from||''))return null;
+   const peer=await peerKey(wire.key);
+   if(!peer||expected&&peer.fingerprint!==expected||!await crypto.subtle.verify(digest,peer.key,fromHex(wire.proof),encoder.encode(wire.json)))return null;
+   return {m,fingerprint:peer.fingerprint};
+--- a/src/coop-transport.js
++++ b/src/coop-transport.js
+@@ -1,4 +1,4 @@
+-import { localRelay, isGameplayRoom } from './coop-config.js';
++import { localRelay, isGameplayRoom, isLookupTopic } from './coop-config.js';
+ 
+ const endpoint = '/__potato_coop';
+ const authStorageKey = import.meta.env.PROD ? 'potato-coop-auth-v1' : 'potato-local-coop-auth';
+@@ -6,8 +6,12 @@
+   if (!isGameplayRoom(room)) throw new Error('Invalid room');
+   return openTopic(room, receive, onConnection);
+ }
++export async function connectLookup(topic, receive, onConnection) {
++  if (!isLookupTopic(topic)) throw new Error('Invalid lookup topic');
++  return openTopic(topic, receive, onConnection);
++}
+ let authClient;
+-export function getAuthenticatedCoopClient() {
++function getClient() {
+   if (!authClient) authClient = (async()=>{
+     const { createClient } = await import('@supabase/supabase-js');
+     const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+@@ -32,7 +36,7 @@
+       close: () => source.close(),
+     };
+   }
+-  const sb = await getAuthenticatedCoopClient();
++  const sb = await getClient();
+   const channel = sb.channel('potato-coop:' + room, { config: { private: true, broadcast: { self: false, ack: false } } });
+   channel.on('broadcast', { event: 'coop' }, ({ payload }) => receive(payload))
+     .subscribe((status) => onConnection(status === 'SUBSCRIBED'));
+--- a/src/start.css
++++ b/src/start.css
+@@ -68,18 +68,24 @@
+ 
+ 
+ /* Sammankoppling med kort rumskod, med samma stil i startkortet och sidopanelen. */
+-#coopRoomCodeShare [hidden] { display:none !important; }
++#coopRoomCodeShare [hidden],#coopApprovalChoices[hidden] { display:none !important; }
+ #coopRoomCodeShare { min-width:0; margin:.55rem 0; }
+ #coopDisplayCode { display:flex; flex-wrap:wrap; align-items:center; gap:5px 9px; }
+ #coopDisplayCode > span { flex-basis:100%; font-size:.8rem; font-weight:700; opacity:.86; }
+-#coopRoomCode {
++#coopRoomCode, #coopGuestRequestTag, #coopRequestTag, #coopApprovalTag, [data-approval-tag] {
+   font:700 1rem/1.1 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.12em;
+ }
+ #coopRoomCode { font-size:clamp(1.05rem,3vw,1.35rem); background:#f6e5c4; color:#39201a; border:1px solid #ac8556; padding:7px 10px; border-radius:8px; }
+ #coopRoomCodeStatus { font-size:.82rem; margin:.4rem 0; }
+-#coopLegacyShare,.coopLinkHint { font-size:.8rem; margin:5px 0; }
+-#coopLegacyShare summary { cursor:pointer; }
++#coopRoomCodeRequest,#coopHostApproval { margin:.6rem 0; padding:7px; border:1px solid currentColor; border-radius:7px; }
++#coopRoomCodeRequest > span { display:block; margin-bottom:5px; }
++#coopRoomCodeRequest > button { margin:2px 3px 1px 0; }
++#coopApprovalChoices { display:flex; flex-wrap:wrap; gap:6px; margin:5px 0 7px; }
++#coopVerifyPane details > div { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:6px; margin-top:5px; }
++#coopApprovalFallback,#coopLegacyShare,.coopLinkHint { font-size:.8rem; margin:5px 0; }
++#coopApprovalFallback summary,#coopLegacyShare summary { cursor:pointer; }
+ #coopCancelCode { margin-top:.4rem; }
++.coopVisuallyHidden { position:absolute; width:1px;height:1px; overflow:hidden; clip-path:inset(50%);white-space:nowrap; }
+ /* WebGL-scenen är dekorativ. Illustrationen finns kvar om enheten inte kan visa den. */
+ #start #farmMenu3d {
+   position:absolute; inset:0; width:100%; height:100%; display:block;

@@ -36,8 +36,8 @@ npm run build    # bygger till dist/
 
 Välj **Multiplayer → Host a new factory** eller öppna en sparad fabrik.
 Skapa en sex tecken lång **Room code** och dela den med upp till fyra
-vänner. Vännerna anger den under **Multiplayer → Join**, och värden godkänner
-varje anslutning. Den gamla typen av inbjudningslänk fungerar också.
+vänner. De anger den under **Multiplayer → Join** och kommer direkt in.
+Dela koden enbart med dem du vill spela med. Inbjudningslänkar fungerar också.
 Koden upphör efter fem minuter; fabriken och spelarnas framsteg finns kvar.
 
 Bara anslutna spelare tar plats. Att lämna rummet frigör platsen; om

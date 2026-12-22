@@ -576,9 +576,8 @@ async function createCode(){
   codeOpening=true;
   clearTimeout(codeExpiry);roomCodeHandle?.close();
   try{
-    lobbyMenu.setRoomCode({code:null,request:null,approvalTag:null,status:'Preparing room code…'});
+    lobbyMenu.setRoomCode({code:null,status:'Preparing room code…'});
     const code=await openRoomCode({invitation:{room,host:identity.fingerprint},identity,
-      onRequest:request=>lobbyMenu.setRoomCode({request}),
       onStatus:status=>lobbyMenu.setRoomCode({status})
     });
     if(closing){code.close();return;}
@@ -587,10 +586,11 @@ async function createCode(){
     codeExpiry=setTimeout(()=>{
       if(roomCodeHandle!==code)return;
       code.close();roomCodeHandle=null;
-      lobbyMenu.setRoomCode({code:null,request:null,approvalTag:null,status:'Room code expired. Create a new code to invite someone.'});
+      lobbyMenu.setRoomCode({code:null,status:'Room code expired. Create a new code to invite someone.'});
     },Math.max(0,code.expiresAt-Date.now())+100);
   }catch(error){
-    lobbyMenu.setRoomCode({status:'Could not create a room code. Try again.'});
+    lobbyMenu.setRoomCode({status:error?.kind==='rate'?
+      'Too many codes created. Wait a minute and try again.':'Could not create a room code. Try again.'});
   }finally{codeOpening=false;}
 }
 export function initCoop(start){
@@ -632,9 +632,9 @@ export function initCoop(start){
   }});
   gui.append(button('Exit Multiplayer',async()=>{
     if(closing)return;
-    closing=true;clearControls();checkpoint();roomCodeHandle?.close();clearTimeout(codeExpiry);
+    closing=true;clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
     const targets=coopRole==='host'?activeGuests().map(g=>({to:g.id,lease:g.lease})):peer?[{to:peer}]:[];
-    await Promise.race([Promise.all(targets.map(target=>send('leave',{...target,n:++seq}))),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
+    await Promise.race([Promise.all([revoke,...targets.map(target=>send('leave',{...target,n:++seq}))]),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
     navigateCoop(soloLink());
   }));
   announce(coopAvailable?'Connecting to the co-op room…':'Multiplayer is not configured in this build.');

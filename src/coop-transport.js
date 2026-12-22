@@ -1,4 +1,4 @@
-import { localRelay, isGameplayRoom, isLookupTopic } from './coop-config.js';
+import { localRelay, isGameplayRoom } from './coop-config.js';
 
 const endpoint = '/__potato_coop';
 const authStorageKey = import.meta.env.PROD ? 'potato-coop-auth-v1' : 'potato-local-coop-auth';
@@ -6,12 +6,8 @@ export async function connectRoom(room, receive, onConnection) {
   if (!isGameplayRoom(room)) throw new Error('Invalid room');
   return openTopic(room, receive, onConnection);
 }
-export async function connectLookup(topic, receive, onConnection) {
-  if (!isLookupTopic(topic)) throw new Error('Invalid lookup topic');
-  return openTopic(topic, receive, onConnection);
-}
 let authClient;
-function getClient() {
+export function getAuthenticatedCoopClient() {
   if (!authClient) authClient = (async()=>{
     const { createClient } = await import('@supabase/supabase-js');
     const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
@@ -36,7 +32,7 @@ async function openTopic(room, receive, onConnection) {
       close: () => source.close(),
     };
   }
-  const sb = await getClient();
+  const sb = await getAuthenticatedCoopClient();
   const channel = sb.channel('potato-coop:' + room, { config: { private: true, broadcast: { self: false, ack: false } } });
   channel.on('broadcast', { event: 'coop' }, ({ payload }) => receive(payload))
     .subscribe((status) => onConnection(status === 'SUBSCRIBED'));

@@ -68,24 +68,18 @@
 
 
 /* Sammankoppling med kort rumskod, med samma stil i startkortet och sidopanelen. */
-#coopRoomCodeShare [hidden],#coopApprovalChoices[hidden] { display:none !important; }
+#coopRoomCodeShare [hidden] { display:none !important; }
 #coopRoomCodeShare { min-width:0; margin:.55rem 0; }
 #coopDisplayCode { display:flex; flex-wrap:wrap; align-items:center; gap:5px 9px; }
 #coopDisplayCode > span { flex-basis:100%; font-size:.8rem; font-weight:700; opacity:.86; }
-#coopRoomCode, #coopGuestRequestTag, #coopRequestTag, #coopApprovalTag, [data-approval-tag] {
+#coopRoomCode {
   font:700 1rem/1.1 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.12em;
 }
 #coopRoomCode { font-size:clamp(1.05rem,3vw,1.35rem); background:#f6e5c4; color:#39201a; border:1px solid #ac8556; padding:7px 10px; border-radius:8px; }
 #coopRoomCodeStatus { font-size:.82rem; margin:.4rem 0; }
-#coopRoomCodeRequest,#coopHostApproval { margin:.6rem 0; padding:7px; border:1px solid currentColor; border-radius:7px; }
-#coopRoomCodeRequest > span { display:block; margin-bottom:5px; }
-#coopRoomCodeRequest > button { margin:2px 3px 1px 0; }
-#coopApprovalChoices { display:flex; flex-wrap:wrap; gap:6px; margin:5px 0 7px; }
-#coopVerifyPane details > div { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:6px; margin-top:5px; }
-#coopApprovalFallback,#coopLegacyShare,.coopLinkHint { font-size:.8rem; margin:5px 0; }
-#coopApprovalFallback summary,#coopLegacyShare summary { cursor:pointer; }
+#coopLegacyShare,.coopLinkHint { font-size:.8rem; margin:5px 0; }
+#coopLegacyShare summary { cursor:pointer; }
 #coopCancelCode { margin-top:.4rem; }
-.coopVisuallyHidden { position:absolute; width:1px;height:1px; overflow:hidden; clip-path:inset(50%);white-space:nowrap; }
 /* WebGL-scenen är dekorativ. Illustrationen finns kvar om enheten inte kan visa den. */
 #start #farmMenu3d {
   position:absolute; inset:0; width:100%; height:100%; display:block;

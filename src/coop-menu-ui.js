@@ -34,39 +34,25 @@ export function initCoopMenu({
   const form = byId('coopJoinForm'), share = byId('coopInviteShare'), output = byId('coopInviteOutput');
   const copy = byId('coopCopyInvite'), enter = byId('coopEnter');
   const hostShare = document.createElement('section'); hostShare.id='coopRoomCodeShare'; hostShare.hidden=true;
-  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Create room code</button><div id="coopDisplayCode" hidden><span>Room code</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
-    +'<div id="coopRoomCodeStatus" role="status"></div><div id="coopRoomCodeRequest" hidden><span>Verify this request with your guest: <strong id="coopGuestRequestTag"></strong></span>'
-    +' <button type="button" id="coopApproveRequest">Approve</button> <button type="button" id="coopRejectRequest">Decline</button></div>'
-    +'<div id="coopHostApproval" hidden>Give your guest this verification code privately: <strong id="coopApprovalTag"></strong></div>';
+  hostShare.innerHTML='<button type="button" class="on" id="coopOpenCode">Create room code</button>'
+    +'<div id="coopDisplayCode" hidden><span>Room code · Valid for 5 minutes</span> <strong id="coopRoomCode" aria-label="Room code"></strong> <button type="button" id="coopCopyRoomCode">Copy code</button></div>'
+    +'<div id="coopRoomCodeStatus" role="status"></div>';
   lobby.insertBefore(hostShare,enter);
   const label = form.querySelector('label');
-  label.textContent='Join with a room code'; input.placeholder='Room code';
+  label.textContent='Join with a room code'; input.placeholder='6-character code'; input.autocapitalize='characters';
   const fallbackText = document.createElement('small'); fallbackText.className='dim coopLinkHint';
   fallbackText.textContent='You can still paste an invite link here.';
   form.append(fallbackText);
   const legacyShare=document.createElement('details');legacyShare.id='coopLegacyShare';legacyShare.hidden=true;
   const legacySummary=document.createElement('summary');legacySummary.textContent='Use an invite link instead';
   share.before(legacyShare);legacyShare.append(legacySummary,share);
-  const actions=document.createElement('div');
-  actions.innerHTML='<p id="coopRequestVerification" hidden>Tell your host this request code privately: <strong id="coopRequestTag"></strong></p>'
-    +'<section id="coopVerifyPane" hidden><p>Select the verification code your host told you privately.</p><div id="coopApprovalChoices"></div>'
-    +'<details id="coopApprovalFallback"><summary>Type the host verification code instead</summary>'
-    +'<label for="coopApprovalInput" class="coopVisuallyHidden">Host verification code</label>'
-    +'<div><input type="text" id="coopApprovalInput" autocomplete="off" autocapitalize="characters" maxlength="6" spellcheck="false" placeholder="6 characters">'
-    +' <button type="button" id="coopVerifyApproval">Verify &amp; join</button></div></details></section>'
-    +'<button type="button" id="coopCancelCode" hidden>Cancel request</button>';
-  form.after(actions);
-  const verification=byId('coopRequestVerification'), codeField=byId('coopApprovalInput'), verifyPane=byId('coopVerifyPane'), cancelCode=byId('coopCancelCode');
-  const hostCodeData={code:null,request:null,onOpen:null,status:'',approvalTag:null,expiresAt:0};
-  const openCode=byId('coopOpenCode'), approveRequest=byId('coopApproveRequest');
-  let activeSearch=null, verifyApproval=null, openingCode=false, approving=false;
-  const showApprovalField=(show)=>{
-    verifyPane.hidden=!show;
-  };
+  const cancelCode=document.createElement('button');cancelCode.type='button';cancelCode.id='coopCancelCode';
+  cancelCode.textContent='Cancel';cancelCode.hidden=true;form.after(cancelCode);
+  const hostCodeData={code:null,onOpen:null,status:'',expiresAt:0};
+  const openCode=byId('coopOpenCode');
+  let activeSearch=null, openingCode=false;
   function resetSearch(){
-    activeSearch?.abort(); activeSearch=null; verifyApproval=null;
-    verification.hidden=true;showApprovalField(false);cancelCode.hidden=true;codeField.value='';
-    byId('coopApprovalChoices').replaceChildren();byId('coopApprovalFallback').open=false;
+    activeSearch?.abort(); activeSearch=null;cancelCode.hidden=true;
   }
   function renderHostCode(){
     const x=hostCodeData;
@@ -74,11 +60,6 @@ export function initCoopMenu({
     byId('coopRoomCode').textContent=x.code||'';byId('coopDisplayCode').hidden=!x.code;
     openCode.hidden=!!x.code; openCode.disabled=openingCode||!x.onOpen;
     byId('coopRoomCodeStatus').textContent=x.status||'';
-    byId('coopRoomCodeRequest').hidden=!x.request;
-    byId('coopGuestRequestTag').textContent=x.request?.tag||'';
-    approveRequest.disabled=approving;byId('coopRejectRequest').disabled=approving;
-    byId('coopHostApproval').hidden=!x.approvalTag;
-    byId('coopApprovalTag').textContent=x.approvalTag||'';
   }
   openCode.onclick=async()=>{
     if(openingCode||!hostCodeData.onOpen)return;
@@ -95,46 +76,22 @@ export function initCoopMenu({
       const selection=getSelection();selection.removeAllRanges();selection.addRange(area);
     }
   };
-  approveRequest.onclick=async()=>{
-    if(!hostCodeData.request||approving)return;
-    approving=true;renderHostCode();
-    try{hostCodeData.approvalTag=(await hostCodeData.request.approve())||null;}
-    catch{hostCodeData.status='Could not approve this request. Ask your guest to try again.';}
-    finally{approving=false;renderHostCode();}
-  };
-  byId('coopRejectRequest').onclick=()=>hostCodeData.request?.reject();
-  function verify(){
-    if(!verifyApproval)return;
-    if(!verifyApproval(codeField.value))say('That verification code does not match. Ask the host for their approval code.',true);
-  }
-  byId('coopVerifyApproval').onclick=verify;
-  codeField.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();verify();}};
-  cancelCode.onclick=()=>{resetSearch();say('Room-code request canceled.');enabled();};
+  cancelCode.onclick=()=>{resetSearch();say('Canceled.');enabled();input.focus();};
   async function search(code){
     resetSearch(); const mission=new AbortController();activeSearch=mission;cancelCode.hidden=false;
-    say('Searching for the room…');enabled();
+    say('Joining the factory…');enabled();
     try{
-      const data=await requestRoomCode(code,{signal:mission.signal,
-        onStatus:text=>{if(activeSearch===mission)say(text);},
-        onRequestTag:tag=>{if(activeSearch===mission){byId('coopRequestTag').textContent=tag;verification.hidden=false;}},
-        onApproval:(accept,tags)=>{
-          if(activeSearch!==mission)return;
-          verifyApproval=accept;showApprovalField(true);
-          const list=byId('coopApprovalChoices');
-          for(const tag of tags){
-            if([...list.children].some(b=>b.dataset.approvalTag===tag))continue;
-            const button=document.createElement('button');button.type='button';button.textContent=tag;
-            button.dataset.approvalTag=tag;button.setAttribute('aria-label','Use matching host code '+tag);
-            button.onclick=()=>{if(!accept(tag))say('This approval is no longer available.',true);};
-            list.append(button);
-          }
-        },
-      });
-      if(activeSearch===mission){resetSearch();say('Opening the invitation…');run(onJoin,data);}
+      const data=await requestRoomCode(code,{signal:mission.signal,onStatus:text=>{if(activeSearch===mission)say(text);}});
+      if(activeSearch===mission){resetSearch();run(onJoin,data);}
     }catch(error){
       if(activeSearch!==mission)return;
       resetSearch();
-      say(error.message==='No matching approval. Check the room code and try again.' ? error.message : 'Could not reach that room. Try again.',true);
+      if(error.kind==='not-found'){
+        input.setAttribute('aria-invalid','true');
+        say('That room code is invalid or has expired. Ask the host for a new one.',true);
+      }else if(error.kind==='rate')say('Too many tries. Wait a minute before trying again.',true);
+      else say('Could not reach that room. Try again, or use an invite link.',true);
+      enabled();input.focus();
     }finally{enabled();}
   }
   let activeOperation = false, lobbyAction = null, lobbyBusy = false;
@@ -154,7 +111,7 @@ export function initCoopMenu({
     solo.hidden = isMulti; coop.hidden = !isMulti; enabled();
     single.classList.toggle('on', !isMulti); multi.classList.toggle('on', isMulti);
     single.setAttribute('aria-pressed', String(!isMulti)); multi.setAttribute('aria-pressed', String(isMulti));
-    if (isMulti && !role) say(available ? '' : 'Multiplayer is unavailable in this build.');
+    if (isMulti && !role && !activeSearch) say(available ? '' : 'Multiplayer is unavailable in this build.');
     input.removeAttribute('aria-invalid');
   }
   async function run(action, arg) {

@@ -1,0 +1,357 @@
+--- a/index.html
++++ b/index.html
+@@ -41,9 +41,9 @@
+ <div id="cross" class="hud"></div>
+ <div id="factoryBuild" class="hud box" hidden><b></b><span></span><small></small></div>
+ <div id="stationCarry" class="hud box" hidden><b></b><span></span><small></small></div>
+-<div id="layoutHold" class="hud box" hidden>Picking up station…<div class="pb"><i></i></div></div>
+-<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · <b>↑</b> draw belt · hold <b>↓</b> to pick up a hand station · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
+-<div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · hold <b>Z</b> to pick up a hand station · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span> · <b>B</b> draw belt (Workshop)</div>
++<div id="layoutHold" class="hud box" hidden><span>Entering Build Mode…</span><div class="pb"><i></i></div></div>
++<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · <b>↑</b> Build Mode · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
++<div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · hold <b>B</b> for Build Mode · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span></div>
+ <div id="cap" class="hud"><h2 id="capH"></h2><p id="capP"></p><p class="dim">Press T to go back</p></div>
+ <div id="toast" class="hud"></div>
+ <div id="levelToast" class="hud" role="status" aria-live="polite"><b></b><span></span><small></small></div>
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -7,11 +7,13 @@
+ import { pad } from './gamepad.js';
+ import { FACTORY_GRID as C, BELT_Y, ADMIN_PLAYTEST } from './config.js';
+ import { meter, tile, tileKey, byBelt, beltCells, nearestBeltTile, extendRoute, routeProblem, endItem } from './grid-belts.js';
+-import { act, armStationPoint, armGridDropAt, gridArmPlan, gridArms, gridBeltPrice, gridDropLabel, gridGroupsOpen, price } from './logic.js';
++import { act, armStationPoint, armGridDropAt, gridArmPlan, gridArms, gridBeltPrice, gridDropLabel, gridGroupsOpen, gridBeltBlock, price } from './logic.js';
+ import { TRANSFER_ARMS, money } from './config.js';
+ import { hasResearch } from './skills.js';
+ import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
+ import { toast } from './ui.js';
++import { beginStationCarry } from './station-move-view.js';
++import { stationMoveBlock } from './station-layout.js';
+ 
+ let draft=null;
+ const ray=new THREE.Vector3(), group=new THREE.Group(), preview=new THREE.Group();
+@@ -25,7 +27,7 @@
+ group.add(preview,spot,pickMark,dropMark);
+ const hud=()=>document.getElementById('factoryBuild');
+ const text=(title,body,hint,error)=>{const h=hud();h.hidden=false;h.querySelector('b').textContent=title;h.querySelector('span').textContent=body;h.querySelector('small').textContent=hint;h.classList.toggle('bad',!!error);};
+-const cues=()=>pad.active?{q:'L2',finish:'R2',undo:'L1',cancel:'○'}:{q:'Q',finish:'E',undo:'Backspace',cancel:'Esc'};
++const cues=()=>pad.active?{q:'✕',finish:'R2',undo:'L1',cancel:'○'}:{q:'Q',finish:'E',undo:'Backspace',cancel:'Esc'};
+ const updateRouteView=(path,error)=>{
+   const key=path.map(tileKey).join(';')+'|'+!!error;
+   if(draft.viewKey===key)return;
+@@ -42,11 +44,13 @@
+   return [P.x-Math.sin(P.yaw)*reach,P.z-Math.cos(P.yaw)*reach];
+ }
+ function start(data){
+-  if(draft||session.heldStation||session.panel||session.mode==='tour')return false;
+-  draft=data;session.factoryEdit=data.kind;scene.add(group);return true;
++  if(session.heldStation||session.panel||session.mode==='tour')return false;
++  preview.clear();draft=data;session.factoryEdit=data.kind;
++  if(!group.parent)scene.add(group);
++  return true;
+ }
++export function beginBuildMode(){return start({kind:'furniture'});}
+ export function beginGridBelt(){
+-  if(!gridGroupsOpen()){toast('Free conveyors require a Workshop.');return false;}
+   return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
+ }
+ export function beginGridArm(id=0){
+@@ -58,8 +62,11 @@
+   if(!draft)return;
+   draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();hideFloorGrid();hud().hidden=true;
+ }
++export function toggleBuildMode(){if(draft)endGridEditor();else beginBuildMode();}
+ export function updateFactoryEditor(){
+   if(!draft)return;
++  if(session.heldStation){hud().hidden=true;group.visible=false;return;}
++  group.visible=true;
+   const c=cues(), raw=project(.025), tileAt=raw.map(tile);
+   const surface=project(BELT_Y+.11), onBelt=nearestBeltTile(surface);
+   const p=draft.kind==='arm'&&onBelt?onBelt.tile:tileAt;
+@@ -67,12 +74,27 @@
+   showFloorGrid(x,z);spot.position.set(x,draft.kind==='arm'&&onBelt?BELT_Y+.153:.04,z);spot.visible=true;
+   draft.cursor=p;
+   pickMark.visible=dropMark.visible=false;
++  const tabs=pad.active?'D-pad ◀ Furniture · ▶ Conveyors':'1 Furniture · 2 Conveyors';
++  if(draft.kind==='furniture'){
++    const s=session.target;
++    const block=s?.d?stationMoveBlock(s):'';
++    const name=s?.d&&!block?s.d.name:null;
++    spot.visible=false;
++    text('Build Mode · Furniture',name?`${c.q} picks up ${name}`:block||'Aim at a hand station.',
++      `${tabs} · ${c.cancel} exit`,block);
++    return;
++  }
+   if(draft.kind==='belt'){
++    const researchBlock=gridBeltBlock();
++    if(researchBlock){
++      spot.visible=false;preview.clear();draft.viewKey='';draft.block=researchBlock;
++      text('Build Mode · Conveyors',researchBlock,`${tabs} · ${c.cancel} exit`,true);return;
++    }
+     const next=extendRoute(draft.path,p),block=routeProblem(next);
+     draft.preview=next;draft.block=block;
+     const cst=gridBeltPrice(next);
+-    const body=block||(!draft.path.length?'Choose the green infeed position.':`${((next.length-1)*C.cell).toFixed(2)} m · ${money(cst)} · add another stretch to turn`);
+-    text('Draw conveyor',body,`Hold or tap ${c.q} to draw · ${c.finish} builds the marked stretches · ${c.undo} undo · ${c.cancel} cancel`,block);
++    const body=block||(!draft.path.length?'Choose the green infeed position.':`${next.length} tiles · ${money(cst)} · add another stretch to turn`);
++    text('Build Mode · Conveyors',body,`${c.q} draw · ${c.finish} build · ${c.undo} undo · ${tabs} · ${c.cancel} exit`,block);
+     updateRouteView(next,block);
+     return;
+   }
+@@ -97,15 +119,23 @@
+ 
+ 
+ function commitStretch(){
+-  if(!draft||draft.kind!=='belt')return;
++  if(!draft||draft.kind!=='belt'||gridBeltBlock())return;
+   updateFactoryEditor();draft.drawing=false;
+   if(draft.block||draft.preview.length===draft.path.length)return;
+   draft.undo.push(draft.path);draft.path=draft.preview;
+ }
+ export function editorKey(code,down){
+   if(!draft)return false;
+-  if(!down){if((code==='KeyQ'||code==='PadPick')&&draft.drawing)commitStretch();return true;}
++  const select=code==='KeyQ'||code==='PadX';
++  if(!down){if(select&&draft.drawing)commitStretch();return true;}
+   if(code==='Escape'){endGridEditor();return true;}
++  if(code==='Digit1'||code==='PadPrev'){beginBuildMode();return true;}
++  if(code==='Digit2'||code==='PadNext'){if(draft.kind!=='belt')beginGridBelt();return true;}
++  if(draft.kind==='furniture'){
++    if(select&&session.target?.d&&!stationMoveBlock(session.target)) beginStationCarry(session.target);
++    return true;
++  }
++  if(draft.kind==='belt'&&gridBeltBlock())return true;
+   if(code==='Backspace'||code==='PadRotateBench'){
+     if(draft.kind==='belt')draft.path=draft.undo.pop()||[];
+     else if(draft.choosing==='ready'){draft.drop=null;draft.choosing='drop';}
+@@ -113,17 +143,17 @@
+     return true;
+   }
+   updateFactoryEditor();
+-  if(code==='KeyQ'||code==='PadPick'){
++  if(select){
+     if(draft.kind==='belt')draft.drawing=true;
+     else if(draft.choosing==='pick'){draft.pick=draft.cursor;draft.choosing='drop';}
+     else if(draft.choosing==='drop'){draft.drop=draft.candidate;draft.choosing='ready';}
+     return true;
+   }
+-  if(code==='KeyE'||code==='PadX'){
++  if(code==='KeyE'){
+     if(draft.kind==='belt'){
+       if(draft.drawing)commitStretch();
+-      if(act('buildGridBelt',{path:draft.path}))endGridEditor();
+-    }else if(draft.choosing==='ready'&&act('programGridArm',{id:draft.id,pick:draft.pick,drop:draft.drop}))endGridEditor();
++      if(act('buildGridBelt',{path:draft.path}))beginGridBelt();
++    }else if(draft.choosing==='ready'&&act('programGridArm',{id:draft.id,pick:draft.pick,drop:draft.drop}))beginBuildMode();
+   }
+   return true;
+ }
+--- a/src/gamepad.js
++++ b/src/gamepad.js
+@@ -12,7 +12,7 @@
+ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
+ // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
+ // ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L2 plockar upp och lägger ned (som Q).
+-const GAME_KEYS = { up:'PadBelt', down:'PadLayout', l1:'PadRotateBench', triangle:'KeyF', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
++const GAME_KEYS = { up:'PadBelt', l1:'PadRotateBench', triangle:'KeyF', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+ 
+ export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
+ const prev = [];
+@@ -174,7 +174,7 @@
+   const gp = getPad();
+   pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
+   if (!gp) {
+-    if (prev[B.down]) { key('keyup','PadLayout'); prev[B.down]=false; }
++    if (prev[B.cross]) { key('keyup','PadX'); prev[B.cross]=false; }
+     if (prev[B.l2]) { key('keyup', 'PadPick'); prev[B.l2] = false; }
+     return;
+   }
+@@ -188,7 +188,7 @@
+ 
+   if (menuOpen()) {
+     // släpp hållen arbets- eller plockknapp om en meny öppnas mitt i
+-    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick' || code === 'PadLayout')) key('keyup', code);
++    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick' || code === 'PadX')) key('keyup', code);
+     menuButtons(down, gp, dt);
+   } else {
+     setFocus(null);
+--- a/src/input.js
++++ b/src/input.js
+@@ -1,4 +1,4 @@
+-import { aimedGridPort, beginGridBelt, editorKey, endGridEditor } from './factory-grid-editor.js';
++import { aimedGridPort, toggleBuildMode, editorKey, endGridEditor } from './factory-grid-editor.js';
+ // Tangentbord och mus.
+ import { renderer } from './engine.js';
+ import { session } from './state.js';
+@@ -7,8 +7,7 @@
+ import { act, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
+ import { productOf } from './products.js';
+ import { knownParts } from './recipes.js';
+-import { beginStationCarry, stationCarryKey } from './station-move-view.js';
+-import { stationMoveBlock } from './station-layout.js';
++import { stationCarryKey } from './station-move-view.js';
+ import { clamp } from './engine.js';
+ 
+ export const keys = {};
+@@ -23,23 +22,20 @@
+   $('camName').textContent = m === 'fp' ? 'first person' : 'third person';
+ }
+ 
+-const LAYOUT_HOLD_SECONDS = 0.8;
+-const layoutKeys = new Set(['KeyZ','PadLayout']);
+-let layoutHold = null;
+-
+-export function updateLayoutHold(dt) {
+-  if (layoutHold) {
+-    const {code,s} = layoutHold;
+-    if (!keys[code] || !session.started || session.panel || session.mode==='tour'
+-      || session.target!==s || stationMoveBlock(s) || document.hidden) layoutHold=null;
+-    else if ((layoutHold.t+=dt) >= LAYOUT_HOLD_SECONDS) {
+-      layoutHold=null;
+-      beginStationCarry(s);
+-    }
++const BUILD_HOLD_SECONDS=.65;
++let buildHold = null;
++
++export function updateBuildHold(dt) {
++  if(buildHold!==null){
++    if(!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
++    else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;toggleBuildMode();}
+   }
+   const meter=$('layoutHold');
+-  meter.hidden=!layoutHold;
+-  if (layoutHold) meter.querySelector('i').style.width=`${layoutHold.t/LAYOUT_HOLD_SECONDS*100}%`;
++  meter.hidden=buildHold===null;
++  if(buildHold!==null){
++    meter.querySelector('span').textContent=session.factoryEdit?'Leaving Build Mode…':'Entering Build Mode…';
++    meter.querySelector('i').style.width=`${buildHold/BUILD_HOLD_SECONDS*100}%`;
++  }
+ }
+ 
+ export function initInput() {
+@@ -48,20 +44,17 @@
+     if (!session.started) return;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+-    if(session.factoryEdit){
+-      if(!e.repeat){editorKey(e.code,true);if(e.code==='Backspace'||e.code==='Escape')e.preventDefault();}
++    if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
++      if(e.code==='KeyB'){if(!e.repeat)buildHold=0;return;}
++      if(e.code==='PadBelt'){if(!e.repeat)toggleBuildMode();return;}
++    }
++    if(session.heldStation){
++      if(!e.repeat)stationCarryKey(e.code);
++      if(e.code==='Escape')e.preventDefault();
+       return;
+     }
+-    if(!e.repeat && (e.code==='KeyB'||e.code==='PadBelt') && !session.panel && !session.heldStation && session.mode!=='tour'){beginGridBelt();return;}
+-    if (session.heldStation) {
+-      if (!e.repeat) stationCarryKey(e.code);
+-      if (e.code==='Escape') e.preventDefault();
+-      return; // gå och titta som vanligt, men plocka inte varor eller öppna andra menyer
+-    }
+-    if (layoutKeys.has(e.code)) {
+-      if (!e.repeat && !layoutHold && !session.panel && session.mode!=='tour'
+-        && session.target?.d && !stationMoveBlock(session.target))
+-        layoutHold={code:e.code,s:session.target,t:0};
++    if(session.factoryEdit){
++      if(!e.repeat){editorKey(e.code,true);if(e.code==='Backspace'||e.code==='Escape')e.preventDefault();}
+       return;
+     }
+     if (e.repeat) return;
+@@ -128,11 +121,11 @@
+   addEventListener('keyup', (e) => {
+     keys[e.code] = false;
+     if(session.factoryEdit)editorKey(e.code,false);
+-    if (layoutHold?.code === e.code) layoutHold=null;
++    if (e.code==='KeyB') buildHold=null;
+     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
+   });
+   addEventListener('blur', () => {
+-    layoutHold=null;
++    buildHold=null;
+     for (const k in keys) keys[k] = false;
+     session.inventoryTransfer = null;
+   });
+--- a/src/main.js
++++ b/src/main.js
+@@ -27,7 +27,7 @@
+ import { productOf } from './products.js';
+ import { lineRecipe, potStock } from './recipes.js';
+ import { renderView, updatePlayer, updateCamera, P } from './player.js';
+-import { initInput, lockPointer, setMode, updateLayoutHold } from './input.js';
++import { initInput, lockPointer, setMode, updateBuildHold } from './input.js';
+ import { pollGamepad } from './gamepad.js';
+ import { updateWeather } from './weather.js';
+ import * as THREE from 'three';
+@@ -113,7 +113,7 @@
+   updateParticles(dt);
+   pollGamepad(dt);
+   updatePlayer(dt);
+-  updateLayoutHold(dt);
++  updateBuildHold(dt);
+   updateCamera(dt);
+   if (session.started) { updateStationCarry();updateFactoryEditor(); }
+   if (session.started) updateHUD(dt);
+--- a/src/player.js
++++ b/src/player.js
+@@ -407,7 +407,7 @@
+     it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
+   });
+ 
+-  if (session.heldStation || session.factoryEdit) {
++  if (session.heldStation || (session.factoryEdit && session.factoryEdit!=='furniture')) {
+     Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+     lookRing.visible=putRing.visible=sliceOutline.visible=false;
+     return;
+@@ -453,6 +453,19 @@
+   if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
+   session.place = place; session.target = target;
+   session.lookAway = !target && near ? near : null; // står vid en station men tittar bort
++  if(session.factoryEdit==='furniture'){
++    Object.assign(session,{look:null,lookAway:null,put:null,inventoryTransfer:null});
++    lookRing.visible=false;
++    const area=target?.d&&target.k<6&&!target.data.tier&&session.sliceAim&&benchAimAreas(target).find(a=>a.part===session.sliceAim);
++    putRing.visible=!!area;
++    sliceOutline.visible=!!area;
++    if(area){
++      putRing.position.set(...area.xyz);putRing.position.y+=.018;
++      putRing.scale.setScalar(1.05);prCore.scale.setScalar(.85);
++      prFill.visible=prWave.visible=false;
++    }
++    return;
++  }
+   const lk = can && session.started ? findLook() : null;
+   session.look = lk;
+   session.aim = aimPoint();
+--- a/src/station-move-view.js
++++ b/src/station-move-view.js
+@@ -25,7 +25,7 @@
+   }
+ };
+ export function beginStationCarry(s) {
+-  if (held || session.panel || stationMoveBlock(s)) return;
++  if (held || session.panel || session.factoryEdit!=='furniture' || stationMoveBlock(s)) return;
+   // Klona bänk och verktyg, inte taklamporna. Delad geometri rör inte originalet.
+   const ghost=s.mp.clone(true);
+   ghost.traverse(o=>{
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -549,7 +549,7 @@
+ 
+ // Factory: se och sköta fabriken. Köp sker under Ordering.
+ function tabFactory() {
+-  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Face a hand station on the factory floor and hold Z or D-pad ↓ to pick it up.</p>';
++  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Hold B or press D-pad ↑ to open Build Mode. Aim at a hand station and press Q or ✕ to move it.</p>';
+   for (const l of lines) {
+     if (!l) continue;
+     const gl = G.lines[l.i];
+@@ -1045,7 +1045,7 @@
+   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
+   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
+     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
+-  if (s.k<6 && !t && !stationMoveBlock(s)) h += '<p class="dim">Face this station and hold Z or D-pad ↓ to pick it up.</p>';
++  if (s.k<6 && !t && !stationMoveBlock(s)) h += '<p class="dim">Open Build Mode with B (hold) or D-pad ↑. Use Q or ✕ to move this station.</p>';
+   h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? '<i class="ps t">△</i> or <i class="ps o">○</i>' : 'F or Esc') + ' closes</p>';
+   $('pBody').innerHTML = h;
+ }

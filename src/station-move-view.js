@@ -1,0 +1,90 @@
+import { FACTORY_GRID } from './config.js';
+import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
+// Bordet bärs i den vanliga spelvyn. Den gröna/röda modellen är en lokal
+// förhandsvisning; först när spelaren ställer ned det ändras spelstatus.
+import * as THREE from 'three';
+import { scene, clamp } from './engine.js';
+import { session } from './state.js';
+import { P } from './player.js';
+import { pad } from './gamepad.js';
+import { COL, clearFraction, fitStationCol, collide } from './collision.js';
+import { act, stationMoveCheck } from './logic.js';
+import { anchoredPosition, customPosition, currentPosition, defaultStationPosition, stationMoveBlock } from './station-layout.js';
+import { stationYaw } from './station-space.js';
+
+let held = null;
+const previewMat=new THREE.MeshBasicMaterial({color:0x7fdb9a,transparent:true,opacity:.50,depthWrite:false,side:THREE.FrontSide});
+const cell = FACTORY_GRID.cell;
+const kitIds=['inQ','out','more','rdy','insp','back','pin'];
+const itemObjects = s => new Set([...kitIds.flatMap(k=>s[k]||[]),s.busy,s.ready,s.cur,...s.toss.map(x=>x.it)].filter(Boolean).map(it=>it.g));
+const startPoint = () => ({x:P.x,z:P.z});
+const removeColliders = s => {
+  for (const c of [s.col,s.binCol]) {
+    const i=COL.indexOf(c);
+    if(i>=0) COL.splice(i,1);
+  }
+};
+export function beginStationCarry(s) {
+  if (held || session.panel || session.factoryEdit!=='furniture' || stationMoveBlock(s)) return;
+  // Klona bänk och verktyg, inte taklamporna. Delad geometri rör inte originalet.
+  const ghost=s.mp.clone(true);
+  ghost.traverse(o=>{
+    if(o.isMesh){o.material=previewMat;o.castShadow=false;o.receiveShadow=false;o.raycast=()=>{};}
+  });
+  const visibility=new Map([...itemObjects(s)].map(o=>[o,o.visible]));
+  for(const [o] of visibility) o.visible=false;
+  scene.add(ghost); s.g.visible=false; removeColliders(s);
+  session.heldStation=s;
+  if (s.k===4) act('stopShakerRefill',{s});
+  held={s,ghost,visibility,facing:currentPosition(s).facing,start:startPoint(),snapHome:false,problem:''};
+  updateStationCarry();
+}
+function finish(placed) {
+  const {s,ghost,visibility,start}=held;
+  scene.remove(ghost); s.g.visible=true;
+  if (!placed) {
+    for(const [o,wasVisible] of visibility) o.visible=wasVisible;
+    fitStationCol(s);
+    // Står spelaren precis där bordet kom tillbaka, välj närmaste fria sida.
+    collide(P,.46);
+    if (s.col && P.x>s.col[0]&&P.x<s.col[1]&&P.z>s.col[2]&&P.z<s.col[3]) Object.assign(P,start);
+  }
+  held=null; session.heldStation=null;hideFloorGrid();
+  document.getElementById('stationCarry').hidden=true;
+}
+export function updateStationCarry() {
+  if (!held) return;
+  const {s,facing,snapHome,ghost}=held;
+  // Håll golvprojektionen framför spelaren även när blicken är horisontell.
+  const reach=clamp((1.68+P.jy)/Math.max(.35,Math.tan(-P.pitch)),1.9,4.0);
+  const snap=v=>Math.round(v/cell)*cell;
+  const p=snapHome ? defaultStationPosition(s) : {x:snap(P.x-Math.sin(P.yaw)*reach),z:snap(P.z-Math.cos(P.yaw)*reach),facing};
+  const dist=Math.hypot(p.x-P.x,p.z-P.z);
+  const clipped=clearFraction(P.x,P.z,p.x-P.x,p.z-P.z,.025,.75);
+  const problem=dist>4.6?'Walk closer to the original spot.':clipped<.995?'Move around the obstacle.':stationMoveCheck(s,p,snapHome);
+  held.position=p; held.problem=problem;
+  const rig=anchoredPosition(s,p);
+  ghost.position.set(rig.x,.012,rig.z);
+  ghost.rotation.y=stationYaw(rig); ghost.visible=dist<=5.2;
+  if(ghost.visible)showFloorGrid(p.x,p.z);else hideFloorGrid();
+  previewMat.color.setHex(problem?0xf66a57:0x80e4a5);
+  const hud=document.getElementById('stationCarry');
+  hud.hidden=false;hud.classList.toggle('bad',!!problem);
+  hud.querySelector('b').textContent=`Carrying ${s.d.name}`;
+  hud.querySelector('span').textContent=problem||'Ready to place';
+  hud.querySelector('small').textContent=(pad.active?'✕ Place · L1 Rotate · ○ Cancel':'Q Place · R Rotate · Esc Cancel')
+    +(customPosition(s)?(pad.active?' · △ Original spot':' · H Original spot'):'');
+}
+export function stationCarryKey(code) {
+  if (!held) return;
+  if (code==='Escape') { finish(false); return; }
+  if (code==='KeyR'||code==='PadRotateBench') {
+    held.facing=(held.facing+3)%4; held.snapHome=false;
+  } else if ((code==='Home'||code==='PadOriginalBench'||code==='KeyH') && customPosition(held.s)) {
+    held.snapHome=!held.snapHome;
+  } else if (code==='KeyQ'||code==='PadX') {
+    updateStationCarry();
+    if (held.problem) return;
+    if(act('moveStation',{s:held.s,position:held.position,reset:held.snapHome}))finish(true);
+  }
+}

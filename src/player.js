@@ -1,3 +1,5 @@
+import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
+import { prototypeTarget } from './prototype-bench.js';
 import { stationPoint } from './station-space.js';
 // Spelarfiguren, rörelse och kameralägen (förstaperson, tredjeperson, dokumentär).
 import * as THREE from 'three';
@@ -197,9 +199,7 @@ const lookRing = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.012, 6, 24), new
 lookRing.rotation.x = -Math.PI / 2; lookRing.renderOrder = 5; lookRing.visible = false; scene.add(lookRing);
 // Otto 2026-12-16: gul cirkel där Q lägger det man bär (stationens bänk eller avlastningsbordet).
 // På arbetsytorna visas bara konturen och modellerna framför den skymmer ringen.
-const putRing = new THREE.Group(), prMat = (o) => new THREE.MeshBasicMaterial({ color: 0xffd23a, depthTest: false, transparent: true, opacity: o, side: THREE.DoubleSide });
-const prCore = new THREE.Mesh(new THREE.RingGeometry(0.132, 0.142, 32), prMat(1)), prFill = new THREE.Mesh(new THREE.CircleGeometry(0.1, 32), prMat(0.28)), prWave = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.17, 32), prMat(0.6));
-for (const m of [prFill, prCore, prWave]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 5; putRing.add(m); }
+const stationPulse = makeAimPulse(), { group: putRing, prCore, prFill, prWave } = stationPulse;
 const sliceOutline = new THREE.Mesh(new THREE.RingGeometry(0.129, 0.145, 36), new THREE.MeshBasicMaterial({ color: 0xb9470b, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
 sliceOutline.rotation.x = -Math.PI / 2; sliceOutline.renderOrder = 4;
 putRing.add(sliceOutline);
@@ -225,6 +225,7 @@ function findLook() {
   if (session.mode === 'fp') { // siktet: minsta vinkeln från kamerans riktning
     cam.getWorldDirection(cdir);
     for (const it of loose) {
+      if(it.armFlight)continue;
       const p = it.g.position, d = Math.hypot(p.x - P.x, p.z - P.z);
       if (d > 2.4) continue;
       tdir.set(p.x - cam.position.x, p.y + 0.08 - cam.position.y, p.z - cam.position.z).normalize();
@@ -234,6 +235,7 @@ function findLook() {
   } else { // tredjeperson: det figuren är vänd mot, nära först
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
     for (const it of loose) {
+      if(it.armFlight)continue;
       const p = it.g.position, dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz);
       if (d > 1.8 || d < 0.01) continue;
       const a = Math.acos(clamp((dx * fx + dz * fz) / d, -1, 1));
@@ -391,7 +393,7 @@ export function updatePlayer(dt) {
     const grip = c.length ? [0.42, 0.16, 0.055][lv] : 0;
     armL.rotation.z = grip; armR.rotation.z = -grip;
     if (c.length) armL.rotation.x = armR.rotation.x = [0.98, 0.90, 0.87][lv];
-  } else if (c.length) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
+  } else if (c.length || session.heldStation) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)
   holders.forEach((h, i) => { h.visible = i === lv && c.length > 0; });
   packs.forEach((m, i) => { m.visible = i === (G.equip.pack || 0); });
   const fx2 = -Math.sin(P.yaw), fz2 = -Math.cos(P.yaw), rx2 = Math.cos(P.yaw), rz2 = -Math.sin(P.yaw);
@@ -404,9 +406,23 @@ export function updatePlayer(dt) {
     it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
   });
 
+  if (session.heldStation || (session.factoryEdit && session.factoryEdit!=='furniture')) {
+    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+    Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+    lookRing.visible=putRing.visible=sliceOutline.visible=false;
+    return;
+  }
   // närmaste station eller kontoret
   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
+  if(prototypeTarget){
+    const d=Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz);
+    if(d<1.65 && d<bd){
+      const vx=prototypeTarget.x-P.x,vz=prototypeTarget.z-P.z;
+      if(fx*vx+fz*vz>Math.hypot(vx,vz)*.50){bd=d;target=prototypeTarget;}
+      if(d<nd){nd=d;near=prototypeTarget;}
+    }
+  }
   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) {
     const d = Math.hypot(P.x - s.sx, P.z - s.sz);
     if (d < nd) { nd = d; near = s; }
@@ -437,6 +453,20 @@ export function updatePlayer(dt) {
   if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
   session.place = place; session.target = target;
   session.lookAway = !target && near ? near : null; // står vid en station men tittar bort
+  if(session.factoryEdit==='furniture'){
+    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+    Object.assign(session,{look:null,lookAway:null,put:null,inventoryTransfer:null});
+    lookRing.visible=false;
+    const area=target?.d&&target.k<6&&!target.data.tier&&session.sliceAim&&benchAimAreas(target).find(a=>a.part===session.sliceAim);
+    putRing.visible=!!area;
+    sliceOutline.visible=!!area;
+    if(area){
+      putRing.position.set(...area.xyz);putRing.position.y+=.018;
+      putRing.scale.setScalar(1.05);prCore.scale.setScalar(.85);
+      prFill.visible=prWave.visible=false;
+    }
+    return;
+  }
   const lk = can && session.started ? findLook() : null;
   session.look = lk;
   session.aim = aimPoint();
@@ -445,7 +475,7 @@ export function updatePlayer(dt) {
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   updateInventoryTransfer(dt, target, lk, can && session.started);
   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
-  const ps = can && session.started && target && target !== 'office'
+  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench
     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus || sackFocus;
   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
@@ -458,24 +488,17 @@ export function updatePlayer(dt) {
   for (const m of [prCore, prFill, prWave]) m.material.color.setHex(sliceFocus ? 0xff8a30 : 0xffd23a);
   session.put = ps; putRing.visible = !!ps;
   if (ps) {
-    const t = performance.now() / 1000, w = (t * 1.2) % 1;
-    putRing.position.set(ps[0], ps[1] + 0.012, ps[2]); prCore.scale.setScalar(area ? 1 : 1 + 0.08 * Math.sin(t * 5.5));
-    prWave.scale.setScalar(1 + w * 0.9); prWave.material.opacity = 0.7 * (1 - w); // våg som går utåt
+    putRing.position.set(ps[0], ps[1] + 0.012, ps[2]);
+    animateAimPulse(stationPulse, performance.now() / 1000, !!area);
   }
 
-  if(session.gridBuild){
-    Object.assign(session,{target:null,look:null,put:null,inventoryTransfer:null});
-    lookRing.visible=putRing.visible=false;
-    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
-    return;
-  }
   const refilling = keys.KeyE && can && target && isSeasonRefill(session.sliceAim) ? target : null;
   if (shakerRefillTarget && shakerRefillTarget !== refilling) act('stopShakerRefill', { s: shakerRefillTarget });
   shakerRefillTarget = refilling;
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
-  else if (target && (target.store || target.spiceRack || target.bagShelf)) { /* lagret och lasthyllan: bara Q */ }
+  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {

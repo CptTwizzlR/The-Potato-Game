@@ -1,3 +1,4 @@
+import { drawBeltFootprint } from './belt-markers.js';
 // Build Mode för ordinarie spel. Rutorna prövas utan köp tills spelaren bekräftar.
 import * as THREE from 'three';
 import { cam, scene, clamp } from './engine.js';
@@ -5,16 +6,13 @@ import { session } from './state.js';
 import { P } from './player.js';
 import { pad } from './gamepad.js';
 import { FACTORY_GRID as C, BELT_Y, money } from './config.js';
-import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, beltCostBase } from './grid-belts.js';
+import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, beltCostBase, runs } from './grid-belts.js';
 import { act, gridBeltBlock } from './logic.js';
 import { openPanel, toast } from './ui.js';
 import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
 
 let draft=null, hold=null;
 const ray=new THREE.Vector3(), preview=new THREE.Group();
-const square=new THREE.BoxGeometry(C.cell*.96,.035,C.cell*.96);
-const green=new THREE.MeshBasicMaterial({color:0x67d484,transparent:true,opacity:.6,depthWrite:false,toneMapped:false});
-const red=new THREE.MeshBasicMaterial({color:0xf06450,transparent:true,opacity:.6,depthWrite:false});
 const hud=()=>document.getElementById('gridBuild');
 export function beginBelt(){
   const error=gridBeltBlock();
@@ -49,16 +47,19 @@ export function renderBeltEditor(dt){
   if(!draft){h.hidden=!hold;if(hold)h.textContent='Opening Build Menu…';return;}
   if(session.panel){h.hidden=true;preview.visible=false;hideFloorGrid();return;}
   preview.visible=true;
-  const [x,z]=project().map(tile);showFloorGrid(meter(x),meter(z));
+  const [x,z]=project().map(tile);showFloorGrid(meter(x),meter(z),true);
   const path=extendRoute(draft.path,[x,z]),problem=routeProblem(path);
   draft.next=path;draft.error=problem;
   const sig=path.map(tileKey).join(';')+'|'+!!problem;
   if(sig!==draft.sig){
-    draft.sig=sig;preview.clear();
-    for(const [a,b] of path){const m=new THREE.Mesh(square,problem?red:green);m.position.set(meter(a),BELT_Y+.08,meter(b));preview.add(m);}
+    draft.sig=sig;drawBeltFootprint(preview,path,runs,!!problem);
   }
-  const hint=pad.active?'✕ draw · R2 build · L1 undo · ↑ menu · ○ exit':'Q draw · E build · Backspace undo · B menu · Esc exit';
-  h.hidden=false;h.textContent='Build Mode · Conveyors\n'+(problem||`${path.length} tiles · ${money(beltCostBase(path))}`)+'\n'+hint;
+  const draw=pad.active?'✕':'Q',build=pad.active?'R2':'E';
+  const step = !draft.path.length ? `1. Aim at IN, then press ${draw} to start.`
+    : `2. Hold ${draw} and aim to draw. Release to keep that stretch.`;
+  const total = `${path.length} tiles · ${money(beltCostBase(path))}`;
+  const hint=pad.active?`${build} build · L1 undo · ↑ menu · ○ exit`:`${build} build · Backspace undo · B menu · Esc exit`;
+  h.hidden=false;h.textContent='Build Mode · Conveyors\n'+step+'\n'+(problem||total)+'\n'+hint;
 }
 function commit(){
   draft.drawing=false;renderBeltEditor(0);

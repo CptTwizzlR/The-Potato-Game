@@ -1,4 +1,6 @@
-import { renderBeltEditor } from './regular-grid-build.js';
+import { updateFactoryEditor } from './factory-grid-editor.js';
+import { updateStationCarry } from './station-move-view.js';
+import { stationPoint } from './station-space.js';
 // Startpunkt: bygger världen, kopplar in input och kör spelloopen.
 import './style.css';
 import './office.css';
@@ -6,7 +8,7 @@ import { renderer, scene, cam, resize, rnd, lights } from './engine.js';
 import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, showCartons, showParcels } from './world.js';
-import { updateLine, ptime, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickGridBelts } from './logic.js';
+import { updateLine, ptime, works, isAuto, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
@@ -21,7 +23,7 @@ import { updateCutBoard } from './cutboard.js';
 import { updateFryBoard } from './fryboard.js';
 import { productOf } from './products.js';
 import { renderView, updatePlayer, updateCamera, P } from './player.js';
-import { initInput, lockPointer, setMode } from './input.js';
+import { initInput, lockPointer, setMode, updateBuildHold } from './input.js';
 import { pollGamepad } from './gamepad.js';
 import { updateWeather } from './weather.js';
 import * as THREE from 'three';
@@ -44,7 +46,7 @@ function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
   last = now; flash += dt; emitT += dt; saveT += dt;
-  if (session.started) { updateClock(dt); tickGridBelts(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+  if (session.started) { updateClock(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
@@ -56,6 +58,7 @@ function tick(now) {
   for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
   showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
   for (const l of lines) if (l) for (const s of l.st) {
+    if(session.heldStation===s)continue;
     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;
     for (const p of s.sp) p[0].rotation[p[1]] += p[2] * r * dt;
     if (s.mixer) s.mixer.update(r * dt); // Blender-modellens Run-klipp går i maskinens takt
@@ -85,7 +88,7 @@ function tick(now) {
       if (!l) continue;
       const f = l.st[3], sk = l.st[1], kr = l.st[4];
       if (works(f)) emit(f.x + rnd(-1.5, 1.5), 2, f.z + rnd(-0.8, 0.8), pm.steam, 1, { s: 0.2, v: 0.2, vy: 1.2, life: 2.2, size: 0.25, grow: 3 });
-      if (f.frying) emit(f.x, 1.4, f.z + 1.05, pm.steam, 1, { s: 0.15, v: 0.15, vy: 1, life: 1.4, size: 0.12, grow: 2 });
+      if (f.frying) emit(...stationPoint(f,0,1.4,1.05), pm.steam, 1, { s: 0.15, v: 0.15, vy: 1, life: 1.4, size: 0.12, grow: 2 });
       if (sk.busy && works(sk)) emit(sk.x + 1.4, 2, sk.z, pm.peel, 2, { s: 0.3, v: 1.2, vy: 1.5, g: 9, life: 0.9, size: 0.07 });
       if (kr.busy && works(kr)) emit(kr.x + rnd(-1, 1), 3.6, kr.z + rnd(-0.6, 0.6), pm.dust[kr.busy.r ? kr.busy.r.flavor : 0], 2, { s: 0.4, v: 0.4, vy: -0.6, life: 1, size: 0.05 });
       for (const s of l.st) if (s.broken && Math.random() < 0.3) emit(s.x + rnd(-1, 1), 3, s.z, pm.steam, 1, { s: 0.3, v: 0.3, vy: 0.8, life: 1.5, size: 0.2, grow: 2 });
@@ -95,8 +98,9 @@ function tick(now) {
   updateParticles(dt);
   pollGamepad(dt);
   updatePlayer(dt);
+  updateBuildHold(dt);
   updateCamera(dt);
-  if (session.started) { renderBeltEditor(dt);updateHUD(dt); }
+  if (session.started) { updateStationCarry();updateFactoryEditor();updateHUD(dt); }
   if (saveT > 5) { saveT = 0; if (session.started) save(); }
   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
   frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;

@@ -1,4 +1,4 @@
-import { trayLayout, traySpot, stationArea } from './station-space.js';
+import { trayLayout, traySpot, stationArea, stationPoint } from './station-space.js';
 // Manuell kryddning: samma positioner för utrustning, varor och sikte.
 import * as THREE from 'three';
 import { G } from './state.js';
@@ -22,10 +22,8 @@ const spec = (s) => bowls[s.data.tool ? (s.data.tool.lv ? 2 : 1) : 0];
 export const seasonCompartments = (s) => s.data.tool?.lv ? 3 : 1;
 export const seasonCapacity = (s) => !aimedSeasoning(s) ? CONSUME.hopper : seasonCompartments(s) === 3 ? CONSUME.carousel : CONSUME.shaker;
 export const isSeasonRefill = (part) => part === 'spiceFill';
-const world = (s, x, y, z) => [s.x + x, y, s.z + z];
-export const seasonWorkArea = (s) => ({
-  part: 'work', xyz: world(s, BOWL.x, BOWL.top, BOWL.z), w: spec(s).r * 1.8, d: spec(s).r * 1.7,
-});
+const world = stationPoint;
+export const seasonWorkArea = s => stationArea(s,'work',{x:BOWL.x,y:BOWL.top,z:BOWL.z,w:spec(s).r*1.8,d:spec(s).r*1.7});
 export const seasonControls = (s) => {
   const carousel = seasonCompartments(s) === 3;
   const a = [{ part: 'spiceFill', xyz: world(s, REST.x, REST.y + (carousel ? .29 : .235), REST.z),
@@ -140,7 +138,7 @@ export function animateSeasonWorkspace(s, modern, dt) {
     if(w.dust>.07) {
       w.dust=0;
       const lip=new THREE.Vector3(0,H.h+.05,.04).applyEuler(H.g.rotation).add(H.g.position);
-      emit(s.x+lip.x,lip.y,s.z+lip.z,pm.dust[tub.f],7,{s:.035,v:.18,vy:-.72,life:.29,size:.012});
+      emit(...world(s,lip.x,lip.y,lip.z),pm.dust[tub.f],7,{s:.035,v:.18,vy:-.72,life:.29,size:.012});
     }
   }
   if(s.busy) [s.busy,...s.more].forEach((it,i)=>{
@@ -162,7 +160,7 @@ export function animateShakerRefill(s, pour, f, dt) {
   w.pourDust+=dt;
   if(tilt>.8&&w.pourDust>.05) {
     w.pourDust=0;
-    emit(s.x+REST.x,REST.y+h+.09,s.z+REST.z,pm.dust[f],3,{s:.02,v:.04,vy:-.55,life:.38,size:.021});
+    emit(...world(s,REST.x,REST.y+h+.09,REST.z),pm.dust[f],3,{s:.02,v:.04,vy:-.55,life:.38,size:.021});
   }
 }
 

@@ -1,5 +1,9 @@
-import { FACTORY_GRID } from './config.js';
-import { byBelt, routeProblem, mountGridBelt, unmountGridBelt, beltCostBase, beltRoom, advanceGridBelts, addGridItem, endItem, meter, length as beltLength } from './grid-belts.js';
+import { FACTORY_GRID, GRID_BELT_RESEARCH, OFFICE, TRANSFER_ARMS } from './config.js';
+import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
+import { roomBounds, customPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
+import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
+import { mountPrototypeBench, prototypeTarget } from './prototype-bench.js';
+import { pad } from './gamepad.js';
 import { trayLayout, traySpot, stationPoint, stationArea, stationYaw } from './station-space.js';
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
@@ -12,7 +16,7 @@ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
 import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
 import { setTier } from './machines.js';
-import { clearFraction, COL } from './collision.js';
+import { clearFraction, COL, fitStationCol } from './collision.js';
 import { buildFarm, plots } from './farm.js';
 import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
 import { buildStorage, storeTargets } from './storage.js';
@@ -68,7 +72,7 @@ function gainXp(sk, n) {
     toast(`${SKILLS[sk].n} reached level ${after}! +1 ${SKILLS[sk].n} point (office computer, Skills)`);
     // Next 29: att bli bra på något väcker idéer. Dolda Research-projekt dyker upp när färdigheten når sin nivå.
     const R0 = research();
-    for (const r of RESEARCH) if (r.skill === sk && r.lvl <= after && researchVisible(r) && !R0.seen.includes(r.id) && !R0.done.includes(r.id)) {
+    for (const r of RESEARCH) if (!r.experimental && r.skill === sk && r.lvl <= after && researchVisible(r) && !R0.seen.includes(r.id) && !R0.done.includes(r.id)) {
       R0.seen.push(r.id); toast(`New idea: ${r.n}! Start it under Research on the office computer.`);
     }
   }
@@ -291,6 +295,7 @@ export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' &
 export const surfSpot = (s, side, i) => traySpot(s, side < 0 ? 'in' : 'out', i);
 function layoutPin(s) {
   (s.pin || []).forEach((it, i) => {
+    if (it.armFlight) return;
     it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
     it.g.position.set(...surfSpot(s, -1, i));
   });
@@ -301,12 +306,16 @@ function layoutPin(s) {
 const machineSlot = (x,z,i) => [x + (i % 2 - .5) * .26, BELT_Y + .043, z + (Math.floor(i / 2)-1) * .21];
 function layoutTray(arr, x, z) {
   arr.forEach((it, i) => {
+    if (it.armFlight) return;
     it.g.visible = true; it.g.rotation.set(0, 0, 0);
     it.g.position.set(...machineSlot(x,z,i));
   });
 }
 const layoutIn = (s) => layoutTray(s.inQ, s.inX, s.z);
 const layoutOut = (s) => layoutTray(s.out, s.outX, s.z);
+// Existing machine trays keep their current production capacity.
+export const machineInCap = () => TRAY_CAP;
+export const machineOutCount = (s) => s.out.length;
 
 // En färdig vara lämnas vidare: på bandet om det finns plats, annars på hyllan efter stationen.
 function release(s, it) {
@@ -534,6 +543,7 @@ const unchecked = (it) => it.stage === 0 && !it.ok;
 const backSpot = (s, i) => traySpot(s, 'in', i);
 function layoutBack(s) {
   s.back.forEach((it, i) => {
+    if (it.armFlight) return;
     it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
     it.g.position.set(...backSpot(s, i));
   });
@@ -587,9 +597,9 @@ beforeSave.push(() => {
   if (!restored) return;
   if (PLACE.layoutVersion) G.shedLayoutVersion = PLACE.layoutVersion;
   const p = G.players[session.pid] || (G.players[session.pid] = { cls: null });
-  if (session.started) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
+  if (session.started && !session.heldStation) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
   p.carry = session.carry.map(itemRec);
-  G.floor = loose.map((it) => ({ ...itemRec(it), x: +it.g.position.x.toFixed(3), z: +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
+  G.floor = loose.map((it) => ({ ...itemRec(it), x: it.gridPendingDrop ? meter(it.gridPendingDrop[0]) : +it.g.position.x.toFixed(3), z: it.gridPendingDrop ? meter(it.gridPendingDrop[1]) : +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
   for(const b of byBelt.values())b.rec.items=b.queue.map(o=>({...itemRec(o.item),d:+o.d.toFixed(4)}));
   G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
 });
@@ -690,12 +700,7 @@ export function restoreWorld() {
     else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
   });
   for (const rec of G.benches || []) restoreLine(here ? rec : { ...rec, st: [], belt: [] });
-  for (const rec of gridBelts()){
-    if(!Array.isArray(rec.path)||rec.path.length<FACTORY_GRID.minCells)continue;
-    const b=mountGridBelt(rec);
-    for(const o of rec.items||[])addGridItem(b,Math.max(0,Math.min(beltLength(b),o.d)),itemFrom(o));
-    b.end.visible=!!endItem(b);
-  }
+  loadFreeFactory();
 }
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 // mode: 'station' sköter bara stationerna, 'look' plockar upp eller lägger ned exakt där man tittar (används inte av knapparna sedan 2026-12-16).
@@ -1299,10 +1304,10 @@ export function forecast() {
   return { perDay, daily, daysLeft, past };
 }
 export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
-// Småsaker (delar, krydda, olja, frön, korgar, ryggsäckar, handverktyg) kommer som paket till kontoret
+// Utrustning som spelaren packar upp, inklusive robotarmar och fria banddelar, kommer som paket till kontoret
 // och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
-// Potatis, maskiner, band och lagerplatser levereras och ställs på plats som förut.
-export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool'];
+// Potatis, maskiner och lagerplatser levereras och ställs på plats som förut.
+export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'gridArm', 'gridBeltPack'];
 export const parcels = () => G.orders.filter((o) => o.arrived);
 export function orderName(o) {
   switch (o.kind) {
@@ -1314,6 +1319,8 @@ export function orderName(o) {
     case 'carry': return CARRY[o.lv].n;
     case 'pack': return BACKPACKS[o.lv].n;
     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
+    case 'gridArm': return 'Robot arm';
+    case 'gridBeltPack': return `Conveyor belt pack × ${o.n}`;
     case 'storage': return STORAGE_UNITS[o.id].n;
     case 'srack': return SPICE_RACKS[o.id].n;
     case 'annex': return `${ANNEX.n} (builders)`;
@@ -1324,7 +1331,10 @@ export function orderName(o) {
 }
 function deliver() {
   const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
-  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) { o.arrived = true; toast(`Delivered to the office: ${orderName(o)}. Pick it up with Q at the computer.`); }
+  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) {
+    o.arrived = true;
+    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? 'L2' : 'Q'} at the computer.`);
+  }
   G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
   applyOrders(due.filter((o) => !o.arrived));
 }
@@ -1332,9 +1342,27 @@ function deliver() {
 function pickParcels() {
   const ps = parcels();
   if (!ps.length) return;
-  G.orders = G.orders.filter((o) => !o.arrived);
-  applyOrders(ps);
-  save();
+  const regular = ps.filter((o) => o.kind !== 'gridArm' && o.kind !== 'gridBeltPack');
+  const unpacked = new Set(regular);
+  let arms = 0, blocked = false, beltTiles = 0;
+  for (const o of ps) {
+    if (o.kind === 'gridArm') {
+      if (unpackGridArm()) { unpacked.add(o); arms++; }
+      else blocked = true;
+    } else if (o.kind === 'gridBeltPack') {
+      unpacked.add(o);
+      if (BELT_PACK_SIZES.includes(o.n)) beltTiles += o.n;
+    }
+  }
+  G.orders = G.orders.filter((o) => !unpacked.has(o));
+  applyOrders(regular);
+  if (beltTiles) {
+    G.beltTiles = availableBeltTiles() + beltTiles;
+    toast(`Unpacked ${beltTiles} conveyor tiles at the office. ${G.beltTiles} in stock.`);
+  }
+  if (arms) toast(`Unpacked ${arms === 1 ? 'a robot arm' : arms + ' robot arms'} by the office. Use Build Mode to move ${arms === 1 ? 'it' : 'them'}.`);
+  if (blocked) toast('No space to unpack another arm by the office. Clear the area and try again. Your parcel is still here.');
+  if (unpacked.size) save();
 }
 function applyOrders(due) {
   for (const o of due) {
@@ -1756,6 +1784,7 @@ export function updateLine(line, dt) {
   if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
   for (let k = 1; k < 6; k++) {
     const s = S[k];
+    if (session.heldStation === s) continue;
     if (k === 3 && s.fryLiftWait) {
       if (!s.fryWorkHeld) s.fryLiftWait = false;
       s.fryWorkHeld = false;
@@ -1776,9 +1805,10 @@ export function updateLine(line, dt) {
   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
   for (let k = 1; k < 6; k++) {
     const s = S[k];
+    if (session.heldStation === s) continue;
     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
     let moved = false;
-    while (s.pin.length && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
       const it = s.pin.shift();
       if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
       moved = true;
@@ -1788,7 +1818,8 @@ export function updateLine(line, dt) {
   // stationer tar nästa vara från hyllan före sig
   for (let k = 1; k < 6; k++) {
     const s = S[k];
-    if (!s.busy && !s.ready && s.inQ.length && (!isAuto(s) || !s.broken)) {
+    if (session.heldStation === s) continue;
+    if (!s.busy && !s.ready && s.inQ.length && !s.inQ[0].armFlight && (!isAuto(s) || !s.broken)) {
       const it = s.inQ.shift(); layoutIn(s);
       it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
       if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
@@ -2057,6 +2088,7 @@ function inspect(s, dt) {
   if (s.insp.length >= outCap(s)) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
   s.full = false;
   if (!s.cur) {
+    if (s.back[0]?.armFlight) return;
     const back = s.back.length ? s.back.shift() : null; // först de som lagts tillbaka
     if (back) layoutBack(s);
     const it = back;
@@ -2102,7 +2134,7 @@ function work(s, dt) {
   }
   if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan
   P.stamp = P.stamp || 0.25;
-  const bx = s.x, bz = s.z + 1.05;
+  const [bx, , bz] = stationPoint(s, 0, 0, 1.05);
   if (s.k === 3) {
     if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
     s.held = true;
@@ -2142,14 +2174,288 @@ export function starterResupply(step) {
 }
 const STARTER_LOCKED_PURCHASES = new Set([
   'buyPotatoes', 'buyCarry', 'buySurf', 'buyTool', 'fixTool', 'buy', 'buySupply',
-  'buyPacker', 'move', 'buyPack', 'buyBelt', 'buyPart', 'upgrade', 'license',
+  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
   'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
   'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
 ]);
-export const gridBelts=()=>G.gridBelts||[];
-export const gridBeltBlock=()=>!['workshop','hall'].includes(G.premises)?'Requires a Workshop.':!hasResearch('conveyor_belts')?'Research Conveyor Belts under Research → Premises.':'';
-export const tickGridBelts=dt=>advanceGridBelts(dt,()=>undefined);
+// ---------- fria transportband och robotarmar på byggrutnätet ----------
+export const freeBelts=()=>G.gridBelts||[];
+export const gridBelts=freeBelts;
+export const gridArms=()=>G.gridArms||[];
+const armBases=new Map();
+export const gridBeltPrice=beltCostBase;
+export const BELT_PACK_SIZES=Object.freeze([10,25,50]);
+export const beltPackPrice=n=>price(n*FACTORY_GRID.beltCellPrice);
+export const availableBeltTiles=()=>Number.isSafeInteger(G.beltTiles)&&G.beltTiles>0?G.beltTiles:0;
+export function gridBeltMoveBlock(b) {
+  if(!b)return 'This conveyor no longer exists.';
+  if(b.queue.length||gridArms().some(r=>r.drop?.id===b.rec.id||!r.source&&validTile(r.pick)&&beltCells.get(tileKey(r.pick))?.belt===b))
+    return 'Empty the belt and disconnect its arms first.';
+  return '';
+}
+export function gridBeltBlock() {
+  if (!logisticsWorkshop()) return 'Move into a Workshop to build conveyor belts.';
+  if (!hasResearch(GRID_BELT_RESEARCH)) return 'Research Conveyor Belts on the office computer under Premises.';
+  return '';
+}
+const logisticsWorkshop=()=>['workshop','hall'].includes(G.premises);
+export const gridGroupsOpen=logisticsWorkshop;
+export function gridArmOrderBlock() {
+  if (!logisticsWorkshop()) return 'Move into a Workshop first.';
+  if (!hasResearch('robotic_handling')) return 'Complete Robotic Handling at the Prototype Bench.';
+  if (gridArms().length + G.orders.filter((o) => o.kind === 'gridArm').length >= TRANSFER_ARMS.max)
+    return 'All arm slots are in use or on order.';
+  return '';
+}
+const gridArmOpen=()=>gridGroupsOpen()&&hasResearch('robotic_handling');
+const dist2=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+const pointOfGrid=p=>p.map(meter);
+export const gridArmReachTiles=()=>hasResearch('extended_arm_reach')?FACTORY_GRID.armReachUpgradeCells:FACTORY_GRID.armReachCells;
+export const GRID_ARM_TOO_FAR='Too far';
+const gridArmReachProblem=(distance)=>distance>meter(gridArmReachTiles())+1e-6?GRID_ARM_TOO_FAR:distance<.44?'Too close to the arm’s base.':'';
+const itemTile=it=>[tile(it.g.position.x),tile(it.g.position.z)];
+const sameTile=(a,b)=>a[0]===b[0]&&a[1]===b[1];
+const freeAt=p=>!loose.some(it=>sameTile(it.gridPendingDrop||itemTile(it),p));
+export function gridInputPoint(s,i=0){
+  if(isAuto(s)) return machineSlot(s.inX,s.z,i);
+  return traySpot(s,'in',i);
+}
+// Paket öppnas vid kontoret, men får aldrig blockera platsen framför datorn.
+export function unpackGridArm() {
+  if (!gridArmOpen() || gridArms().length>=TRANSFER_ARMS.max) return false;
+  const tileNear=[tile(OFFICE.x),tile(OFFICE.z)];
+  const candidates=[];
+  for(let dx=-16;dx<=16;dx++)for(let dz=-16;dz<=16;dz++){
+    const d=Math.hypot(dx,dz);
+    if(d>=6&&d<=16&&Math.abs(dx)>=4)candidates.push({d,t:[tileNear[0]+dx,tileNear[1]+dz]});
+  }
+  candidates.sort((a,b)=>a.d-b.d);
+  const base=candidates.find(({t})=>!gridArmBaseProblem(t,0)&&
+    Math.hypot(meter(t[0])-P.x,meter(t[1])-P.z)>.7&&freeAt(t))?.t;
+  if(!base)return false;
+  (G.gridArms ||= []).push({id:Math.max(0,...gridArms().map(r=>r.id))+1,base,sensor:false,variety:''});
+  syncGridHardware();
+  return true;
+}
+export function moveGridArmProblem(arm,base) {
+  if(!gridArmOpen())return 'Requires a Workshop and Robotic Handling research.';
+  if(!arm)return 'This arm no longer exists.';
+  if(gridArmVisualBusy(arm.id))return 'Wait for the arm to finish.';
+  const block=gridArmBaseProblem(base,arm.id);
+  if(block)return block;
+  if(Math.hypot(meter(base[0])-P.x,meter(base[1])-P.z)<.57||!freeAt(base))
+    return 'Keep the spot clear of players and goods.';
+  return '';
+}
+function gridDropFor(d){
+  if(d?.kind==='station'){
+    const s=lines[d.line]?.st[d.k];
+    return s&&s.k>=0&&s.k<6&&!(s.k===0&&isAuto(s)) ? {xyz:gridInputPoint(s),s}:null;
+  }
+  if(!validTile(d?.tile))return null;
+  const [x,z]=pointOfGrid(d.tile), b=beltCells.get(tileKey(d.tile));
+  if(d.kind==='belt')return b&&b.belt.rec.id===d.id?{xyz:[x,GRID_BELT_Y+.018,z],b}:null;
+  return d.kind==='floor'?{xyz:[x,.005,z],floor:d.tile}:null;
+}
+export function armGridDropAt(p){
+  let best=null, dist=.53;
+  for(const l of lines)for(const s of l.st){
+    if(s.k>=6||s.k===0&&isAuto(s))continue;
+    const [x,,z]=gridInputPoint(s),d=Math.hypot(x-p[0],z-p[1]);
+    if(d<dist){dist=d;best={kind:'station',line:l.i,k:s.k};}
+  }
+  if(best)return best;
+  const t=p.map(tile),b=beltCells.get(tileKey(t));
+  return b?{kind:'belt',tile:t,id:b.belt.rec.id}:{kind:'floor',tile:t};
+}
+export const armStationPoint=d=>gridDropFor(d)?.xyz;
+export function gridDropLabel(d){
+  const s=d?.kind==='station'&&lines[d.line]?.st[d.k];
+  return s?`Line ${d.line+1} · ${s.d.name} IN`:d?.kind==='belt'?`Belt ${d.id} · tile ${d.tile.join(', ')}`:d?.tile?`Floor · tile ${d.tile.join(', ')}`:'Choose a destination';
+}
+function gridSourceStation(src) {
+  const s = src && lines[src.line]?.st[src.k];
+  return s && s.k >= 0 && s.k < 6 ? s : null;
+}
+export function armSourcePoint(src) {
+  const s = gridSourceStation(src);
+  return s ? isAuto(s) ? machineSlot(s.outX,s.z,0) : traySpot(s,'out',0) : null;
+}
+const planar = ([x,,z]) => [x,z];
+export function armStationPorts(side) {
+  const out = [];
+  for (const l of lines) for (const s of l.st) {
+    if (s.k >= 6 || (side === 'in' && s.k === 0 && isAuto(s))) continue;
+    const port = {kind:'station',line:l.i,k:s.k};
+    const xyz = side === 'in' ? gridInputPoint(s) : armSourcePoint(port);
+    out.push({port,xyz,label:`${s.d.name} ${side.toUpperCase()}`});
+  }
+  return out;
+}
+export function gridArmBaseProblem(base,id) {
+  if (!validTile(base) || cellBlocked(base,.35,[armBases.get(id)]))
+    return 'Choose a clear spot for the robot arm.';
+  return '';
+}
+export function gridArmPickupProblem(base,pick,source) {
+  const src=source ? armSourcePoint(source) : null;
+  if (!validTile(base) || !validTile(pick) || source && !src) return 'Choose a yellow OUT circle.';
+  if(source){
+    if(!sameTile(pick,planar(src).map(tile)))return 'Choose the station’s yellow OUT circle.';
+    if(pendingMachine(source.line,source.k))return 'Wait for the machine delivery before connecting this arm.';
+  }else{
+    const b=beltCells.get(tileKey(pick))?.belt;
+    if(!b||!sameTile(pick,b.rec.path.at(-1)))return 'Choose the conveyor’s yellow OUT circle.';
+  }
+  const P=src ? planar(src) : pointOfGrid(pick), B=pointOfGrid(base);
+  if (!roomBounds.every((v,i)=>i===0?P[0]>v:i===1?P[0]<v:i===2?P[1]>v:P[1]<v))
+    return 'Choose a pickup point inside the factory.';
+  return gridArmReachProblem(dist2(B,P));
+}
+export function gridArmPlan(pick,drop,id,selectedBase,source) {
+  const prior=gridArms().find(a=>a.id===id);
+  if(!gridArmOpen())return {error:'Requires a Workshop and Robotic Handling research.'};
+  if(id&&!prior)return {error:'This arm no longer exists.'};
+  if(!id&&gridArms().length>=TRANSFER_ARMS.max)return {error:'Remove an arm before adding another.'};
+  if(prior&&gridArmVisualBusy(id))return {error:'Wait for the arm to finish.'};
+  const base=prior?.base || selectedBase, out=gridDropFor(drop);
+  const baseError=gridArmBaseProblem(base,id);
+  if(baseError)return {error:baseError};
+  const pickError=gridArmPickupProblem(base,pick,source);
+  if(pickError)return {error:pickError};
+  if(!out || drop.kind==='floor' || drop.kind==='belt'&&!sameTile(drop.tile,out.b.belt.rec.path[0]))
+    return {error:'Choose a yellow IN circle.'};
+  if(source && drop.kind==='station' && source.line===drop.line && source.k===drop.k)
+    return {error:'Choose a different station for drop-off.'};
+  if(out.s&&pendingMachine(out.s.line.i,out.s.k))return {error:'Wait for the machine delivery before connecting this arm.'};
+  const P=source?planar(armSourcePoint(source)):pointOfGrid(pick),D=planar(out.xyz),B=pointOfGrid(base);
+  if(sameTile(P.map(tile),D.map(tile)))return {error:'Choose a different drop-off point.'};
+  const reachError=gridArmReachProblem(dist2(B,D));
+  if(reachError)return {error:reachError};
+  return {base};
+}
+function syncGridHardware(){
+  const wanted=new Set(gridArms().map(r=>r.id));
+  for(const [id,col] of armBases)if(!wanted.has(id)){
+    const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);armBases.delete(id);
+  }
+  const views=[];
+  for(const a of gridArms()){
+    const out=gridDropFor(a.drop);
+    if(!validTile(a.base))continue;
+    const [x,z]=pointOfGrid(a.base), prev=armBases.get(a.id);
+    if(!prev||prev[0]!==x-.315||prev[2]!==z-.315){
+      if(prev){const i=COL.indexOf(prev);if(i>=0)COL.splice(i,1);}
+      const c=[x-.315,x+.315,z-.315,z+.315];c.height=1.28;armBases.set(a.id,c);COL.push(c);
+    }
+    const pick=a.source && armSourcePoint(a.source) ? planar(armSourcePoint(a.source)) : validTile(a.pick) ? pointOfGrid(a.pick) : null;
+    views.push({...a,base:[x,z],pick,drop:out?.xyz});
+  }
+  syncGridArmViews(views);
+}
+const canRoute=(arm,it,d=gridDropFor(arm.drop))=>!!d&&(!arm.sensor||!arm.variety||arm.variety===it.r?.variety)
+  &&(!d.s||(d.s.k===0?unchecked(it):fitsStation(it,d.s)));
+function availableGridDrop(d){
+  const s=d.s;
+  if(s){
+    if(session.heldStation===s||s.broken)return false;
+    return s.k===0?s.back.length<inCap(s):isAuto(s)?s.inQ.length<machineInCap(s):!hasBelt(s.line)&&s.pin.length<inCap(s);
+  }
+  if(d.b)return beltRoom(d.b.belt,d.b.d);
+  return freeAt(d.floor)&&!cellBlocked(d.floor,.08);
+}
+function startGridTransfer(arm,it,d){
+  if(gridArmVisualBusy(arm.id)||!availableGridDrop(d))return false;
+  const s=d.s, from=it.g.position.toArray();
+  const to=s?(s.k===0?traySpot(s,'in',s.back.length):gridInputPoint(s,isAuto(s)?s.inQ.length:s.pin.length)):d.xyz;
+  if(!startGridArmVisualFlight(arm.id,it,from,to))return false;
+  it.armFlight=true;it.gridArmId=arm.id;it.inside=!!s;
+  if(s){
+    stageAimedInput(s,it);
+    (s.k===0?s.back:isAuto(s)?s.inQ:s.pin).push(it);
+  }else if(d.b){
+    addGridItem(d.b.belt,d.b.d,it);it.g.position.fromArray(from);
+  }else{it.gridPendingDrop=d.floor;loose.push(it);}
+  return true;
+}
+function takeGridSource(arm,it,d){
+  if(!canRoute(arm,it,d)||!startGridTransfer(arm,it,d))return false;
+  return true;
+}
+const gridReady=it=>!it.armFlight&&!it.peelRoll&&!it.sliceFall&&!it.boardSweep&&!it.seasonSlide&&!it.fryDrain;
+export function tickFreeFactory(dt){
+  const group=new Map(), pickups=new Map(), stationPickups=new Map();
+  for(const a of gridArms()){
+    if(!a.drop||!validTile(a.pick)||session.carriedGridArm===a.id)continue;
+    if(a.source){
+      const key=`${a.source.line}:${a.source.k}`;
+      if(!stationPickups.has(key))stationPickups.set(key,[]);
+      stationPickups.get(key).push(a);continue;
+    }
+    const p=beltCells.get(tileKey(a.pick));
+    if(p){if(!group.has(p.belt))group.set(p.belt,[]);group.get(p.belt).push({a,d:p.d});}
+    if(!pickups.has(tileKey(a.pick)))pickups.set(tileKey(a.pick),[]);
+    pickups.get(tileKey(a.pick)).push(a);
+  }
+  for(const t of group.values())t.sort((a,b)=>a.d-b.d);
+  const due=[];
+  advanceGridBelts(dt,(b,o,next)=>{
+    if(o.item.armFlight)return o.d;
+    for(const {a,d} of group.get(b)||[]){
+      const dest=gridDropFor(a.drop);
+      if(o.d>d+.006||next<d-.006||!canRoute(a,o.item,dest))continue;
+      if(due.some(v=>v.o===o))break;
+      o.d=d;due.push({a,b,o,dest});return d;
+    }
+  });
+  // Skjut upp överföring till efter banduppdateringen: målbandets kö får inte
+  // sorteras medan samma kö används i loopen.
+  for(const {a,b,o,dest} of due){
+    const i=b.queue.indexOf(o);
+    if(i>=0 && takeGridSource(a,o.item,dest)){b.queue.splice(b.queue.indexOf(o),1);b.end.visible=!!endItem(b);}
+  }
+  for(const it of pickups.size?loose.slice():[])if(gridReady(it)){
+    const k=tileKey(itemTile(it)), as=pickups.get(k);
+    if(as?.some(a=>takeGridSource(a,it,gridDropFor(a.drop)))){
+      const i=loose.indexOf(it);if(i>=0)loose.splice(i,1);
+    }
+  }
+  if(pickups.size||stationPickups.size)for(const l of lines)for(const s of l.st){
+    if(session.heldStation===s||s.k>=6)continue;
+    const out=isAuto(s)?s.out:s.k===0?s.insp:[s.ready,...s.rdy].filter(Boolean);
+    let relayout=false;
+    for(const it of out.slice())if(gridReady(it)&&[
+      ...(stationPickups.get(`${l.i}:${s.k}`) || []), ...(pickups.get(tileKey(itemTile(it))) || [])
+    ].some(a=>takeGridSource(a,it,gridDropFor(a.drop)))){
+      if(out===s.insp||out===s.out)out.splice(out.indexOf(it),1);
+      else if(s.ready===it)s.ready=s.rdy.shift()||null;
+      else s.rdy.splice(s.rdy.indexOf(it),1);
+      relayout=true;
+    }
+    if(relayout){if(isAuto(s))layoutOut(s);else if(s.k===0)layoutInsp(s);else layoutBench(s);}
+  }
+  tickGridArmVisuals(dt,(id,it)=>{
+    delete it.armFlight;delete it.gridPendingDrop;delete it.gridArmId;
+    const arm=gridArms().find(a=>a.id===id),s=gridDropFor(arm?.drop)?.s;
+    if(s){
+      if(s.k===0)layoutBack(s);else if(isAuto(s))layoutIn(s);else layoutPin(s);
+    }else if(arm?.drop?.kind==='floor'){it.inside=false;}
+  });
+}
+export const tickGridBelts=tickFreeFactory;
+function loadFreeFactory(){
+  for(const rec of freeBelts()){
+    if(!Array.isArray(rec?.path)||rec.path.length<FACTORY_GRID.minCells||rec.path.some(p=>!validTile(p)))continue;
+    const b=mountGridBelt(rec);
+    for(const o of rec.items||[])addGridItem(b,Math.max(0,Math.min(gridBeltLength(b),o.d)),itemFrom(o));
+    b.end.visible=!!endItem(b);
+  }
+  syncGridHardware();
+}
+
+export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset);
+const hasManualLayout = (line) => line.st.some(customPosition);
 export function act(type, a = {}) {
   const s = a.s;
   if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
@@ -2176,6 +2482,113 @@ export function act(type, a = {}) {
       toast(deed.remaining ? `Paid ${loanMoney(payment)} to the bank. ${loanMoney(deed.remaining)} left.`
         : 'Main goal complete: the bank loan is paid in full! You can keep running your factory.');
       save(); break;
+    }
+    case 'recoverLegacyBeltItem':
+    case 'recoverRetiredBeltItem': {
+      if (session.panel !== 'office' || !G.retiredBeltCargo?.length) return false;
+      if (invFull()) { fullMsg(); return false; }
+      const it = itemFrom(G.retiredBeltCargo[0]);
+      G.retiredBeltCargo.shift();
+      toHand(it); save();
+      toast(`Recovered one ${stageName(it)} from the retired conveyor.`); return true;
+    }
+    case 'buildGridBelt': {
+      const lock=gridBeltBlock();
+      if(lock){toast(lock);return false;}
+      const path=a.path,error=routeProblem(path);
+      if(error||path.length<FACTORY_GRID.minCells||freeBelts().length>=FACTORY_GRID.maxBelts){
+        toast(error||(path.length<FACTORY_GRID.minCells?'Draw a belt at least one metre long.':'No more free belts can be placed.'));return false;
+      }
+      if(path.some(([x,z])=>Math.hypot(P.x-meter(x),P.z-meter(z))<.64)){toast('Step off the route before building.');return false;}
+      if(availableBeltTiles()<path.length){toast('Not enough unpacked conveyor tiles. Order more on the office computer.');return false;}
+      const rec={id:Math.max(0,...freeBelts().map(b=>b.id))+1,path:path.map(p=>[...p]),items:[]};
+      G.beltTiles=availableBeltTiles()-path.length;
+      (G.gridBelts ||= []).push(rec);mountGridBelt(rec);syncGridHardware();save();
+      toast('Conveyor placed. Load the IN end with Q.');return true;
+    }
+    case 'moveGridBelt': {
+      const b=byBelt.get(a.id),locked=gridBeltMoveBlock(b);
+      if(locked){toast(locked);return false;}
+      if(!validTile(a.start))return false;
+      const [x0,z0]=b.rec.path[0], dx=a.start[0]-x0,dz=a.start[1]-z0;
+      const path=b.rec.path.map(([x,z])=>[x+dx,z+dz]);
+      const problem=routeProblem(path,b.cols);
+      if(problem||path.some(([x,z])=>Math.hypot(P.x-meter(x),P.z-meter(z))<.64)){
+        toast(problem||'Step off the route before placing the conveyor.');return false;
+      }
+      const rec=b.rec;unmountGridBelt(b);rec.path=path;mountGridBelt(rec);syncGridHardware();save();
+      return true;
+    }
+    case 'removeGridBelt': {
+      const b=byBelt.get(a.id),locked=gridBeltMoveBlock(b);
+      if(locked){toast(locked);return false;}
+      G.beltTiles=availableBeltTiles()+b.rec.path.length;
+      unmountGridBelt(b);G.gridBelts=freeBelts().filter(x=>x.id!==a.id);save();
+      toast('Conveyor tiles returned to the crate by the office.');return true;
+    }
+    case 'useGridBelt': {
+      const b=byBelt.get(a.id), port=b?.ports.find(p=>p.side===a.side);
+      if(!port||Math.hypot(P.x-port.x,P.z-port.z)>2.05)return false;
+      if(a.side==='in'){
+        if(!session.carry.length)return toast('Bring something to the IN end.');
+        if(!beltRoom(b,0))return toast('The infeed is occupied.');
+        const it=session.carry.shift();resetChips(it);it.inside=false;addGridItem(b,0,it);save();return true;
+      }
+      const o=endItem(b);
+      if(!o||o.item.armFlight)return toast('Nothing is ready at this pickup yet.');
+      if(invFull())return fullMsg();
+      b.queue.shift();toHand(o.item);b.end.visible=false;save();return true;
+    }
+    case 'moveGridArm': {
+      const arm=gridArms().find(r=>r.id===a.id),block=moveGridArmProblem(arm,a.base);
+      if(block){toast(block);return false;}
+      if(!sameTile(a.base,arm.base)){
+        arm.base=[...a.base];delete arm.pick;delete arm.drop;delete arm.source;
+      }
+      syncGridHardware();save();return true;
+    }
+    case 'programGridArm': {
+      const r=gridArms().find(r=>r.id===a.id);
+      if(!r)return false;
+      const plan=gridArmPlan(a.pick,a.drop,r.id,r.base,a.source);
+      if(plan.error){toast(plan.error);return false;}
+      r.pick=[...a.pick];
+      if(a.source)r.source={line:a.source.line,k:a.source.k};else delete r.source;
+      r.drop=a.drop.tile?{...a.drop,tile:[...a.drop.tile]}:{...a.drop};
+      syncGridHardware();save();toast('Robot arm programmed.');return true;
+    }
+    case 'removeGridArm': {
+      if(gridArmVisualBusy(a.id))return toast('Wait for the arm to finish.');
+      G.gridArms=gridArms().filter(r=>r.id!==a.id);syncGridHardware();save();return true;
+    }
+    case 'gridArmSensor': {
+      const r=gridArms().find(r=>r.id===a.id),c=price(TRANSFER_ARMS.sensorPrice);
+      if(!gridArmOpen()||!r||r.sensor||!hasResearch('variety_sorting')||G.money<c||gridArmVisualBusy(r.id))return false;
+      spend('equipment',c);r.sensor=true;syncGridHardware();save();toast('Sorting sensor installed.');return true;
+    }
+    case 'gridArmFilter': {
+      const r=gridArms().find(r=>r.id===a.id);
+      if(!gridArmOpen()||!r?.sensor||!hasResearch('variety_sorting')||a.variety&&!Object.hasOwn(VARIETIES,a.variety))return false;
+      r.variety=a.variety||'';save();return true;
+    }
+    case 'moveStation': {
+      if (!s || lines[s.line.i]?.st[s.k] !== s || session.moving) return false;
+      const p = a.reset ? defaultStationPosition(s) : a.position;
+      const problem = stationMoveCheck(s,p,!!a.reset);
+      if (problem) { toast(problem); return false; }
+      settlePeelerRolls(s); settleSeasonSlides(s); settleFryingVisuals(s);
+      for (const it of [s.ready,...s.rdy].filter(Boolean)) { delete it.sliceFall; delete it.boardSweep; }
+      for (const {it} of s.toss) scene.remove(it.g);
+      s.toss.length = 0;
+      if (a.reset) delete s.data.position; else s.data.position = savePosition(p);
+      placeStation(s); fitStationCol(s);
+      if (s.cur) {
+        s.cur.g.position.set(...stationPoint(s,CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z));
+        s.cur.g.rotation.y = stationYaw(s);
+      }
+      layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s); layoutBench(s);
+      save(); toast(a.reset ? `${s.d.name} returned to its original spot.` : `${s.d.name} moved.`);
+      return true;
     }
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;
@@ -2207,7 +2620,9 @@ export function act(type, a = {}) {
     }
     case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
       if (!s || !TIERS[a.t] || a.t < 1 || (s.k === 6 && productOf(s.line.i) === 'chips')) return;
-      const block = machineSpaceBlock(s.k, a.t);
+      if (gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k)))
+        return toast('Disconnect the grid arm before changing this machine.');
+      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t);
       if (block) return toast(block);
       const c = price(buyCost(s.k, a.t));
       if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
@@ -2289,7 +2704,7 @@ export function act(type, a = {}) {
       save(); break;
     }
     case 'move': {
-      if(gridBelts().length)return toast('Dismantle free conveyors before moving premises.'); // flytta till nästa lokal. Maskinerna följer med; varor i produktion blir potatis igen.
+      if (freeBelts().length || gridArms().length) return toast('Dismantle free belts and grid arms before moving premises.'); // Maskinerna följer med; varor i produktion blir potatis igen.
       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
       if (!nx || G.money < cost || session.moving) return;
       const block = extensionBlock();
@@ -2315,6 +2730,7 @@ export function act(type, a = {}) {
         G.benches.push({ i: l.i, st: [], crate: l.crate.concat(l.cust?.list.filter(c => !c.paid).flatMap(c => c.bags.map(b => b.c)) || []), box: boxOf(l) });
       }
       if (back) addPotatoes('russet', back, potatoQ('russet'));
+      for (const l of G.lines) for (const st of l.st) delete st.position;
       G.premises = PLACE.next;
       save();
       session.moving = nx.name;
@@ -2329,46 +2745,30 @@ export function act(type, a = {}) {
       if (G.intro && lv === 1) G.intro.basketOrdered = true;
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
     }
+    case 'buyGridBeltPack': {
+      if (session.panel !== 'office' || !BELT_PACK_SIZES.includes(a.n)) return false;
+      const block = gridBeltBlock(), c = beltPackPrice(a.n);
+      if (block || G.money < c) { toast(block || `You need ${money(c)}.`); return false; }
+      spend('equipment', c);
+      G.orders.push({ kind: 'gridBeltPack', n: a.n, eta: G.time + DELIVERY.equipment });
+      toast(`Ordered ${a.n} conveyor tiles. Unpack the parcel at the office when it arrives.`);
+      save(); return true;
+    }
+    case 'buyGridArm': {
+      if (session.panel !== 'office') return false;
+      const block = gridArmOrderBlock(), c = price(TRANSFER_ARMS.price);
+      if (block || G.money < c) { toast(block || `You need ${money(c)}.`); return false; }
+      spend('equipment', c);
+      G.orders.push({ kind: 'gridArm', eta: G.time + DELIVERY.equipment });
+      toast('Robot arm ordered. Unpack it at the office when it arrives.');
+      save(); return true;
+    }
     case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
       const lv = a.lv, c = BACKPACKS[lv];
       if (!c || lv <= (G.equip.pack || 0) || G.orders.some((o) => o.kind === 'pack' && o.lv === lv) || G.money < price(c.price)) return;
       spend('equipment', price(c.price));
       G.orders.push({ kind: 'pack', lv, eta: G.time + DELIVERY.equipment });
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
-    }
-    case 'buildGridBelt': {
-      const path=a.path, lock=gridBeltBlock(), bad=lock||routeProblem(path);
-      if(bad||path.length<FACTORY_GRID.minCells||gridBelts().length>=FACTORY_GRID.maxBelts){
-        toast(bad||(path.length<FACTORY_GRID.minCells?'Draw a belt at least one metre long.':'No more belts can be placed.'));return false;
-      }
-      if(path.some(([x,z])=>Math.hypot(P.x-meter(x),P.z-meter(z))<.64)){toast('Step off the route before building.');return false;}
-      const cost=beltCostBase(path);
-      if(G.money<cost){toast(`You need ${money(cost)}.`);return false;}
-      const rec={id:Math.max(0,...gridBelts().map(b=>b.id))+1,path:path.map(p=>[...p]),items:[]};
-      spend('equipment',cost);(G.gridBelts ||= []).push(rec);mountGridBelt(rec);save();toast('Conveyor installed. Load the green end with Q.');return true;
-    }
-    case 'removeGridBelt': {
-      const b=byBelt.get(a.id);
-      if(!b||b.queue.length)return toast('Empty the conveyor before removing it.');
-      unmountGridBelt(b);G.gridBelts=gridBelts().filter(x=>x.id!==a.id);save();return true;
-    }
-    case 'useGridBelt': {
-      const b=byBelt.get(a.id), port=b?.ports.find(p=>p.side===a.side);
-      if(!port||Math.hypot(P.x-port.x,P.z-port.z)>2.05)return false;
-      if(a.side==='in'){
-        if(!session.carry.length)return;
-        if(!beltRoom(b,0))return toast('The infeed is occupied.');
-        const it=session.carry.shift();resetChips(it);it.inside=false;addGridItem(b,0,it);save();return true;
-      }
-      const o=endItem(b);
-      if(!o)return;
-      if(invFull())return fullMsg();
-      b.queue.shift();toHand(o.item);b.end.visible=false;save();return true;
-    }
-    case 'recoverLegacyBeltItem': {
-      if(session.panel!=='office'||!G.retiredBeltCargo?.length)return;
-      if(invFull())return fullMsg();
-      toHand(itemFrom(G.retiredBeltCargo.shift()));save();toast('Item recovered from a retired conveyor.');return true;
     }
     case 'buyPart': { // reservdelar beställs styckvis och levereras efter DELIVERY.parts sekunder
       const p = PARTS[a.part], n = a.n || 1;
@@ -2436,7 +2836,11 @@ export function act(type, a = {}) {
     case 'startResearch': { // Next 29: ett Research-projekt i taget, kostar pengar och tar tid
       const r = researchById(a.id), R0 = research(), c = r ? price(r.price) : 0;
       if (!r || R0.done.includes(r.id) || R0.active || !researchVisible(r)) return;
-      if(r.id==='conveyor_belts'&&!['workshop','hall'].includes(G.premises))return toast('Requires a Workshop.');
+      if (r.id === GRID_BELT_RESEARCH && !logisticsWorkshop()) return toast('Requires a Workshop.');
+      if (r.experimental && (!prototypeTarget || session.panel !== prototypeTarget ||
+        Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz)>2.35))
+        return toast('Start that project at the Prototype Bench.');
+      if (!r.experimental && session.panel?.prototypeBench) return;
       if (G.money < c) { toast(`You need ${money(c)}`); return; }
       if (c) spend('research', c);
       if (!G.research) G.research = R0;
@@ -2448,6 +2852,11 @@ export function act(type, a = {}) {
       const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
       if (!r || researchRemaining(R0.active) > 0) return;
       R0.done.push(r.id); R0.active = null;
+      if (r.id === 'prototype_bench') {
+        mountPrototypeBench();
+        toast('Prototype Bench ready! Use it in the Workshop to open Experimental research.');
+        save(); break;
+      }
       if (r.id === 'wholesaleorders') {
         G.nextOffer = G.time;
         updateWholesale();
@@ -2455,11 +2864,11 @@ export function act(type, a = {}) {
         save(); break;
       }
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+      const next = r.id === GRID_BELT_RESEARCH ? ' Order conveyor tiles under Ordering → Equipment → Machines.' : r.id === 'robotic_handling' ? ' Order robot arms under Ordering → Equipment → Machines.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Supplies and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
       toast(`Research done: ${r.n}!${next}`);
       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.
-      for (const child of RESEARCH) if (SLICING_RESEARCH[child.id]?.parent === r.id && researchVisible(child) && !R0.seen.includes(child.id) && !R0.done.includes(child.id)) {
+      for (const child of RESEARCH) if (!r.experimental && !child.experimental && (child.parent || SLICING_RESEARCH[child.id]?.parent) === r.id && researchVisible(child) && !R0.seen.includes(child.id) && !R0.done.includes(child.id)) {
         R0.seen.push(child.id); toast(`New idea: ${child.n}! Start it under Research on the office computer.`);
       }
       save(); break;
@@ -2475,7 +2884,8 @@ export function act(type, a = {}) {
       toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
     }
     case 'line': {
-      if(gridBelts().length)return toast('Dismantle free conveyors before adding a fixed station row.');
+      if (lines.some(hasManualLayout)) return toast(layoutOrderBlock());
+      if (freeBelts().length || gridArms().length) return toast('Build the fixed lines first, then place free belts and grid arms.');
       const i = G.lines.length;
       if (i >= LINE_Z.length || G.money < price(LINE_COST[i])) return;
       spend('building', price(LINE_COST[i])); G.lines.push(newLine()); buildLine(i);

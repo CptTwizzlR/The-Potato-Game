@@ -1,5 +1,6 @@
-import { beginBelt, stopBelt, aimedGridPort } from './regular-grid-build.js';
-import { gridBelts, gridBeltBlock } from './logic.js';
+import { aimedGridPort } from './factory-grid-editor.js';
+import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock, gridArmOrderBlock, BELT_PACK_SIZES, beltPackPrice, availableBeltTiles } from './logic.js';
+import { TRANSFER_ARMS } from './config.js';
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
@@ -61,8 +62,10 @@ let sig = '', confirmReset = false;
 
 export function openPanel(t) {
   session.panel = t; sig = ''; confirmReset = false;
-  $('panel').classList.toggle('pc', t === 'office');
-  $('panel').classList.toggle('menu', t === 'menu' || t === 'grid');
+  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
+  $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
+  if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
+  $('panel').classList.toggle('menu', t === 'menu');
   if (session.locked && document.exitPointerLock) document.exitPointerLock();
   $('panel').style.display = 'block';
   renderPanel();
@@ -181,7 +184,7 @@ function tabOrder() {
   const show = group => sub.workshop === 'all' || sub.workshop === group;
   if (show('gear')) h += equipTable() + storageUnits();
   if (show('tools')) h += toolShop() + surfShop();
-  if (show('machines')) h += lineShop();
+  if (show('machines')) h += armOrderShop() + beltOrderShop() + lineShop();
   if (!show('site')) return h + '</div>';
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
   const big = [];
@@ -195,6 +198,28 @@ function tabOrder() {
   h += '<h3>Factory and office</h3>' + shop(big);
   h += '<h3>Farm</h3>' + farmBuy();
   return h + premisesBox() + '</div>';
+}
+function armOrderShop() {
+  const block = gridArmOrderBlock(), c = price(TRANSFER_ARMS.price);
+  const queued = G.orders.filter((o) => o.kind === 'gridArm');
+  const arrived = queued.filter((o) => o.arrived).length;
+  const note = [arrived ? `${arrived} ready to unpack at the office` : '', queued.length > arrived ? `${queued.length - arrived} on the way` : ''].filter(Boolean).join(' · ');
+  const action = `<button data-a="buyGridArm" ${block || G.money < c ? 'disabled' : ''}>Order robot arm · ${money(c)}</button>`;
+  return '<h3>Robotics</h3>' + shop([card('carton', 'Robot arm',
+    'Delivered in a parcel to the office. Unpack it, place it in Build Mode, then program it at the arm.',
+    action, '', [block, note].filter(Boolean).join(' · '))]);
+}
+function beltOrderShop() {
+  const block = gridBeltBlock();
+  const queued = G.orders.filter((o) => o.kind === 'gridBeltPack');
+  const pending = queued.reduce((sum, o) => sum + (o.arrived ? 0 : o.n), 0);
+  const ready = queued.reduce((sum, o) => sum + (o.arrived ? o.n : 0), 0);
+  const status = [`${availableBeltTiles()} tiles in stock`, pending ? `${pending} on the way` : '', ready ? `${ready} ready to unpack at the office` : ''].filter(Boolean).join(' · ');
+  return `<h3>Conveyor belts</h3><p class="dim">${status}${block ? ' · ' + block : ''}</p>` + shop(BELT_PACK_SIZES.map((n) => {
+    const c = beltPackPrice(n);
+    return card('carton', `${n} conveyor tiles`, 'Unpack the parcel at the office before building.',
+      `<button data-a="buyGridBeltPack" data-v="${n}" ${block || G.money < c ? 'disabled' : ''}>Order ${n} tiles · ${money(c)}</button>`);
+  }));
 }
 function equipTable(starter = false) {
   // Varje nivå har ett eget kort: ägd, på väg, väntar vid kontoret eller köpknapp (Otto: nästa nivå ska alltid gå att köpa)
@@ -251,7 +276,7 @@ function orderList() {
     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
-    : o.kind === 'supply' ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+    : o.kind === 'supply' || o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
@@ -471,14 +496,23 @@ function lineShop() {
   }
   return h;
 }
+function gridLogistics(){
+  if(!gridGroupsOpen())return '';
+  const belts=freeBelts(), arms=gridArms(), canArm=hasResearch('robotic_handling');
+  return `<h3>Grid logistics</h3><p class="dim">Build straight stretches and corners on the floor. Load the IN end by hand. To program a robot arm, approach it and use the interaction prompt outside Build Mode.</p>
+    ${canArm?'':'<p class="dim">Grid arms unlock with Robotic Handling at the Prototype Bench.</p>'}
+    ${belts.length?'<h4>Free belts</h4>':''}${belts.map(b=>`<p>Belt ${b.id} · ${((b.path.length-1)*.25).toFixed(2)} m <button data-a="delGridBelt" data-v="${b.id}">Dismantle</button></p>`).join('')}
+    ${arms.length?'<h4>Grid arms</h4>':''}${arms.map(r=>`<div class="mrow"><div><b>Grid arm ${r.id}</b><small>${r.pick&&r.drop?`Tile ${r.pick.join(', ')} → ${gridDropLabel(r.drop)}`:'Not programmed'}</small></div>
+      ${r.sensor?`<label>Pick variety <select data-grid-filter="${r.id}"><option value="">All varieties</option>${Object.entries(VARIETIES).map(([v,d])=>`<option value="${v}" ${v===r.variety?'selected':''}>${d.n}</option>`).join('')}</select></label>`:hasResearch('variety_sorting')?`<button data-a="gridSensor" data-v="${r.id}">Install sorting sensor · ${money(price(TRANSFER_ARMS.sensorPrice))}</button>`:''}
+      <button data-a="delGridArm" data-v="${r.id}">Remove</button></div>`).join('')}`;
+}
+
 // Factory: se och sköta fabriken. Köp sker under Ordering.
 function tabFactory() {
   let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.');
   const recovery=G.retiredBeltCargo?.length||0;
   if(recovery)h+=`<h3>Recovered conveyor cargo</h3><p class="dim">${recovery} item${recovery===1?'':'s'} saved from old fixed conveyors.</p><button data-a="recoverLegacyBeltItem">Recover next item</button>`;
-  const lock=gridBeltBlock();
-  h+=`<h3>Conveyors</h3><p class="dim">${lock||'Draw a route directly on the floor. $20 per grid tile, no starting fee.'}</p><button data-a="regularGridStart" ${lock?'disabled':''}>Open conveyor build mode</button>`;
-  for(const b of gridBelts())h+=`<p>Conveyor ${b.id} · ${b.path.length} tiles <button data-a="regularGridRemove" data-v="${b.id}">Dismantle</button></p>`;
+  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + gridLogistics();
   for (const l of lines) {
     if (!l) continue;
     const gl = G.lines[l.i];
@@ -888,7 +922,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, pcTab==='factory'?[G.retiredBeltCargo?.length,gridBelts().map(b=>b.id)]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -985,15 +1019,20 @@ function renderMenu() {
     '<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to menu</button>' +
     `<button class="wide" data-a="reset">${confirmReset ? 'Click again to erase everything' : 'Start over from scratch'}</button>`;
 }
-function renderGridMenu(){
-  const lock=gridBeltBlock(), ns='conveyor:'+lock+':'+!!session.gridBuild;
-  if(ns===sig)return;sig=ns;
-  $('pBody').innerHTML=`<h2>Build Menu</h2><p class="dim">${lock||'Draw conveyor routes on the floor grid. Each tile costs $20.'}</p><button class="wide" data-a="regularGridStart" ${lock?'disabled':''}>Conveyor belts</button>${session.gridBuild?'<button class="wide" data-a="regularGridExit">Exit Build Mode</button>':''}`;
+function renderPrototype(){
+  const active=research().active;
+  const a=JSON.stringify(['prototype',researchSig(),research().done,active?.id,G.money]);
+  const body=$('pBody');
+  if(sig!==a){
+    sig=a;const y=body.querySelector('.pcBody')?.scrollTop||0;
+    body.innerHTML=`<div class="pcTop"><h2>Prototype Bench</h2></div><div class="pcBody">${researchHTML(true)}</div><p class="dim pcFoot">E or Esc closes the bench</p>`;
+    body.querySelector('.pcBody').scrollTop=y;
+  }
+  updateResearchProgress(body.querySelector('.rsScreen'),active);
 }
 function renderPanel() {
   if (!session.panel) return;
-  if(session.panel==='grid'){renderGridMenu();return;}
-  if (session.panel === 'office') renderOffice(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 }
 
 export function initUI() {
@@ -1002,12 +1041,19 @@ export function initUI() {
   // scroll bubblar inte, fånga den på vägen ned. Passiv så att webbläsaren kan skrolla utan att vänta på spelet.
   $('pBody').addEventListener('scroll', (e) => { if (!e.target.classList?.contains('rsGroups')) lastScroll = performance.now(); }, { capture: true, passive: true });
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
+  $('pBody').addEventListener('change', (e)=>{
+    const id=e.target.dataset.gridFilter;
+    if(id){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
+  });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     const s = session.panel;
     if (!b || !s) return;
     const a = b.dataset.a, v = +b.dataset.v;
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
+    if(a==='delGridBelt')act('removeGridBelt',{id:v});
+    if(a==='delGridArm')act('removeGridArm',{id:v});
+    if(a==='gridSensor')act('gridArmSensor',{id:v});
     if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; if (pcTab === 'calendar') calendarOffset = 0; }
     if (a === 'calmonth') calendarOffset += v;
     if (a === 'caltoday') calendarOffset = 0;
@@ -1023,6 +1069,8 @@ export function initUI() {
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');
+    if (a === 'buyGridArm') act('buyGridArm');
+    if (a === 'buyGridBeltPack') act('buyGridBeltPack',{ n:v });
     if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });
     if (a === 'var') buyVar = b.dataset.t;
     if (a === 'savenow') { save(); confirmReset = false; toast(`Game saved in slot ${SLOT}`); }
@@ -1053,10 +1101,7 @@ export function initUI() {
     if (a === 'surf') act('buySurf', { s: target, side: b.dataset.t });
     if (a === 'fixtool') act('fixTool', { s: target });
     if (a === 'move') { act('move'); if (session.moving) { closePanel(); toast(G.premises === SHED_EXPANSION.to ? 'Extending the shed…' : `Moving to the ${session.moving.toLowerCase()}…`); } }
-    if(a==='regularGridStart'){closePanel();beginBelt();return;}
-    if(a==='regularGridExit'){closePanel();stopBelt();return;}
     if(a==='recoverLegacyBeltItem')act('recoverLegacyBeltItem');
-    if(a==='regularGridRemove')act('removeGridBelt',{id:v});
     if (a === 'bankrupt') { act('bankrupt'); showGameOver(); }
     if (a === 'reset') { if (confirmReset) act('reset'); else confirmReset = true; }
     if (a === 'office') act('upgradeOffice');
@@ -1394,6 +1439,7 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
   const lk = session.look;
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
   const lkTxt = !lk ? '' : jt !== null ? jt : carried() < carryCap() ? `<b>Q</b> pick up the ${stageName(lk)} <span class="dim">(${itemPct(lk)} %)</span>` : `Your hands are full <span class="dim">(${stageName(lk)}, ${itemPct(lk)} %)</span>`;
@@ -1641,6 +1687,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if (s === 'office') return 'Office';
+  if(s.prototypeBench)return 'Prototype Bench';
   if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
   if (s.pack) return 'Packing table';
   if (s.bagShelf) return 'Bag shelf';
@@ -1650,7 +1697,7 @@ function stationLabel(s) {
 
 export function updateHUD(dt) {
   const port=aimedGridPort();
-  const hint=session.gridBuild?'':port&&!session.look
+  const hint=session.factoryEdit||session.heldStation?'':port&&!session.look
     ? (port.side==='out'?'Belt pickup · <b>Q</b> collect':'Belt infeed · <b>Q</b> load'):promptText();
   const label = hint && stationLabel(session.target);
   const pt = (label ? '<span class="stationLabel">' + label + '</span>' : '') + hint + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord

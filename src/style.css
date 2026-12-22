@@ -479,5 +479,10 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #toast { top:15vh; max-width:42vw }
 @media(max-width:760px) { #toast { top:42vh; max-width:94vw } }
 
-#gridBuild{left:50%;bottom:82px;transform:translateX(-50%);white-space:pre-line;text-align:center;max-width:calc(100vw - 24px)}
-#gridBuild[hidden]{display:none}
+
+#layoutHold{left:50%;top:calc(50% + 28px);transform:translateX(-50%);width:170px;text-align:center;padding:8px;pointer-events:none}
+#layoutHold[hidden],#stationCarry[hidden],#factoryBuild[hidden]{display:none}
+#layoutHold .pb{height:5px;border-radius:4px;background:#282c2a;margin-top:6px;overflow:hidden}
+#layoutHold .pb i{height:100%;display:block;background:var(--y)}
+#stationCarry,#factoryBuild{left:50%;bottom:82px;transform:translateX(-50%);max-width:calc(100vw - 24px);text-align:center;min-width:220px}
+#stationCarry b,#stationCarry span,#stationCarry small,#factoryBuild b,#factoryBuild span,#factoryBuild small{display:block}

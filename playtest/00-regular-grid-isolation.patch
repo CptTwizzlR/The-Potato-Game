@@ -36,10 +36,10 @@ index 9e3a246..ce8b105 100644
    { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
 diff --git b/src/factory-grid-view.js a/src/factory-grid-view.js
 deleted file mode 100644
-index a027363..0000000
+index 52e5e17..0000000
 --- b/src/factory-grid-view.js
 +++ /dev/null
-@@ -1,38 +0,0 @@
+@@ -1,39 +0,0 @@
 -// Samma synliga golvrutnät för stationer, band och robotarmar.
 -import * as THREE from 'three';
 -import { scene } from './engine.js';
@@ -50,7 +50,7 @@ index a027363..0000000
 -const cursor = new THREE.Vector2();
 -const gridMat = new THREE.ShaderMaterial({
 -  transparent:true, depthWrite:false, extensions:{derivatives:true},
--  uniforms:{ cursor:{value:cursor}, cell:{value:cell} },
+-  uniforms:{ cursor:{value:cursor}, cell:{value:cell}, conveyor:{value:0} },
 -  vertexShader:`
 -    varying vec2 floorXZ;
 -    void main(){
@@ -61,22 +61,23 @@ index a027363..0000000
 -    varying vec2 floorXZ;
 -    uniform vec2 cursor;
 -    uniform float cell;
+-    uniform float conveyor;
 -    float lines(vec2 p,float width){
 -      vec2 edge=abs(fract(p+0.5)-0.5)/max(fwidth(p),vec2(.0001));
 -      return 1.0-smoothstep(0.0,width,min(edge.x,edge.y));
 -    }
 -    void main(){
--      float major=lines(floorXZ,1.15);
+-      float major=lines(floorXZ/mix(1.0,cell*3.0,conveyor),1.15);
 -      float minor=lines(floorXZ/cell,.84);
 -      float fade=1.0-smoothstep(2.6,4.0,length(floorXZ-cursor));
--      gl_FragColor=vec4(.91,.97,.86,fade*max(major*.62,minor*.32));
+-      gl_FragColor=vec4(.91,.97,.86,fade*max(major*.62,minor*mix(.32,.095,conveyor)));
 -    }`,
 -});
 -const grid = new THREE.Mesh(new THREE.PlaneGeometry(right-left,front-back),gridMat);
 -grid.rotation.x=-Math.PI/2;
 -grid.position.set((left+right)/2,.022,(back+front)/2);
 -grid.visible=false; grid.raycast=()=>{};
--export function showFloorGrid(x,z){if(!grid.parent)scene.add(grid);grid.visible=true;cursor.set(x,z);}
+-export function showFloorGrid(x,z,conveyor=false){if(!grid.parent)scene.add(grid);grid.visible=true;cursor.set(x,z);gridMat.uniforms.conveyor.value=conveyor?1:0;}
 -export function hideFloorGrid(){grid.visible=false;}
 diff --git b/src/gamepad.js a/src/gamepad.js
 index 7d4ce62..e1d1d89 100644
@@ -93,16 +94,17 @@ index 7d4ce62..e1d1d89 100644
  const prev = [];
 diff --git b/src/grid-belts.js a/src/grid-belts.js
 deleted file mode 100644
-index 91a6315..0000000
+index aad2eb1..0000000
 --- b/src/grid-belts.js
 +++ /dev/null
-@@ -1,148 +0,0 @@
+@@ -1,147 +0,0 @@
 -// Fria band är helt separata från de äldre linjebanden. En sparad väg är en
 -// lista med heltalsrutor; varan ägs av bandets kö tills den hämtas.
 -import * as THREE from 'three';
 -import { scene, M, mat, box, ctex } from './engine.js';
 -import { FACTORY_GRID as C, BELT_Y } from './config.js';
 -import { COL } from './collision.js';
+-import { markBeltEnds } from './belt-markers.js';
 -import { roomBounds, keepClear } from './grid-floor.js';
 -export const meter = n=>n*C.cell;
 -export const tile = n=>Math.round(n/C.cell);
@@ -156,10 +158,8 @@ index 91a6315..0000000
 -  }
 -  return seg;
 -}
--let beltMat,yellow,startMat,arrowMat;
+-let beltMat,arrowMat;
 -function materials(){
--  yellow ||= new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
--  startMat ||= new THREE.MeshBasicMaterial({color:0x9be592,side:THREE.DoubleSide,transparent:true,opacity:.8});
 -  arrowMat ||= new THREE.MeshBasicMaterial({color:0xf3cb61,side:THREE.DoubleSide});
 -  if(!beltMat){
 -    const t=ctex(128,64,(ctx,w,h)=>{
@@ -169,10 +169,6 @@ index 91a6315..0000000
 -    t.wrapS=THREE.RepeatWrapping;
 -    beltMat=M(0xffffff,{map:t,roughness:.93});
 -  }
--}
--function marker(x,z,m,parent){
--  const ring=new THREE.Mesh(new THREE.RingGeometry(.39,.46,40),m);
--  ring.rotation.x=-Math.PI/2;ring.position.set(x,.023,z);parent.add(ring);return ring;
 -}
 -const arrowGeo=()=>{
 -  const shape=new THREE.Shape();
@@ -203,8 +199,9 @@ index 91a6315..0000000
 -    const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);COL.push(col);
 -  }
 -  const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
--  marker(sx,sz,startMat,root);
--  const end=marker(ex,ez,yellow,root);end.visible=false;
+-  markBeltEnds(root,rec.path);
+-  // Readiness still drives gameplay, but doesn't paint a second ring on the floor.
+-  const end={visible:false};
 -  const b={rec,root,cols,end,queue:[],ports:[
 -    { id:rec.id, side:'in', x:sx,z:sz },{ id:rec.id,side:'out',x:ex,z:ez },
 -  ]};
@@ -214,7 +211,10 @@ index 91a6315..0000000
 -}
 -export function unmountGridBelt(b){
 -  scene.remove(b.root);
--  b.root.traverse(o=>o.geometry?.dispose());
+-  b.root.traverse(o=>{
+-    if(o.name==='Port ring'||o.name==='Port label')o.material.dispose();
+-    else o.geometry?.dispose();
+-  });
 -  for(const col of b.cols){const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);}
 -  for(const p of b.rec.path)beltCells.delete(tileKey(p));
 -  byBelt.delete(b.rec.id);
@@ -535,10 +535,11 @@ index a84477f..84b17de 100644
    shakerRefillTarget = refilling;
 diff --git b/src/regular-grid-build.js a/src/regular-grid-build.js
 deleted file mode 100644
-index b1e0658..0000000
+index 273ddeb..0000000
 --- b/src/regular-grid-build.js
 +++ /dev/null
-@@ -1,103 +0,0 @@
+@@ -1,104 +0,0 @@
+-import { drawBeltFootprint } from './belt-markers.js';
 -// Build Mode för ordinarie spel. Rutorna prövas utan köp tills spelaren bekräftar.
 -import * as THREE from 'three';
 -import { cam, scene, clamp } from './engine.js';
@@ -546,16 +547,13 @@ index b1e0658..0000000
 -import { P } from './player.js';
 -import { pad } from './gamepad.js';
 -import { FACTORY_GRID as C, BELT_Y, money } from './config.js';
--import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, beltCostBase } from './grid-belts.js';
+-import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, beltCostBase, runs } from './grid-belts.js';
 -import { act, gridBeltBlock } from './logic.js';
 -import { openPanel, toast } from './ui.js';
 -import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
 -
 -let draft=null, hold=null;
 -const ray=new THREE.Vector3(), preview=new THREE.Group();
--const square=new THREE.BoxGeometry(C.cell*.96,.035,C.cell*.96);
--const green=new THREE.MeshBasicMaterial({color:0x67d484,transparent:true,opacity:.6,depthWrite:false,toneMapped:false});
--const red=new THREE.MeshBasicMaterial({color:0xf06450,transparent:true,opacity:.6,depthWrite:false});
 -const hud=()=>document.getElementById('gridBuild');
 -export function beginBelt(){
 -  const error=gridBeltBlock();
@@ -590,16 +588,19 @@ index b1e0658..0000000
 -  if(!draft){h.hidden=!hold;if(hold)h.textContent='Opening Build Menu…';return;}
 -  if(session.panel){h.hidden=true;preview.visible=false;hideFloorGrid();return;}
 -  preview.visible=true;
--  const [x,z]=project().map(tile);showFloorGrid(meter(x),meter(z));
+-  const [x,z]=project().map(tile);showFloorGrid(meter(x),meter(z),true);
 -  const path=extendRoute(draft.path,[x,z]),problem=routeProblem(path);
 -  draft.next=path;draft.error=problem;
 -  const sig=path.map(tileKey).join(';')+'|'+!!problem;
 -  if(sig!==draft.sig){
--    draft.sig=sig;preview.clear();
--    for(const [a,b] of path){const m=new THREE.Mesh(square,problem?red:green);m.position.set(meter(a),BELT_Y+.08,meter(b));preview.add(m);}
+-    draft.sig=sig;drawBeltFootprint(preview,path,runs,!!problem);
 -  }
--  const hint=pad.active?'✕ draw · R2 build · L1 undo · ↑ menu · ○ exit':'Q draw · E build · Backspace undo · B menu · Esc exit';
--  h.hidden=false;h.textContent='Build Mode · Conveyors\n'+(problem||`${path.length} tiles · ${money(beltCostBase(path))}`)+'\n'+hint;
+-  const draw=pad.active?'✕':'Q',build=pad.active?'R2':'E';
+-  const step = !draft.path.length ? `1. Aim at IN, then press ${draw} to start.`
+-    : `2. Hold ${draw} and aim to draw. Release to keep that stretch.`;
+-  const total = `${path.length} tiles · ${money(beltCostBase(path))}`;
+-  const hint=pad.active?`${build} build · L1 undo · ↑ menu · ○ exit`:`${build} build · Backspace undo · B menu · Esc exit`;
+-  h.hidden=false;h.textContent='Build Mode · Conveyors\n'+step+'\n'+(problem||total)+'\n'+hint;
 -}
 -function commit(){
 -  draft.drawing=false;renderBeltEditor(0);

@@ -1,7 +1,7 @@
 // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
 // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
 import { G, session } from './state.js';
-import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE } from './config.js';
+import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH } from './config.js';
 
 export const SKILL_OF_STATION = Object.keys(SKILLS).filter((k) => SKILLS[k].k !== undefined).sort((a, b) => SKILLS[a].k - SKILLS[b].k);
 export const SKILL_ORDER = Object.keys(SKILLS); // Washing … Farming, i linjens ordning
@@ -70,8 +70,10 @@ export function researchNodeExposed(r, state = research()) {
   const parent = r.parent || SLICING_RESEARCH[r.id]?.parent;
   return !parent || state.done.includes(parent) || savedResearch(r, state);
 }
+export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
 export function researchKnownAt(r, state, atLevel) {
-  if(r.needsWorkshop)return savedResearch(r,state)||['workshop','hall'].includes(G.premises);
+  if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
+  if(r.needsWorkshop)return savedResearch(r,state)||workshopResearch();
   if (r.farmSite) return savedResearch(r, state) || (!!PLACE.shopDivider && researchNodeExposed(r, state)
     && (r.farmSite === 'land' ? !!G.field?.land : !!G.field));
   if (r.requiresBasket) return savedResearch(r, state) || (G.premises === 'starter' && G.equip.carry > 0);

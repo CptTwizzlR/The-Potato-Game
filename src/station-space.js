@@ -1,11 +1,17 @@
 // Omvandla stationens lokala mått till världen. I startskjulet vrids västbänkarna
 // ett kvarts varv så att deras framsida (+z) pekar ut i mittgången.
-export const stationYaw = (s) => s.turn ? Math.PI / 2 : 0;
-export const stationPoint = (s, x, y, z) => s.turn
-  ? [s.x + z, y, s.z - x]
-  : [s.x + x, y, s.z + z];
+const facingOf = (s) => s.facing ?? (s.turn ? 1 : 0);
+export const stationYaw = (s) => facingOf(s) * Math.PI / 2;
+export const stationPoint = (s, x, y, z) => {
+  switch (facingOf(s)) {
+    case 1: return [s.x + z, y, s.z - x];
+    case 2: return [s.x - x, y, s.z - z];
+    case 3: return [s.x - z, y, s.z + x];
+    default: return [s.x + x, y, s.z + z];
+  }
+};
 export const stationArea = (s, part, { x, y, z, w, d }) => ({
-  part, xyz: stationPoint(s, x, y, z), w: s.turn ? d : w, d: s.turn ? w : d,
+  part, xyz: stationPoint(s, x, y, z), w: facingOf(s)%2 ? d : w, d: facingOf(s)%2 ? w : d,
 });
 export const stationBounds = (s, x, z, w, d) => {
   const { xyz: [wx, , wz], w: ww, d: wd } = stationArea(s, null, { x, y: 0, z, w, d });

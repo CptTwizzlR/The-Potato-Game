@@ -1,4 +1,4 @@
-import { aimedGridPort, openBeltMenu, buildHoldDown, buildHoldUp, stopBelt, editBeltKey } from './regular-grid-build.js';
+import { aimedGridPort, aimedGridArm, beginBuildMode, beginGridArm, editorKey, endGridEditor } from './factory-grid-editor.js';
 // Tangentbord och mus.
 import { renderer } from './engine.js';
 import { session } from './state.js';
@@ -7,6 +7,7 @@ import { P, orbit, jump } from './player.js';
 import { act, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
+import { stationCarryKey } from './station-move-view.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
@@ -21,22 +22,42 @@ export function setMode(m) {
   $('camName').textContent = m === 'fp' ? 'first person' : 'third person';
 }
 
+const BUILD_HOLD_SECONDS=.65;
+let buildHold = null;
+
+export function updateBuildHold(dt) {
+  if(buildHold!==null){
+    if(!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
+    else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;beginBuildMode();}
+  }
+  const meter=$('layoutHold');
+  meter.hidden=buildHold===null;
+  if(buildHold!==null){
+    meter.querySelector('span').textContent='Entering Build Mode…';
+    meter.querySelector('i').style.width=`${buildHold/BUILD_HOLD_SECONDS*100}%`;
+  }
+}
+
 export function initInput() {
   addEventListener('keydown', (e) => {
     if (e.target && e.target.tagName === 'INPUT') return; // skriver man i ett textfält ska tangenterna inte styra spelet
     if (!session.started) return;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
-    if(session.panel==='grid'){
-      if(!e.repeat&&(e.code==='Escape'||e.code==='KeyB'))closePanel();
+    if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
+      if(e.code==='KeyB'){
+        if(!e.repeat){if(session.factoryEdit==='furniture')endGridEditor();else if(!session.factoryEdit)buildHold=0;}
+        return;
+      }
+      if(e.code==='PadBelt'){if(!e.repeat){if(session.factoryEdit==='furniture')endGridEditor();else if(!session.factoryEdit)beginBuildMode();}return;}
+    }
+    if(session.heldStation){
+      if(!e.repeat)stationCarryKey(e.code);
+      if(e.code==='Escape')e.preventDefault();
       return;
     }
-    if(!session.panel&&session.mode!=='tour'){
-      if(e.code==='KeyB'){if(!e.repeat){if(session.gridBuild)openBeltMenu();else buildHoldDown();}return;}
-      if(e.code==='PadBelt'){if(!e.repeat)openBeltMenu();return;}
-    }
-    if(session.gridBuild){
-      if(!e.repeat&&!session.panel){editBeltKey(e.code,true);if(e.code==='Backspace'||e.code==='Escape')e.preventDefault();}
+    if(session.factoryEdit){
+      if(!e.repeat){editorKey(e.code,true);if(e.code==='Backspace'||e.code==='Escape')e.preventDefault();}
       return;
     }
     if (e.repeat) return;
@@ -47,10 +68,15 @@ export function initInput() {
     }
     if (session.mode === 'tour') return;
     const t = session.target;
+    if((e.code==='KeyE'||e.code==='PadX')&&!session.panel){
+      const arm=aimedGridArm();
+      if(arm){beginGridArm(arm.id);return;}
+    }
     if (e.code === 'KeyE') {
       if (session.panel) { closePanel(); return; }
       if (!t) return;
       if (t === 'office') openPanel('office');
+      else if(t.prototypeBench)openPanel(t);
       // vid stationerna håller man in E, det sköts i player.js
       else if (t.store && !session.look) {
         const part = 'storeReturn', { count: total } = inventoryTransferAt(t, part);
@@ -63,7 +89,7 @@ export function initInput() {
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
-    const st = t && t !== 'office' && !t.pack && !t.plot ? t : null; // stationen man står vid, om någon
+    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
@@ -80,7 +106,7 @@ export function initInput() {
         if (frs.length > 1) act('plan', { line: st.line.i, k: 'fry', v: frs[(i + step + frs.length) % frs.length] });
       }
     }
-    if (qk !== null && !session.panel) {
+    if (qk !== null && !session.panel && !t?.prototypeBench) {
       const port=aimedGridPort();
       if(port&&!session.look){act('useGridBelt',{id:port.id,side:port.side});return;}
       const part = session.sliceAim, transfer = !session.look && inventoryTransferAt(t, part);
@@ -100,12 +126,12 @@ export function initInput() {
   });
   addEventListener('keyup', (e) => {
     keys[e.code] = false;
-    if(e.code==='KeyB')buildHoldUp();
-    if(session.gridBuild&&!session.panel)editBeltKey(e.code,false);
+    if(session.factoryEdit&&!session.panel)editorKey(e.code,false);
+    if (e.code==='KeyB') buildHold=null;
     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
   });
   addEventListener('blur', () => {
-    buildHoldUp();
+    buildHold=null;
     for (const k in keys) keys[k] = false;
     session.inventoryTransfer = null;
   });
@@ -114,8 +140,10 @@ export function initInput() {
   let drag = false, lx = 0, ly = 0;
   cv.addEventListener('click', () => { if (session.started && !session.panel && session.mode !== 'tour') lockPointer(); });
   document.addEventListener('pointerlockchange', () => {
-    const was=session.locked;session.locked = document.pointerLockElement === cv;
-    if(was&&!session.locked&&session.gridBuild&&!session.panel)stopBelt();
+    const wasLocked=session.locked;
+    session.locked = document.pointerLockElement === cv;
+    if(wasLocked && !session.locked && session.factoryEdit && !session.panel)endGridEditor();
+    if(wasLocked && !session.locked && session.heldStation) stationCarryKey('Escape');
     $('lockHint').textContent = session.locked ? 'Esc releases the mouse' : 'click the view to use the mouse';
   });
   cv.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; });

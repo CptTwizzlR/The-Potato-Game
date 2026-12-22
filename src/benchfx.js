@@ -400,14 +400,14 @@ function fry(s, T, dt, precise) {
     const it = its[i];
     if (it) {
       it.g.visible = true; it.g.rotation.set(0, 0, 0);
-      it.g.position.set(s.x + (precise ? FRY_SHIFT + x * FRY_SCALE_X : x), b.y + 0.005, s.z + FRY.z);
+      it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT + x * FRY_SCALE_X : x,b.y+.005,FRY.z));
     }
   });
   const down = !!s.frying, it = multi ? null : s.busy || (precise ? null : s.ready);
   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
   T.g.position.y = T.y;
   if (it) {
-    it.g.position.set(s.x + (precise ? FRY_SHIFT : FRY.x), T.y + 0.005, s.z + FRY.z);
+    it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT : FRY.x,T.y+.005,FRY.z));
   }
   T.temp += ((down ? 1 : 0) - T.temp) * ease(dt, 1.5);
   T.needle.rotation.z = 0.9 - T.temp * 1.8; // termometern sjunker när kall mat läggs i, stiger igen
@@ -470,7 +470,7 @@ function animateHandTool(s, H, dt) {
     items.forEach((it, i) => {
       const a = i * 2.1 + spin, bob = s.busy && since < 0.3 ? Math.abs(Math.sin(H.ang * 2 + i)) * 0.025 : 0;
       const r = drumR(id), lift = id === 'krydd' ? i * 0.03 : 0;
-      it.g.position.set(s.x + DRUM.x + Math.cos(a) * r, DRUM.floor + lift + bob, s.z + DRUM.z + Math.sin(a) * r);
+      it.g.position.set(...stationPoint(s,DRUM.x+Math.cos(a)*r,DRUM.floor+lift+bob,DRUM.z+Math.sin(a)*r));
       it.g.rotation.y = a;
     });
     if (s.busy && s.cr !== H.last) { // ett nytt varv: skal eller krydda yr

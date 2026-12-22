@@ -1,3 +1,5 @@
+import { mountPrototypeBench } from './prototype-bench.js';
+import { anchoredPosition, customPosition } from './station-layout.js';
 // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
 import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
@@ -500,6 +502,8 @@ export function buildPremises() {
   beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping;
   beltTex.repeat.set((BELT_END + 0.5 - BELT_START) / 1.4, 1);
 
+  mountPrototypeBench(); // återställ den färdigforskade arbetsbänken nära kontoret
+
   // chipspåsarna ritas i bags.js (ett tryck per recept)
 }
 
@@ -634,6 +638,17 @@ function handBenchZ(p, k, lineZ, tier = 0) {
 
 function alignStationMounts(s, tier = s.data.tier) {
   if (s.signRails) s.signRails.visible = !!tier;
+  if (s.layoutPosts) s.layoutPosts.visible = !!customPosition(s);
+  for (const r of s.ceilingRails || []) r.visible = !customPosition(s);
+  if (s.layoutPosts && customPosition(s)) {
+    s.sign.position.set(0, 2.04, .66);
+    s.lampMount.visible = s.lamp.visible = false;
+    return;
+  }
+  if (s.layoutPosts) {
+    s.sign.position.set(0, PLACE.folded ? 2.62 : PLACE.loadingBay ? 3.35 : 4.1, PLACE.folded ? .40 : PLACE.loadingBay ? -1.38 : 1.75);
+    s.lampMount.visible = s.lamp.visible = true;
+  }
   if (s.lampMount && PLACE.shopDivider && s.k === 2 && tier) {
     s.sign.position.set(0, 3.64, 1.34);
     s.lampMount.position.set(1.26, 4.08, 1.34);
@@ -679,6 +694,9 @@ export function placeStation(s, tier = s.data.tier) {
   s.x = bay?.x ?? STATION_X[k];
   s.z = bay?.z ?? handBenchZ(PLACE, k, line.z, tier);
   s.turn = !bay && !!PLACE.stationTurn?.[k];
+  s.facing = s.turn ? 1 : 0;
+  const custom = !tier && customPosition(s);
+  if (custom) Object.assign(s, anchoredPosition(s,custom));
   [s.sx, , s.sz] = k === 6 && PLACE.salesWall
     ? shopPoint(line, 0, 0, 2.35)
     : stationPoint(s, 0, 0, 2.45);
@@ -754,10 +772,17 @@ function makeStation(line, k) {
     for (const x of [-1.12, 1.12]) box(0.025, 2.9, 0.025, mat.dark, x, 5.5, 1.34, s.signRails);
     s.signRails.visible = !!s.data.tier;
   }
-  if (!PLACE.rearBenchZ) for (const xx of [-1.1, 1.1]) box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
+  if (!PLACE.rearBenchZ) for (const xx of [-1.1, 1.1]) {
+    const rail=box(0.02, 1.4, 0.02, mat.dark, xx, 5.2, 1.75, g);
+    (s.ceilingRails ||= []).push(rail);
+  }
   s.lampMount = box(0.08, 2.4, 0.08, mat.dark, 1.4, 4.2, -1.25, g);
   s.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0x555555 }));
   s.lamp.position.set(1.4, 5.5, -1.25); g.add(s.lamp);
+  if (k < 6) {
+    s.layoutPosts = new THREE.Group(); g.add(s.layoutPosts);
+    for (const x of [-.77,.77]) box(.055,1.11,.055,mat.wood,x,1.47,.62,s.layoutPosts);
+  }
   alignStationMounts(s);
   g.add(k === 6 && PLACE.salesWall ? ring(s.sx - s.x, s.sz - s.z, 0.55) : ring(0, 2.45, 0.55));
   s.mp = new THREE.Group(); g.add(s.mp);

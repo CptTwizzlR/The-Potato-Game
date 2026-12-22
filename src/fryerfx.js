@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { trayLayout, traySpot, stationArea } from './station-space.js';
+import { trayLayout, traySpot, stationArea, stationPoint } from './station-space.js';
 // Handfritösens korgar och dräneringsbricka. Här finns bara mått, modeller och animation.
 import { G } from './state.js';
 import { TOOLS } from './config.js';
@@ -12,16 +12,16 @@ export const preciseFryer = (s) => !!s && s.k === 3 && s.d.id === 'fry' &&
 const fryerCount = (s) => s.data.tool ? s.data.tool.lv ? TOOLS.fry.up[0].batch : TOOLS.fry.batch : 1;
 export const fryBasketX = (i, n) => (i - (n - 1) / 2) * FRY_BASKET_GAP;
 
-export const fryWorkArea = (s) => ({
+export const fryWorkArea = (s) => stationArea(s,'work',{
   // Samma siktplan oavsett korgens höjd; sikte på både upplyft korg och oljebad fungerar.
-  part: 'work', xyz: [s.x + FRY_SHIFT, 1.34, s.z + FRY_WELL.z],
+  x:FRY_SHIFT, y:1.34, z:FRY_WELL.z,
   w: 0.70, d: 0.89,
 });
 export const fryDrainArea = s => stationArea(s,'out',trayLayout(s,'out'));
 export const fryDrainSlot = (s,i) => traySpot(s,'out',i);
 export function fryBasketSpot(s, i) {
   const x = FRY_SHIFT + fryBasketX(i, fryerCount(s)) * FRY_SCALE_X;
-  return [s.x + x, FRY_WELL.up + 0.005, s.z + FRY_WELL.z];
+  return stationPoint(s,x,FRY_WELL.up + .005,FRY_WELL.z);
 }
 
 export function startFryDrain(s, it, index, to) {

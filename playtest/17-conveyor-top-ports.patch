@@ -1,0 +1,83 @@
+--- a/src/grid-belts.js
++++ b/src/grid-belts.js
+@@ -58,9 +58,8 @@
+   }
+   return seg;
+ }
+-let beltMat,yellow,arrowMat;
++let beltMat,arrowMat;
+ function materials(){
+-  yellow ||= new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
+   arrowMat ||= new THREE.MeshBasicMaterial({color:0xf3cb61,side:THREE.DoubleSide});
+   if(!beltMat){
+     const t=ctex(128,64,(ctx,w,h)=>{
+@@ -71,10 +70,6 @@
+     beltMat=M(0xffffff,{map:t,roughness:.93});
+   }
+ }
+-function marker(x,z,m,parent){
+-  const ring=new THREE.Mesh(new THREE.RingGeometry(.39,.46,40),m);
+-  ring.rotation.x=-Math.PI/2;ring.position.set(x,.023,z);parent.add(ring);return ring;
+-}
+ const arrowGeo=()=>{
+   const shape=new THREE.Shape();
+   shape.moveTo(-.12,-.06);shape.lineTo(.11,-.06);shape.lineTo(.11,-.13);shape.lineTo(.25,0);
+@@ -105,9 +100,8 @@
+   }
+   const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
+   markBeltEnds(root,rec.path);
+-  // Den fasta gula OUT-porten finns även före första varan. En extra ring lyser när det går att hämta.
+-  const end=marker(ex,ez,yellow,root);end.scale.setScalar(.78);end.visible=false;
+-  end.name='Conveyor OUT ready';
++  // Readiness still drives gameplay, but doesn't paint a second ring on the floor.
++  const end={visible:false};
+   const b={rec,root,cols,end,queue:[],ports:[
+     { id:rec.id, side:'in', x:sx,z:sz },{ id:rec.id,side:'out',x:ex,z:ez },
+   ]};
+@@ -117,7 +111,10 @@
+ }
+ export function unmountGridBelt(b){
+   scene.remove(b.root);
+-  b.root.traverse(o=>o.geometry?.dispose());
++  b.root.traverse(o=>{
++    if(o.name==='Port ring'||o.name==='Port label')o.material.dispose();
++    else o.geometry?.dispose();
++  });
+   for(const col of b.cols){const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);}
+   for(const p of b.rec.path)beltCells.delete(tileKey(p));
+   byBelt.delete(b.rec.id);
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -177,12 +177,12 @@
+   baseMark.position.set(bx,.04,bz);baseMark.visible=true;baseMark.material=good;
+   if(draft.pick){
+     putRing(pickMark,draft.pickPoint.xyz);
+-    pickMark.scale.setScalar(draft.pickPoint.port.kind==='belt'?1.52:1);
++    pickMark.scale.setScalar(draft.pickPoint.port.kind==='belt'?.79:1);
+     putBadge(pickBadge,draft.pickPoint.xyz);
+   }
+   if(draft.drop){
+     putRing(dropMark,draft.dropPoint.xyz);
+-    dropMark.scale.setScalar(draft.dropPoint.port.kind==='belt'?1.33:1);
++    dropMark.scale.setScalar(draft.dropPoint.port.kind==='belt'?.69:1);
+     putBadge(dropBadge,draft.dropPoint.xyz);
+   }
+   if(choosing==='ready'){
+@@ -194,7 +194,7 @@
+   const ports=armStationPorts(pick?'out':'in').map(a=>({
+     ...a,radius:.23,xyz:[a.xyz[0],a.xyz[1]+.035,a.xyz[2]],
+   }));
+-  // Samma ring som syns på golvet när ett band är färdigbyggt.
++  // Samma höjd som den synliga ringen på bandets ovansida.
+   for(const b of byBelt.values()){
+     const t=pick?b.rec.path.at(-1):b.rec.path[0];
+     const [x,z]=projectTile(t);
+@@ -221,7 +221,7 @@
+   if(target){
+     const [x,y,z]=target.xyz;
+     cursorRing.position.set(x,y+.012,z);cursorRing.visible=true;
+-    cursorRing.scale.setScalar(target.port.kind==='belt'?2.9:1.68);
++    cursorRing.scale.setScalar(1.68);
+     animateAimPulse(cursorPulse,performance.now()/1000);
+     putBadge(pick?aimPickBadge:aimDropBadge,target.xyz);
+   }

@@ -1,0 +1,134 @@
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -1,3 +1,4 @@
++import { drawBeltFootprint } from './belt-markers.js';
+ // Bygg i den vanliga kameravyn. Rutor som väljs i byggläget ändrar inte sparningen
+ // förrän bygg eller programmera bekräftas.
+ import * as THREE from 'three';
+@@ -6,7 +7,7 @@
+ import { P } from './player.js';
+ import { pad } from './gamepad.js';
+ import { FACTORY_GRID as C, BELT_Y, ADMIN_PLAYTEST } from './config.js';
+-import { meter, tile, tileKey, byBelt, beltCells, nearestBeltTile, extendRoute, routeProblem, endItem } from './grid-belts.js';
++import { meter, tile, tileKey, byBelt, beltCells, nearestBeltTile, extendRoute, routeProblem, endItem, runs } from './grid-belts.js';
+ import { act, armStationPoint, armGridDropAt, gridArmPlan, gridArms, gridBeltPrice, gridDropLabel, gridGroupsOpen, gridBeltBlock, price } from './logic.js';
+ import { TRANSFER_ARMS, money } from './config.js';
+ import { hasResearch } from './skills.js';
+@@ -18,7 +19,6 @@
+ let draft=null;
+ const ray=new THREE.Vector3(), group=new THREE.Group(), preview=new THREE.Group();
+ const square=new THREE.PlaneGeometry(C.cell*.97,C.cell*.97).rotateX(-Math.PI/2);
+-const runway=new THREE.BoxGeometry(C.cell*.96,.035,C.cell*.96);
+ const good=new THREE.MeshBasicMaterial({color:0x67d484,transparent:true,opacity:.62,depthWrite:false,toneMapped:false});
+ const bad=new THREE.MeshBasicMaterial({color:0xf06450,transparent:true,opacity:.62,depthWrite:false});
+ const chosen=new THREE.MeshBasicMaterial({color:0xffd675,transparent:true,opacity:.89,depthWrite:false});
+@@ -31,8 +31,7 @@
+ const updateRouteView=(path,error)=>{
+   const key=path.map(tileKey).join(';')+'|'+!!error;
+   if(draft.viewKey===key)return;
+-  draft.viewKey=key;preview.clear();
+-  for(const p of path){const m=new THREE.Mesh(runway,error?bad:good);m.position.set(meter(p[0]),BELT_Y+.08,meter(p[1]));preview.add(m);}
++  draft.viewKey=key;drawBeltFootprint(preview,path,runs,!!error);
+ };
+ function project(y){
+   if(session.mode==='fp'){
+@@ -77,7 +76,7 @@
+   const surface=project(BELT_Y+.11), onBelt=nearestBeltTile(surface);
+   const p=draft.kind==='arm'&&onBelt?onBelt.tile:tileAt;
+   const x=meter(p[0]),z=meter(p[1]);
+-  showFloorGrid(x,z);spot.position.set(x,draft.kind==='arm'&&onBelt?BELT_Y+.153:.04,z);spot.visible=true;
++  showFloorGrid(x,z,draft.kind==='belt');spot.position.set(x,draft.kind==='arm'&&onBelt?BELT_Y+.153:.04,z);spot.visible=true;
+   draft.cursor=p;
+   pickMark.visible=dropMark.visible=false;
+   const tabs=pad.active?'D-pad ↑ build menu':'B build menu';
+@@ -91,6 +90,7 @@
+     return;
+   }
+   if(draft.kind==='belt'){
++    spot.visible=false;
+     const researchBlock=gridBeltBlock();
+     if(researchBlock){
+       spot.visible=false;preview.clear();draft.viewKey='';draft.block=researchBlock;
+@@ -99,8 +99,9 @@
+     const next=extendRoute(draft.path,p),block=routeProblem(next);
+     draft.preview=next;draft.block=block;
+     const cst=gridBeltPrice(next);
+-    const body=block||(!draft.path.length?'Choose the green infeed position.':`${next.length} tiles · ${money(cst)} · add another stretch to turn`);
+-    text('Build Mode · Conveyors',body,`${c.q} draw · ${c.finish} build · ${c.undo} undo · ${tabs} · ${c.cancel} exit`,block);
++    const step=!draft.path.length?`1. Aim at IN, then press ${c.q} to start.`:`2. Hold ${c.q} and aim; release to keep each stretch.`;
++    const body=step+' '+(block||`${next.length} tiles · ${money(cst)}`);
++    text('Build Mode · Conveyors',body,`${c.finish} build · ${c.undo} undo · ${tabs} · ${c.cancel} exit`,block);
+     updateRouteView(next,block);
+     return;
+   }
+--- a/src/grid-belts.js
++++ b/src/grid-belts.js
+@@ -4,6 +4,7 @@
+ import { scene, M, mat, box, ctex } from './engine.js';
+ import { FACTORY_GRID as C, BELT_Y } from './config.js';
+ import { COL } from './collision.js';
++import { markBeltEnds } from './belt-markers.js';
+ import { roomBounds, keepClear } from './station-layout.js';
+ export const meter = n=>n*C.cell;
+ export const tile = n=>Math.round(n/C.cell);
+@@ -57,10 +58,9 @@
+   }
+   return seg;
+ }
+-let beltMat,yellow,startMat,arrowMat;
++let beltMat,yellow,arrowMat;
+ function materials(){
+   yellow ||= new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
+-  startMat ||= new THREE.MeshBasicMaterial({color:0x9be592,side:THREE.DoubleSide,transparent:true,opacity:.8});
+   arrowMat ||= new THREE.MeshBasicMaterial({color:0xf3cb61,side:THREE.DoubleSide});
+   if(!beltMat){
+     const t=ctex(128,64,(ctx,w,h)=>{
+@@ -104,8 +104,10 @@
+     const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);COL.push(col);
+   }
+   const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
+-  marker(sx,sz,startMat,root);
+-  const end=marker(ex,ez,yellow,root);end.visible=false;
++  markBeltEnds(root,rec.path);
++  // Den fasta gula OUT-porten finns även före första varan. En extra ring lyser när det går att hämta.
++  const end=marker(ex,ez,yellow,root);end.scale.setScalar(.78);end.visible=false;
++  end.name='Conveyor OUT ready';
+   const b={rec,root,cols,end,queue:[],ports:[
+     { id:rec.id, side:'in', x:sx,z:sz },{ id:rec.id,side:'out',x:ex,z:ez },
+   ]};
+--- a/src/factory-grid-view.js
++++ b/src/factory-grid-view.js
+@@ -8,7 +8,7 @@
+ const cursor = new THREE.Vector2();
+ const gridMat = new THREE.ShaderMaterial({
+   transparent:true, depthWrite:false, extensions:{derivatives:true},
+-  uniforms:{ cursor:{value:cursor}, cell:{value:cell} },
++  uniforms:{ cursor:{value:cursor}, cell:{value:cell}, conveyor:{value:0} },
+   vertexShader:`
+     varying vec2 floorXZ;
+     void main(){
+@@ -19,20 +19,21 @@
+     varying vec2 floorXZ;
+     uniform vec2 cursor;
+     uniform float cell;
++    uniform float conveyor;
+     float lines(vec2 p,float width){
+       vec2 edge=abs(fract(p+0.5)-0.5)/max(fwidth(p),vec2(.0001));
+       return 1.0-smoothstep(0.0,width,min(edge.x,edge.y));
+     }
+     void main(){
+-      float major=lines(floorXZ,1.15);
++      float major=lines(floorXZ/mix(1.0,cell*3.0,conveyor),1.15);
+       float minor=lines(floorXZ/cell,.84);
+       float fade=1.0-smoothstep(2.6,4.0,length(floorXZ-cursor));
+-      gl_FragColor=vec4(.91,.97,.86,fade*max(major*.62,minor*.32));
++      gl_FragColor=vec4(.91,.97,.86,fade*max(major*.62,minor*mix(.32,.095,conveyor)));
+     }`,
+ });
+ const grid = new THREE.Mesh(new THREE.PlaneGeometry(right-left,front-back),gridMat);
+ grid.rotation.x=-Math.PI/2;
+ grid.position.set((left+right)/2,.022,(back+front)/2);
+ grid.visible=false; grid.raycast=()=>{};
+-export function showFloorGrid(x,z){if(!grid.parent)scene.add(grid);grid.visible=true;cursor.set(x,z);}
++export function showFloorGrid(x,z,conveyor=false){if(!grid.parent)scene.add(grid);grid.visible=true;cursor.set(x,z);gridMat.uniforms.conveyor.value=conveyor?1:0;}
+ export function hideFloorGrid(){grid.visible=false;}

@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { scene, M, mat, box, ctex } from './engine.js';
 import { FACTORY_GRID as C, BELT_Y } from './config.js';
 import { COL } from './collision.js';
-import { roomBounds, keepClear } from './grid-floor.js';
+import { markBeltEnds } from './belt-markers.js';
+import { roomBounds, keepClear } from './station-layout.js';
 export const meter = n=>n*C.cell;
 export const tile = n=>Math.round(n/C.cell);
 export const tileKey = p=>p.join(',');
@@ -31,14 +32,14 @@ export function extendRoute(points, dst) {
   const sign=Math.sign(ix?dx:dz);
   return points.concat(Array.from({length:Math.max(0,n)},(_,i)=>[a[0]+(ix?(i+1)*sign:0),a[1]+(!ix?(i+1)*sign:0)]));
 }
-export function routeProblem(path) {
+export function routeProblem(path, ignoreColliders=[]) {
   if(!Array.isArray(path)||!path.length||path.some(p=>!validTile(p)))return 'Aim at a free floor tile.';
   if(path.length>C.maxCells)return 'This belt is too long. Finish it or undo a segment.';
   const all=new Set();
   for(let i=0;i<path.length;i++){
     const p=path[i];
     if(all.has(tileKey(p))||i&&Math.abs(p[0]-path[i-1][0])+Math.abs(p[1]-path[i-1][1])!==1)return 'The route must be connected and cannot cross itself.';
-    if(cellBlocked(p,thickness+.035))return 'Keep the belt clear of walls, fixtures and other belts.';
+    if(cellBlocked(p,thickness+.035,ignoreColliders))return 'Keep the belt clear of walls, fixtures and other belts.';
     if(path.slice(0,Math.max(0,i-3)).some(a=>Math.hypot(a[0]-p[0],a[1]-p[1])<2.25))return 'Leave more space between parallel stretches.';
     all.add(tileKey(p));
   }
@@ -57,10 +58,8 @@ export function runs(path) {
   }
   return seg;
 }
-let beltMat,yellow,startMat,arrowMat;
+let beltMat,arrowMat;
 function materials(){
-  yellow ||= new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
-  startMat ||= new THREE.MeshBasicMaterial({color:0x9be592,side:THREE.DoubleSide,transparent:true,opacity:.8});
   arrowMat ||= new THREE.MeshBasicMaterial({color:0xf3cb61,side:THREE.DoubleSide});
   if(!beltMat){
     const t=ctex(128,64,(ctx,w,h)=>{
@@ -70,10 +69,6 @@ function materials(){
     t.wrapS=THREE.RepeatWrapping;
     beltMat=M(0xffffff,{map:t,roughness:.93});
   }
-}
-function marker(x,z,m,parent){
-  const ring=new THREE.Mesh(new THREE.RingGeometry(.39,.46,40),m);
-  ring.rotation.x=-Math.PI/2;ring.position.set(x,.023,z);parent.add(ring);return ring;
 }
 const arrowGeo=()=>{
   const shape=new THREE.Shape();
@@ -104,8 +99,9 @@ export function mountGridBelt(rec){
     const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);COL.push(col);
   }
   const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
-  marker(sx,sz,startMat,root);
-  const end=marker(ex,ez,yellow,root);end.visible=false;
+  markBeltEnds(root,rec.path);
+  // Readiness still drives gameplay, but doesn't paint a second ring on the floor.
+  const end={visible:false};
   const b={rec,root,cols,end,queue:[],ports:[
     { id:rec.id, side:'in', x:sx,z:sz },{ id:rec.id,side:'out',x:ex,z:ez },
   ]};
@@ -115,7 +111,10 @@ export function mountGridBelt(rec){
 }
 export function unmountGridBelt(b){
   scene.remove(b.root);
-  b.root.traverse(o=>o.geometry?.dispose());
+  b.root.traverse(o=>{
+    if(o.name==='Port ring'||o.name==='Port label')o.material.dispose();
+    else o.geometry?.dispose();
+  });
   for(const col of b.cols){const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);}
   for(const p of b.rec.path)beltCells.delete(tileKey(p));
   byBelt.delete(b.rec.id);

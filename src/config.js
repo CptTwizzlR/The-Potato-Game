@@ -207,7 +207,7 @@ export const PREMISES = {
     lineZ: [-6, 3],
     lineCost: [0, 300],
     stationX: [-20, -13.5, -7, 0, 7, 13.5, 21],
-    office: { x: -25.5, z: 8.9 },
+    office: { x: -25.5, z: 8.9 }, prototypeBenchPos: [3.15,-1.85],
     rent: 70, slots: 10,
     spice: { x0: -4, slots: 4 }, annexDoor: -1.5,
     price: 600, d1: 'Two lines and room for 10 storage units. Rent $70 per day.',
@@ -218,7 +218,7 @@ export const PREMISES = {
     lineZ: [-11, -2, 7],
     lineCost: [0, 300, 700],
     stationX: evenX(7, 8.5, -26).map((x, i) => (i === 6 ? x + 1 : x)),
-    office: { x: -33.5, z: 14.9 },
+    office: { x: -33.5, z: 14.9 }, prototypeBenchPos: [3.15,-1.85],
     rent: 160, slots: 16,
     spice: { x0: -6, slots: 6 }, annexDoor: 2.5,
     price: 3000, d1: 'Three long lines and room for 16 storage units. Rent $160 per day.',
@@ -452,7 +452,9 @@ export const BACKPACKS = [
   { n: 'Hiking backpack', cap: 10, price: 110 },
   { n: 'Expedition pack', cap: 20, price: 140 },
 ];
-export const FACTORY_GRID = { cell:.25, beltWidth:.56, beltSpeed:1.65, beltGap:.62, minCells:5, maxCells:145, maxBelts:12, beltCellPrice:20 };
+export const FACTORY_GRID = { cell:.25, beltWidth:.56, beltSpeed:1.65, beltGap:.62, minCells:5, maxCells:145, maxBelts:12, beltCellPrice:20, armReachCells:9, armReachUpgradeCells:12 };
+export const GRID_BELT_RESEARCH = "conveyor_belts";
+export const TRANSFER_ARMS = { price:250, sensorPrice:120, max:8 };
 export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
 // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
 export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
@@ -561,8 +563,13 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
 // Next 29: Research är företagets kunskap. Ett projekt syns först när en färdighet (hos någon spelare) når lvl,
 // då kommer en idé som notis. Det kostar price och tar days speldagar, ett projekt i taget, sedan har hela fabriken det.
 // part = receptdel som låses upp, eff = en fördel (v = dess värde).
+export const PROTOTYPE_BENCH = { id:'prototype_bench' };
 export const RESEARCH = [
-  { id:'conveyor_belts', skill:'premises', lvl:0, tier:1, needsWorkshop:true, price:120, seconds:15, n:'Conveyor Belts', d:'Build conveyor routes on the floor grid in the Workshop for $20 per tile.' },
+  { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
+  { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Lets you order transfer arms for the factory from the office computer.' },
+  { id:'extended_arm_reach', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:360, seconds:20, n:'Extended Arm Reach', d:'Expands the horizontal reach of every transfer arm from 9 to 12 grid tiles.' },
+  { id:'variety_sorting', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:320, seconds:20, n:'Variety Sorting', d:'Unlocks a sorting sensor upgrade for each transfer arm. A fitted sensor can filter potatoes by variety.' },
+  { id:'conveyor_belts', skill:'premises', lvl:0, tier:1, needsWorkshop:true, price:120, seconds:15, n:'Conveyor Belts', d:'Order conveyor tiles for $20 each, then unpack and lay them out in Build Mode.' },
   { id: 'watercycle', skill: 'wash', lvl: 5, price: 400, days: 2, eff: 'watercycle', v: 0.1, n: 'Water recycling', d: 'Clean and reuse the washing water: water costs almost nothing.' },
   { id: 'compost', skill: 'peel', lvl: 6, price: 250, days: 2, eff: 'compost', v: 1, n: 'Peel compost', d: 'The peel becomes fertiliser for the field: every harvest gives 1 more potato.' },
   { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },

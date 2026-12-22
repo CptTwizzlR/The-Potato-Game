@@ -3,12 +3,14 @@
 // Spelaren står på +z-sidan (bakom disken), kunderna kommer från lastporten på -z-sidan.
 import * as THREE from 'three';
 import { M, box, cyl, mesh, ctex } from './engine.js';
-import { addCollider, COL } from './collision.js';
+import { addCollider } from './collision.js';
 import { loadModel, prepare } from './models.js';
 import { PLACE, SHOP } from './config.js';
 import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
 import { shopStockOffset } from './handstations.js';
 import { mountFurniture } from './furniture.js';
+import { mountFixturePlaque } from './station-sign.js';
+import { displayPlacementProblem } from './shop-customer-path.js';
 
 const FONT = '"Barlow Condensed",sans-serif';
 const dark = M(0x5a3820, { roughness: 0.55 }), varnish = M(0x7a4b28, { roughness: 0.35, metalness: 0.05 });
@@ -113,12 +115,11 @@ function useRegisterModel(line, reg, screen, saleTex) {
 // En öppen lanthandelshylla: riktiga lagervaror ska synas från både kassan och kundgången.
 let displayFinish;
 function displayShelf(g, S) {
-  const { dx: x, dz: z, w, d, ys, top } = S;
+  const {w,d,ys,top}=S, x=0, z=0;
   const bay = new THREE.Group(); bay.name = 'Open chips display'; g.add(bay);
   const olive = M(0x485240, { roughness: 0.83 });
   const trim = M(0x68735b, { roughness: 0.76 });
   const pin = M(0xc9a768, { metalness: 0.48, roughness: 0.55 });
-  const enamel = M(0xf5ebce, { roughness: 0.56 });
   if (!displayFinish) {
     const map = ctex(256, 64, (c, tw, th) => {
       c.fillStyle = '#b9804c'; c.fillRect(0, 0, tw, th);
@@ -151,24 +152,7 @@ function displayShelf(g, S) {
       for (const sx of [-1, 1]) box(.018, .013, .013, pin, x + sx * (w / 2 - .14), y + .028, pz + sz * .014, bay);
     }
   }
-  // Dubbelsidig emaljskylt utan ryggskiva som döljer varorna.
-  const plaque = ctex(512, 128, (c, tw, th) => {
-    c.fillStyle = '#f5ebce'; c.fillRect(0, 0, tw, th);
-    c.strokeStyle = '#4a533d'; c.lineWidth = 4;
-    c.beginPath(); c.roundRect(9, 9, tw - 18, th - 18, 12); c.stroke();
-    c.fillStyle = '#69543a'; c.textAlign = 'center';
-    c.font = '700 17px Georgia,serif'; c.fillText('THE POTATO SHED', tw / 2, 37);
-    c.fillStyle = '#374330'; c.font = '700 42px Georgia,serif'; c.fillText('POTATO CHIPS', tw / 2, 94);
-  });
-  box(1.38, .34, .042, olive, x, top + .22, z, bay);
-  box(1.34, .301, .047, enamel, x, top + .22, z, bay);
-  const plaqueMat = new THREE.MeshBasicMaterial({ map: plaque });
-  for (const dir of [-1, 1]) {
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, .286), plaqueMat);
-    board.position.set(x, top + .22, z + dir * .024);
-    board.rotation.y = dir < 0 ? Math.PI : 0;
-    bay.add(board);
-  }
+  mountFixturePlaque(bay,'Potato Chips',{y:top+.22,z:0,width:1.32,twoSided:true});
 }
 
 // Påfyllningsbordet har ett eget ankare; kunderna går fortfarande till den fasta chipshyllan.
@@ -179,46 +163,35 @@ function stockTable(line) {
   const paint=open?M(0x485240,{roughness:.83}):dark;
   box(.8,.055,.31,open?displayFinish:varnish,0,1.02,0,table);
   for(const dir of open?[-1,1]:[-1])box(.06,1,.06,paint,dir*.32,.5,.09,table);
-  const drop=new THREE.Mesh(new THREE.PlaneGeometry(open?.53:.52,open?.10:.094),new THREE.MeshBasicMaterial({
-    map:sign('STOCK BAGS',512,96,open?'#eee0bf':'#315e4c',open?'#424b37':'#f3e3b5'),
-  }));
-  drop.name='Stock Bags label';
-  drop.position.set(0,open?1.05:1.035,open?.065:.152);drop.rotation.x=open?-Math.PI/2:-.54;
-  table.add(drop);
+  mountFixturePlaque(table,'Stock Bags',{y:open?1.063:1.054,z:open?.065:.152,width:.53,height:.095,pitch:open?-Math.PI/2:-.54});
   line.stockTable=mountFurniture(line,{fixtureId:'stock-table-'+line.i,name:'Stock Bags table',stockTable:true,
     group:table,home:{x,z,facing:PLACE.salesWall?2:0},reach:.82,width:.8,depth:.31,height:1.1});
 }
 
 // Chipshyllan bredvid disken; mått, kollision och påfyllningssikte delas mellan utförandena.
-function shelf(line, g) {
-  const S = SHOP.shelf, x = S.dx, z = S.dz;
-  const col=shopBounds(line,x-S.w/2,x+S.w/2,z-S.d/2,z+S.d/2);
-  col.height=2.32;COL.push(col);line.shopDisplayCol=col;
-  if (PLACE.shopDivider) {
-    displayShelf(g, S);
-    return;
+function shelf(line) {
+  const S=SHOP.shelf;
+  const [x,,z]=shopPoint(line,S.dx,0,S.dz);
+  const bay=new THREE.Group();
+  if (PLACE.shopDivider) displayShelf(bay,S);
+  else {
+    for(const y of S.ys.concat([S.top]))box(S.w,.04,S.d,shelfWood,0,y,0,bay);
+    for(const a of [-1,1])for(const b of [-1,1])box(.06,S.top+.02,.06,dark,a*(S.w/2-.03),(S.top+.02)/2,b*(S.d/2-.03),bay);
+    box(S.w,S.top,.03,dark,0,S.top/2,S.d/2-.015,bay);
+    for(const y of S.ys)box(S.w,.05,.015,varnish,0,y+.045,-S.d/2+.008,bay);
+    mountFixturePlaque(bay,'Potato Chips',{y:S.top+.22,z:0,width:1.30,twoSided:true});
   }
-  for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
-  for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, S.top + 0.02, 0.06, dark, x + a * (S.w / 2 - 0.03), (S.top + 0.02) / 2, z + b * (S.d / 2 - 0.03), g);
-  // Otto 2026-12-16: hyllan vänd mot kunderna. Ryggen (fyllningar) mot spelarens sida, kanter som håller påsarna mot kundsidan.
-  const backH = S.top;
-  box(S.w, backH, 0.03, dark, x, backH / 2, z + S.d / 2 - 0.015, g);
-  for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, backH - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, backH / 2, z + S.d / 2 + 0.005, g);
-  for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
-  // skylt på toppen, läsbar från båda håll
-  const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
-  for (const r of [0, Math.PI]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.28), new THREE.MeshBasicMaterial({ map: t }));
-    m.position.set(x, S.top + 0.22, z + (r ? -0.012 : 0.012)); m.rotation.y = r; g.add(m);
-  }
-  box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
+  line.shopDisplay=mountFurniture(line,{fixtureId:'chips-display-'+line.i,name:'Chip Shelf',shopDisplay:true,
+    group:bay,home:{x,z,facing:PLACE.salesWall?2:0},reach:-.85,width:S.w,depth:S.d,height:2.32,
+    placementProblem:displayPlacementProblem});
+  line.shopDisplayCol=line.shopDisplay.col;
 }
 
 export function buildShop(line, g) {
   const stand = new THREE.Group(), [x, , z] = shopPoint(line, 0, 0, 0);
   stand.position.set(x, 0, z - line.z); stand.rotation.y = shopYaw(); g.add(stand);
   counter(line, stand);
-  shelf(line, stand);
+  shelf(line);
   stockTable(line);
 }
 

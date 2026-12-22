@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { COL } from './collision.js';
+import { furnitureColliders } from './furniture.js';
 
 // Separat träffyta för byggläge. Produktionssiktet för IN, OUT och arbete ändras inte.
 export const BUILD_REACH=2.65;
 const hitRay=new THREE.Ray(), hitBox=new THREE.Box3(), hitPoint=new THREE.Vector3();
-const collisionBoxes=s=>s?.fixtureId?[s.collider]:[s?.col,s?.binCol];
+const collisionBoxes=s=>s?.fixtureId?furnitureColliders(s):[s?.col,s?.binCol];
 function boundsFrom(c,depth=0,topMargin=0) {
   hitBox.min.set(c[0]-depth,.015,c[2]-depth);
   hitBox.max.set(c[1]+depth,(c.height??5)+topMargin,c[3]+depth);

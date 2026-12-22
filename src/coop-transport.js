@@ -1,4 +1,4 @@
-import { localRelay, isGameplayRoom } from './coop-config.js';
+import { localRelay, isGameplayRoom, coopRole } from './coop-config.js';
 
 const endpoint = '/__potato_coop';
 const authStorageKey = import.meta.env.PROD ? 'potato-coop-auth-v1' : 'potato-local-coop-auth';
@@ -11,7 +11,11 @@ export function getAuthenticatedCoopClient() {
   if (!authClient) authClient = (async()=>{
     const { createClient } = await import('@supabase/supabase-js');
     const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-      { auth: { storageKey: authStorageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+      {
+        auth: { storageKey: authStorageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+        // Installed Realtime embeds its heartbeat worker; no third-party script URL.
+        realtime: { worker: coopRole==='host' && typeof Worker==='function' },
+      });
     const previous = await sb.auth.getSession();
     const result = previous.data?.session ? previous : await sb.auth.signInAnonymously();
     if (result.error) throw result.error;

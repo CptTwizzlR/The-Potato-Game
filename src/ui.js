@@ -81,7 +81,7 @@ let sig = '', confirmReset = false;
 
 export function openPanel(t) {
   session.panel = t; sig = ''; confirmReset = false;
-  $('panel').classList.toggle('pc', t === 'office' || t === 'coopSkills' || !!t?.prototypeBench);
+  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
   $('panel').classList.toggle('menu', t === 'menu');
@@ -101,19 +101,22 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 // Kontorsdatorn: all management sker här, flik för flik.
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
-const guestOfficeTabs=new Set(['order','inv','prod','rnd','research','farm','news','fin','calendar']);
-const guestOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
+const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
-  'startdeed','paydeed','plan','recipe','cmode']);
+  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
   'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
-function lockUnavailableGuestOfficeButtons(el){
-  if(session.coopRole!=='guest')return;
+function lockUnavailableCoopOfficeControls(el){
+  if(!session.coopRole)return;
   for(const button of el.querySelectorAll('button[data-a]')){
-    if(guestOfficeButtons.has(button.dataset.a)||button.disabled)continue;
+    if(coopOfficeButtons.has(button.dataset.a)||button.disabled)continue;
     button.disabled=true;
     button.title='Not available in multiplayer factories.';
+  }
+  for(const field of el.querySelectorAll('select[data-grid-filter], #ruleBelow')){
+    field.disabled=true;
+    field.title='Not available in multiplayer factories.';
   }
 }
 let pcTab = 'order', calendarOffset = 0;
@@ -910,8 +913,8 @@ function tabShopSales() {
   const { n, cash, recipes } = G.shopSales;
   const waiting = lines.reduce((acc, l) => acc + (l ? customersWaiting(l) : 0), 0);
   const stock = Object.create(null);
-  for (const line of G.lines) for (const bag of line.shelf || []) {
-    if (line.crateMode !== 'pack') stock[bag.rid] = (stock[bag.rid] || 0) + 1;
+  for (const line of lines.filter(Boolean)) for (const bag of line.crate || []) {
+    if (G.lines[line.i].crateMode !== 'pack') stock[bag.rid] = (stock[bag.rid] || 0) + 1;
   }
   const total = Object.values(stock).reduce((a,b) => a+b, 0);
   const packArt = (rid) => {
@@ -982,11 +985,9 @@ function tabCalendar() {
 let lastScroll = -1e9;
 const SCROLL_QUIET = 350;
 function renderOffice() {
-  const tabs=session.coopRole==='guest'?TABS.filter(([id])=>guestOfficeTabs.has(id)):TABS;
-  if(!tabs.some(([id])=>id===pcTab))pcTab='order';
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1000,9 +1001,9 @@ function renderOffice() {
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
   const key = pcTab + (sub[pcTab] || '') + (pcTab === 'order' && sub.order === 'keep' ? sub.workshop : '');
   $('panel').classList.toggle('pcResearch', pcTab === 'research');
-  const title = tabs.find(([id]) => id === pcTab)[1];
-  const top = `<header class="pcHead"><div class="pcIdentity"><small>The Potato Game · Potatozon.com</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
-    `<div class="tabs top">${tabs.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+  const title = TABS.find(([id]) => id === pcTab)[1];
+  const top = `<header class="pcHead"><div class="pcIdentity"><small>${session.coopRole?'Shared factory computer':'The Potato Game · Potatozon.com'}</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
+    `<nav class="tabs top" aria-label="Office tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</nav>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
   let el = $('pBody').querySelector('.pcBody');
   if (!el) {
@@ -1022,7 +1023,7 @@ function renderOffice() {
     && ['rsstep', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
   else set(el, body);
-  lockUnavailableGuestOfficeButtons(el);
+  lockUnavailableCoopOfficeControls(el);
   if(session.coopRole)session.coopOfficeVersion=officeVersion(G);
   if (workshopFocus && !focused.isConnected) el.querySelector('.pcEquipment [aria-pressed="true"]')?.focus({ preventScroll: true });
   if (keepVarFocus && !focused.isConnected) el.querySelector(`[data-a="var"][data-t="${t}"]`)?.focus({ preventScroll: true });
@@ -1106,13 +1107,6 @@ function renderPrototype(){
 }
 function renderPanel() {
   if (!session.panel) return;
-  if (session.panel === 'coopSkills') {
-    const next = JSON.stringify(['coopSkills', skillsSig(), me().xp, me().nodes]);
-    if (sig !== next) {
-      sig = next; $('pBody').innerHTML = '<div class="pcTop"><h2>Your Skills</h2></div><div class="pcBody">'+skillsHTML()+'</div>';
-    }
-    return;
-  }
   if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 }
 
@@ -1124,14 +1118,14 @@ export function initUI() {
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
   $('pBody').addEventListener('change', (e)=>{
     const id=e.target.dataset.gridFilter;
-    if(id){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
+    if(id&&!session.coopRole){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
   });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     const s = session.panel;
     if (!b || !s) return;
     const a = b.dataset.a, v = +b.dataset.v;
-    if(session.coopRole==='guest'&&s==='office'&&(!guestOfficeButtons.has(a)||b.disabled))return;
+    if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
     if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
         !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
       toast('The factory account or deliveries changed. Review the current office screen and try again.');
@@ -1276,7 +1270,7 @@ function goal() {
   const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E';
   if (!G.sold && lines[0]) return ['Sell your first bag of chips', firstBagHint(lines[0],q,e)];
   if (step === 'potatoes') return ['Order more potatoes',
-    `Open the office computer ${PLACE.shopDivider ? 'beside the shop divider' : 'by the entrance'} with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
+    `Open the office computer with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
   if (step === 'basket') {
     const cost=price(CARRY[1].price), left=Math.max(0,cost-G.money);
     return ['Order a basket', (left ? `Earn ${money(left)} more by selling chips. Then order the basket` : `Order the basket for ${money(cost)}`)

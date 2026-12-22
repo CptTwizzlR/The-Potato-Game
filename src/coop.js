@@ -8,6 +8,7 @@ import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostK
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
 import { openRoomCode } from './coop-discovery.js';
 import { connectRoom } from './coop-transport.js';
+import { makeBackgroundHostClock } from './coop-host-clock.js';
 import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
 import { P } from './player.js';
 import { keys } from './input.js';
@@ -31,7 +32,7 @@ const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'pee
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor']);
+const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
 const SPICE_HELD_MS = 510;
@@ -54,9 +55,19 @@ const HEARTBEAT_MS = 1800, STALE_MS = 8500, GRACE_MS = 75000, HELD_MS = 750, QUE
 let seenAt = 0, snapshotAt = 0, sendAt = 0, poseAt = 0, revision = 0, rxRevision = 0, seq = 0;
 let rxSeq = { pose: 0, input: 0, heartbeat: 0, leave: 0 };
 let epoch = 0, peerEpoch = -1, peerPaused = false, left = false, closing = false, hadConnection = false;
-let lastHealthAt = 0, lastGuestActive = false;
+let lastHealthAt = 0, lastGuestActive = false, heartbeatAt=0;
+let backgroundHostClock, hostSuspended=false;
 const receiving = () => performance.now() - seenAt < STALE_MS;
-export const coopCanSimulate = () => !coopRole || (coopRole === 'host' && connected && !document.hidden && !closing);
+export const coopCanSimulate = () => !coopRole || (coopRole === 'host' && connected && !closing &&
+  !hostSuspended && (!document.hidden || backgroundHostClock?.active));
+function syncHostClock() {
+  backgroundHostClock?.setActive(document.hidden && begun && connected && !closing &&
+    !hostSuspended && activeGuests().length>0);
+}
+function clearHostControls() {
+  clearControls();
+  for (const s of lines[0].st) if(s.svcPid==='p1') stopShakerRefill(s,'p1');
+}
 function clearIntent() {
   wantsWork = null; sentPose=null; sentWork = ''; hostClaim = null;
 }
@@ -95,7 +106,7 @@ function announce(text) {
   });
 }
 function beginGame(){
-  if(!begun){begun=true;begin(); if(coopRole==='host') snapshot();}
+  if(!begun){begun=true;begin(); if(coopRole==='host'){syncHostClock();snapshot();}}
   if(coopRole==='host'){
     pauseControls.insertBefore(lobbyMenu.roomCodeElement,pauseControls.lastElementChild);
     pauseControls.insertBefore(document.getElementById('coopLegacyShare'),pauseControls.lastElementChild);
@@ -123,7 +134,7 @@ function checkpoint(){
   return ok;
 }
 function snapshot() {
-  if (!begun || !connected || document.hidden) return;
+  if (!begun || !connected || closing || hostSuspended) return;
   const online=activeGuests();
   if(!online.length)return;
   sendAt=performance.now();
@@ -142,7 +153,7 @@ function setHealth() {
   if (coopRole==='host') return announce(`Co-op · ${1+activeGuests().length}/${MAX_PLAYERS} players connected`);
   if (left) return announce('The host left. Waiting for the factory to reopen.');
   if (!peer) return;
-  if (peerPaused && receiving()) return announce('The host tab is paused. Return to it to continue.');
+  if (peerPaused && receiving()) return announce('The host’s browser paused this factory. Waiting for the host to return.');
   if (!receiving() || (begun && performance.now() - snapshotAt >= STALE_MS)) {
     const expired = performance.now() - seenAt >= GRACE_MS;
     return announce(expired ? 'Host not responding. This factory is paused.' : 'Waiting for the host to reconnect. Factory paused.');
@@ -154,11 +165,13 @@ function releaseGuest(g) {
 }
 function heartbeat() {
   if(closing||!connected)return;
+  heartbeatAt=performance.now();
   if(coopRole==='host'){
     let expired=false;
     for(const g of guests.values())if(g.id&&!occupied(g)){releaseGuest(g);expired=true;}
     if(expired)checkpoint();
-    if((!begun||document.hidden)&&activeGuests().length)send('heartbeat',{n:++seq,paused:document.hidden}).catch(()=>{});
+    syncHostClock();
+    if((!begun||hostSuspended)&&activeGuests().length)send('heartbeat',{n:++seq,paused:hostSuspended}).catch(()=>{});
   }else{
     if(!peer||left||!receiving())send('hello').catch(()=>{});
     if(peer&&!left&&performance.now()-poseAt>=HEARTBEAT_MS)send('heartbeat',{to:peer,n:++seq,paused:document.hidden}).catch(()=>{});
@@ -434,8 +447,10 @@ function dispatch(type, a) {
   if(type==='coopRegisterGuest') return coopRole==='host' || (coopRole==='guest' && !begun && a.pid===guestPid && !a.remove);
   if (!begun) return false;
   if (type === 'coopSync') return coopRole === 'guest';
-  if (document.hidden || !connected || closing) return false;
+  if (!connected || closing || hostSuspended) return false;
   if (remoteAct) return actorActions.has(type)||fixtureMoves.has(type)||officeRemote===type;
+  // A hidden host has no local controls; automatic world work and signed guest actions still run.
+  if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
   if (coopRole === 'host') {
     if (type === 'work' || type === 'service') {
       if (a.s?.svcPid && a.s.svcPid !== session.pid) return false;
@@ -507,7 +522,8 @@ function acceptGuest(m,fp,now){
   }
   if(m.e<g.epoch)return;
   g.epoch=m.e;g.seenAt=now;g.lease=m.proof;
-  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:document.hidden}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
+  syncHostClock();
+  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:hostSuspended}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
   setHealth();
 }
 function receiveGuest(m,fp,now){
@@ -532,7 +548,7 @@ function receiveGuest(m,fp,now){
   if(!Number.isSafeInteger(n)||!(n>0))return;
   if(m.kind==='leave'){
     if(n<=Math.max(g.rx.leave,g.rx.heartbeat))return;
-    releaseGuest(g);checkpoint();setHealth();return;
+    releaseGuest(g);syncHostClock();checkpoint();setHealth();return;
   }
   if(m.kind==='heartbeat'){
     if(n<=g.rx.heartbeat)return;
@@ -540,7 +556,7 @@ function receiveGuest(m,fp,now){
     if(g.paused){g.edge.length=0;g.posing=null;}
     setHealth();return;
   }
-  if(document.hidden||g.paused||m.h!==epoch||!['pose','input','fixture','office'].includes(m.kind)||n<=g.rx[m.kind])return;
+  if(hostSuspended||g.paused||m.h!==epoch||!['pose','input','fixture','office'].includes(m.kind)||n<=g.rx[m.kind])return;
   const p=safePose(m.p);if(!p)return;
   g.rx[m.kind]=n;g.seenAt=now;
   if(m.kind==='pose'){
@@ -620,10 +636,11 @@ function receive(m,fp) {
   }
 }
 
-export function tickCoop(dt, now) {
+export function tickCoop(dt, now, visible=true) {
   if (!coopRole) return;
   if(coopRole==='host'&&begun&&now-checkpointAt>=1000)checkpoint();
   if(coopRole==='host'){
+    if(!visible && now-heartbeatAt>=HEARTBEAT_MS) heartbeat();
     const online=activeGuests(), present=new Set();
     const stationClaims=new Map(hostClaim ? [[hostClaim,'p1']] : []);
     const liveShaker = (g,s) => g && !g.paused && G.players[g.pid]?.jar?.n > 0 && g.posing?.a?.type === 'service' &&
@@ -641,10 +658,12 @@ export function tickCoop(dt, now) {
         }
       }
     }
-    for(const g of online){
-      present.add(g.pid);Object.assign(visual(g.pid),{pos:g.pos,carry:g.carry[0]?itemRec(g.carry[0]):null});
+    if(visible){
+      for(const g of online){
+        present.add(g.pid);Object.assign(visual(g.pid),{pos:g.pos,carry:g.carry[0]?itemRec(g.carry[0]):null});
+      }
+      for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
     }
-    for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
     if(now-sendAt>=330&&online.length)snapshot();
   }
   hostClaim = null;
@@ -664,7 +683,7 @@ export function tickCoop(dt, now) {
   }
   if (now - lastHealthAt > 600) { lastHealthAt = now; setHealth(); }
   if(coopRole==='guest'&&(!receiving()||left))for(const pid of visuals.keys())removeVisual(pid);
-  for(const [pid,v] of visuals)drawGhost(dt,pid,v);
+  if(visible)for(const [pid,v] of visuals)drawGhost(dt,pid,v);
 }
 
 function button(label, fn) {
@@ -699,7 +718,8 @@ async function createCode(){
       'Too many codes created. Wait a minute and try again.':'Could not create a room code. Try again.'});
   }finally{codeOpening=false;}
 }
-export function initCoop(start){
+export function initCoop(start, backgroundStep){
+  if(coopRole==='host' && backgroundStep) backgroundHostClock=makeBackgroundHostClock(backgroundStep);
   const saved=lastCoopFactory(), initialMode=new URL(location.href).searchParams.has('multiplayer') ? 'multiplayer' : 'singleplayer';
   lobbyMenu=initCoopMenu({
     role:coopRole, available:coopAvailable, savedFactory:!!saved, initialMode,
@@ -738,7 +758,7 @@ export function initCoop(start){
   }});
   gui.append(button('Exit Multiplayer',async()=>{
     if(closing)return;
-    closing=true;clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
+    closing=true;syncHostClock();clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
     const targets=coopRole==='host'?activeGuests().map(g=>({to:g.id,lease:g.lease})):peer?[{to:peer}]:[];
     await Promise.race([Promise.all([revoke,...targets.map(target=>send('leave',{...target,n:++seq}))]),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
     navigateCoop(soloLink());
@@ -766,16 +786,31 @@ export function initCoop(start){
     player=randomHex(16);
     const timer=setInterval(heartbeat,HEARTBEAT_MS);
     document.addEventListener('visibilitychange',()=>{
-      resetStream();heartbeat();
-      if(coopRole==='host'){checkpoint();if(!document.hidden)snapshot();}
+      if(coopRole==='host'){
+        // Keep the host epoch unchanged: guests using a tool need not release it at a tab switch.
+        clearHostControls();
+        syncHostClock();checkpoint();snapshot();
+      }else resetStream();
+      heartbeat();
     });
+    if(coopRole==='host'){
+      document.addEventListener('freeze',()=>{
+        hostSuspended=true;resetStream();clearHostControls();
+        syncHostClock();checkpoint();heartbeat();
+      });
+      document.addEventListener('resume',()=>{
+        hostSuspended=false;
+        syncHostClock();heartbeat();snapshot();
+      });
+    }
     addEventListener('pagehide',()=>{
+      hostSuspended=true;syncHostClock();
       clearInterval(timer);clearTimeout(codeExpiry);roomCodeHandle?.close();checkpoint();channel?.close();releaseFactory?.();releaseFactory=null;
     },{once:true});
     addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
     channel=await connectRoom(room,receivePacket,up=>{
       if(up===connected&&hadConnection)return;
-      connected=up;
+      connected=up;syncHostClock();
       if(!up){
         if(hadConnection)resetStream();
         announce('Connection interrupted. Trying to reconnect…');return;

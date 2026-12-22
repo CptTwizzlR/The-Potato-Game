@@ -1,16 +1,18 @@
 // Endast handlingar som redan fungerar från värdens kontorsdator i multiplayer.
-import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, OFFICE, PARTS, PLACE, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, PARTS, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+
+import { officeDistance } from './office-space.js';
 
 const owns=(book,id)=>typeof id==='string' && Object.hasOwn(book,id);
 const index=(n,length,start=0)=>Number.isInteger(n) && n>=start && n<length;
 const station=k=>index(k,6) ? {k} : null;
 const line0=(a,x)=>a.line===0 ? {line:0,...x} : null;
 const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
-const plain=['buyField','newsSub','startShedDeed'];
+const plain=['buyField','newsSub','startShedDeed','varieties'];
 const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
 export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
-  'plan','recipe','crateMode','buySeeds','fieldVar']);
+  'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe']);
 
 // En kort version av den gemensamma orderbild gästen klickade på.
 // Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
@@ -24,11 +26,12 @@ export const validOfficeVersion=(actual,expected)=>Array.isArray(actual) &&
 
 // Samma riktning mot datorn som det ordinarie spelkontrollen.
 export function officeReach(p){
-  if(!p||Math.hypot(p.x-OFFICE.x,p.z-OFFICE.z)>2.35)return false;
-  if(!PLACE.shopDivider)return true;
-  const dx=OFFICE.x-p.x,dz=OFFICE.z+1.4-p.z;
-  return -Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz>Math.hypot(dx,dz)*.55;
+  return officeDistance(p)<=2.35;
 }
+// Namn från testköket renderas som speltext hos alla i fabriken.
+export const safeRecipeName=name=>typeof name==='string'
+  ? name.trim().slice(0,28).replace(/[^\p{L}\p{M}\p{N} .,'’!-]/gu,'').trim()
+  : '';
 export function officeArgs(type,a={}){
   if(!a||!coopOfficeActions.has(type))return null;
   switch(type){
@@ -47,6 +50,12 @@ export function officeArgs(type,a={}){
       return a.full===true?{full:true}:SHED_DEED.payments.includes(a.amount)?{amount:a.amount,full:false}:null;
     case 'crateMode': return ['shop','pack'].includes(a.mode)?line0(a,{mode:a.mode}):null;
     case 'recipe': return key(a.id)?line0(a,{id:a.id}):null;
+    case 'testRecipe': {
+      const r=a.r;
+      if(!r||!index(r.flavor,FLAVORS.length)||!Object.entries(plans).every(([k,book])=>owns(book,r[k])))return null;
+      const {variety,cut,fry,flavor,bag}=r;
+      return {r:{variety,cut,fry,flavor,bag},name:safeRecipeName(a.name)};
+    }
     case 'plan': {
       const v=a.k==='flavor'&&typeof a.v==='string'&&/^\d{1,2}$/.test(a.v)?+a.v:a.v;
       if(a.k==='flavor'? !index(v,FLAVORS.length):!(owns(plans,a.k)&&owns(plans[a.k],v)))return null;

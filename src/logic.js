@@ -1,5 +1,7 @@
+import { safeRecipeName } from './coop-office.js';
+import { officeFurniture } from './office-space.js';
 import { progressAtXp } from './skill-progression.js';
-import { FACTORY_GRID, GRID_BELT_RESEARCH, OFFICE, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
+import { FACTORY_GRID, GRID_BELT_RESEARCH, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
 import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
 import { roomBounds, customPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
 import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
@@ -16,7 +18,7 @@ import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
 import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
-import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove } from './furniture.js';
+import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
 import { buildFarm, plots } from './farm.js';
@@ -413,18 +415,19 @@ function addToCrate(line, it) {
 }
 // Otto 2026-12-16: påsarna står upprätt i chipshyllan bredvid disken, 2 rader om 5 på varje plan.
 function placeInCrate(line, g, k) {
+  g.visible=!line.shopDisplay.carried;
   const S = SHOP.shelf, per = S.cols * S.rows, lv = Math.min(S.ys.length - 1, Math.floor(k / per)), j = k % per;
   const col = j % S.cols, row = Math.floor(j / S.cols), cw = (S.w - 0.2) / S.cols;
   // Den öppna översta hyllan fylls först. Vänd bakre raden mot personalen.
   const level = PLACE.shopDivider ? S.ys.length - 1 - lv : lv;
   const rear = PLACE.shopDivider && level === S.ys.length - 1 && row;
   if (PLACE.shopDivider) {
-    g.position.set(...shopPoint(line, S.dx + cw * (col - (S.cols - 1) / 2), S.ys[level] + 0.02, S.dz + (row ? 0.14 : -0.14)));
-    g.rotation.set(0, shopYaw() + (rear ? 0 : Math.PI), 0);
+    g.position.set(...stationPoint(line.shopDisplay, cw * (col - (S.cols - 1) / 2), S.ys[level] + 0.02, (row ? 0.14 : -0.14)));
+    g.rotation.set(0, line.shopDisplay.yaw + (rear ? 0 : Math.PI), 0);
     return;
   }
-  g.position.set(...shopPoint(line, S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[level] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), S.dz + (row ? 0.15 : -0.15)));
-  g.rotation.set(0.1, shopYaw() + (rear ? 0 : Math.PI) + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04);
+  g.position.set(...stationPoint(line.shopDisplay, - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[level] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), (row ? 0.15 : -0.15)));
+  g.rotation.set(0.1, line.shopDisplay.yaw + (rear ? 0 : Math.PI) + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04);
 }
 
 // ---------- kartonger ----------
@@ -2637,7 +2640,8 @@ export function gridInputPoint(s,i=0){
 // Paket öppnas vid kontoret, men får aldrig blockera platsen framför datorn.
 export function unpackGridArm() {
   if (!gridArmOpen() || gridArms().length>=TRANSFER_ARMS.max) return false;
-  const tileNear=[tile(OFFICE.x),tile(OFFICE.z)];
+  if(!officeFurniture||officeFurniture.carried)return false;
+  const tileNear=[tile(officeFurniture.sx),tile(officeFurniture.sz)];
   const candidates=[];
   for(let dx=-16;dx<=16;dx++)for(let dz=-16;dz<=16;dz++){
     const d=Math.hypot(dx,dz);
@@ -2870,7 +2874,10 @@ function loadFreeFactory(){
 
 export const furnitureMoveCheck = (f,p,reset=false) => validateFurnitureMove(f,p,P,loose,lines.flatMap(l=>l.st),storeTargets(),reset,session.coopPlacementPlayers?.()||[]);
 function applyFurnitureLayout() {
-  for(const f of applyFurniturePositions()) if(f.bagShelf&&f.line.shelfItems)layoutShelf(f.line);
+  for(const f of applyFurniturePositions()){
+    if(f.bagShelf&&f.line.shelfItems)layoutShelf(f.line);
+    if(f.shopDisplay)f.line.pile.forEach((g,k)=>placeInCrate(f.line,g,k));
+  }
 }
 export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset,session.coopPlacementPlayers?.()||[]);
 const hasManualLayout = (line) => line.st.some(customPosition);
@@ -2918,14 +2925,16 @@ export function applyCoopStationVisuals(dt = 0) {
     }
   }
 }
-const COOP_SHARED = ['stock','storage','storagePositions','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
-  'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+const COOP_SHARED = ['stock','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+  'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
+  'export','licenses','annex','earned','grown','loose','beltTiles'];
 export function coopSnapshot() {
   return {
-    shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{} },
+    shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
+      custom:G.custom.map(r=>({...r,n:safeRecipeName(r.n)||'House recipe'})) },
     spiceSlots: spiceRackLayout(),
     researchSummary: coopResearchSummary(),
-    plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode,
+    plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode, packer:!!G.lines[0].packer,
     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
     shelf: shelfOf(0), shelfAisle: lines[0].bagShelf.aisle,
     data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
@@ -2950,12 +2959,15 @@ function applyCoopSnapshot(b) {
   if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.[session.pid]) ||
       !b.players || !Array.isArray(b.data) || !Array.isArray(b.floor) || !b.shared) return;
   const line = lines[0];
-  const debt = G.shedDeed?.remaining, floor = floorLevel(G.flooring);
+  const debt=G.shedDeed?.remaining, floor=floorLevel(G.flooring), officeLevel=G.office;
   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
   if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester]:[false]))buildFarm();
   if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
   G.furniturePositions=b.shared.furniturePositions||{};
+  if(Array.isArray(b.shared.custom))G.custom=b.shared.custom;
+  if(changed('spiceRacks',G.spiceRacks))buildSpiceRacks();
   if(changed('furnitureLayout',G.furniturePositions))applyFurnitureLayout();
+  if(officeLevel!==G.office)buildOfficeExtras();
   applySpiceRackLayout(b.spiceSlots);
   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
   if (floor !== G.flooring) updateMainFloor();
@@ -2965,6 +2977,7 @@ function applyCoopSnapshot(b) {
   G.lines[0].plan = b.plan;
   if(typeof b.recipe==='string')G.lines[0].recipe=b.recipe;
   G.lines[0].crateMode = b.crateMode;
+  if(typeof b.packer==='boolean')G.lines[0].packer=b.packer;
   b.data.forEach((v, k) => {
     const s = line.st[k]; if (!s || !v) return;
     if (v.tier !== s.data.tier) { s.data.tier = v.tier; setTier(s,v.tier); }
@@ -3246,7 +3259,7 @@ export function act(type, a = {}) {
       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
     }
     case 'deliver': deliver(); break;
-    case 'pickParcels': pickParcels(a.regularOnly===true); break;
+    case 'pickParcels': if(!officeFurniture?.carried)pickParcels(a.regularOnly===true); break;
     case 'repair': repairStep(s, a.dt); break;
     case 'service': service(s, a.dt, a.refillTub ?? null); break;
     case 'stopShakerRefill': stopShakerRefill(s); break;
@@ -3506,7 +3519,7 @@ export function act(type, a = {}) {
       if (G.sold < TEST_KITCHEN.unlockSold || G.money < price(TEST_KITCHEN.cost)) return;
       if (!kp.variety.includes(r.variety) || !kp.cut.includes(r.cut) || !kp.fry.includes(r.fry) || !kp.flavor.includes(r.flavor) || !kp.bag.includes(r.bag)) return;
       spend('recipes', price(TEST_KITCHEN.cost));
-      const nr = { id: 'own' + (G.custom.length + 1), n: (a.name || '').trim().slice(0, 28) || `House recipe ${G.custom.length + 1}`, variety: r.variety, cut: r.cut, fry: r.fry, flavor: r.flavor, bag: r.bag, own: true };
+      const nr = { id: 'own' + (G.custom.length + 1), n: safeRecipeName(a.name) || `House recipe ${G.custom.length + 1}`, variety: r.variety, cut: r.cut, fry: r.fry, flavor: r.flavor, bag: r.bag, own: true };
       nr.demand = marketDemand(nr);
       G.custom.push(nr); G.recipes.push(nr.id);
       toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
@@ -3639,6 +3652,8 @@ export function act(type, a = {}) {
     case 'upgradeOffice': {
       const nx = OFFICE_LEVELS[G.office + 1];
       if (!nx || G.money < price(nx.price)) return;
+      if (G.office===1 && officeFurniture && furnitureAttachmentBlocked(officeFurniture,'clerk'))
+        return toast('Clear the space beside the office desk before adding a clerk.');
       spend('building', price(nx.price)); G.office++;
       buildOfficeExtras();
       toast(`Office upgraded: ${nx.n}`); save(); break;

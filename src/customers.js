@@ -12,6 +12,8 @@ import { updateRegister, showSale } from './shop.js';
 import { setStage } from './items.js';
 import { recipeById } from './recipes.js';
 import { toast } from './ui.js';
+import { furnitureCustomPosition } from './furniture.js';
+import { customerPath, customerSegmentClear, displayCustomerPoint, shopThreshold } from './shop-customer-path.js';
 
 // Platser i förhållande till (CRATE_X, linjens z). Otto 2026-12-16: kunden går först till chipshyllan och plockar
 // påsar, sedan till disken där spelaren tar betalt vid kassaapparaten. De äldre lokalerna använder lastporten.
@@ -41,11 +43,31 @@ const salePosition = (line, [dx, dz]) => {
 };
 const entrance = (line) => PLACE.salesWall ? { x: doorLane(), z: PLACE.d / 2 + (PLACE.salesWall.pathDepth ?? 5.85) - 0.45 } : world(line, SPAWN);
 // En båge in till hyllan och en egen väg ut. Håll hörnet vid dörrposten fritt.
-const threshold = () => ({ x: PLACE.salesWall.doorX - PLACE.salesWall.doorHalf + 0.64, z: PLACE.d / 2 - 0.46 });
+const threshold=shopThreshold;
 function follow(c, dt) {
   const [x, z] = c.path[0];
   if (walk(c, x, z, dt)) c.path.shift();
   return !c.path.length;
+}
+
+function walkCustomerRoute(c,to,dt){
+  const key=to.x+':'+to.z;
+  if(c.routeKey!==key){c.route=null;c.routeKey=key;c.routeDelay=0;}
+  if(c.route?.length) {
+    const [x,z]=c.route[0];
+    if(!customerSegmentClear(c,{x,z}))c.route=null;
+  }
+  if(!c.route) {
+    c.routeDelay=(c.routeDelay||0)-dt;
+    if(c.routeDelay>0){c.moving=false;return false;}
+    c.route=customerPath(c,to); c.routeDelay=.40;
+    if(!c.route){c.moving=false;return false;}
+  }
+  if(c.route.length){
+    const [x,z]=c.route[0];
+    if(walk(c,x,z,dt))c.route.shift();
+  }
+  return !c.route.length;
 }
 
 const visualEpoch=Date.now().toString(36);
@@ -94,6 +116,7 @@ function leave(line, c, bought) {
   if (!bought && c.bags.length) { act('walkinReturn', { line: line.i, bags: c.bags }); c.bags = []; } // ställer tillbaka påsarna
   if (line.payer === c) { line.payer = null; line.st[6].prog=0; }
   c.mode = 'out'; c.ready = false;
+  c.customExit=!!(PLACE.salesWall&&c.customShelf&&!bought&&c.z<PLACE.d/2-.3);
   const end = entrance(line);
   if (PLACE.salesWall) {
     const x = exitLane(), hd = PLACE.d / 2;
@@ -129,7 +152,11 @@ export function updateCustomers(line, dt) {
     c.ph += dt * (c.moving ? 9 : 0);
     if (!streetEntry(line) && c.mode !== 'out' && c.g.scale.x < c.s) c.g.scale.setScalar(Math.min(c.s, c.g.scale.x + dt * 2));
     c.reach = Math.max(0, c.reach - dt * 2.5);
-    if (c.mode === 'out') {
+    if (c.mode === 'out' && c.customExit) {
+      if(walkCustomerRoute(c,threshold(),dt)){
+        c.customExit=false;c.path=[[exitLane(),PLACE.d/2+.65],[exitLane(),entrance(line).z]];
+      }
+    } else if (c.mode === 'out') {
       // Väj för den som just har lämnat kön, även när butiken stänger.
       const blocked = PLACE.salesWall && S.list.some(o => o !== c && o.mode === 'out' && o.z > c.z && o.z - c.z < 0.95 && Math.abs(o.x - c.x) < 0.9);
       if (blocked) c.moving = false;
@@ -145,25 +172,36 @@ export function updateCustomers(line, dt) {
       if (c.wait > WALKIN.patience || !walkinOpen(line)) leave(line, c, false); // tröttnade på att vänta
       k++;
     } else if (c.mode === 'pick') { // plockar påsar ur chipshyllan
-      const sp = salePosition(line, SHELF_AT), door = PLACE.salesWall && !c.entered ? threshold() : null;
+      const custom=!!furnitureCustomPosition(line.shopDisplay);
+      if(!c.done)c.customShelf=custom;
+      const sp=custom?displayCustomerPoint(line.shopDisplay):salePosition(line,SHELF_AT);
+      const door=PLACE.salesWall&&!c.entered?threshold():null;
       if (door) {
         c.path ??= [[door.x, PLACE.d / 2 + 0.88], [door.x, door.z]];
         c.entered = follow(c, dt);
-      } else if (walk(c, sp.x, sp.z + (PLACE.salesWall ? 0.21 : 0), dt) && !c.done) {
-        face(c, Math.PI + shopYaw(), dt);
-        if (c.bags.length < c.want && walkinCanBuy(line)) {
-          c.t += dt; c.idle = 0; c.reach = Math.min(1, c.t / WALKIN.take * 2);
-          if (c.t >= WALKIN.take) { c.t = 0; const b = act('walkinTake', { line: line.i }); if (b) { c.bags.push(b); hold(c, b.m); } }
-        } else c.idle += dt;
-        if (c.bags.length >= c.want || (c.bags.length && c.idle > 3)) c.done = true;
-        c.wait += dt;
-        if (!c.bags.length && (c.wait > WALKIN.patience || !walkinOpen(line))) leave(line, c, false);
+      } else {
+        const reached=!line.shopDisplay.carried && (custom?walkCustomerRoute(c,sp,dt):walk(c,sp.x,sp.z+(PLACE.salesWall ? .21 : 0),dt));
+        if(!reached && custom && !c.done){
+          c.wait+=dt;
+          if(c.wait>WALKIN.patience||!walkinOpen(line))leave(line,c,false);
+        }
+        if(reached&&!c.done){
+          face(c,Math.PI+line.shopDisplay.yaw,dt);
+          if (c.bags.length < c.want && walkinCanBuy(line)) {
+            c.t += dt; c.idle = 0; c.reach = Math.min(1, c.t / WALKIN.take * 2);
+            if (c.t >= WALKIN.take) { c.t = 0; const b = act('walkinTake', { line: line.i }); if (b) { c.bags.push(b); hold(c, b.m); } }
+          } else c.idle += dt;
+          if (c.bags.length >= c.want || (c.bags.length && c.idle > 3)) c.done = true;
+          c.wait += dt;
+          if (!c.bags.length && (c.wait > WALKIN.patience || !walkinOpen(line))) leave(line, c, false);
+        }
       }
     } else if (c.mode === 'pay') { // väntar vid disken på att spelaren slår in köpet
       const sp = salePosition(line, PAY_AT);
       if (PLACE.salesWall) sp.x += 0.24; // lämna plats för nästa kund vid svängen
-      if (PLACE.salesWall && !c.payLane) c.payLane = walk(c, sp.x, threshold().z - 0.1, dt);
-      else if (walk(c, sp.x, sp.z + (PLACE.salesWall ? 0.30 : 0), dt)) {
+      const z=sp.z+(PLACE.salesWall ? .30 : 0);
+      if (PLACE.salesWall && !c.customShelf && !c.payLane) c.payLane = walk(c, sp.x, threshold().z-.1,dt);
+      else if (c.customShelf?walkCustomerRoute(c,{x:sp.x,z},dt):walk(c,sp.x,z,dt)) {
         face(c, Math.PI + shopYaw(), dt);
         if (!c.ready) {
           c.ready = true; line.payer = c; line.st[6].prog=0;
@@ -172,7 +210,7 @@ export function updateCustomers(line, dt) {
         c.pw += dt;
         if (c.paid) leave(line, c, true);
         else if (c.pw > WALKIN.payPatience) { leave(line, c, false); toast('A customer got tired of waiting at the register, put the bags back and left'); }
-      }
+      } else if(c.customShelf && (c.pw+=dt)>WALKIN.payPatience)leave(line,c,false);
     }
     // gång: benen och armarna pendlar. Vid hyllan sträcker kunden fram handen, vid disken håller den fram påsarna.
     const sw = c.moving ? Math.sin(c.ph) * 0.5 : 0, carry = c.bags.length > 0;

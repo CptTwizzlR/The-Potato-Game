@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { scene, box, M, ctex } from './engine.js';
-import { OFFICE } from './config.js';
+import { box, M, ctex } from './engine.js';
+import { officeFurniture, officePoint } from './office-space.js';
 
 const root=new THREE.Group();
 let crate;
 root.name='Unpacked conveyor tiles';
-export function beltStockPoint(){return [OFFICE.x+.64,1.12,OFFICE.z+1.27];}
+export function beltStockPoint(){return officePoint(-.64,1.12,.13);}
 
 export function showBeltStock(n) {
-  if(!n){root.visible=false;return;}
+  if(!n||!officeFurniture){root.visible=false;return;}
   if(!crate){
     const wood=M(0x9a6b40,{roughness:.92}), steel=M(0x536d61,{metalness:.32,roughness:.58});
     box(.43,.11,.4,wood,0,.055,0,root);
@@ -29,9 +29,9 @@ export function showBeltStock(n) {
     });
     const sign=new THREE.Mesh(new THREE.PlaneGeometry(.31,.112),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
     sign.position.set(0,.122,-.206);sign.rotation.y=Math.PI;root.add(sign);
-    scene.add(root);
+    root.position.set(-.64,.9,.13);root.rotation.y=Math.PI;officeFurniture.group.add(root);
   }
-  const [x,y,z]=beltStockPoint();root.position.set(x,y-.22,z);root.visible=true;
+  root.visible=true;
   const count=Math.max(1,Math.min(5,Math.ceil(n/10)));
   crate.children.forEach((v,i)=>{v.visible=i<count*3;});
 }

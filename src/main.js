@@ -48,11 +48,31 @@ resize();
 let last = performance.now(), flash = 0, emitT = 0, saveT = 0;
 
 let frameN = 0, perfT = 0, perfN = 0; // prestanda
+function advanceFactory(dt) {
+  updateClock(dt); tickFreeFactory(dt);
+  for (const l of lines) if(l) updateLine(l,dt);
+  if(G.field) act('farmAuto',{dt});
+}
+function tickBackgroundHost(dt,now) {
+  if(!document.hidden || !session.started || !coopCanSimulate()) return;
+  for(let elapsed=0;elapsed<dt;){
+    const step=Math.min(.05,dt-elapsed);
+    advanceFactory(step);
+    for(const l of lines) if(l){
+      // These animation timers are also used by packing/selling gameplay.
+      animatePack(l,step);syncChipDispatch(l,step);updateCustomers(l,step);
+    }
+    elapsed+=step;
+  }
+  tickCoop(Math.min(dt,.05),now,false);
+}
 function tick(now) {
   requestAnimationFrame(tick);
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
-  last = now; flash += dt; emitT += dt; saveT += dt;
-  if (session.started && coopCanSimulate()) { updateClock(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+  last = now;
+  if(coopRole && document.hidden)return;
+  flash += dt; emitT += dt; saveT += dt;
+  if (session.started && coopCanSimulate()) advanceFactory(dt);
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
@@ -117,7 +137,7 @@ function tick(now) {
   }
 
   updateParticles(dt);
-  if (!coopRole || !document.hidden) { pollGamepad(dt); updatePlayer(dt); }
+  pollGamepad(dt); updatePlayer(dt);
   updateBuildHold(dt);
   tickCoop(dt, now);
   updateCamera(dt);
@@ -163,7 +183,8 @@ function init() {
   };
   goBtn.onclick = () => go(cam);
   startFarmMenu($('start'));
-  initCoop(() => go(cam));
+  document.addEventListener('visibilitychange',()=>{last=performance.now();});
+  initCoop(() => go(cam), tickBackgroundHost);
   requestAnimationFrame(tick);
   if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage, rackTargets }; // hjälp vid felsökning
 }

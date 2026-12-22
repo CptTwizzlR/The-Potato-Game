@@ -1,3 +1,4 @@
+import { officeDistance } from './office-space.js';
 import { FLOORING, floorLevel } from './config.js';
 import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
 import { prototypeTarget } from './prototype-bench.js';
@@ -8,7 +9,7 @@ import { scene, cam, M, mat, mesh, box, cyl, clamp } from './engine.js';
 import { collide, moveWithLoad, clearFraction } from './collision.js';
 import { shopPoint } from './shop-space.js';
 import { session, G } from './state.js';
-import { ROOM_LEFT, ROOM_RIGHT, OFFICE, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
+import { ROOM_LEFT, ROOM_RIGHT, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
 import { lines } from './world.js';
 import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried } from './logic.js';
@@ -310,13 +311,7 @@ function aimBench(s) {
   return best;
 }
 
-const officeDist = () => {
-  const d = Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
-  if (!PLACE.shopDivider) return d;
-  // Vid den flyttade datorn måste spelaren titta mot bordet, inte mot det närliggande kartongbordet.
-  const dx = OFFICE.x - P.x, dz = OFFICE.z + 1.4 - P.z;
-  return -Math.sin(P.yaw) * dx - Math.cos(P.yaw) * dz > Math.hypot(dx, dz) * 0.55 ? d : Infinity;
-};
+const officeDist = () => officeDistance(P);
 
 let shakerRefillTarget = null;
 
@@ -502,7 +497,7 @@ export function updatePlayer(dt) {
     else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
   }
   const pnl = session.panel;
-  if (pnl && pnl !== 'office' && pnl !== 'coopSkills' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
+  if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
   if (pnl === 'office' && officeDist() > 4) closePanel();
 }
 

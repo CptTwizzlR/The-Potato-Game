@@ -1,0 +1,1800 @@
+--- a/src/belt-stock.js
++++ b/src/belt-stock.js
+@@ -1,14 +1,14 @@
+ import * as THREE from 'three';
+-import { box, M, ctex } from './engine.js';
+-import { officeFurniture, officePoint } from './office-space.js';
++import { scene, box, M, ctex } from './engine.js';
++import { OFFICE } from './config.js';
+ 
+ const root=new THREE.Group();
+ let crate;
+ root.name='Unpacked conveyor tiles';
+-export function beltStockPoint(){return officePoint(-.64,1.12,.13);}
++export function beltStockPoint(){return [OFFICE.x+.64,1.12,OFFICE.z+1.27];}
+ 
+ export function showBeltStock(n) {
+-  if(!n||!officeFurniture){root.visible=false;return;}
++  if(!n){root.visible=false;return;}
+   if(!crate){
+     const wood=M(0x9a6b40,{roughness:.92}), steel=M(0x536d61,{metalness:.32,roughness:.58});
+     box(.43,.11,.4,wood,0,.055,0,root);
+@@ -29,9 +29,9 @@
+     });
+     const sign=new THREE.Mesh(new THREE.PlaneGeometry(.31,.112),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));
+     sign.position.set(0,.122,-.206);sign.rotation.y=Math.PI;root.add(sign);
+-    root.position.set(-.64,.9,.13);root.rotation.y=Math.PI;officeFurniture.group.add(root);
++    scene.add(root);
+   }
+-  root.visible=true;
++  const [x,y,z]=beltStockPoint();root.position.set(x,y-.22,z);root.visible=true;
+   const count=Math.max(1,Math.min(5,Math.ceil(n/10)));
+   crate.children.forEach((v,i)=>{v.visible=i<count*3;});
+ }
+--- a/src/build-hover.js
++++ b/src/build-hover.js
+@@ -1,11 +1,10 @@
+ import * as THREE from 'three';
+ import { COL } from './collision.js';
+-import { furnitureColliders } from './furniture.js';
+ 
+ // Separat träffyta för byggläge. Produktionssiktet för IN, OUT och arbete ändras inte.
+ export const BUILD_REACH=2.65;
+ const hitRay=new THREE.Ray(), hitBox=new THREE.Box3(), hitPoint=new THREE.Vector3();
+-const collisionBoxes=s=>s?.fixtureId?furnitureColliders(s):[s?.col,s?.binCol];
++const collisionBoxes=s=>s?.fixtureId?[s.collider]:[s?.col,s?.binCol];
+ function boundsFrom(c,depth=0,topMargin=0) {
+   hitBox.min.set(c[0]-depth,.015,c[2]-depth);
+   hitBox.max.set(c[1]+depth,(c.height??5)+topMargin,c[3]+depth);
+diff --git a/src/coop-host-clock.js b/src/coop-host-clock.js
+deleted file mode 100644
+--- a/src/coop-host-clock.js
++++ /dev/null
+@@ -1,48 +0,0 @@
+-// The worker is only a clock; the host page still owns and validates all factory state.
+-export function makeBackgroundHostClock(step) {
+-  let worker, timer, active=false, last=0;
+-  function fallback() {
+-    if (active) timer=setTimeout(run,50);
+-  }
+-  function run() {
+-    if (!active) return;
+-    const now=performance.now(), elapsed=(now-last)/1000;
+-    last=now;
+-    // Do not fast-forward many seconds or replay a backlog after Chrome suspended a tab.
+-    const dt=Math.max(0,Math.min(elapsed,elapsed>.35 ? .05 : .15));
+-    try { step(dt,now); }
+-    finally {
+-      if (active) {
+-        if (worker) worker.postMessage('next');
+-        else fallback();
+-      }
+-    }
+-  }
+-  return {
+-    get active(){ return active; },
+-    setActive(on) {
+-      if (on===active) return;
+-      active=on;
+-      if (!on) {
+-        worker?.terminate(); worker=null;
+-        clearTimeout(timer);
+-        return;
+-      }
+-      last=performance.now();
+-      if (typeof Worker==='function') try {
+-        const source=new Worker(new URL('./coop-host-clock.worker.js',import.meta.url),{type:'module',name:'potato-coop-host-clock'});
+-        worker=source;
+-        source.onmessage=({data})=>{ if (worker===source && data==='tick') run(); };
+-        source.onerror=()=>{
+-          if (worker!==source) return;
+-          source.terminate(); worker=null;fallback();
+-        };
+-        source.postMessage('next');
+-        return;
+-      } catch {
+-        worker?.terminate(); worker=null;
+-      }
+-      fallback();
+-    },
+-  };
+-}
+diff --git a/src/coop-host-clock.worker.js b/src/coop-host-clock.worker.js
+deleted file mode 100644
+--- a/src/coop-host-clock.worker.js
++++ /dev/null
+@@ -1,4 +0,0 @@
+-// One outstanding wake at a time: a suspended tab cannot accumulate timer messages.
+-self.onmessage = ({ data }) => {
+-  if (data === 'next') setTimeout(() => self.postMessage('tick'), 50);
+-};
+--- a/src/coop-office.js
++++ b/src/coop-office.js
+@@ -1,18 +1,16 @@
+ // Endast handlingar som redan fungerar från värdens kontorsdator i multiplayer.
+-import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, PARTS, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+-
+-import { officeDistance } from './office-space.js';
++import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, OFFICE, PARTS, PLACE, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+ 
+ const owns=(book,id)=>typeof id==='string' && Object.hasOwn(book,id);
+ const index=(n,length,start=0)=>Number.isInteger(n) && n>=start && n<length;
+ const station=k=>index(k,6) ? {k} : null;
+ const line0=(a,x)=>a.line===0 ? {line:0,...x} : null;
+ const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
+-const plain=['buyField','newsSub','startShedDeed','varieties'];
++const plain=['buyField','newsSub','startShedDeed'];
+ const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
+ export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
+   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
+-  'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe']);
++  'plan','recipe','crateMode','buySeeds','fieldVar']);
+ 
+ // En kort version av den gemensamma orderbild gästen klickade på.
+ // Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
+@@ -26,12 +24,11 @@
+ 
+ // Samma riktning mot datorn som det ordinarie spelkontrollen.
+ export function officeReach(p){
+-  return officeDistance(p)<=2.35;
++  if(!p||Math.hypot(p.x-OFFICE.x,p.z-OFFICE.z)>2.35)return false;
++  if(!PLACE.shopDivider)return true;
++  const dx=OFFICE.x-p.x,dz=OFFICE.z+1.4-p.z;
++  return -Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz>Math.hypot(dx,dz)*.55;
+ }
+-// Namn från testköket renderas som speltext hos alla i fabriken.
+-export const safeRecipeName=name=>typeof name==='string'
+-  ? name.trim().slice(0,28).replace(/[^\p{L}\p{M}\p{N} .,'’!-]/gu,'').trim()
+-  : '';
+ export function officeArgs(type,a={}){
+   if(!a||!coopOfficeActions.has(type))return null;
+   switch(type){
+@@ -50,12 +47,6 @@
+       return a.full===true?{full:true}:SHED_DEED.payments.includes(a.amount)?{amount:a.amount,full:false}:null;
+     case 'crateMode': return ['shop','pack'].includes(a.mode)?line0(a,{mode:a.mode}):null;
+     case 'recipe': return key(a.id)?line0(a,{id:a.id}):null;
+-    case 'testRecipe': {
+-      const r=a.r;
+-      if(!r||!index(r.flavor,FLAVORS.length)||!Object.entries(plans).every(([k,book])=>owns(book,r[k])))return null;
+-      const {variety,cut,fry,flavor,bag}=r;
+-      return {r:{variety,cut,fry,flavor,bag},name:safeRecipeName(a.name)};
+-    }
+     case 'plan': {
+       const v=a.k==='flavor'&&typeof a.v==='string'&&/^\d{1,2}$/.test(a.v)?+a.v:a.v;
+       if(a.k==='flavor'? !index(v,FLAVORS.length):!(owns(plans,a.k)&&owns(plans[a.k],v)))return null;
+--- a/src/coop-transport.js
++++ b/src/coop-transport.js
+@@ -1,4 +1,4 @@
+-import { localRelay, isGameplayRoom, coopRole } from './coop-config.js';
++import { localRelay, isGameplayRoom } from './coop-config.js';
+ 
+ const endpoint = '/__potato_coop';
+ const authStorageKey = import.meta.env.PROD ? 'potato-coop-auth-v1' : 'potato-local-coop-auth';
+@@ -11,11 +11,7 @@
+   if (!authClient) authClient = (async()=>{
+     const { createClient } = await import('@supabase/supabase-js');
+     const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+-      {
+-        auth: { storageKey: authStorageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+-        // Installed Realtime embeds its heartbeat worker; no third-party script URL.
+-        realtime: { worker: coopRole==='host' && typeof Worker==='function' },
+-      });
++      { auth: { storageKey: authStorageKey, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+     const previous = await sb.auth.getSession();
+     const result = previous.data?.session ? previous : await sb.auth.signInAnonymously();
+     if (result.error) throw result.error;
+--- a/src/coop.js
++++ b/src/coop.js
+@@ -8,7 +8,6 @@
+ import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
+ import { openRoomCode } from './coop-discovery.js';
+ import { connectRoom } from './coop-transport.js';
+-import { makeBackgroundHostClock } from './coop-host-clock.js';
+ import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
+ import { P } from './player.js';
+ import { keys } from './input.js';
+@@ -32,7 +31,7 @@
+ const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
+   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
+   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
+-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
++const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor']);
+ const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
+ const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
+ const SPICE_HELD_MS = 510;
+@@ -55,19 +54,9 @@
+ let seenAt = 0, snapshotAt = 0, sendAt = 0, poseAt = 0, revision = 0, rxRevision = 0, seq = 0;
+ let rxSeq = { pose: 0, input: 0, heartbeat: 0, leave: 0 };
+ let epoch = 0, peerEpoch = -1, peerPaused = false, left = false, closing = false, hadConnection = false;
+-let lastHealthAt = 0, lastGuestActive = false, heartbeatAt=0;
+-let backgroundHostClock, hostSuspended=false;
++let lastHealthAt = 0, lastGuestActive = false;
+ const receiving = () => performance.now() - seenAt < STALE_MS;
+-export const coopCanSimulate = () => !coopRole || (coopRole === 'host' && connected && !closing &&
+-  !hostSuspended && (!document.hidden || backgroundHostClock?.active));
+-function syncHostClock() {
+-  backgroundHostClock?.setActive(document.hidden && begun && connected && !closing &&
+-    !hostSuspended && activeGuests().length>0);
+-}
+-function clearHostControls() {
+-  clearControls();
+-  for (const s of lines[0].st) if(s.svcPid==='p1') stopShakerRefill(s,'p1');
+-}
++export const coopCanSimulate = () => !coopRole || (coopRole === 'host' && connected && !document.hidden && !closing);
+ function clearIntent() {
+   wantsWork = null; sentPose=null; sentWork = ''; hostClaim = null;
+ }
+@@ -106,7 +95,7 @@
+   });
+ }
+ function beginGame(){
+-  if(!begun){begun=true;begin(); if(coopRole==='host'){syncHostClock();snapshot();}}
++  if(!begun){begun=true;begin(); if(coopRole==='host') snapshot();}
+   if(coopRole==='host'){
+     pauseControls.insertBefore(lobbyMenu.roomCodeElement,pauseControls.lastElementChild);
+     pauseControls.insertBefore(document.getElementById('coopLegacyShare'),pauseControls.lastElementChild);
+@@ -134,7 +123,7 @@
+   return ok;
+ }
+ function snapshot() {
+-  if (!begun || !connected || closing || hostSuspended) return;
++  if (!begun || !connected || document.hidden) return;
+   const online=activeGuests();
+   if(!online.length)return;
+   sendAt=performance.now();
+@@ -153,7 +142,7 @@
+   if (coopRole==='host') return announce(`Co-op · ${1+activeGuests().length}/${MAX_PLAYERS} players connected`);
+   if (left) return announce('The host left. Waiting for the factory to reopen.');
+   if (!peer) return;
+-  if (peerPaused && receiving()) return announce('The host’s browser paused this factory. Waiting for the host to return.');
++  if (peerPaused && receiving()) return announce('The host tab is paused. Return to it to continue.');
+   if (!receiving() || (begun && performance.now() - snapshotAt >= STALE_MS)) {
+     const expired = performance.now() - seenAt >= GRACE_MS;
+     return announce(expired ? 'Host not responding. This factory is paused.' : 'Waiting for the host to reconnect. Factory paused.');
+@@ -165,13 +154,11 @@
+ }
+ function heartbeat() {
+   if(closing||!connected)return;
+-  heartbeatAt=performance.now();
+   if(coopRole==='host'){
+     let expired=false;
+     for(const g of guests.values())if(g.id&&!occupied(g)){releaseGuest(g);expired=true;}
+     if(expired)checkpoint();
+-    syncHostClock();
+-    if((!begun||hostSuspended)&&activeGuests().length)send('heartbeat',{n:++seq,paused:hostSuspended}).catch(()=>{});
++    if((!begun||document.hidden)&&activeGuests().length)send('heartbeat',{n:++seq,paused:document.hidden}).catch(()=>{});
+   }else{
+     if(!peer||left||!receiving())send('hello').catch(()=>{});
+     if(peer&&!left&&performance.now()-poseAt>=HEARTBEAT_MS)send('heartbeat',{to:peer,n:++seq,paused:document.hidden}).catch(()=>{});
+@@ -447,10 +434,8 @@
+   if(type==='coopRegisterGuest') return coopRole==='host' || (coopRole==='guest' && !begun && a.pid===guestPid && !a.remove);
+   if (!begun) return false;
+   if (type === 'coopSync') return coopRole === 'guest';
+-  if (!connected || closing || hostSuspended) return false;
++  if (document.hidden || !connected || closing) return false;
+   if (remoteAct) return actorActions.has(type)||fixtureMoves.has(type)||officeRemote===type;
+-  // A hidden host has no local controls; automatic world work and signed guest actions still run.
+-  if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
+   if (coopRole === 'host') {
+     if (type === 'work' || type === 'service') {
+       if (a.s?.svcPid && a.s.svcPid !== session.pid) return false;
+@@ -522,8 +507,7 @@
+   }
+   if(m.e<g.epoch)return;
+   g.epoch=m.e;g.seenAt=now;g.lease=m.proof;
+-  syncHostClock();
+-  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:hostSuspended}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
++  send('accept',{to:g.id,pid:g.pid,proof:m.proof,paused:document.hidden}).then(()=>{if(performance.now()-sendAt>=250)snapshot();}).catch(()=>{});
+   setHealth();
+ }
+ function receiveGuest(m,fp,now){
+@@ -548,7 +532,7 @@
+   if(!Number.isSafeInteger(n)||!(n>0))return;
+   if(m.kind==='leave'){
+     if(n<=Math.max(g.rx.leave,g.rx.heartbeat))return;
+-    releaseGuest(g);syncHostClock();checkpoint();setHealth();return;
++    releaseGuest(g);checkpoint();setHealth();return;
+   }
+   if(m.kind==='heartbeat'){
+     if(n<=g.rx.heartbeat)return;
+@@ -556,7 +540,7 @@
+     if(g.paused){g.edge.length=0;g.posing=null;}
+     setHealth();return;
+   }
+-  if(hostSuspended||g.paused||m.h!==epoch||!['pose','input','fixture','office'].includes(m.kind)||n<=g.rx[m.kind])return;
++  if(document.hidden||g.paused||m.h!==epoch||!['pose','input','fixture','office'].includes(m.kind)||n<=g.rx[m.kind])return;
+   const p=safePose(m.p);if(!p)return;
+   g.rx[m.kind]=n;g.seenAt=now;
+   if(m.kind==='pose'){
+@@ -636,11 +620,10 @@
+   }
+ }
+ 
+-export function tickCoop(dt, now, visible=true) {
++export function tickCoop(dt, now) {
+   if (!coopRole) return;
+   if(coopRole==='host'&&begun&&now-checkpointAt>=1000)checkpoint();
+   if(coopRole==='host'){
+-    if(!visible && now-heartbeatAt>=HEARTBEAT_MS) heartbeat();
+     const online=activeGuests(), present=new Set();
+     const stationClaims=new Map(hostClaim ? [[hostClaim,'p1']] : []);
+     const liveShaker = (g,s) => g && !g.paused && G.players[g.pid]?.jar?.n > 0 && g.posing?.a?.type === 'service' &&
+@@ -658,12 +641,10 @@
+         }
+       }
+     }
+-    if(visible){
+-      for(const g of online){
+-        present.add(g.pid);Object.assign(visual(g.pid),{pos:g.pos,carry:g.carry[0]?itemRec(g.carry[0]):null});
+-      }
+-      for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
+-    }
++    for(const g of online){
++      present.add(g.pid);Object.assign(visual(g.pid),{pos:g.pos,carry:g.carry[0]?itemRec(g.carry[0]):null});
++    }
++    for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
+     if(now-sendAt>=330&&online.length)snapshot();
+   }
+   hostClaim = null;
+@@ -683,7 +664,7 @@
+   }
+   if (now - lastHealthAt > 600) { lastHealthAt = now; setHealth(); }
+   if(coopRole==='guest'&&(!receiving()||left))for(const pid of visuals.keys())removeVisual(pid);
+-  if(visible)for(const [pid,v] of visuals)drawGhost(dt,pid,v);
++  for(const [pid,v] of visuals)drawGhost(dt,pid,v);
+ }
+ 
+ function button(label, fn) {
+@@ -718,8 +699,7 @@
+       'Too many codes created. Wait a minute and try again.':'Could not create a room code. Try again.'});
+   }finally{codeOpening=false;}
+ }
+-export function initCoop(start, backgroundStep){
+-  if(coopRole==='host' && backgroundStep) backgroundHostClock=makeBackgroundHostClock(backgroundStep);
++export function initCoop(start){
+   const saved=lastCoopFactory(), initialMode=new URL(location.href).searchParams.has('multiplayer') ? 'multiplayer' : 'singleplayer';
+   lobbyMenu=initCoopMenu({
+     role:coopRole, available:coopAvailable, savedFactory:!!saved, initialMode,
+@@ -758,7 +738,7 @@
+   }});
+   gui.append(button('Exit Multiplayer',async()=>{
+     if(closing)return;
+-    closing=true;syncHostClock();clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
++    closing=true;clearControls();checkpoint();const revoke=roomCodeHandle?.close();clearTimeout(codeExpiry);
+     const targets=coopRole==='host'?activeGuests().map(g=>({to:g.id,lease:g.lease})):peer?[{to:peer}]:[];
+     await Promise.race([Promise.all([revoke,...targets.map(target=>send('leave',{...target,n:++seq}))]),new Promise(resolve=>setTimeout(resolve,300))]).catch(()=>{});
+     navigateCoop(soloLink());
+@@ -786,31 +766,16 @@
+     player=randomHex(16);
+     const timer=setInterval(heartbeat,HEARTBEAT_MS);
+     document.addEventListener('visibilitychange',()=>{
+-      if(coopRole==='host'){
+-        // Keep the host epoch unchanged: guests using a tool need not release it at a tab switch.
+-        clearHostControls();
+-        syncHostClock();checkpoint();snapshot();
+-      }else resetStream();
+-      heartbeat();
++      resetStream();heartbeat();
++      if(coopRole==='host'){checkpoint();if(!document.hidden)snapshot();}
+     });
+-    if(coopRole==='host'){
+-      document.addEventListener('freeze',()=>{
+-        hostSuspended=true;resetStream();clearHostControls();
+-        syncHostClock();checkpoint();heartbeat();
+-      });
+-      document.addEventListener('resume',()=>{
+-        hostSuspended=false;
+-        syncHostClock();heartbeat();snapshot();
+-      });
+-    }
+     addEventListener('pagehide',()=>{
+-      hostSuspended=true;syncHostClock();
+       clearInterval(timer);clearTimeout(codeExpiry);roomCodeHandle?.close();checkpoint();channel?.close();releaseFactory?.();releaseFactory=null;
+     },{once:true});
+     addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+     channel=await connectRoom(room,receivePacket,up=>{
+       if(up===connected&&hadConnection)return;
+-      connected=up;syncHostClock();
++      connected=up;
+       if(!up){
+         if(hadConnection)resetStream();
+         announce('Connection interrupted. Trying to reconnect…');return;
+--- a/src/customers.js
++++ b/src/customers.js
+@@ -12,8 +12,6 @@
+ import { setStage } from './items.js';
+ import { recipeById } from './recipes.js';
+ import { toast } from './ui.js';
+-import { furnitureCustomPosition } from './furniture.js';
+-import { customerPath, customerSegmentClear, displayCustomerPoint, shopThreshold } from './shop-customer-path.js';
+ 
+ // Platser i förhållande till (CRATE_X, linjens z). Otto 2026-12-16: kunden går först till chipshyllan och plockar
+ // påsar, sedan till disken där spelaren tar betalt vid kassaapparaten. De äldre lokalerna använder lastporten.
+@@ -43,31 +41,11 @@
+ };
+ const entrance = (line) => PLACE.salesWall ? { x: doorLane(), z: PLACE.d / 2 + (PLACE.salesWall.pathDepth ?? 5.85) - 0.45 } : world(line, SPAWN);
+ // En båge in till hyllan och en egen väg ut. Håll hörnet vid dörrposten fritt.
+-const threshold=shopThreshold;
++const threshold = () => ({ x: PLACE.salesWall.doorX - PLACE.salesWall.doorHalf + 0.64, z: PLACE.d / 2 - 0.46 });
+ function follow(c, dt) {
+   const [x, z] = c.path[0];
+   if (walk(c, x, z, dt)) c.path.shift();
+   return !c.path.length;
+-}
+-
+-function walkCustomerRoute(c,to,dt){
+-  const key=to.x+':'+to.z;
+-  if(c.routeKey!==key){c.route=null;c.routeKey=key;c.routeDelay=0;}
+-  if(c.route?.length) {
+-    const [x,z]=c.route[0];
+-    if(!customerSegmentClear(c,{x,z}))c.route=null;
+-  }
+-  if(!c.route) {
+-    c.routeDelay=(c.routeDelay||0)-dt;
+-    if(c.routeDelay>0){c.moving=false;return false;}
+-    c.route=customerPath(c,to); c.routeDelay=.40;
+-    if(!c.route){c.moving=false;return false;}
+-  }
+-  if(c.route.length){
+-    const [x,z]=c.route[0];
+-    if(walk(c,x,z,dt))c.route.shift();
+-  }
+-  return !c.route.length;
+ }
+ 
+ const visualEpoch=Date.now().toString(36);
+@@ -116,7 +94,6 @@
+   if (!bought && c.bags.length) { act('walkinReturn', { line: line.i, bags: c.bags }); c.bags = []; } // ställer tillbaka påsarna
+   if (line.payer === c) { line.payer = null; line.st[6].prog=0; }
+   c.mode = 'out'; c.ready = false;
+-  c.customExit=!!(PLACE.salesWall&&c.customShelf&&!bought&&c.z<PLACE.d/2-.3);
+   const end = entrance(line);
+   if (PLACE.salesWall) {
+     const x = exitLane(), hd = PLACE.d / 2;
+@@ -152,11 +129,7 @@
+     c.ph += dt * (c.moving ? 9 : 0);
+     if (!streetEntry(line) && c.mode !== 'out' && c.g.scale.x < c.s) c.g.scale.setScalar(Math.min(c.s, c.g.scale.x + dt * 2));
+     c.reach = Math.max(0, c.reach - dt * 2.5);
+-    if (c.mode === 'out' && c.customExit) {
+-      if(walkCustomerRoute(c,threshold(),dt)){
+-        c.customExit=false;c.path=[[exitLane(),PLACE.d/2+.65],[exitLane(),entrance(line).z]];
+-      }
+-    } else if (c.mode === 'out') {
++    if (c.mode === 'out') {
+       // Väj för den som just har lämnat kön, även när butiken stänger.
+       const blocked = PLACE.salesWall && S.list.some(o => o !== c && o.mode === 'out' && o.z > c.z && o.z - c.z < 0.95 && Math.abs(o.x - c.x) < 0.9);
+       if (blocked) c.moving = false;
+@@ -172,36 +145,25 @@
+       if (c.wait > WALKIN.patience || !walkinOpen(line)) leave(line, c, false); // tröttnade på att vänta
+       k++;
+     } else if (c.mode === 'pick') { // plockar påsar ur chipshyllan
+-      const custom=!!furnitureCustomPosition(line.shopDisplay);
+-      if(!c.done)c.customShelf=custom;
+-      const sp=custom?displayCustomerPoint(line.shopDisplay):salePosition(line,SHELF_AT);
+-      const door=PLACE.salesWall&&!c.entered?threshold():null;
++      const sp = salePosition(line, SHELF_AT), door = PLACE.salesWall && !c.entered ? threshold() : null;
+       if (door) {
+         c.path ??= [[door.x, PLACE.d / 2 + 0.88], [door.x, door.z]];
+         c.entered = follow(c, dt);
+-      } else {
+-        const reached=!line.shopDisplay.carried && (custom?walkCustomerRoute(c,sp,dt):walk(c,sp.x,sp.z+(PLACE.salesWall ? .21 : 0),dt));
+-        if(!reached && custom && !c.done){
+-          c.wait+=dt;
+-          if(c.wait>WALKIN.patience||!walkinOpen(line))leave(line,c,false);
+-        }
+-        if(reached&&!c.done){
+-          face(c,Math.PI+line.shopDisplay.yaw,dt);
+-          if (c.bags.length < c.want && walkinCanBuy(line)) {
+-            c.t += dt; c.idle = 0; c.reach = Math.min(1, c.t / WALKIN.take * 2);
+-            if (c.t >= WALKIN.take) { c.t = 0; const b = act('walkinTake', { line: line.i }); if (b) { c.bags.push(b); hold(c, b.m); } }
+-          } else c.idle += dt;
+-          if (c.bags.length >= c.want || (c.bags.length && c.idle > 3)) c.done = true;
+-          c.wait += dt;
+-          if (!c.bags.length && (c.wait > WALKIN.patience || !walkinOpen(line))) leave(line, c, false);
+-        }
++      } else if (walk(c, sp.x, sp.z + (PLACE.salesWall ? 0.21 : 0), dt) && !c.done) {
++        face(c, Math.PI + shopYaw(), dt);
++        if (c.bags.length < c.want && walkinCanBuy(line)) {
++          c.t += dt; c.idle = 0; c.reach = Math.min(1, c.t / WALKIN.take * 2);
++          if (c.t >= WALKIN.take) { c.t = 0; const b = act('walkinTake', { line: line.i }); if (b) { c.bags.push(b); hold(c, b.m); } }
++        } else c.idle += dt;
++        if (c.bags.length >= c.want || (c.bags.length && c.idle > 3)) c.done = true;
++        c.wait += dt;
++        if (!c.bags.length && (c.wait > WALKIN.patience || !walkinOpen(line))) leave(line, c, false);
+       }
+     } else if (c.mode === 'pay') { // väntar vid disken på att spelaren slår in köpet
+       const sp = salePosition(line, PAY_AT);
+       if (PLACE.salesWall) sp.x += 0.24; // lämna plats för nästa kund vid svängen
+-      const z=sp.z+(PLACE.salesWall ? .30 : 0);
+-      if (PLACE.salesWall && !c.customShelf && !c.payLane) c.payLane = walk(c, sp.x, threshold().z-.1,dt);
+-      else if (c.customShelf?walkCustomerRoute(c,{x:sp.x,z},dt):walk(c,sp.x,z,dt)) {
++      if (PLACE.salesWall && !c.payLane) c.payLane = walk(c, sp.x, threshold().z - 0.1, dt);
++      else if (walk(c, sp.x, sp.z + (PLACE.salesWall ? 0.30 : 0), dt)) {
+         face(c, Math.PI + shopYaw(), dt);
+         if (!c.ready) {
+           c.ready = true; line.payer = c; line.st[6].prog=0;
+@@ -210,7 +172,7 @@
+         c.pw += dt;
+         if (c.paid) leave(line, c, true);
+         else if (c.pw > WALKIN.payPatience) { leave(line, c, false); toast('A customer got tired of waiting at the register, put the bags back and left'); }
+-      } else if(c.customShelf && (c.pw+=dt)>WALKIN.payPatience)leave(line,c,false);
++      }
+     }
+     // gång: benen och armarna pendlar. Vid hyllan sträcker kunden fram handen, vid disken håller den fram påsarna.
+     const sw = c.moving ? Math.sin(c.ph) * 0.5 : 0, carry = c.bags.length > 0;
+--- a/src/furniture.js
++++ b/src/furniture.js
+@@ -1,7 +1,7 @@
+ // Flyttbara möbler har stabila ID:n. Varor och animationer behåller samma objekt vid en flytt.
+ import { COL } from './collision.js';
+ import { G, session } from './state.js';
+-import { FACTORY_GRID, PLACE } from './config.js';
++import { FACTORY_GRID } from './config.js';
+ import { keepClear, roomBounds, savePosition, currentPosition, layoutFootprints } from './station-layout.js';
+ import { stationBounds, stationPoint } from './station-space.js';
+ import { annexBox } from './storeroom.js';
+@@ -17,24 +17,6 @@
+ export const defaultFurniturePosition = f => ({...f.home});
+ export const furnitureMoveBlock = f => f?.fixtureId && furnitureTargets.includes(f) ? '' : 'This fixture has a fixed position.';
+ export const furnitureBounds = (f,p=f) => stationBounds(p,0,0,f.width,f.depth);
+-const attachmentBounds = (q,p) => stationBounds(p,q.x,q.z,q.width,q.depth);
+-export const furnitureColliders = f => [f.col,...(f.attachments||[]).filter(q=>q.active).map(q=>q.col)];
+-export const furnitureShape = (f,p=f,reserve=false) => [furnitureBounds(f,p),...(f.attachments||[])
+-  .filter(q=>q.active||(reserve&&q.reserve)).map(q=>attachmentBounds(q,p))];
+-export function furnitureAttachmentBlocked(f,id) {
+-  const b=(f.attachments||[]).find(q=>q.id===id);
+-  if(!b)return false;
+-  const bounds=attachmentBounds(b,f);
+-  return COL.some(c=>!furnitureColliders(f).includes(c)&&overlap(bounds,c,.02));
+-}
+-export function setFurnitureAttachment(f,id,active=true) {
+-  const q=(f.attachments||[]).find(p=>p.id===id);
+-  if(!q||q.active===active)return;
+-  q.active=active;
+-  q.col.splice(0,4,...attachmentBounds(q,f));
+-  syncCarried(f);
+-}
+-
+ const access = (f,p=f) => stationBounds(p,0,f.reach,.80,.72);
+ const overlap = (a,b,gap=0) => a[0]<b[1]+gap && a[1]>b[0]-gap && a[2]<b[3]+gap && a[3]>b[2]-gap;
+ const inside = (a,b,g=.04) => a[0]>=b[0]+g && a[1]<=b[1]-g && a[2]>=b[2]+g && a[3]<=b[3]-g;
+@@ -44,50 +26,39 @@
+   const blocked=furnitureMoveBlock(f);
+   if(blocked)return blocked;
+   if(!valid(p)||(!reset&&![p.x,p.z].every(snapped)))return 'Choose a spot on the floor grid.';
+-  const physical=furnitureShape(f,p), reserve=furnitureShape(f,p,!reset), approach=access(f,p);
++  const physical=furnitureBounds(f,p), approach=access(f,p);
+   const a=G.annex && annexBox();
+   const annex=a && [a.x0,a.x1,a.z0,a.z1];
+-  if(![roomBounds,annex].some(b=>b&&reserve.every(r=>inside(r,b))&&inside(approach,b)))
++  if(![roomBounds,annex].some(b=>b&&inside(physical,b)&&inside(approach,b)))
+     return 'Keep the furniture and its working space inside.';
+   const annexDoor=annex && [a.side>0?a.x0:a.x1-1.10,a.side>0?a.x0+1.10:a.x1,a.door-.76,a.door+.76];
+   const reserved=[...keepClear(),...(annexDoor?[annexDoor]:[])];
+   // Påfyllningsbordets gamla plats är intill den fasta butiken. Ge bara normala nya placeringar
+   // tillgång till arbetsgången; en återställning får använda det redan reserverade originalet.
+   const legacyStockHome=reset && f.stockTable;
+-  const displayInShop=f.shopDisplay&&PLACE.shopDivider;
+-  const legacyDisplayHome=reset && f.shopDisplay;
+-  const occupied=furnitureColliders(f);
+-  if(COL.some(b=>!occupied.includes(b) && !(legacyStockHome && b===f.line.shopDisplayCol)
+-      && !(legacyDisplayHome && b===f.line.stockTable?.col)
+-      && (reserve.some(r=>overlap(r,b,reset?0:.045))||overlap(approach,b,reset?0:.04)))
+-      || (!legacyStockHome && !legacyDisplayHome && reserved.some(b=>
+-        !(displayInShop && b[0]===PLACE.shopDivider.left && b[1]===PLACE.shopDivider.right && b[2]===PLACE.shopDivider.z)
+-        && (reserve.some(r=>overlap(r,b,.05))||overlap(approach,b,.04)))))
++  if (COL.some(b=>b!==f.col && !(legacyStockHome && b===f.line.shopDisplayCol)
++      && (overlap(physical,b,reset?0:.045)||overlap(approach,b,reset?0:.04)))
++      || (!legacyStockHome && reserved.some(b=>overlap(physical,b,.05)||overlap(approach,b,.04))))
+     return 'Leave space around walls, doors and other fixtures.';
+   if(furnitureTargets.some(o=>o!==f&&(!o.carried||o!==session.heldStation)
+-      && reserve.some(r=>overlap(r,access(o),.03)||(!reset&&furnitureShape(o,o.home,true).some(b=>overlap(r,b,.05)))))
+-    ||stores.some(s=>reserve.some(r=>overlap(r,stationBounds(s,0,s.rz+.44,.66,.68),.02)))
++      && (overlap(physical,access(o),.03)||(!reset&&overlap(physical,furnitureBounds(o,o.home),.05))))
++    ||stores.some(s=>overlap(physical,stationBounds(s,0,s.rz+.44,.66,.68),.02))
+     ||stations.some(s=>s.k<6&&!s.data.tier&&(
+-      reserve.some(r=>overlap(r,stationBounds(s,0,2.13,1.06,1.16),.05))
++      overlap(physical,stationBounds(s,0,2.13,1.06,1.16),.05)
+       || (!reset && layoutFootprints(s,currentPosition(s)).some(b=>overlap(approach,b,.05))))))
+     return 'Leave space to use nearby stations and storage.';
+   const around=[[player.x,player.z,.42],...movePlayers.map(p=>[p.x,p.z,.42]),
+     ...floor.map(it=>[it.g.position.x,it.g.position.z,.15])];
+-  if(around.some(([x,z,r])=>physical.some(b=>overlap(b,[x-r,x+r,z-r,z+r]))))return 'Clear players and loose items from that spot first.';
+-  return f.placementProblem?.(f,p,physical[0],reset)||'';
++  if(around.some(([x,z,r])=>overlap(physical,[x-r,x+r,z-r,z+r])))return 'Clear players and loose items from that spot first.';
++  return '';
+ }
+ 
+ function syncCarried(f) {
+   f.group.visible=!f.carried;
+-  const toggle=(col,active)=>{
+-    const i=COL.indexOf(col);
+-    if((!active||f.carried)&&i>=0)COL.splice(i,1);
+-    if(active&&!f.carried&&i<0)COL.push(col);
+-  };
+-  toggle(f.col,true);
+-  for(const q of f.attachments||[])toggle(q.col,q.active);
++  const i=COL.indexOf(f.col);
++  if(f.carried&&i>=0)COL.splice(i,1);
++  if(!f.carried&&i<0)COL.push(f.col);
+   if(f.bagShelf)for(const it of f.line.shelfItems||[])it.g.visible=!f.carried;
+-  if(f.shopDisplay)for(const g of f.line.pile||[])g.visible=!f.carried;
+ }
+ export function setFurnitureCarried(f,active) {
+   if(furnitureMoveBlock(f))return;
+@@ -98,30 +69,19 @@
+   if(f.x===p.x && f.z===p.z && f.facing===p.facing)return false;
+   const [sx,,sz]=stationPoint(p,0,0,f.reach), yaw=furnitureYaw(f,p);
+   Object.assign(f,{x:p.x,z:p.z,facing:p.facing,yaw,sx,sz});
+-  f.group.position.set(p.x,0,p.z-(f.line?.z ?? 0)); f.group.rotation.y=yaw;
++  f.group.position.set(p.x,0,p.z-f.line.z); f.group.rotation.y=yaw;
+   f.col.splice(0,4,...furnitureBounds(f));
+-  for(const q of f.attachments||[])q.col.splice(0,4,...attachmentBounds(q,f));
+   syncCarried(f);
+-  f.onTransform?.(f);
+   return true;
+ }
+ export function mountFurniture(line,f) {
+   const col=[0,0,0,0]; col.height=f.height;
+-  for(const q of f.attachments||[]){q.col=[0,0,0,0];q.col.height=q.height;}
+   Object.assign(f,{line,g:f.group,col,collider:col,carried:false});
+-  f.group.name=f.name; (line?.g || f.parent).add(f.group);
++  f.group.name=f.name; line.g.add(f.group);
+   furnitureTargets.push(f);
+   placeFurniture(f);
+   return f;
+ }
+-export function unmountFurniture(f) {
+-  const idx=furnitureTargets.indexOf(f);
+-  if(idx<0)return false;
+-  furnitureTargets.splice(idx,1);
+-  for(const col of furnitureColliders(f)){const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);}
+-  f.group.parent?.remove(f.group);
+-  return true;
+-}
+ export function applyFurniturePositions() {
+   return furnitureTargets.filter(f=>placeFurniture(f));
+ }
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -1,7 +1,5 @@
+-import { safeRecipeName } from './coop-office.js';
+-import { officeFurniture } from './office-space.js';
+ import { progressAtXp } from './skill-progression.js';
+-import { FACTORY_GRID, GRID_BELT_RESEARCH, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
++import { FACTORY_GRID, GRID_BELT_RESEARCH, OFFICE, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
+ import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
+ import { roomBounds, customPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
+ import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
+@@ -18,7 +16,7 @@
+ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
+ import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
+ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
+-import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
++import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove } from './furniture.js';
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { buildFarm, plots } from './farm.js';
+@@ -415,19 +413,18 @@
+ }
+ // Otto 2026-12-16: påsarna står upprätt i chipshyllan bredvid disken, 2 rader om 5 på varje plan.
+ function placeInCrate(line, g, k) {
+-  g.visible=!line.shopDisplay.carried;
+   const S = SHOP.shelf, per = S.cols * S.rows, lv = Math.min(S.ys.length - 1, Math.floor(k / per)), j = k % per;
+   const col = j % S.cols, row = Math.floor(j / S.cols), cw = (S.w - 0.2) / S.cols;
+   // Den öppna översta hyllan fylls först. Vänd bakre raden mot personalen.
+   const level = PLACE.shopDivider ? S.ys.length - 1 - lv : lv;
+   const rear = PLACE.shopDivider && level === S.ys.length - 1 && row;
+   if (PLACE.shopDivider) {
+-    g.position.set(...stationPoint(line.shopDisplay, cw * (col - (S.cols - 1) / 2), S.ys[level] + 0.02, (row ? 0.14 : -0.14)));
+-    g.rotation.set(0, line.shopDisplay.yaw + (rear ? 0 : Math.PI), 0);
++    g.position.set(...shopPoint(line, S.dx + cw * (col - (S.cols - 1) / 2), S.ys[level] + 0.02, S.dz + (row ? 0.14 : -0.14)));
++    g.rotation.set(0, shopYaw() + (rear ? 0 : Math.PI), 0);
+     return;
+   }
+-  g.position.set(...stationPoint(line.shopDisplay, - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[level] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), (row ? 0.15 : -0.15)));
+-  g.rotation.set(0.1, line.shopDisplay.yaw + (rear ? 0 : Math.PI) + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04);
++  g.position.set(...shopPoint(line, S.dx - (S.w - 0.2) / 2 + cw * (col + 0.5), S.ys[level] + 0.04 + (k >= per * S.ys.length ? 0.45 : 0), S.dz + (row ? 0.15 : -0.15)));
++  g.rotation.set(0.1, shopYaw() + (rear ? 0 : Math.PI) + ((k * 37) % 7) * 0.04 - 0.12, ((k * 53) % 9) * 0.01 - 0.04);
+ }
+ 
+ // ---------- kartonger ----------
+@@ -2640,8 +2637,7 @@
+ // Paket öppnas vid kontoret, men får aldrig blockera platsen framför datorn.
+ export function unpackGridArm() {
+   if (!gridArmOpen() || gridArms().length>=TRANSFER_ARMS.max) return false;
+-  if(!officeFurniture||officeFurniture.carried)return false;
+-  const tileNear=[tile(officeFurniture.sx),tile(officeFurniture.sz)];
++  const tileNear=[tile(OFFICE.x),tile(OFFICE.z)];
+   const candidates=[];
+   for(let dx=-16;dx<=16;dx++)for(let dz=-16;dz<=16;dz++){
+     const d=Math.hypot(dx,dz);
+@@ -2874,10 +2870,7 @@
+ 
+ export const furnitureMoveCheck = (f,p,reset=false) => validateFurnitureMove(f,p,P,loose,lines.flatMap(l=>l.st),storeTargets(),reset,session.coopPlacementPlayers?.()||[]);
+ function applyFurnitureLayout() {
+-  for(const f of applyFurniturePositions()){
+-    if(f.bagShelf&&f.line.shelfItems)layoutShelf(f.line);
+-    if(f.shopDisplay)f.line.pile.forEach((g,k)=>placeInCrate(f.line,g,k));
+-  }
++  for(const f of applyFurniturePositions()) if(f.bagShelf&&f.line.shelfItems)layoutShelf(f.line);
+ }
+ export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset,session.coopPlacementPlayers?.()||[]);
+ const hasManualLayout = (line) => line.st.some(customPosition);
+@@ -2925,16 +2918,14 @@
+     }
+   }
+ }
+-const COOP_SHARED = ['stock','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+-  'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
+-  'export','licenses','annex','earned','grown','loose','beltTiles'];
++const COOP_SHARED = ['stock','storage','storagePositions','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
++  'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+ export function coopSnapshot() {
+   return {
+-    shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
+-      custom:G.custom.map(r=>({...r,n:safeRecipeName(r.n)||'House recipe'})) },
++    shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{} },
+     spiceSlots: spiceRackLayout(),
+     researchSummary: coopResearchSummary(),
+-    plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode, packer:!!G.lines[0].packer,
++    plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode,
+     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
+     shelf: shelfOf(0), shelfAisle: lines[0].bagShelf.aisle,
+     data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
+@@ -2959,15 +2950,12 @@
+   if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.[session.pid]) ||
+       !b.players || !Array.isArray(b.data) || !Array.isArray(b.floor) || !b.shared) return;
+   const line = lines[0];
+-  const debt=G.shedDeed?.remaining, floor=floorLevel(G.flooring), officeLevel=G.office;
++  const debt = G.shedDeed?.remaining, floor = floorLevel(G.flooring);
+   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
+   if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester]:[false]))buildFarm();
+   if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
+   G.furniturePositions=b.shared.furniturePositions||{};
+-  if(Array.isArray(b.shared.custom))G.custom=b.shared.custom;
+-  if(changed('spiceRacks',G.spiceRacks))buildSpiceRacks();
+   if(changed('furnitureLayout',G.furniturePositions))applyFurnitureLayout();
+-  if(officeLevel!==G.office)buildOfficeExtras();
+   applySpiceRackLayout(b.spiceSlots);
+   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+   if (floor !== G.flooring) updateMainFloor();
+@@ -2977,7 +2965,6 @@
+   G.lines[0].plan = b.plan;
+   if(typeof b.recipe==='string')G.lines[0].recipe=b.recipe;
+   G.lines[0].crateMode = b.crateMode;
+-  if(typeof b.packer==='boolean')G.lines[0].packer=b.packer;
+   b.data.forEach((v, k) => {
+     const s = line.st[k]; if (!s || !v) return;
+     if (v.tier !== s.data.tier) { s.data.tier = v.tier; setTier(s,v.tier); }
+@@ -3259,7 +3246,7 @@
+       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
+     }
+     case 'deliver': deliver(); break;
+-    case 'pickParcels': if(!officeFurniture?.carried)pickParcels(a.regularOnly===true); break;
++    case 'pickParcels': pickParcels(a.regularOnly===true); break;
+     case 'repair': repairStep(s, a.dt); break;
+     case 'service': service(s, a.dt, a.refillTub ?? null); break;
+     case 'stopShakerRefill': stopShakerRefill(s); break;
+@@ -3519,7 +3506,7 @@
+       if (G.sold < TEST_KITCHEN.unlockSold || G.money < price(TEST_KITCHEN.cost)) return;
+       if (!kp.variety.includes(r.variety) || !kp.cut.includes(r.cut) || !kp.fry.includes(r.fry) || !kp.flavor.includes(r.flavor) || !kp.bag.includes(r.bag)) return;
+       spend('recipes', price(TEST_KITCHEN.cost));
+-      const nr = { id: 'own' + (G.custom.length + 1), n: safeRecipeName(a.name) || `House recipe ${G.custom.length + 1}`, variety: r.variety, cut: r.cut, fry: r.fry, flavor: r.flavor, bag: r.bag, own: true };
++      const nr = { id: 'own' + (G.custom.length + 1), n: (a.name || '').trim().slice(0, 28) || `House recipe ${G.custom.length + 1}`, variety: r.variety, cut: r.cut, fry: r.fry, flavor: r.flavor, bag: r.bag, own: true };
+       nr.demand = marketDemand(nr);
+       G.custom.push(nr); G.recipes.push(nr.id);
+       toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
+@@ -3652,8 +3639,6 @@
+     case 'upgradeOffice': {
+       const nx = OFFICE_LEVELS[G.office + 1];
+       if (!nx || G.money < price(nx.price)) return;
+-      if (G.office===1 && officeFurniture && furnitureAttachmentBlocked(officeFurniture,'clerk'))
+-        return toast('Clear the space beside the office desk before adding a clerk.');
+       spend('building', price(nx.price)); G.office++;
+       buildOfficeExtras();
+       toast(`Office upgraded: ${nx.n}`); save(); break;
+--- a/src/main.js
++++ b/src/main.js
+@@ -48,31 +48,11 @@
+ let last = performance.now(), flash = 0, emitT = 0, saveT = 0;
+ 
+ let frameN = 0, perfT = 0, perfN = 0; // prestanda
+-function advanceFactory(dt) {
+-  updateClock(dt); tickFreeFactory(dt);
+-  for (const l of lines) if(l) updateLine(l,dt);
+-  if(G.field) act('farmAuto',{dt});
+-}
+-function tickBackgroundHost(dt,now) {
+-  if(!document.hidden || !session.started || !coopCanSimulate()) return;
+-  for(let elapsed=0;elapsed<dt;){
+-    const step=Math.min(.05,dt-elapsed);
+-    advanceFactory(step);
+-    for(const l of lines) if(l){
+-      // These animation timers are also used by packing/selling gameplay.
+-      animatePack(l,step);syncChipDispatch(l,step);updateCustomers(l,step);
+-    }
+-    elapsed+=step;
+-  }
+-  tickCoop(Math.min(dt,.05),now,false);
+-}
+ function tick(now) {
+   requestAnimationFrame(tick);
+   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
+-  last = now;
+-  if(coopRole && document.hidden)return;
+-  flash += dt; emitT += dt; saveT += dt;
+-  if (session.started && coopCanSimulate()) advanceFactory(dt);
++  last = now; flash += dt; emitT += dt; saveT += dt;
++  if (session.started && coopCanSimulate()) { updateClock(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+   updateFarmVisuals(growth);
+   updateWeather(dt); // Next 18
+   updateStorage(); updateSpiceRacks();
+@@ -137,7 +117,7 @@
+   }
+ 
+   updateParticles(dt);
+-  pollGamepad(dt); updatePlayer(dt);
++  if (!coopRole || !document.hidden) { pollGamepad(dt); updatePlayer(dt); }
+   updateBuildHold(dt);
+   tickCoop(dt, now);
+   updateCamera(dt);
+@@ -183,8 +163,7 @@
+   };
+   goBtn.onclick = () => go(cam);
+   startFarmMenu($('start'));
+-  document.addEventListener('visibilitychange',()=>{last=performance.now();});
+-  initCoop(() => go(cam), tickBackgroundHost);
++  initCoop(() => go(cam));
+   requestAnimationFrame(tick);
+   if (import.meta.env.DEV) window.__game = { G, lines, session, act, P, breakPart, openPanel, storeTargets, setStage, rackTargets }; // hjälp vid felsökning
+ }
+diff --git a/src/office-space.js b/src/office-space.js
+deleted file mode 100644
+--- a/src/office-space.js
++++ /dev/null
+@@ -1,17 +0,0 @@
+-import { OFFICE, PLACE } from './config.js';
+-import { stationPoint } from './station-space.js';
+-
+-// OFFICE är planritningens originalplats. Datorns siktpunkt och varor följer den levande möbeln.
+-export let officeFurniture;
+-export const registerOfficeFurniture=f=>{officeFurniture=f;return f;};
+-const home = {x:OFFICE.x,z:OFFICE.z+1.4,facing:2};
+-export const officePoint = (x,y,z) => stationPoint(officeFurniture||home,x,y,z);
+-export function officeDistance(p) {
+-  if(!p||officeFurniture?.carried)return Infinity;
+-  const f=officeFurniture, x=f?.x??home.x, z=f?.z??home.z;
+-  const dist=Math.hypot(p.x-(f?.sx??OFFICE.x),p.z-(f?.sz??OFFICE.z));
+-  const moved=f&&(f.x!==home.x||f.z!==home.z||f.facing!==home.facing);
+-  if(!PLACE.shopDivider&&!moved)return dist;
+-  const dx=x-p.x,dz=z-p.z;
+-  return -Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz>Math.hypot(dx,dz)*.55 ? dist : Infinity;
+-}
+--- a/src/player.js
++++ b/src/player.js
+@@ -1,4 +1,3 @@
+-import { officeDistance } from './office-space.js';
+ import { FLOORING, floorLevel } from './config.js';
+ import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
+ import { prototypeTarget } from './prototype-bench.js';
+@@ -9,7 +8,7 @@
+ import { collide, moveWithLoad, clearFraction } from './collision.js';
+ import { shopPoint } from './shop-space.js';
+ import { session, G } from './state.js';
+-import { ROOM_LEFT, ROOM_RIGHT, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
++import { ROOM_LEFT, ROOM_RIGHT, OFFICE, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
+ import { lines } from './world.js';
+ import { keys } from './input.js';
+ import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried } from './logic.js';
+@@ -311,7 +310,13 @@
+   return best;
+ }
+ 
+-const officeDist = () => officeDistance(P);
++const officeDist = () => {
++  const d = Math.hypot(P.x - OFFICE.x, P.z - OFFICE.z);
++  if (!PLACE.shopDivider) return d;
++  // Vid den flyttade datorn måste spelaren titta mot bordet, inte mot det närliggande kartongbordet.
++  const dx = OFFICE.x - P.x, dz = OFFICE.z + 1.4 - P.z;
++  return -Math.sin(P.yaw) * dx - Math.cos(P.yaw) * dz > Math.hypot(dx, dz) * 0.55 ? d : Infinity;
++};
+ 
+ let shakerRefillTarget = null;
+ 
+@@ -497,7 +502,7 @@
+     else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
+   }
+   const pnl = session.panel;
+-  if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
++  if (pnl && pnl !== 'office' && pnl !== 'coopSkills' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
+   if (pnl === 'office' && officeDist() > 4) closePanel();
+ }
+ 
+diff --git a/src/shop-customer-path.js b/src/shop-customer-path.js
+deleted file mode 100644
+--- a/src/shop-customer-path.js
++++ /dev/null
+@@ -1,64 +0,0 @@
+-import { COL } from './collision.js';
+-import { PLACE, ROOM_LEFT, ROOM_RIGHT, SHOP } from './config.js';
+-import { stationPoint } from './station-space.js';
+-import { shopPoint } from './shop-space.js';
+-
+-const radius=.22;
+-export function shopThreshold(){
+-  const {doorX,doorHalf}=PLACE.salesWall;
+-  return {x:doorX-doorHalf+.64,z:PLACE.d/2-.46};
+-}
+-export function displayCustomerPoint(position){
+-  const [x,,z]=stationPoint(position,0,0,-(SHOP.shelf.d/2+.63));
+-  return {x,z};
+-}
+-const blocked=(x,z,b)=>x>=b[0]&&x<=b[1]&&z>=b[2]&&z<=b[3];
+-function hits(a,b,r){
+-  let lo=0, hi=1;
+-  for(const [p,q,k] of [[a.x,b.x,0],[a.z,b.z,2]]){
+-    const d=q-p;
+-    if(!d){if(p<r[k]||p>r[k+1])return false;continue;}
+-    const v=(r[k]-p)/d,w=(r[k+1]-p)/d;
+-    lo=Math.max(lo,Math.min(v,w));hi=Math.min(hi,Math.max(v,w));
+-    if(lo>hi)return false;
+-  }
+-  return true;
+-}
+-const obstacles=(excluded, extra)=>COL.filter(b=>b!==excluded).concat(extra?[extra]:[])
+-  .map(([l,r,t,b])=>[l-radius,r+radius,t-radius,b+radius]);
+-const inShed=({x,z})=>x>ROOM_LEFT+radius&&x<ROOM_RIGHT-radius&&Math.abs(z)<PLACE.d/2-radius;
+-export const customerSegmentClear=(a,b)=>!obstacles().some(r=>hits(a,b,r));
+-// Shortest clear walk via corners of the actual furniture collisions; calculated only when a route changes.
+-export function customerPath(from,to,excluded,extra){
+-  const obs=obstacles(excluded,extra);
+-  if(obs.some(b=>blocked(to.x,to.z,b)))return null;
+-  const clear=(a,b)=>!obs.some(r=>hits(a,b,r));
+-  if(clear(from,to))return [[to.x,to.z]];
+-  const nodes=[from,to];
+-  for(const [l,r,t,b] of obs)for(const x of [l-.045,r+.045])for(const z of [t-.045,b+.045]){
+-    const p={x,z};
+-    if(inShed(p)&&!obs.some(o=>blocked(x,z,o)))nodes.push(p);
+-  }
+-  const dist=nodes.map(()=>Infinity), prev=[], visited=new Set();
+-  dist[0]=0;
+-  while(visited.size<nodes.length){
+-    let u=-1,best=Infinity;
+-    for(let i=0;i<nodes.length;i++)if(!visited.has(i)&&dist[i]<best){u=i;best=dist[i];}
+-    if(u<0)return null;
+-    if(u===1){const out=[];for(let i=1;i;i=prev[i])out.unshift([nodes[i].x,nodes[i].z]);return out;}
+-    visited.add(u);
+-    for(let i=1;i<nodes.length;i++)if(!visited.has(i)){
+-      const a=nodes[u],b=nodes[i], d=best+Math.hypot(a.x-b.x,a.z-b.z);
+-      if(d<dist[i]&&clear(a,b)){dist[i]=d;prev[i]=u;}
+-    }
+-  }
+-  return null;
+-}
+-export function displayPlacementProblem(f,p,physical,reset){
+-  if(reset||!PLACE.salesWall)return '';
+-  const pick=displayCustomerPoint(p), gate=shopThreshold();
+-  const [x,,z]=shopPoint(f.line,SHOP.counter.dx+.15,0,SHOP.counter.dz-SHOP.counter.d/2-.6);
+-  if(!customerPath(gate,pick,f.col,physical)||!customerPath(pick,{x:x+.24,z},f.col,physical))
+-    return 'Leave a clear route between the entrance, Chip Shelf and register.';
+-  return '';
+-}
+--- a/src/shop.js
++++ b/src/shop.js
+@@ -3,14 +3,12 @@
+ // Spelaren står på +z-sidan (bakom disken), kunderna kommer från lastporten på -z-sidan.
+ import * as THREE from 'three';
+ import { M, box, cyl, mesh, ctex } from './engine.js';
+-import { addCollider } from './collision.js';
++import { addCollider, COL } from './collision.js';
+ import { loadModel, prepare } from './models.js';
+ import { PLACE, SHOP } from './config.js';
+ import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
+ import { shopStockOffset } from './handstations.js';
+ import { mountFurniture } from './furniture.js';
+-import { mountFixturePlaque } from './station-sign.js';
+-import { displayPlacementProblem } from './shop-customer-path.js';
+ 
+ const FONT = '"Barlow Condensed",sans-serif';
+ const dark = M(0x5a3820, { roughness: 0.55 }), varnish = M(0x7a4b28, { roughness: 0.35, metalness: 0.05 });
+@@ -115,11 +113,12 @@
+ // En öppen lanthandelshylla: riktiga lagervaror ska synas från både kassan och kundgången.
+ let displayFinish;
+ function displayShelf(g, S) {
+-  const {w,d,ys,top}=S, x=0, z=0;
++  const { dx: x, dz: z, w, d, ys, top } = S;
+   const bay = new THREE.Group(); bay.name = 'Open chips display'; g.add(bay);
+   const olive = M(0x485240, { roughness: 0.83 });
+   const trim = M(0x68735b, { roughness: 0.76 });
+   const pin = M(0xc9a768, { metalness: 0.48, roughness: 0.55 });
++  const enamel = M(0xf5ebce, { roughness: 0.56 });
+   if (!displayFinish) {
+     const map = ctex(256, 64, (c, tw, th) => {
+       c.fillStyle = '#b9804c'; c.fillRect(0, 0, tw, th);
+@@ -152,7 +151,24 @@
+       for (const sx of [-1, 1]) box(.018, .013, .013, pin, x + sx * (w / 2 - .14), y + .028, pz + sz * .014, bay);
+     }
+   }
+-  mountFixturePlaque(bay,'Potato Chips',{y:top+.22,z:0,width:1.32,twoSided:true});
++  // Dubbelsidig emaljskylt utan ryggskiva som döljer varorna.
++  const plaque = ctex(512, 128, (c, tw, th) => {
++    c.fillStyle = '#f5ebce'; c.fillRect(0, 0, tw, th);
++    c.strokeStyle = '#4a533d'; c.lineWidth = 4;
++    c.beginPath(); c.roundRect(9, 9, tw - 18, th - 18, 12); c.stroke();
++    c.fillStyle = '#69543a'; c.textAlign = 'center';
++    c.font = '700 17px Georgia,serif'; c.fillText('THE POTATO SHED', tw / 2, 37);
++    c.fillStyle = '#374330'; c.font = '700 42px Georgia,serif'; c.fillText('POTATO CHIPS', tw / 2, 94);
++  });
++  box(1.38, .34, .042, olive, x, top + .22, z, bay);
++  box(1.34, .301, .047, enamel, x, top + .22, z, bay);
++  const plaqueMat = new THREE.MeshBasicMaterial({ map: plaque });
++  for (const dir of [-1, 1]) {
++    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.3, .286), plaqueMat);
++    board.position.set(x, top + .22, z + dir * .024);
++    board.rotation.y = dir < 0 ? Math.PI : 0;
++    bay.add(board);
++  }
+ }
+ 
+ // Påfyllningsbordet har ett eget ankare; kunderna går fortfarande till den fasta chipshyllan.
+@@ -163,35 +179,46 @@
+   const paint=open?M(0x485240,{roughness:.83}):dark;
+   box(.8,.055,.31,open?displayFinish:varnish,0,1.02,0,table);
+   for(const dir of open?[-1,1]:[-1])box(.06,1,.06,paint,dir*.32,.5,.09,table);
+-  mountFixturePlaque(table,'Stock Bags',{y:open?1.063:1.054,z:open?.065:.152,width:.53,height:.095,pitch:open?-Math.PI/2:-.54});
++  const drop=new THREE.Mesh(new THREE.PlaneGeometry(open?.53:.52,open?.10:.094),new THREE.MeshBasicMaterial({
++    map:sign('STOCK BAGS',512,96,open?'#eee0bf':'#315e4c',open?'#424b37':'#f3e3b5'),
++  }));
++  drop.name='Stock Bags label';
++  drop.position.set(0,open?1.05:1.035,open?.065:.152);drop.rotation.x=open?-Math.PI/2:-.54;
++  table.add(drop);
+   line.stockTable=mountFurniture(line,{fixtureId:'stock-table-'+line.i,name:'Stock Bags table',stockTable:true,
+     group:table,home:{x,z,facing:PLACE.salesWall?2:0},reach:.82,width:.8,depth:.31,height:1.1});
+ }
+ 
+ // Chipshyllan bredvid disken; mått, kollision och påfyllningssikte delas mellan utförandena.
+-function shelf(line) {
+-  const S=SHOP.shelf;
+-  const [x,,z]=shopPoint(line,S.dx,0,S.dz);
+-  const bay=new THREE.Group();
+-  if (PLACE.shopDivider) displayShelf(bay,S);
+-  else {
+-    for(const y of S.ys.concat([S.top]))box(S.w,.04,S.d,shelfWood,0,y,0,bay);
+-    for(const a of [-1,1])for(const b of [-1,1])box(.06,S.top+.02,.06,dark,a*(S.w/2-.03),(S.top+.02)/2,b*(S.d/2-.03),bay);
+-    box(S.w,S.top,.03,dark,0,S.top/2,S.d/2-.015,bay);
+-    for(const y of S.ys)box(S.w,.05,.015,varnish,0,y+.045,-S.d/2+.008,bay);
+-    mountFixturePlaque(bay,'Potato Chips',{y:S.top+.22,z:0,width:1.30,twoSided:true});
+-  }
+-  line.shopDisplay=mountFurniture(line,{fixtureId:'chips-display-'+line.i,name:'Chip Shelf',shopDisplay:true,
+-    group:bay,home:{x,z,facing:PLACE.salesWall?2:0},reach:-.85,width:S.w,depth:S.d,height:2.32,
+-    placementProblem:displayPlacementProblem});
+-  line.shopDisplayCol=line.shopDisplay.col;
++function shelf(line, g) {
++  const S = SHOP.shelf, x = S.dx, z = S.dz;
++  const col=shopBounds(line,x-S.w/2,x+S.w/2,z-S.d/2,z+S.d/2);
++  col.height=2.32;COL.push(col);line.shopDisplayCol=col;
++  if (PLACE.shopDivider) {
++    displayShelf(g, S);
++    return;
++  }
++  for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
++  for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.06, S.top + 0.02, 0.06, dark, x + a * (S.w / 2 - 0.03), (S.top + 0.02) / 2, z + b * (S.d / 2 - 0.03), g);
++  // Otto 2026-12-16: hyllan vänd mot kunderna. Ryggen (fyllningar) mot spelarens sida, kanter som håller påsarna mot kundsidan.
++  const backH = S.top;
++  box(S.w, backH, 0.03, dark, x, backH / 2, z + S.d / 2 - 0.015, g);
++  for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, backH - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, backH / 2, z + S.d / 2 + 0.005, g);
++  for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
++  // skylt på toppen, läsbar från båda håll
++  const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
++  for (const r of [0, Math.PI]) {
++    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.28), new THREE.MeshBasicMaterial({ map: t }));
++    m.position.set(x, S.top + 0.22, z + (r ? -0.012 : 0.012)); m.rotation.y = r; g.add(m);
++  }
++  box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
+ }
+ 
+ export function buildShop(line, g) {
+   const stand = new THREE.Group(), [x, , z] = shopPoint(line, 0, 0, 0);
+   stand.position.set(x, 0, z - line.z); stand.rotation.y = shopYaw(); g.add(stand);
+   counter(line, stand);
+-  shelf(line);
++  shelf(line, stand);
+   stockTable(line);
+ }
+ 
+diff --git a/src/station-sign.js b/src/station-sign.js
+deleted file mode 100644
+--- a/src/station-sign.js
++++ /dev/null
+@@ -1,46 +0,0 @@
+-import * as THREE from 'three';
+-import { box, ctex, M } from './engine.js';
+-
+-// One sign family for production stations and auxiliary fixtures.
+-export function stationSignTexture(title, { caption = '', number, pixelWidth = 512 } = {}) {
+-  const tx = ctex(pixelWidth, 160, (c,w,h) => {
+-    c.fillStyle='#485240'; c.fillRect(0,0,w,h);
+-    c.fillStyle='#f5ebce'; c.fillRect(5,5,w-10,h-10);
+-    for(const [inset, radius, color, stroke] of [[11,12,'#4a533d',3],[18,8,'#a08251',1.5]]) {
+-      c.strokeStyle=color; c.lineWidth=stroke; c.beginPath();
+-      c.roundRect(inset,inset,w-2*inset,h-2*inset,radius); c.stroke();
+-    }
+-    const numbered=number!=null;
+-    c.textAlign='center'; c.textBaseline='middle';
+-    if(numbered) {
+-      c.fillStyle='#485240'; c.beginPath(); c.arc(76,80,46,0,2*Math.PI); c.fill();
+-      c.strokeStyle='#d7bc82'; c.lineWidth=1.5;
+-      c.beginPath(); c.arc(76,80,40,0,2*Math.PI); c.stroke();
+-      c.fillStyle='#f5ebce'; c.font='700 58px Georgia,serif'; c.fillText(number,76,83);
+-      c.textAlign='left';
+-    }
+-    const x=numbered?137:w/2, max=w-(numbered?179:65);
+-    c.fillStyle='#374330'; c.font='700 55px Georgia,serif'; c.fillText(title,x,caption?62:82,max);
+-    if(caption) {
+-      c.fillStyle='#69543a'; c.font='700 28px Trebuchet MS,sans-serif';
+-      c.fillText(caption,x,113,max);
+-    }
+-  });
+-  tx.name='Station enamel: '+title;
+-  return tx;
+-}
+-
+-const plaques=new Map();
+-export function mountFixturePlaque(group,title,{x=0,y,z,yaw=0,pitch=0,width=1,height=width*.305,caption='',twoSided=false}){
+-  const key=JSON.stringify([title,caption]);
+-  if(!plaques.has(key))plaques.set(key,new THREE.MeshBasicMaterial({map:stationSignTexture(title,{caption}),toneMapped:false}));
+-  const plaque=new THREE.Group();
+-  plaque.name=title+' plaque'; plaque.position.set(x,y,z); plaque.rotation.set(pitch,yaw,0);
+-  group.add(plaque);
+-  box(width+.021,height+.016,.025,M(0x485240,{roughness:.8}),0,0,0,plaque);
+-  for (const dir of twoSided?[-1,1]:[1]) {
+-    const face=new THREE.Mesh(new THREE.PlaneGeometry(width,height),plaques.get(key));
+-    face.position.z=dir*.013; face.rotation.y=dir<0?Math.PI:0; plaque.add(face);
+-  }
+-  return plaque;
+-}
+--- a/src/storeroom.js
++++ b/src/storeroom.js
+@@ -5,9 +5,6 @@
+ import * as THREE from 'three';
+ import { scene, renderer, M, mat, box, cyl, ctex } from './engine.js';
+ import { COL } from './collision.js';
+-import { mountFurniture, placeFurniture, unmountFurniture } from './furniture.js';
+-import { stationPoint } from './station-space.js';
+-import { mountFixturePlaque } from './station-sign.js';
+ import { G } from './state.js';
+ import { ROOM_LEFT, ROOM_RIGHT, PLACE, SPICE_RACKS, SPICE_JAR, ANNEX, FLAVORS } from './config.js';
+ import { RIGHT_WALL, WEST_WALL, openWestAnnexWall, clipShell, planks } from './world.js';
+@@ -33,37 +30,26 @@
+ // ---------- kryddhyllor ----------
+ const targets = [];
+ export const rackTargets = () => targets;
+-// Hyllans öppna framsida är lokal -z; sikt och räckvidd följer alla fyra vridningar.
+-const front = -.16;
+-function rackAxes(r,x,z) {
+-  switch(r.facing) {
+-    case 1:return [-z,x];
+-    case 2:return [-x,-z];
+-    case 3:return [z,-x];
+-    default:return [x,z];
+-  }
+-}
++const spiceRackFront = r => r.sz + .84;
+ export function spiceRackReach(r,p) {
+-  if(!r?.spiceRack || r.carried)return false;
+-  const [x,z]=rackAxes(r,p.x-r.x,p.z-r.z);
+-  return z<=.04 && Math.hypot(Math.max(0,Math.abs(x)-r.w/2),z-front)<=2.45;
+-}
+-// Hela öppningen går att sikta på, inte bara den lilla burken.
++  return r?.spiceRack && p.z <= r.sz + 1.04 &&
++    Math.hypot(Math.max(0,Math.abs(p.x-r.x)-r.w/2),p.z-spiceRackFront(r)) <= 2.45;
++}
++// The player can aim at the whole front of the shelf, not just a small jar.
+ export function spiceRackAim(r,p,fx,fz,eye=null,fy=0) {
+-  if(!spiceRackReach(r,p))return null;
+-  const [dx,dz]=rackAxes(r,fx,fz);
+-  if(dz<.12)return null;
+-  const [ox,oz]=rackAxes(r,(eye?.x ?? p.x)-r.x,(eye?.z ?? p.z)-r.z);
+-  const along=(front-oz)/dz;
+-  if(along<=0)return null;
+-  const off=Math.abs(ox+dx*along), y=eye && eye.y+fy*along;
++  if (!spiceRackReach(r,p) || fz < .12) return null;
++  const along = (spiceRackFront(r)-(eye?.z ?? p.z))/fz;
++  if (along <= 0) return null;
++  const x = (eye?.x ?? p.x) + fx*along, y = eye && eye.y+fy*along;
++  const off = Math.abs(x-r.x);
+   return off<=r.w/2+.24 && (!eye || (y>=.18 && y<=2.16)) ? {along,off} : null;
+ }
+-let spots = [], sig = '', rebuildPending = false;
+-// Värden synkar smaken per plats. Flytt ändrar inte burkens platsnummer eller lagersaldot.
++let rGroup = null, jars = null, lids = null, spots = [], sig = '';
++// Otto 2026-12-15: burkarna plockas som potatisar, man tittar på en burk och den markeras.
++// slotF = smaken som står på varje plats (-1 = tom). Platserna ligger kvar, så att bara burken man tar försvinner.
+ let slotF = [], takeHint = -1;
+ const shown = [];
+-export const jarSpots = () => shown;
++export const jarSpots = () => shown; // { i, f, g: { position } } för burkarna som syns
+ export const markJarTaken = (i) => { takeHint = i; };
+ 
+ // Hyllornas lägen: först lokalens platser längs framväggen, sedan förrådsrummets längs dess framvägg.
+@@ -80,69 +66,55 @@
+ 
+ // Hyllplan (y-lägen) och antal burkar per plan för en hylla.
+ const SHELF_Y = { small: [0.9, 1.35], rack: [0.3, 0.75, 1.2, 1.65] };
+-function updateJarTargets(r) {
+-  for(const j of r.shown || [])j.g.position.set(...stationPoint(r,...spots[j.i].local));
+-}
+-
+-function buildRack(id, home, k) {
+-  const r = SPICE_RACKS[id], w = r.w, ys = SHELF_Y[id] || SHELF_Y.rack, top = ys.at(-1) + .35;
+-  const g = new THREE.Group(), mats=[];
+-  const own = (color,p) => {const m=M(color,p);mats.push(m);return m;};
+-  const frame = id === 'small' ? mat.wood : own(0x8a3a2a,{roughness:.7,metalness:.2});
+-  for (const x of [-w / 2 + .03, w / 2 - .03]) box(.05,top,.3,frame,x,top/2,0,g);
+-  box(w,top,.02,own(0x6b4a2a,{roughness:1}),0,top/2,.14,g);
+-  for (const y of ys) box(w,.03,.3,mat.wood,0,y-.015,0,g);
+-  mountFixturePlaque(g,'Spices',{y:top+.14,z:-.165,yaw:Math.PI,width:Math.min(w,.90)});
+-  const per=Math.ceil(r.jars/ys.length), step=(w-.14)/per;
+-  const local=Array.from({length:r.jars},(_,i)=>[-w/2+.07+step*(i%per+.5),ys[Math.floor(i/per)],-.02]);
+-
+-  const jars = new THREE.InstancedMesh(new THREE.CylinderGeometry(.055,.055,.15,12),own(0xffffff,{roughness:.35,metalness:.05}),r.jars);
+-  const lids = new THREE.InstancedMesh(new THREE.CylinderGeometry(.058,.058,.035,12),own(0x2a2a2a,{roughness:.6,metalness:.4}),r.jars);
+-  jars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(r.jars*3),3);
++function buildRack(id, p, g, rack) {
++  const r = SPICE_RACKS[id], w = r.w, ys = SHELF_Y[id] || SHELF_Y.rack, top = ys[ys.length - 1] + 0.35;
++  const frame = id === 'small' ? mat.wood : M(0x8a3a2a, { roughness: 0.7, metalness: 0.2 });
++  for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) box(0.05, top, 0.3, frame, p.x + x, top / 2, p.z);
++  box(w, top, 0.02, M(0x6b4a2a, { roughness: 1 }), p.x, top / 2, p.z + 0.14); // bakstycke mot väggen
++  for (const y of ys) box(w, 0.03, 0.3, mat.wood, p.x, y - 0.015, p.z);
++  const per = Math.ceil(r.jars / ys.length), step = (w - 0.14) / per;
++  for (let k = 0; k < r.jars; k++) {
++    const y = ys[Math.floor(k / per)], i = k % per;
++    spots.push([p.x - w / 2 + 0.07 + step * (i + 0.5), y, p.z - 0.02, rack]);
++  }
++  // skylt ovanpå
++  const t = ctex(256, 64, (c, W, H) => { c.fillStyle = '#2a1c10'; c.fillRect(0, 0, W, H); c.fillStyle = '#f6c418'; c.font = '700 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SPICES', W / 2, H / 2 + 2); });
++  const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(w, 0.9), 0.22), new THREE.MeshBasicMaterial({ map: t }));
++  sign.position.set(p.x, top + 0.14, p.z + 0.12); sign.rotation.y = Math.PI; g.add(sign);
++}
++
++// Bygg om hyllorna när man köper en ny (eller förrådsrummet blir klart).
++export function buildSpiceRacks() {
++  if (rGroup) scene.remove(rGroup);
++  rGroup = new THREE.Group(); scene.add(rGroup);
++  for (const c of rCols) { const i = COL.indexOf(c); if (i >= 0) COL.splice(i, 1); }
++  rCols.length = 0; spots = []; sig = ''; targets.length = 0; slotF = []; shown.length = 0;
++  const pos = rackPositions();
++  const start = new Set(scene.children);
++  G.spiceRacks.forEach((id, k) => {
++    const p = pos[k], w = SPICE_RACKS[id].w;
++    buildRack(id, p, rGroup,k);
++    targets.push({ spiceRack: true, k, id, x: p.x, w, sx: p.x, sz: p.z - 1.0 });
++    const c = [p.x - w / 2, p.x + w / 2, p.z - 0.17, p.z + 0.2]; COL.push(c); rCols.push(c);
++  });
++  for (const o of scene.children.filter((o) => !start.has(o) && o !== rGroup)) rGroup.attach(o); // box() lägger delarna direkt i scenen
++  // burkarna: en InstancedMesh för burkarna (färg per burk) och en för locken
++  const n = Math.max(1, spots.length);
++  jars = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.055, 0.055, 0.15, 12), M(0xffffff, { roughness: 0.35, metalness: 0.05 }), n);
++  lids = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.058, 0.058, 0.035, 12), M(0x2a2a2a, { roughness: 0.6, metalness: 0.4 }), n);
++  jars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); // färg per burk (skapas i full storlek)
+   jars.castShadow = true; jars.count = lids.count = 0;
+-  // Burkar och lock har sin plats i den flyttade möbeln, precis som skylt och hyllplan.
+-  // Three r128 beräknar inte boxen över alla instanser; gruppen är liten och ritas alltid.
+-  jars.frustumCulled=lids.frustumCulled=false;
+-  g.add(jars,lids);
+-  return mountFurniture(null,{fixtureId:`spice-rack-${k}`,name:`${r.n} ${k+1}`,parent:scene,spiceRack:true,k,id,
+-    group:g,home,reach:-1,w,width:w,depth:.40,height:top+.27,local,jars,lids,mats,shown:[],
+-    onTransform:updateJarTargets});
+-}
+-
+-function removeRack(r) {
+-  if(!unmountFurniture(r))return;
+-  r.group.traverse(o=>o.geometry?.dispose());
+-  for(const m of r.mats)m.dispose();
+-}
+-
+-// Köp och leveranser behåller ID:n och burkplatser för hyllor som redan står där.
+-export function buildSpiceRacks() {
+-  if(targets.some(r=>r.carried)){rebuildPending=true;return;}
+-  rebuildPending=false;
+-  const oldSlots=new Map(spots.map((s,i)=>[`${s.rack.k}:${s.index}`,slotF[i]]));
+-  const pos=rackPositions(), old=targets.splice(0);
+-  G.spiceRacks.forEach((id,k)=>{
+-    const home={...pos[k],facing:0}, r=old[k];
+-    if(r?.id===id){
+-      r.home=home;placeFurniture(r);targets.push(r);
+-    }else{
+-      if(r)removeRack(r);
+-      targets.push(buildRack(id,home,k));
+-    }
+-  });
+-  for (const r of old.slice(targets.length))removeRack(r);
+-  spots=targets.flatMap(rack=>rack.local.map((local,index)=>({rack,local,index})));
+-  slotF=spots.map(s=>oldSlots.get(`${s.rack.k}:${s.index}`) ?? -1);
+-  takeHint=-1; sig='';
++  rGroup.add(jars); rGroup.add(lids);
++  slotF = spots.map(() => -1);
+   updateSpiceRacks();
+ }
++const rCols = [];
+ 
+ // En burk per påbörjad SPICE_JAR portioner. Burkar som redan står kvar flyttas inte: en tagen burk lämnar en lucka,
+ // och nya burkar ställs på första lediga plats.
+ const m4 = new THREE.Matrix4(), col = new THREE.Color();
+ export function updateSpiceRacks() {
+-  if(rebuildPending && !targets.some(r=>r.carried)){buildSpiceRacks();return;}
+-  if(!targets.length)return;
++  if (!jars) return;
+   const fl = FLAVORS.map((f, i) => i).filter((i) => !FLAVORS[i].none), counts = fl.map((f) => Math.ceil(((G.stock.spice && G.stock.spice[f]) || 0) / SPICE_JAR));
+   const ns = counts.join(',');
+   if (ns === sig) return; sig = ns;
+@@ -159,23 +131,19 @@
+   drawJarSlots();
+ }
+ function drawJarSlots() {
+-  shown.length=0;
+-  for(const r of targets){r.shown.length=0;r.jars.count=r.lids.count=0;}
+-  slotF.forEach((f,i)=>{
+-    if(f<0)return;
+-    const {rack:r,local:[x,y,z]}=spots[i], n=r.jars.count++;
+-    r.lids.count++;
++  let n = 0; shown.length = 0;
++  slotF.forEach((f, i) => {
++    if (f < 0) return;
++    const s = spots[i];
+     col.set(FLAVORS[f].c);
+-    m4.makeTranslation(x,y+.075,z);r.jars.setMatrixAt(n,m4);r.jars.setColorAt(n,col);
+-    m4.makeTranslation(x,y+.165,z);r.lids.setMatrixAt(n,m4);
+-    const j={jar:true,i,f,rack:r.k,g:{position:new THREE.Vector3()}};
+-    shown.push(j);r.shown.push(j);
+-  });
+-  for(const r of targets){
+-    updateJarTargets(r);
+-    r.jars.instanceMatrix.needsUpdate=r.lids.instanceMatrix.needsUpdate=true;
+-    if(r.jars.instanceColor)r.jars.instanceColor.needsUpdate=true;
+-  }
++    m4.makeTranslation(s[0], s[1] + 0.075, s[2]); jars.setMatrixAt(n, m4); jars.setColorAt(n, col);
++    m4.makeTranslation(s[0], s[1] + 0.165, s[2]); lids.setMatrixAt(n, m4);
++    shown.push({ jar: true, i, f, rack:s[3], g: { position: new THREE.Vector3(s[0], s[1], s[2]) } });
++    n++;
++  });
++  jars.count = lids.count = n;
++  jars.instanceMatrix.needsUpdate = lids.instanceMatrix.needsUpdate = true;
++  if (jars.instanceColor) jars.instanceColor.needsUpdate = true;
+ }
+ 
+ // Aggregate stock is authoritative for servings; the host also chooses the actual visible jar slots.
+@@ -184,7 +152,7 @@
+   return [...slotF];
+ }
+ export function applySpiceRackLayout(layout) {
+-  if (!targets.length || !Array.isArray(layout) || layout.length !== slotF.length ||
++  if (!jars || !Array.isArray(layout) || layout.length !== slotF.length ||
+       layout.some(f => f !== -1 && (!Number.isInteger(f) || !FLAVORS[f] || FLAVORS[f].none))) return;
+   sig = FLAVORS.flatMap((f,i)=>f.none?[]:[Math.ceil((G.stock.spice?.[i] || 0)/SPICE_JAR)]).join(',');
+   takeHint = -1;
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -81,7 +81,7 @@
+ 
+ export function openPanel(t) {
+   session.panel = t; sig = ''; confirmReset = false;
+-  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
++  $('panel').classList.toggle('pc', t === 'office' || t === 'coopSkills' || !!t?.prototypeBench);
+   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
+   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
+   $('panel').classList.toggle('menu', t === 'menu');
+@@ -101,22 +101,19 @@
+ // Kontorsdatorn: all management sker här, flik för flik.
+ // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
+ const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
+-const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
++const guestOfficeTabs=new Set(['order','inv','prod','rnd','research','farm','news','fin','calendar']);
++const guestOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
+   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
+-  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack']);
++  'startdeed','paydeed','plan','recipe','cmode']);
+ const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
+   'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+-function lockUnavailableCoopOfficeControls(el){
+-  if(!session.coopRole)return;
++function lockUnavailableGuestOfficeButtons(el){
++  if(session.coopRole!=='guest')return;
+   for(const button of el.querySelectorAll('button[data-a]')){
+-    if(coopOfficeButtons.has(button.dataset.a)||button.disabled)continue;
++    if(guestOfficeButtons.has(button.dataset.a)||button.disabled)continue;
+     button.disabled=true;
+     button.title='Not available in multiplayer factories.';
+-  }
+-  for(const field of el.querySelectorAll('select[data-grid-filter], #ruleBelow')){
+-    field.disabled=true;
+-    field.title='Not available in multiplayer factories.';
+   }
+ }
+ let pcTab = 'order', calendarOffset = 0;
+@@ -913,8 +910,8 @@
+   const { n, cash, recipes } = G.shopSales;
+   const waiting = lines.reduce((acc, l) => acc + (l ? customersWaiting(l) : 0), 0);
+   const stock = Object.create(null);
+-  for (const line of lines.filter(Boolean)) for (const bag of line.crate || []) {
+-    if (G.lines[line.i].crateMode !== 'pack') stock[bag.rid] = (stock[bag.rid] || 0) + 1;
++  for (const line of G.lines) for (const bag of line.shelf || []) {
++    if (line.crateMode !== 'pack') stock[bag.rid] = (stock[bag.rid] || 0) + 1;
+   }
+   const total = Object.values(stock).reduce((a,b) => a+b, 0);
+   const packArt = (rid) => {
+@@ -985,9 +982,11 @@
+ let lastScroll = -1e9;
+ const SCROLL_QUIET = 350;
+ function renderOffice() {
++  const tabs=session.coopRole==='guest'?TABS.filter(([id])=>guestOfficeTabs.has(id)):TABS;
++  if(!tabs.some(([id])=>id===pcTab))pcTab='order';
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1001,9 +1000,9 @@
+   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
+   const key = pcTab + (sub[pcTab] || '') + (pcTab === 'order' && sub.order === 'keep' ? sub.workshop : '');
+   $('panel').classList.toggle('pcResearch', pcTab === 'research');
+-  const title = TABS.find(([id]) => id === pcTab)[1];
+-  const top = `<header class="pcHead"><div class="pcIdentity"><small>${session.coopRole?'Shared factory computer':'The Potato Game · Potatozon.com'}</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
+-    `<nav class="tabs top" aria-label="Office tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</nav>`;
++  const title = tabs.find(([id]) => id === pcTab)[1];
++  const top = `<header class="pcHead"><div class="pcIdentity"><small>The Potato Game · Potatozon.com</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
++    `<div class="tabs top">${tabs.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
+   let el = $('pBody').querySelector('.pcBody');
+   if (!el) {
+@@ -1023,7 +1022,7 @@
+     && ['rsstep', 'rsgroup', 'rsnode', 'rsclose', 'research'].includes(a);
+   if (el.dataset.k !== key) { el.dataset.k = key; el.innerHTML = body; el._h = body; el.scrollTop = 0; }
+   else set(el, body);
+-  lockUnavailableCoopOfficeControls(el);
++  lockUnavailableGuestOfficeButtons(el);
+   if(session.coopRole)session.coopOfficeVersion=officeVersion(G);
+   if (workshopFocus && !focused.isConnected) el.querySelector('.pcEquipment [aria-pressed="true"]')?.focus({ preventScroll: true });
+   if (keepVarFocus && !focused.isConnected) el.querySelector(`[data-a="var"][data-t="${t}"]`)?.focus({ preventScroll: true });
+@@ -1107,6 +1106,13 @@
+ }
+ function renderPanel() {
+   if (!session.panel) return;
++  if (session.panel === 'coopSkills') {
++    const next = JSON.stringify(['coopSkills', skillsSig(), me().xp, me().nodes]);
++    if (sig !== next) {
++      sig = next; $('pBody').innerHTML = '<div class="pcTop"><h2>Your Skills</h2></div><div class="pcBody">'+skillsHTML()+'</div>';
++    }
++    return;
++  }
+   if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+ }
+ 
+@@ -1118,14 +1124,14 @@
+   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
+   $('pBody').addEventListener('change', (e)=>{
+     const id=e.target.dataset.gridFilter;
+-    if(id&&!session.coopRole){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
++    if(id){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
+   });
+   $('pBody').addEventListener('click', (e) => {
+     const b = e.target.closest('button');
+     const s = session.panel;
+     if (!b || !s) return;
+     const a = b.dataset.a, v = +b.dataset.v;
+-    if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
++    if(session.coopRole==='guest'&&s==='office'&&(!guestOfficeButtons.has(a)||b.disabled))return;
+     if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
+         !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
+       toast('The factory account or deliveries changed. Review the current office screen and try again.');
+@@ -1270,7 +1276,7 @@
+   const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E';
+   if (!G.sold && lines[0]) return ['Sell your first bag of chips', firstBagHint(lines[0],q,e)];
+   if (step === 'potatoes') return ['Order more potatoes',
+-    `Open the office computer with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
++    `Open the office computer ${PLACE.shopDivider ? 'beside the shop divider' : 'by the entrance'} with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
+   if (step === 'basket') {
+     const cost=price(CARRY[1].price), left=Math.max(0,cost-G.money);
+     return ['Order a basket', (left ? `Earn ${money(left)} more by selling chips. Then order the basket` : `Order the basket for ${money(cost)}`)
+--- a/src/world.js
++++ b/src/world.js
+@@ -1,10 +1,8 @@
+-import { mountFixturePlaque, stationSignTexture } from './station-sign.js';
+ import { floorLevel } from './config.js';
+ import { flooringTexture } from './flooring.js';
+ import { mountPrototypeBench } from './prototype-bench.js';
+ import { anchoredPosition, customPosition } from './station-layout.js';
+-import { mountFurniture, placeFurniture, setFurnitureAttachment } from './furniture.js';
+-import { officeFurniture, registerOfficeFurniture } from './office-space.js';
++import { mountFurniture, placeFurniture } from './furniture.js';
+ export { furnitureTargets, defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, furnitureCustomPosition, furnitureMoveBlock, furnitureYaw, setFurnitureCarried } from './furniture.js';
+ // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
+ import * as THREE from 'three';
+@@ -470,9 +468,9 @@
+   shellObjs.push(...shell); applyClip(shell);
+   if (P.style === 'wood') {
+     const propStart = new Set(scene.children);
+-    const sideTable=buildShedProps(right, hd, left);
+-    const props = scene.children.filter((o) => !propStart.has(o) && !o.isLight && !o.userData.fixture);
+-    useShedModels(shell, props, right, hd, P.folded, left,sideTable);
++    buildShedProps(right, hd, left);
++    const props = scene.children.filter((o) => !propStart.has(o) && !o.isLight);
++    useShedModels(shell, props, right, hd, P.folded, left);
+   }
+ 
+   // På väggen intill fältdörren, utanför skalet som Blender-modellen kan ersätta.
+@@ -494,23 +492,29 @@
+   if (shopSign) box(4.86, 0.81, 0.065, M(0x485240, { roughness: 0.8 }), 0, titleY, titleZ);
+   sm.position.set(0, titleY, titleZ + (shopSign ? 0.034 : 0)); scene.add(sm);
+ 
+-  // Kontoret är en möbel med eget sparat ankare, inklusive skylt, stol och utrustning.
+-  const desk = new THREE.Group(), fallback = new THREE.Group(); desk.add(fallback);
+-  box(1.8, .08, .8, mat.wood, 0, .85, 0, fallback);
+-  for (const x of [-.8,.8]) for (const z of [-.32,.32]) box(.07,.83,.07,mat.wood,x,.42,z,fallback);
+-  const pc=box(.7,.45,.06,M(0x111111,{emissive:0x29c4b0,emissiveIntensity:.8}),0,1.2,-.15,fallback);
+-  pc.rotation.x=-.1;
+-  box(.5,.03,.2,mat.dark,0,.9,.2,fallback);
+-  for (const x of [-.57,.57]) box(.028,1.2,.028,mat.dark,x,1.46,-.54,desk);
+-  mountFixturePlaque(desk,'OFFICE',{y:2.2,z:-.49,width:1.4});
+-  desk.add(ring(0,1.4,.6));
+-  const f=registerOfficeFurniture(mountFurniture({g:scene,z:0},{fixtureId:'office-desk',name:'Office desk',office:true,
+-    interaction:'office',group:desk,home:{x:OFFICE.x,z:OFFICE.z+1.4,facing:2},reach:1.4,
+-    width:1.9,depth:.9,height:2.4,attachments:[
+-      {id:'chair',x:PLACE.rearBenchZ?-1.23:1.25,z:.55,width:.6,depth:.6,height:1.12,reserve:true},
+-      {id:'clerk',x:PLACE.rearBenchZ?1.6:-1.6,z:PLACE.shopDivider?.225:.2,width:1,depth:PLACE.shopDivider?1.15:1.1,height:1.6,reserve:true},
+-    ]}));
+-  useDeskModel(f,fallback);
++  // kontorshörna: ett enkelt skrivbord som byts mot Blender-modellen desk.glb när den har laddats
++  const deskParts = grab(scene, () => {
++    box(1.8, 0.08, 0.8, mat.wood, OFFICE.x, 0.85, OFFICE.z + 1.4);
++    for (const a of [-0.8, 0.8]) for (const b of [-0.32, 0.32]) box(0.07, 0.83, 0.07, mat.wood, OFFICE.x + a, 0.42, OFFICE.z + 1.4 + b);
++    const pc = box(0.7, 0.45, 0.06, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.8 }), OFFICE.x, 1.2, OFFICE.z + 1.55);
++    pc.rotation.x = -0.1;
++    box(0.5, 0.03, 0.2, mat.dark, OFFICE.x, 0.9, OFFICE.z + 1.2);
++  });
++  useDeskModel(deskParts);
++  const ot = shopSign ? enamelPlaque('OFFICE', 640) : ctex(256, 64, (g, w, h) => {
++    g.fillStyle = '#f6c418'; g.fillRect(0, 0, w, h);
++    g.fillStyle = '#14161a'; g.font = `700 46px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
++    g.fillText('OFFICE', w / 2, h / 2 + 3);
++  });
++  const os = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.35), new THREE.MeshBasicMaterial({ map: ot, side: P.rearBenchZ ? THREE.FrontSide : THREE.DoubleSide }));
++  os.name = 'Office plaque';
++  if (shopSign) {
++    for (const side of [-1, 1]) box(0.028, 1.2, 0.028, mat.dark, OFFICE.x + side * 0.57, 1.46, OFFICE.z + 1.94);
++    box(1.43, 0.38, 0.033, M(0x485240, { roughness: 0.8 }), OFFICE.x, 2.2, OFFICE.z + 1.919);
++  }
++  os.position.set(OFFICE.x, 2.2, OFFICE.z + 1.9); os.rotation.y = Math.PI; scene.add(os);
++  scene.add(ring(OFFICE.x, OFFICE.z, 0.6));
++  addCollider(OFFICE.x - 0.95, OFFICE.x + 0.95, OFFICE.z + 0.95, OFFICE.z + 1.85, 2.4);
+   buildOfficeExtras();
+   buildShopDivider(P, hd);
+ 
+@@ -577,7 +581,18 @@
+     addCollider(stackX - 0.30, stackX + 0.90, z + stackZ - 0.23, z + stackZ + 0.67);
+   }
+   line.cartonMat = cardboard;
+-  mountFixturePlaque(table,'Carton Packing',{x:.26,y:1.15,z:.41,width:.75,caption:'Sales · Orders or Export'});
++  // Skylt vid kartongstapeln (Otto): kartongerna säljs bara via kontorsdatorn.
++  const sign = ctex(256, 112, (c, w, h) => {
++    c.fillStyle = '#f3f1ea'; c.fillRect(0, 0, w, h); c.fillStyle = '#2b6cb0'; c.fillRect(0, 0, w, 30);
++    c.fillStyle = '#fff'; c.font = `700 22px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('READY TO SHIP', w / 2, 16);
++    c.fillStyle = '#222'; c.font = `600 21px ${FONT}`; c.fillText('Sold at the office computer', w / 2, 56);
++    c.fillStyle = '#555'; c.font = `500 19px ${FONT}`; c.fillText('Sales: Orders or Export', w / 2, 86);
++  });
++  const sm = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.28), new THREE.MeshBasicMaterial({ map: sign }));
++  const signX = stack ? stackX + 0.30 : px + 1.4, signZ = stack ? stackZ - 0.18 : pz - 0.38;
++  sm.position.set(signX, 1.75, signZ); g.add(sm);
++  box(0.66, 0.3, 0.02, mat.dark, signX, 1.75, signZ - 0.015, g);
++  box(0.04, 1.75, 0.04, mat.dark, signX, 0.875, signZ - 0.04, g);
+ 
+   lines[i] = line;
+   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
+@@ -612,8 +627,14 @@
+   for (const y of [0.36, 0.92]) box(1.7, 0.04, 0.5, mat.wood, 0, y, 0, shelf);
+   for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, a, 0.725, b, shelf);
+   box(1.7, 0.6, 0.02, mat.wood, 0, 1.15, 0.25, shelf);
+-  mountFixturePlaque(shelf,'Bag Shelf',{y:1.6,z:.20,yaw:Math.PI,width:.85,twoSided:true});
++  const shs = ctex(256, 64, (c, w, h) => {
++    c.fillStyle = '#f6c418'; c.fillRect(0, 0, w, h);
++    c.fillStyle = '#14161a'; c.font = `700 40px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('BAG SHELF', w / 2, h / 2 + 2);
++  });
++  const shm = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.2), new THREE.MeshBasicMaterial({ map: shs }));
++  shm.position.set(0, 1.6, 0.2); shm.rotation.y = Math.PI; shelf.add(shm);
+   if (PLACE.shopDivider) box(0.055, 0.28, 0.035, mat.wood, 0, 1.47, 0.23, shelf);
++  box(0.84, 0.24, 0.02, mat.dark, 0, 1.6, 0.215, shelf);
+   const reach = PLACE.shopDivider ? 1.32 : 0.85;
+   shelf.add(ring(0, -reach, 0.49));
+   const home=aisle=>{const p=aisle?preferred:legacy;return {x:p.x,z:p.z,facing:p.turned?1:0};};
+@@ -632,7 +653,39 @@
+ export function drawSign(s) {
+   const d = s.d, t = s.data.tier;
+   const caption = t ? TIERS[t].n + ' · level ' + (s.data.lvl + 1) : 'Manual';
+-  const tx = stationSignTexture(d.name, {caption,number:s.k+1});
++  const tx = ctex(512, 160, (c, w, h) => {
++    if (PLACE.shopDivider) {
++      // Samma dubbla linje och serif som huvudskylten. Numret är en egen, lättläst märkning.
++      c.fillStyle = '#485240'; c.fillRect(0, 0, w, h);
++      c.fillStyle = '#f5ebce'; c.fillRect(5, 5, w - 10, h - 10);
++      c.strokeStyle = '#4a533d'; c.lineWidth = 3;
++      c.beginPath(); c.roundRect(11, 11, w - 22, h - 22, 12); c.stroke();
++      c.strokeStyle = '#a08251'; c.lineWidth = 1.5;
++      c.beginPath(); c.roundRect(18, 18, w - 36, h - 36, 8); c.stroke();
++      c.fillStyle = '#485240';
++      c.beginPath(); c.arc(76, 80, 46, 0, 2 * Math.PI); c.fill();
++      c.strokeStyle = '#d7bc82'; c.lineWidth = 1.5;
++      c.beginPath(); c.arc(76, 80, 40, 0, 2 * Math.PI); c.stroke();
++      c.textBaseline = 'middle'; c.textAlign = 'center';
++      c.fillStyle = '#f5ebce'; c.font = '700 58px Georgia,serif';
++      c.fillText(s.k + 1, 76, 83);
++      c.textAlign = 'left'; c.fillStyle = '#374330'; c.font = '700 55px Georgia,serif';
++      c.fillText(d.name, 137, 62, 333);
++      c.fillStyle = '#69543a'; c.font = '700 30px Trebuchet MS,sans-serif';
++      c.fillText(caption, 140, 113, 327);
++      return;
++    }
++    c.fillStyle = '#59371f'; c.fillRect(0, 0, w, h);
++    c.fillStyle = '#ffefce'; c.fillRect(5, 5, w - 10, h - 10);
++    c.fillStyle = '#62733d'; c.fillRect(10, 10, 103, h - 20);
++    c.fillStyle = '#fff6dc'; c.font = '900 85px Trebuchet MS,sans-serif';
++    c.textAlign = 'center'; c.textBaseline = 'middle';
++    c.fillText(s.k + 1, 61, 83);
++    c.textAlign = 'left'; c.fillStyle = '#422b1b';
++    c.font = '900 56px Trebuchet MS,sans-serif'; c.fillText(d.name, 133, 57, 356);
++    c.fillStyle = t ? '#51622c' : '#795233'; c.font = 'bold 33px Trebuchet MS,sans-serif';
++    c.fillText(caption, 135, 115, 350);
++  });
+   if (s.sign.material.map) s.sign.material.map.dispose();
+   s.sign.material.map = tx;
+   s.sign.material.needsUpdate = true;
+@@ -839,15 +892,13 @@
+ // Paket som väntar vid kontoret ligger på skrivbordets vänstra del (högst 6 syns).
+ let parcelG = null, parcelN = -1;
+ export function showParcels(n) {
+-  if (!officeFurniture || n === parcelN) return;
++  if (n === parcelN) return;
+   parcelN = n;
+-  if (!parcelG) {
+-    parcelG=new THREE.Group(); parcelG.name='Office parcels'; officeFurniture.group.add(parcelG);
+-  }
++  if (!parcelG) { parcelG = new THREE.Group(); scene.add(parcelG); }
+   while (parcelG.children.length) parcelG.remove(parcelG.children[0]);
+   const card = M(0xc49a63, { roughness: 0.95 }), tape = M(0xe8d9a8, { roughness: 0.4 });
+   for (let k = 0; k < Math.min(n, 6); k++) {
+-    const x = .62 - (k%2)*.3, y = .95 + Math.floor(k/2)*.17, z = .02;
++    const x = OFFICE.x - 0.62 + (k % 2) * 0.3, y = 0.95 + Math.floor(k / 2) * 0.17, z = OFFICE.z + 1.38;
+     const b = box(0.27, 0.16, 0.22, card, x, y, z, parcelG); b.rotation.y = (k % 3) * 0.08;
+     box(0.275, 0.005, 0.05, tape, x, y + 0.081, z, parcelG).rotation.y = b.rotation.y;
+   }
+@@ -878,17 +929,16 @@
+ // Next 9: kontorsuppgraderingar syns i världen. Nivå 1 = en andra skärm, nivå 2 = en anställd inköpare vid ett eget bord.
+ let officeG = null;
+ export function buildOfficeExtras() {
+-  const f=officeFurniture;if(!f)return;
+-  officeG?.parent?.remove(officeG);
+-  officeG=new THREE.Group();officeG.name='Office upgrades';officeG.rotation.y=Math.PI;f.group.add(officeG);
+-  const add = (m) => { officeG.add(m); return m; };
++  if (officeG) scene.remove(officeG);
++  officeG = new THREE.Group(); scene.add(officeG);
++  const add = (m) => { scene.remove(m); officeG.add(m); return m; };
+   if (G.office >= 1) {
+-    const s2 = add(box(0.55, 0.38, 0.05, M(0x111111, { emissive: 0xf6c418, emissiveIntensity: 0.6 }), 0.62, 1.16, 0.1));
++    const s2 = add(box(0.55, 0.38, 0.05, M(0x111111, { emissive: 0xf6c418, emissiveIntensity: 0.6 }), OFFICE.x + 0.62, 1.16, OFFICE.z + 1.5));
+     s2.rotation.set(-0.1, -0.45, 0);
+-    add(box(0.06, 0.25, 0.06, mat.dark, 0.62, 0.98, 0.15));
++    add(box(0.06, 0.25, 0.06, mat.dark, OFFICE.x + 0.62, 0.98, OFFICE.z + 1.55));
+   }
+   if (G.office >= 2) {
+-    const cx=PLACE.rearBenchZ?-1.6:1.6, cz=0;
++    const cx = OFFICE.x + (PLACE.rearBenchZ ? -1.6 : 1.6), cz = OFFICE.z + 1.4;
+     add(box(0.9, 0.06, 0.6, mat.wood, cx, 0.75, cz));
+     for (const a of [-0.38, 0.38]) for (const b of [-0.24, 0.24]) add(box(0.05, 0.72, 0.05, mat.wood, cx + a, 0.37, cz + b));
+     add(box(0.45, 0.3, 0.04, M(0x111111, { emissive: 0x29c4b0, emissiveIntensity: 0.7 }), cx, 1.0, cz + 0.2));
+@@ -916,20 +966,23 @@
+         add(mesh(new THREE.SphereGeometry(0.055, 8, 6), skin, cx + side * 0.225, 0.87, seat + 0.45));
+       }
+     } else add(box(0.42, 0.45, 0.4, mat.dark, cx, 0.45, cz - 0.5));
+-  }
+-  setFurnitureAttachment(f,'clerk',G.office>=2);
++    if (!buildOfficeExtras.col) { addCollider(cx - 0.5, cx + 0.5, cz - (PLACE.shopDivider ? 0.8 : 0.75), cz + 0.35); buildOfficeExtras.col = true; }
++  }
+ }
+ 
+ // Skrivbordet som Blender-modell (Ottos önskemål 2026-12-14): träskrivbord med lådor, beige CRT-dator
+ // med grön Potatozon-skärm, lampa, mugg och papper. Stolen ställs åt sidan så att spelaren kan stå vid bordet.
+-function useDeskModel(f,fallback) {
++function useDeskModel(parts) {
+   loadModel('desk').then((g) => {
+     const root = prepare(g.scene);
+     root.name = 'Office computer';
++    root.position.set(OFFICE.x, 0, OFFICE.z + 1.4);
++    root.rotation.y = Math.PI; // modellens framsida (+Z) ska peka mot spelaren
+     const chair = root.getObjectByName('Chair');
+     if (chair) {
+       chair.position.set(PLACE.rearBenchZ ? -1.23 : 1.25, 0, 0.55); chair.rotation.y = PLACE.rearBenchZ ? 0.9 : -0.9; // till höger om bordet, bort från inköparens bord (kontorsnivå 2)
+-      setFurnitureAttachment(f,'chair');
++      const p = new THREE.Vector3(); root.updateMatrixWorld(true); chair.getWorldPosition(p);
++      addCollider(p.x - 0.3, p.x + 0.3, p.z - 0.3, p.z + 0.3);
+     }
+     const scr = root.getObjectByName('Screen');
+     if (scr) {
+@@ -945,13 +998,14 @@
+       const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.23), new THREE.MeshBasicMaterial({ map: t }));
+       pl.position.z = 0.0045; scr.add(pl);
+     }
+-    f.group.add(root);fallback.visible=false;
++    scene.add(root);
++    for (const o of parts) o.visible = false;
+   }).catch((e) => console.warn('desk.glb kunde inte laddas, behåller det enkla skrivbordet', e));
+ }
+ 
+ // Next 7f: byt skjulets procedurella skal och rekvisita mot Blender-modellerna (shed.glb, shed_props.glb).
+ // Krockrutorna ligger kvar, bara utseendet byts. Om en fil inte laddar syns de procedurella delarna som förut.
+-function useShedModels(shell, props, hw, hd, folded, left = -hw, sideTable) {
++function useShedModels(shell, props, hw, hd, folded, left = -hw) {
+   if (!folded) loadModel('shed').then((g) => {
+     const root = prepare(g.scene);
+     root.traverse((o) => {
+@@ -976,17 +1030,15 @@
+   loadModel('shed_props').then((g) => {
+     const root = g.scene;
+     const place = {
+-      Bucket: [hw - 0.7, hd - 0.7, 0], Broom: [hw - 1.45, hd - 0.2, Math.PI],
++      Bucket: [hw - 0.7, hd - 0.7, 0], Broom: [hw - 1.45, hd - 0.2, Math.PI], Stool: [hw - 0.7, -0.2, 0],
+       JacketHook: [left + 4.6, hd, Math.PI], ShelfCans: [hw, 3.2, -Math.PI / 2], Poster: [hw, 1.6, -Math.PI / 2],
+       CrateStack: [hw - 0.6, -hd + 0.5, 0],
+     };
+     for (const [name, [x, z, ry]] of Object.entries(place)) {
+       const o = root.getObjectByName(name); if (!o) continue;
+       if (PLACE.shopDivider && ['Bucket', 'Broom', 'CrateStack'].includes(name)) { o.visible = false; continue; }
+-      o.position.set(x,0,z); o.rotation.set(0, ry, 0);
+-    }
+-    const stool=root.getObjectByName('Stool');
+-    if(stool){stool.position.set(0,0,0);sideTable.swapModel(prepare(stool));}
++      o.position.set(x, 0, PLACE.shopDivider && name === 'Stool' ? -1.25 : z); o.rotation.set(0, ry, 0);
++    }
+     scene.add(prepare(root));
+     for (const o of props) o.visible = false;
+   }).catch((e) => console.warn('shed_props.glb kunde inte laddas, behåller den procedurella rekvisitan', e));
+@@ -1013,18 +1065,12 @@
+     box(0.3, 0.16, 0.07, M(0xc9a24a, { roughness: 1 }), 0, 0.1, 0, broom);
+     addCollider(cx - 0.3, cx + 0.3, cz - 0.3, cz + 0.3);
+   }
+-  // The actual stool asset (thermos and mug included) swaps into the same movable anchor.
+-  const table=new THREE.Group(), simple=new THREE.Group();
+-  table.add(simple);
+-  const sx=hw-.7, sz=PLACE.folded?-1.25:-.2;
+-  cyl(.228,.228,.045,mat.wood,0,.50,0,simple);
+-  for(const a of [-.135,.135])for(const c of [-.135,.135])box(.04,.5,.04,mat.wood,a,.25,c,simple);
+-  cyl(.05,.05,.24,M(0xb03a2e,{roughness:.4}),0,.64,0,simple);
+-  cyl(.035,.035,.075,M(0xf4eee4,{roughness:.65}),.10,.56,.05,simple);
+-  const sideTable=mountFurniture({z:0,g:scene},{fixtureId:'tea-side-table',name:'Side table',group:table,
+-    home:{x:sx,z:sz,facing:0},reach:.49,width:.52,depth:.52,height:.82});
+-  table.userData.fixture=true;
+-  sideTable.swapModel=o=>{simple.visible=false;table.add(o);};
++  // pall med en termos
++  const sx = hw - 0.7, sz = PLACE.folded ? -1.25 : -0.2;
++  box(0.4, 0.04, 0.4, mat.wood, sx, 0.5, sz);
++  for (const a of [-0.16, 0.16]) for (const c of [-0.16, 0.16]) box(0.04, 0.5, 0.04, mat.wood, sx + a, 0.25, sz + c);
++  cyl(0.05, 0.05, 0.24, M(0xb03a2e, { roughness: 0.4 }), sx, 0.64, sz);
++  addCollider(sx - 0.25, sx + 0.25, sz - 0.25, sz + 0.25);
+   // jacka på en krok vid dörren
+   const jx = left + 4.6, jz = hd - 0.08;
+   box(0.06, 0.06, 0.12, mat.dark, jx, 2.0, jz - 0.04);
+@@ -1044,10 +1090,9 @@
+   // vägghylla med burkar ovanför hinken
+   box(1.2, 0.04, 0.3, mat.wood, hw - 0.17, 1.7, 3.2).rotation.y = Math.PI / 2;
+   [0xc0392b, 0x2f5f9e, 0xd9b55a, 0x3f8a3a].forEach((c, i) => cyl(0.07, 0.07, 0.16 + (i % 2) * 0.06, M(c, { roughness: 0.6 }), hw - 0.18, 1.8 + (i % 2) * 0.03, 2.75 + i * 0.3));
+-  if (PLACE.shopDivider) return sideTable; // kartongpallen använder det här hörnet
++  if (PLACE.shopDivider) return; // kartongpallen använder det här hörnet
+   // tomma lådor staplade bredvid försäljningen
+   const crateM = M(0xa8814f, { roughness: 1 });
+   for (let i = 0; i < 3; i++) box(0.6, 0.4, 0.45, crateM, hw - 0.6, 0.2 + i * 0.41, -hd + 0.5).rotation.y = i * 0.15;
+   addCollider(hw - 0.95, hw, -hd, -hd + 0.85);
+-  return sideTable;
+-}
++}

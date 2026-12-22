@@ -71,6 +71,7 @@ export function researchNodeExposed(r, state = research()) {
   return !parent || state.done.includes(parent) || savedResearch(r, state);
 }
 export function researchKnownAt(r, state, atLevel) {
+  if(r.needsWorkshop)return savedResearch(r,state)||['workshop','hall'].includes(G.premises);
   if (r.farmSite) return savedResearch(r, state) || (!!PLACE.shopDivider && researchNodeExposed(r, state)
     && (r.farmSite === 'land' ? !!G.field?.land : !!G.field));
   if (r.requiresBasket) return savedResearch(r, state) || (G.premises === 'starter' && G.equip.carry > 0);

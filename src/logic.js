@@ -1,3 +1,5 @@
+import { FACTORY_GRID } from './config.js';
+import { byBelt, routeProblem, mountGridBelt, unmountGridBelt, beltCostBase, beltRoom, advanceGridBelts, addGridItem, endItem, meter, length as beltLength } from './grid-belts.js';
 import { trayLayout, traySpot, stationPoint, stationArea, stationYaw } from './station-space.js';
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
@@ -8,7 +10,7 @@ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST,
 import { SHED_DEED, loanMoney } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH } from './skills.js';
-import { lines, buildLine, drawSign, setBelt, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
+import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign } from './world.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL } from './collision.js';
 import { buildFarm, plots } from './farm.js';
@@ -275,7 +277,7 @@ function repairStep(s, dt) {
 }
 
 const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < ITEM_GAP + 0.05);
-export const hasBelt = (line) => !!G.lines[line.i].belt;
+export const hasBelt = () => false; // äldre linjekod får inte aktivera ett uttjänt band
 export const handCap = () => CARRY[G.equip.carry].cap; // det som syns i händerna (korg eller låda)
 export const carryCap = () => handCap() + BACKPACKS[G.equip.pack || 0].cap; // plus ryggsäcken
 
@@ -588,6 +590,7 @@ beforeSave.push(() => {
   if (session.started) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
   p.carry = session.carry.map(itemRec);
   G.floor = loose.map((it) => ({ ...itemRec(it), x: +it.g.position.x.toFixed(3), z: +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
+  for(const b of byBelt.values())b.rec.items=b.queue.map(o=>({...itemRec(o.item),d:+o.d.toFixed(4)}));
   G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
 });
 // Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
@@ -687,6 +690,12 @@ export function restoreWorld() {
     else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
   });
   for (const rec of G.benches || []) restoreLine(here ? rec : { ...rec, st: [], belt: [] });
+  for (const rec of gridBelts()){
+    if(!Array.isArray(rec.path)||rec.path.length<FACTORY_GRID.minCells)continue;
+    const b=mountGridBelt(rec);
+    for(const o of rec.items||[])addGridItem(b,Math.max(0,Math.min(beltLength(b),o.d)),itemFrom(o));
+    b.end.visible=!!endItem(b);
+  }
 }
 const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
 // mode: 'station' sköter bara stationerna, 'look' plockar upp eller lägger ned exakt där man tittar (används inte av knapparna sedan 2026-12-16).
@@ -1336,13 +1345,6 @@ function applyOrders(due) {
     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
-    if (o.kind === 'belt' && lines[o.line]) {
-      const line = lines[o.line];
-      for (const s of line.st) { settlePeelerRolls(s); settleSeasonSlides(s); settleFryingVisuals(s); }
-      if (aimedSeasoning(line.st[4])) fitLegacySpiceTubs(line.st[4]);
-      G.lines[o.line].belt = true; setBelt(line);
-      toast(`Conveyor belt installed on line ${o.line + 1}`);
-    }
     if (o.kind === 'supply') {
       if (o.item === 'spice') { G.stock.spice[o.f] = spiceOf(o.f) + o.n; toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
       else if (o.item === 'oil') { G.stock.oil++; toast('Delivery: a can of frying oil'); }
@@ -2145,6 +2147,9 @@ const STARTER_LOCKED_PURCHASES = new Set([
   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
   'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
 ]);
+export const gridBelts=()=>G.gridBelts||[];
+export const gridBeltBlock=()=>!['workshop','hall'].includes(G.premises)?'Requires a Workshop.':!hasResearch('conveyor_belts')?'Research Conveyor Belts under Research → Premises.':'';
+export const tickGridBelts=dt=>advanceGridBelts(dt,()=>undefined);
 export function act(type, a = {}) {
   const s = a.s;
   if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
@@ -2283,7 +2288,8 @@ export function act(type, a = {}) {
       if (unlocked.length) G.nextOffer = Math.min(G.nextOffer, G.time);
       save(); break;
     }
-    case 'move': { // flytta till nästa lokal. Maskinerna följer med; varor i produktion blir potatis igen.
+    case 'move': {
+      if(gridBelts().length)return toast('Dismantle free conveyors before moving premises.'); // flytta till nästa lokal. Maskinerna följer med; varor i produktion blir potatis igen.
       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
       if (!nx || G.money < cost || session.moving) return;
       const block = extensionBlock();
@@ -2330,13 +2336,39 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'pack', lv, eta: G.time + DELIVERY.equipment });
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
     }
-    case 'buyBelt': { // transportband för en linje, levereras och monteras som en maskin
-      if (PLACE.folded) return toast('Requires a Workshop.');
-      const li = a.line, cost = price(BELT_COST);
-      if (G.lines[li].belt || G.orders.some((o) => o.kind === 'belt' && o.line === li) || G.money < cost) return;
-      spend('equipment', cost);
-      G.orders.push({ kind: 'belt', line: li, eta: G.time + DELIVERY.machine });
-      toast(`Ordered: conveyor belt for line ${li + 1}`); save(); break;
+    case 'buildGridBelt': {
+      const path=a.path, lock=gridBeltBlock(), bad=lock||routeProblem(path);
+      if(bad||path.length<FACTORY_GRID.minCells||gridBelts().length>=FACTORY_GRID.maxBelts){
+        toast(bad||(path.length<FACTORY_GRID.minCells?'Draw a belt at least one metre long.':'No more belts can be placed.'));return false;
+      }
+      if(path.some(([x,z])=>Math.hypot(P.x-meter(x),P.z-meter(z))<.64)){toast('Step off the route before building.');return false;}
+      const cost=beltCostBase(path);
+      if(G.money<cost){toast(`You need ${money(cost)}.`);return false;}
+      const rec={id:Math.max(0,...gridBelts().map(b=>b.id))+1,path:path.map(p=>[...p]),items:[]};
+      spend('equipment',cost);(G.gridBelts ||= []).push(rec);mountGridBelt(rec);save();toast('Conveyor installed. Load the green end with Q.');return true;
+    }
+    case 'removeGridBelt': {
+      const b=byBelt.get(a.id);
+      if(!b||b.queue.length)return toast('Empty the conveyor before removing it.');
+      unmountGridBelt(b);G.gridBelts=gridBelts().filter(x=>x.id!==a.id);save();return true;
+    }
+    case 'useGridBelt': {
+      const b=byBelt.get(a.id), port=b?.ports.find(p=>p.side===a.side);
+      if(!port||Math.hypot(P.x-port.x,P.z-port.z)>2.05)return false;
+      if(a.side==='in'){
+        if(!session.carry.length)return;
+        if(!beltRoom(b,0))return toast('The infeed is occupied.');
+        const it=session.carry.shift();resetChips(it);it.inside=false;addGridItem(b,0,it);save();return true;
+      }
+      const o=endItem(b);
+      if(!o)return;
+      if(invFull())return fullMsg();
+      b.queue.shift();toHand(o.item);b.end.visible=false;save();return true;
+    }
+    case 'recoverLegacyBeltItem': {
+      if(session.panel!=='office'||!G.retiredBeltCargo?.length)return;
+      if(invFull())return fullMsg();
+      toHand(itemFrom(G.retiredBeltCargo.shift()));save();toast('Item recovered from a retired conveyor.');return true;
     }
     case 'buyPart': { // reservdelar beställs styckvis och levereras efter DELIVERY.parts sekunder
       const p = PARTS[a.part], n = a.n || 1;
@@ -2404,6 +2436,7 @@ export function act(type, a = {}) {
     case 'startResearch': { // Next 29: ett Research-projekt i taget, kostar pengar och tar tid
       const r = researchById(a.id), R0 = research(), c = r ? price(r.price) : 0;
       if (!r || R0.done.includes(r.id) || R0.active || !researchVisible(r)) return;
+      if(r.id==='conveyor_belts'&&!['workshop','hall'].includes(G.premises))return toast('Requires a Workshop.');
       if (G.money < c) { toast(`You need ${money(c)}`); return; }
       if (c) spend('research', c);
       if (!G.research) G.research = R0;
@@ -2442,6 +2475,7 @@ export function act(type, a = {}) {
       toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
     }
     case 'line': {
+      if(gridBelts().length)return toast('Dismantle free conveyors before adding a fixed station row.');
       const i = G.lines.length;
       if (i >= LINE_Z.length || G.money < price(LINE_COST[i])) return;
       spend('building', price(LINE_COST[i])); G.lines.push(newLine()); buildLine(i);

@@ -478,3 +478,6 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 }
 #toast { top:15vh; max-width:42vw }
 @media(max-width:760px) { #toast { top:42vh; max-width:94vw } }
+
+#gridBuild{left:50%;bottom:82px;transform:translateX(-50%);white-space:pre-line;text-align:center;max-width:calc(100vw - 24px)}
+#gridBuild[hidden]{display:none}

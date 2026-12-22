@@ -30,6 +30,20 @@ export function annexUnitSpot(x, w) {
 // ---------- kryddhyllor ----------
 const targets = [];
 export const rackTargets = () => targets;
+const spiceRackFront = r => r.sz + .84;
+export function spiceRackReach(r,p) {
+  return r?.spiceRack && p.z <= r.sz + 1.04 &&
+    Math.hypot(Math.max(0,Math.abs(p.x-r.x)-r.w/2),p.z-spiceRackFront(r)) <= 2.45;
+}
+// The player can aim at the whole front of the shelf, not just a small jar.
+export function spiceRackAim(r,p,fx,fz,eye=null,fy=0) {
+  if (!spiceRackReach(r,p) || fz < .12) return null;
+  const along = (spiceRackFront(r)-(eye?.z ?? p.z))/fz;
+  if (along <= 0) return null;
+  const x = (eye?.x ?? p.x) + fx*along, y = eye && eye.y+fy*along;
+  const off = Math.abs(x-r.x);
+  return off<=r.w/2+.24 && (!eye || (y>=.18 && y<=2.16)) ? {along,off} : null;
+}
 let rGroup = null, jars = null, lids = null, spots = [], sig = '';
 // Otto 2026-12-15: burkarna plockas som potatisar, man tittar på en burk och den markeras.
 // slotF = smaken som står på varje plats (-1 = tom). Platserna ligger kvar, så att bara burken man tar försvinner.
@@ -52,7 +66,7 @@ export function rackPositions(list = G.spiceRacks) {
 
 // Hyllplan (y-lägen) och antal burkar per plan för en hylla.
 const SHELF_Y = { small: [0.9, 1.35], rack: [0.3, 0.75, 1.2, 1.65] };
-function buildRack(id, p, g) {
+function buildRack(id, p, g, rack) {
   const r = SPICE_RACKS[id], w = r.w, ys = SHELF_Y[id] || SHELF_Y.rack, top = ys[ys.length - 1] + 0.35;
   const frame = id === 'small' ? mat.wood : M(0x8a3a2a, { roughness: 0.7, metalness: 0.2 });
   for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) box(0.05, top, 0.3, frame, p.x + x, top / 2, p.z);
@@ -61,7 +75,7 @@ function buildRack(id, p, g) {
   const per = Math.ceil(r.jars / ys.length), step = (w - 0.14) / per;
   for (let k = 0; k < r.jars; k++) {
     const y = ys[Math.floor(k / per)], i = k % per;
-    spots.push([p.x - w / 2 + 0.07 + step * (i + 0.5), y, p.z - 0.02]);
+    spots.push([p.x - w / 2 + 0.07 + step * (i + 0.5), y, p.z - 0.02, rack]);
   }
   // skylt ovanpå
   const t = ctex(256, 64, (c, W, H) => { c.fillStyle = '#2a1c10'; c.fillRect(0, 0, W, H); c.fillStyle = '#f6c418'; c.font = '700 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SPICES', W / 2, H / 2 + 2); });
@@ -79,7 +93,7 @@ export function buildSpiceRacks() {
   const start = new Set(scene.children);
   G.spiceRacks.forEach((id, k) => {
     const p = pos[k], w = SPICE_RACKS[id].w;
-    buildRack(id, p, rGroup);
+    buildRack(id, p, rGroup,k);
     targets.push({ spiceRack: true, k, id, x: p.x, w, sx: p.x, sz: p.z - 1.0 });
     const c = [p.x - w / 2, p.x + w / 2, p.z - 0.17, p.z + 0.2]; COL.push(c); rCols.push(c);
   });
@@ -124,7 +138,7 @@ function drawJarSlots() {
     col.set(FLAVORS[f].c);
     m4.makeTranslation(s[0], s[1] + 0.075, s[2]); jars.setMatrixAt(n, m4); jars.setColorAt(n, col);
     m4.makeTranslation(s[0], s[1] + 0.165, s[2]); lids.setMatrixAt(n, m4);
-    shown.push({ jar: true, i, f, g: { position: new THREE.Vector3(s[0], s[1], s[2]) } });
+    shown.push({ jar: true, i, f, rack:s[3], g: { position: new THREE.Vector3(s[0], s[1], s[2]) } });
     n++;
   });
   jars.count = lids.count = n;

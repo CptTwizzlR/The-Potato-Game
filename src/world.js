@@ -2,6 +2,8 @@ import { floorLevel } from './config.js';
 import { flooringTexture } from './flooring.js';
 import { mountPrototypeBench } from './prototype-bench.js';
 import { anchoredPosition, customPosition } from './station-layout.js';
+import { mountFurniture, placeFurniture } from './furniture.js';
+export { furnitureTargets, defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, furnitureCustomPosition, furnitureMoveBlock, furnitureYaw, setFurnitureCarried } from './furniture.js';
 // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
 import * as THREE from 'three';
 import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
@@ -563,10 +565,14 @@ export function buildLine(i) {
   // Packbord för kartonger (Next 7). Kartongerna i lagret staplas bredvid.
   const px = PLACE.cartonTable?.x ?? CRATE_X + 2.6, pz = PLACE.cartonTable ? PLACE.cartonTable.z - z : 2;
   const cardboard = M(0xb8895a, { roughness: 1 });
-  box(1.4, 0.06, 0.9, mat.wood, px, 0.85, pz, g);
-  for (const a of [-0.62, 0.62]) for (const b of [pz - 0.38, pz + 0.38]) box(0.06, 0.84, 0.06, mat.wood, px + a, 0.42, b, g);
-  buildPackTable(line, g, px - 0.3, pz, cardboard); // kartongen som viks och packas steg för steg (benchfx.js)
-  line.pack = { pack: true, line, sx: px, sz: z + pz + 1.4, x: px };
+  const table=new THREE.Group();
+  box(1.4, 0.06, 0.9, mat.wood, 0, 0.85, 0, table);
+  for (const x of [-0.62, 0.62]) for (const z of [-0.38, 0.38]) box(0.06, 0.84, 0.06, mat.wood, x, 0.42, z, table);
+  buildPackTable(line, table, -0.3, 0, cardboard); // Kartongen och packanimationen följer med bordet.
+  table.add(ring(0, 1.4, 0.55));
+  line.pack=mountFurniture(line,{fixtureId:'carton-table-'+i,name:'Carton packing table',pack:true,
+    group:table,home:{x:px,z:z+pz,facing:0},reach:1.4,width:1.5,depth:1,height:1.55});
+  line.pack.interaction=line.pack;
   const stack = PLACE.cartonTable?.stack;
   const [stackX, stackZ] = stack ? [stack.x, stack.z - z] : [px + 1.1, pz - 1.1];
   line.cartonG = new THREE.Group(); line.cartonG.position.set(stackX, stack ? 0.075 : 0, stackZ); g.add(line.cartonG);
@@ -587,11 +593,10 @@ export function buildLine(i) {
   sm.position.set(signX, 1.75, signZ); g.add(sm);
   box(0.66, 0.3, 0.02, mat.dark, signX, 1.75, signZ - 0.015, g);
   box(0.04, 1.75, 0.04, mat.dark, signX, 0.875, signZ - 0.04, g);
-  addCollider(px - 0.75, px + 0.75, z + pz - 0.5, z + pz + 0.5, 1.55);
-  g.add(ring(px, pz + 1.4, 0.55));
 
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
+  line.stockTable.interaction=line.st[6];
   buildBagShelf(line);
   return line;
 }
@@ -632,19 +637,17 @@ function buildBagShelf(line) {
   box(0.84, 0.24, 0.02, mat.dark, 0, 1.6, 0.215, shelf);
   const reach = PLACE.shopDivider ? 1.32 : 0.85;
   shelf.add(ring(0, -reach, 0.49));
-  const col=[0,0,0,0]; col.height=1.73; COL.push(col);
-  line.bagShelf = {bagShelf:true,line};
+  const home=aisle=>{const p=aisle?preferred:legacy;return {x:p.x,z:p.z,facing:p.turned?1:0};};
+  const aisle=!!preferred&&aisleShelfClear(line,preferred);
+  line.bagShelf=mountFurniture(line,{fixtureId:'bag-shelf-'+i,name:'Bag Shelf',bagShelf:true,group:shelf,
+    home:home(aisle),aisle,reach:-reach,width:1.74,depth:.54,height:1.73});
+  line.bagShelf.interaction=line.bagShelf;
   line.mountBagShelf = usePreferred => {
-    const aisle=!!preferred&&usePreferred;
-    if(line.bagShelf.aisle===aisle)return false;
-    const p=aisle?preferred:legacy;
-    const yaw=p.turned?Math.PI/2:0;
-    shelf.position.set(p.x,0,p.z-z);shelf.rotation.y=yaw;
-    col.splice(0,4,...shelfBounds(p));
-    Object.assign(line.bagShelf,{x:p.x,z:p.z,sz:p.z-(p.turned?0:reach),sx:p.x-(p.turned?reach:0),yaw,aisle});
-    return true;
+    const f=line.bagShelf, aisle=!!preferred&&usePreferred;
+    if(f.aisle===aisle)return false;
+    f.aisle=aisle;f.home=home(aisle);
+    return placeFurniture(f);
   };
-  line.mountBagShelf(!!preferred&&aisleShelfClear(line,preferred));
 }
 
 export function drawSign(s) {

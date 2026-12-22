@@ -11,19 +11,20 @@ import { connectRoom } from './coop-transport.js';
 import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
 import { P } from './player.js';
 import { keys } from './input.js';
-import { lines } from './world.js';
+import { lines, defaultFurniturePosition, furnitureMoveBlock, furnitureTargets } from './world.js';
+import { buildCanReach } from './build-hover.js';
 import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
 import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
 import { collide } from './collision.js';
-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill } from './logic.js';
+import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf } from './logic.js';
 import { toast } from './ui.js';
-import { rackTargets, jarSpots, updateSpiceRacks } from './storeroom.js';
+import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
 import { aimedSeasoning, seasonControls } from './seasonfx.js';
 import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion } from './coop-office.js';
 import { partOpen, researchById } from './skills.js';
 
 const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
-const fixtureMoves=new Set(['moveStation','moveStorage']);
+const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
 const guestHeld = new Set(['work', 'service']);
 const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
@@ -239,7 +240,7 @@ function resolve(ref) {
 }
 function canReach(p, s) {
   if (!s) return false;
-  if (s.spiceRack) return Math.hypot(Math.max(0, Math.abs(p.x-s.x)-s.w/2),p.z-s.sz) < 1.2;
+  if (s.spiceRack) return spiceRackReach(s,p);
   if (s.store) return !!storageAimScore(s,p,-Math.sin(p.yaw),-Math.cos(p.yaw));
   // Definierade siktpunkter används i klienten; värden avvisar handlingar från andra sidan rummet.
   return closeTo(p, s, 2.45) || Math.hypot(p.x - s.x, p.z - s.z) < 2.45;
@@ -248,11 +249,15 @@ function toWire(type, a) {
   if(type==='unlockNode')return {type,id:a.id};
   if(type==='coopPickFixture')return {type,ref:fixtureRef(a.s)};
   if(fixtureMoves.has(type)){
-    const ref=type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
-    return {type,ref,position:a.position,reset:a.reset===true};
+    const ref=type==='moveFurniture'?fixtureRef(a.f):type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
+    return {type,ref,position:a.position||a.pos,reset:a.reset===true};
   }
   if (type === 'service') return {type, ref:stationRef(a.s), part:'spiceFill', tub:a.refillTub};
-  if (type === 'q' && a.look?.jar) return {type,ref:null,jar:{slot:a.look.i,flavor:a.look.f}};
+  if (type === 'q' && (a.look?.jar || (a.s?.spiceRack && !a.look))) {
+    const hand=jarOf(), prior=hand ? [hand.f,hand.n] : null;
+    return a.look?.jar ? {type,ref:null,jar:{slot:a.look.i,flavor:a.look.f,rack:a.look.rack},prior}
+      : {type,ref:stationRef(a.s),prior};
+  }
   return { type, ref: stationRef(a.s, a.line), part: partOf(a.slicePart ?? session.sliceAim),
     look: a.look ? coopItemId(a.look) : null, d: (a.step ?? a.d) === -1 ? -1 : 1 };
 }
@@ -274,24 +279,25 @@ function asGuest(g, p, f) {
     Object.assign(P, previous.pose, { stamp });
   }
 }
-const fixtureRef=s=>s?.store?'store-'+s.k:s?.line===lines[0]&&Number.isInteger(s.k)?s.k:null;
+const fixtureRef=s=>s?.fixtureId?'fixture-'+s.fixtureId:s?.store?'store-'+s.k:s?.line===lines[0]&&Number.isInteger(s.k)?s.k:null;
 function fixtureTarget(ref){
+  if(typeof ref==='string'&&/^fixture-[a-z][a-z0-9-]{1,39}$/.test(ref))return furnitureTargets.find(t=>'fixture-'+t.fixtureId===ref);
   if(Number.isInteger(ref) && ref>=0 && ref<6)return lines[0].st[ref];
   if(typeof ref==='string' && /^store-[0-9]{1,3}$/.test(ref))return storeTargets().find(t=>t.k===Number(ref.slice(6)));
 }
-const fixtureSignature=s=>s.store?JSON.stringify([s.id,G.storagePositions?.[s.k]||null]):JSON.stringify(s.data.position||null);
-const fixtureBusy=s=>s===session.heldStation || !!(s.store?storageMoveBlock(s):stationMoveBlock(s));
+const fixtureSignature=s=>s.fixtureId?JSON.stringify(G.furniturePositions?.[s.fixtureId]||null):s.store?JSON.stringify([s.id,G.storagePositions?.[s.k]||null]):JSON.stringify(s.data.position||null);
+const fixtureBusy=s=>s===session.heldStation || !!(s.fixtureId?furnitureMoveBlock(s):s.store?storageMoveBlock(s):stationMoveBlock(s));
 function fixtureNotice(g,message){send('notice',{to:g.id,lease:g.lease,message}).catch(()=>{});}
 function guestFixtureAction(g,a,p,now){
   const s=fixtureTarget(a.ref);
   if(!s)return;
   if(a.type==='coopPickFixture'){
     g.picked=null;
-    const near=canReach(p,s);
+    const near=buildCanReach(s,p);
     if(near&&!fixtureBusy(s))g.picked={ref:a.ref,signature:fixtureSignature(s),until:now+180000};
     return;
   }
-  if((a.type==='moveStorage')!==!!s.store)return;
+  if(a.type!==(s.fixtureId?'moveFurniture':s.store?'moveStorage':'moveStation'))return;
   const picked=g.picked;
   if(!picked||picked.ref!==a.ref||picked.until<now){
     fixtureNotice(g,'Pick up the fixture again before placing it.');return;
@@ -302,10 +308,10 @@ function guestFixtureAction(g,a,p,now){
   const pos=a.position, reset=a.reset===true;
   if(!pos||!finite(pos.x,50)||!finite(pos.z,50)||![0,1,2,3].includes(pos.facing))return;
   if(!reset&&[pos.x,pos.z].some(n=>Math.abs(n/FACTORY_GRID.cell-Math.round(n/FACTORY_GRID.cell))>.001))return;
-  const dest=reset?(s.store?defaultStoragePosition(s.k):defaultStationPosition(s)):pos;
+  const dest=reset?(s.fixtureId?defaultFurniturePosition(s):s.store?defaultStoragePosition(s.k):defaultStationPosition(s)):pos;
   if(!dest)return;
   if(Math.hypot(p.x-dest.x,p.z-dest.z)>4.8){fixtureNotice(g,'Walk closer to the placement spot.');return;}
-  if(asGuest(g,p,()=>act(a.type,{s,index:s.k,position:pos,reset}))){
+  if(asGuest(g,p,()=>act(a.type,{s,f:s,index:s.k,position:pos,pos,reset}))){
     g.picked=null;
     checkpoint();
     if(performance.now()-sendAt>=240)snapshot();
@@ -367,16 +373,39 @@ function guestAction(g, a, p, dt, now, office=false) {
     return;
   }
   const s = resolve(a.ref);
-  if (a.ref !== null && (!canReach(p, s)||s===session.heldStation)) return;
+  const useStockTable=type==='q'&&s?.k===6&&a.part==='in'&&s.line.stockTable;
+  const reach=useStockTable
+    ? buildCanReach(useStockTable,p) && session.heldStation!==useStockTable
+    : canReach(p,s)&&s!==session.heldStation;
+  if (a.ref !== null && !reach) return;
   if (s?.spiceRack && type !== 'q') return;
   if (type === 'q') {
-    if (a.jar != null) {
-      if (!Number.isSafeInteger(a.jar.slot) || !Number.isSafeInteger(a.jar.flavor)) return;
-      updateSpiceRacks();
-      const look = jarSpots().find(j => j.i === a.jar.slot && j.f === a.jar.flavor);
-      if (!look || spiceOf(look.f) <= 0 ||
-          Math.hypot(p.x-look.g.position.x,p.z-look.g.position.z) > 2.2) return;
-      asGuest(g,p,()=>act('q',{look})); return;
+    if (a.jar != null || (s?.spiceRack && a.look == null)) {
+      const current=G.players[g.pid]?.jar || null;
+      // Two presses before the next snapshot must not turn a pickup into a return.
+      if (Object.hasOwn(a,'prior') && (current
+        ? !Array.isArray(a.prior) || a.prior[0]!==current.f || a.prior[1]!==current.n
+        : a.prior!==null)) return;
+      if (a.jar == null) {
+        asGuest(g,p,()=>act('q',{s}));
+      } else {
+        const {slot,flavor,rack}=a.jar;
+        if (!Number.isSafeInteger(slot) || !Number.isSafeInteger(flavor)) return;
+        updateSpiceRacks();
+        const slots=jarSpots();
+        const exact=slots.find(j=>j.i===slot && j.f===flavor);
+        // Older clients sent no shelf ID. New clients preserve which shelf was aimed at.
+        const target=rackTargets().find(r=>r.k===(rack ?? exact?.rack));
+        if (!spiceRackReach(target,p)) return;
+        const possible=slots.filter(j=>j.rack===target.k && j.f===flavor &&
+          Math.hypot(p.x-j.g.position.x,p.z-j.g.position.z)<=2.5);
+        const look=possible.find(j=>j===exact) || possible[0];
+        if (look && spiceOf(flavor)>0) asGuest(g,p,()=>act('q',{look}));
+        else if (current?.f===flavor) asGuest(g,p,()=>act('q',{look:{jar:true,f:flavor}}));
+        else fixtureNotice(g,'That seasoning just ran out. Try another jar or order more at the office.');
+      }
+      if(performance.now()-sendAt>=110)snapshot();
+      return;
     }
     // Samma potatis kan ha tagits av värden i ramen innan. Aldrig fall tillbaka till ett annat föremål.
     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);

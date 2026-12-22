@@ -1,0 +1,1003 @@
+diff --git a/src/build-hover.js b/src/build-hover.js
+deleted file mode 100644
+--- a/src/build-hover.js
++++ /dev/null
+@@ -1,50 +0,0 @@
+-import * as THREE from 'three';
+-import { COL } from './collision.js';
+-
+-// Separat träffyta för byggläge. Produktionssiktet för IN, OUT och arbete ändras inte.
+-export const BUILD_REACH=2.65;
+-const hitRay=new THREE.Ray(), hitBox=new THREE.Box3(), hitPoint=new THREE.Vector3();
+-const collisionBoxes=s=>s?.fixtureId?[s.collider]:[s?.col,s?.binCol];
+-function boundsFrom(c,depth=0,topMargin=0) {
+-  hitBox.min.set(c[0]-depth,.015,c[2]-depth);
+-  hitBox.max.set(c[1]+depth,(c.height??5)+topMargin,c[3]+depth);
+-  return hitBox;
+-}
+-export function buildCanReach(s,p) {
+-  return collisionBoxes(s).some(c=>c&&Math.hypot(
+-    Math.max(c[0]-p.x,0,p.x-c[1]),Math.max(c[2]-p.z,0,p.z-c[3]))<=BUILD_REACH);
+-}
+-export function aimBuildFurniture(player,candidates) {
+-  const pitch=player.pitch||0,yaw=player.yaw||0, cos=Math.cos(pitch);
+-  const x=player.x,z=player.z;
+-  hitRay.origin.set(x,1.68+(player.jy||0),z);
+-  hitRay.direction.set(-Math.sin(yaw)*cos,Math.sin(pitch),-Math.cos(yaw)*cos);
+-  // Använd höjden på de faktiska hindren: ett lågt bord skymmer inte en hög hylla bakom.
+-  let nearestObstacle=5;
+-  for(const c of COL){
+-    if(c[0]>x+5||c[1]<x-5||c[2]>z+5||c[3]<z-5)continue;
+-    if(hitRay.intersectBox(boundsFrom(c),hitPoint)){
+-      const d=hitPoint.distanceTo(hitRay.origin);
+-      if(d<nearestObstacle)nearestObstacle=d;
+-    }
+-  }
+-  let best=null, nearest=nearestObstacle+.02;
+-  for(const s of candidates){
+-    if(!buildCanReach(s,player))continue;
+-    for(const c of collisionBoxes(s)){
+-      if(!c||!hitRay.intersectBox(boundsFrom(c,.055,.065),hitPoint))continue;
+-      const d=hitPoint.distanceTo(hitRay.origin);
+-      if(d>.08&&d<nearest){
+-        // Hela möbeln markeras även om siktet först träffade t.ex. arbetsbänkens sidokorg.
+-        const dims=collisionBoxes(s).filter(Boolean);
+-        best={s,d,bounds:[
+-          Math.min(...dims.map(o=>o[0])),Math.max(...dims.map(o=>o[1])),
+-          Math.min(...dims.map(o=>o[2])),Math.max(...dims.map(o=>o[3])),
+-          Math.max(...dims.map(o=>o.height??1.3)),
+-        ]};
+-        nearest=d;
+-      }
+-    }
+-  }
+-  return best;
+-}
+--- a/src/coop.js
++++ b/src/coop.js
+@@ -11,20 +11,19 @@
+ import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
+ import { P } from './player.js';
+ import { keys } from './input.js';
+-import { lines, defaultFurniturePosition, furnitureMoveBlock, furnitureTargets } from './world.js';
+-import { buildCanReach } from './build-hover.js';
++import { lines } from './world.js';
+ import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
+ import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
+ import { collide } from './collision.js';
+-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf } from './logic.js';
++import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill } from './logic.js';
+ import { toast } from './ui.js';
+-import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
++import { rackTargets, jarSpots, updateSpiceRacks } from './storeroom.js';
+ import { aimedSeasoning, seasonControls } from './seasonfx.js';
+ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion } from './coop-office.js';
+ import { partOpen, researchById } from './skills.js';
+ 
+ const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+-const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
++const fixtureMoves=new Set(['moveStation','moveStorage']);
+ const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
+ const guestHeld = new Set(['work', 'service']);
+ const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+@@ -240,7 +239,7 @@
+ }
+ function canReach(p, s) {
+   if (!s) return false;
+-  if (s.spiceRack) return spiceRackReach(s,p);
++  if (s.spiceRack) return Math.hypot(Math.max(0, Math.abs(p.x-s.x)-s.w/2),p.z-s.sz) < 1.2;
+   if (s.store) return !!storageAimScore(s,p,-Math.sin(p.yaw),-Math.cos(p.yaw));
+   // Definierade siktpunkter används i klienten; värden avvisar handlingar från andra sidan rummet.
+   return closeTo(p, s, 2.45) || Math.hypot(p.x - s.x, p.z - s.z) < 2.45;
+@@ -249,15 +248,11 @@
+   if(type==='unlockNode')return {type,id:a.id};
+   if(type==='coopPickFixture')return {type,ref:fixtureRef(a.s)};
+   if(fixtureMoves.has(type)){
+-    const ref=type==='moveFurniture'?fixtureRef(a.f):type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
+-    return {type,ref,position:a.position||a.pos,reset:a.reset===true};
++    const ref=type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
++    return {type,ref,position:a.position,reset:a.reset===true};
+   }
+   if (type === 'service') return {type, ref:stationRef(a.s), part:'spiceFill', tub:a.refillTub};
+-  if (type === 'q' && (a.look?.jar || (a.s?.spiceRack && !a.look))) {
+-    const hand=jarOf(), prior=hand ? [hand.f,hand.n] : null;
+-    return a.look?.jar ? {type,ref:null,jar:{slot:a.look.i,flavor:a.look.f,rack:a.look.rack},prior}
+-      : {type,ref:stationRef(a.s),prior};
+-  }
++  if (type === 'q' && a.look?.jar) return {type,ref:null,jar:{slot:a.look.i,flavor:a.look.f}};
+   return { type, ref: stationRef(a.s, a.line), part: partOf(a.slicePart ?? session.sliceAim),
+     look: a.look ? coopItemId(a.look) : null, d: (a.step ?? a.d) === -1 ? -1 : 1 };
+ }
+@@ -279,25 +274,24 @@
+     Object.assign(P, previous.pose, { stamp });
+   }
+ }
+-const fixtureRef=s=>s?.fixtureId?'fixture-'+s.fixtureId:s?.store?'store-'+s.k:s?.line===lines[0]&&Number.isInteger(s.k)?s.k:null;
++const fixtureRef=s=>s?.store?'store-'+s.k:s?.line===lines[0]&&Number.isInteger(s.k)?s.k:null;
+ function fixtureTarget(ref){
+-  if(typeof ref==='string'&&/^fixture-[a-z][a-z0-9-]{1,39}$/.test(ref))return furnitureTargets.find(t=>'fixture-'+t.fixtureId===ref);
+   if(Number.isInteger(ref) && ref>=0 && ref<6)return lines[0].st[ref];
+   if(typeof ref==='string' && /^store-[0-9]{1,3}$/.test(ref))return storeTargets().find(t=>t.k===Number(ref.slice(6)));
+ }
+-const fixtureSignature=s=>s.fixtureId?JSON.stringify(G.furniturePositions?.[s.fixtureId]||null):s.store?JSON.stringify([s.id,G.storagePositions?.[s.k]||null]):JSON.stringify(s.data.position||null);
+-const fixtureBusy=s=>s===session.heldStation || !!(s.fixtureId?furnitureMoveBlock(s):s.store?storageMoveBlock(s):stationMoveBlock(s));
++const fixtureSignature=s=>s.store?JSON.stringify([s.id,G.storagePositions?.[s.k]||null]):JSON.stringify(s.data.position||null);
++const fixtureBusy=s=>s===session.heldStation || !!(s.store?storageMoveBlock(s):stationMoveBlock(s));
+ function fixtureNotice(g,message){send('notice',{to:g.id,lease:g.lease,message}).catch(()=>{});}
+ function guestFixtureAction(g,a,p,now){
+   const s=fixtureTarget(a.ref);
+   if(!s)return;
+   if(a.type==='coopPickFixture'){
+     g.picked=null;
+-    const near=buildCanReach(s,p);
++    const near=canReach(p,s);
+     if(near&&!fixtureBusy(s))g.picked={ref:a.ref,signature:fixtureSignature(s),until:now+180000};
+     return;
+   }
+-  if(a.type!==(s.fixtureId?'moveFurniture':s.store?'moveStorage':'moveStation'))return;
++  if((a.type==='moveStorage')!==!!s.store)return;
+   const picked=g.picked;
+   if(!picked||picked.ref!==a.ref||picked.until<now){
+     fixtureNotice(g,'Pick up the fixture again before placing it.');return;
+@@ -308,10 +302,10 @@
+   const pos=a.position, reset=a.reset===true;
+   if(!pos||!finite(pos.x,50)||!finite(pos.z,50)||![0,1,2,3].includes(pos.facing))return;
+   if(!reset&&[pos.x,pos.z].some(n=>Math.abs(n/FACTORY_GRID.cell-Math.round(n/FACTORY_GRID.cell))>.001))return;
+-  const dest=reset?(s.fixtureId?defaultFurniturePosition(s):s.store?defaultStoragePosition(s.k):defaultStationPosition(s)):pos;
++  const dest=reset?(s.store?defaultStoragePosition(s.k):defaultStationPosition(s)):pos;
+   if(!dest)return;
+   if(Math.hypot(p.x-dest.x,p.z-dest.z)>4.8){fixtureNotice(g,'Walk closer to the placement spot.');return;}
+-  if(asGuest(g,p,()=>act(a.type,{s,f:s,index:s.k,position:pos,pos,reset}))){
++  if(asGuest(g,p,()=>act(a.type,{s,index:s.k,position:pos,reset}))){
+     g.picked=null;
+     checkpoint();
+     if(performance.now()-sendAt>=240)snapshot();
+@@ -373,39 +367,16 @@
+     return;
+   }
+   const s = resolve(a.ref);
+-  const useStockTable=type==='q'&&s?.k===6&&a.part==='in'&&s.line.stockTable;
+-  const reach=useStockTable
+-    ? buildCanReach(useStockTable,p) && session.heldStation!==useStockTable
+-    : canReach(p,s)&&s!==session.heldStation;
+-  if (a.ref !== null && !reach) return;
++  if (a.ref !== null && (!canReach(p, s)||s===session.heldStation)) return;
+   if (s?.spiceRack && type !== 'q') return;
+   if (type === 'q') {
+-    if (a.jar != null || (s?.spiceRack && a.look == null)) {
+-      const current=G.players[g.pid]?.jar || null;
+-      // Two presses before the next snapshot must not turn a pickup into a return.
+-      if (Object.hasOwn(a,'prior') && (current
+-        ? !Array.isArray(a.prior) || a.prior[0]!==current.f || a.prior[1]!==current.n
+-        : a.prior!==null)) return;
+-      if (a.jar == null) {
+-        asGuest(g,p,()=>act('q',{s}));
+-      } else {
+-        const {slot,flavor,rack}=a.jar;
+-        if (!Number.isSafeInteger(slot) || !Number.isSafeInteger(flavor)) return;
+-        updateSpiceRacks();
+-        const slots=jarSpots();
+-        const exact=slots.find(j=>j.i===slot && j.f===flavor);
+-        // Older clients sent no shelf ID. New clients preserve which shelf was aimed at.
+-        const target=rackTargets().find(r=>r.k===(rack ?? exact?.rack));
+-        if (!spiceRackReach(target,p)) return;
+-        const possible=slots.filter(j=>j.rack===target.k && j.f===flavor &&
+-          Math.hypot(p.x-j.g.position.x,p.z-j.g.position.z)<=2.5);
+-        const look=possible.find(j=>j===exact) || possible[0];
+-        if (look && spiceOf(flavor)>0) asGuest(g,p,()=>act('q',{look}));
+-        else if (current?.f===flavor) asGuest(g,p,()=>act('q',{look:{jar:true,f:flavor}}));
+-        else fixtureNotice(g,'That seasoning just ran out. Try another jar or order more at the office.');
+-      }
+-      if(performance.now()-sendAt>=110)snapshot();
+-      return;
++    if (a.jar != null) {
++      if (!Number.isSafeInteger(a.jar.slot) || !Number.isSafeInteger(a.jar.flavor)) return;
++      updateSpiceRacks();
++      const look = jarSpots().find(j => j.i === a.jar.slot && j.f === a.jar.flavor);
++      if (!look || spiceOf(look.f) <= 0 ||
++          Math.hypot(p.x-look.g.position.x,p.z-look.g.position.z) > 2.2) return;
++      asGuest(g,p,()=>act('q',{look})); return;
+     }
+     // Samma potatis kan ha tagits av värden i ramen innan. Aldrig fall tillbaka till ett annat föremål.
+     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -15,12 +15,9 @@
+ import { showGridArm, gridArmVisualBusy } from './grid-arm-view.js';
+ import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
+ import { toast } from './ui.js';
+-import { beginStorageCarry, beginStationCarry, beginFurnitureCarry } from './station-move-view.js';
+-import { storageMoveBlock, storageName, storeTargets } from './storage.js';
++import { beginStorageCarry, beginStationCarry } from './station-move-view.js';
++import { storageMoveBlock, storageName } from './storage.js';
+ import { stationMoveBlock } from './station-layout.js';
+-import { lines, furnitureTargets, furnitureMoveBlock } from './world.js';
+-import { aimBuildFurniture } from './build-hover.js';
+-
+ 
+ let draft=null;
+ const ray=new THREE.Vector3(), portRay=new THREE.Vector3(), portOrigin=new THREE.Vector3(), group=new THREE.Group(), preview=new THREE.Group();
+@@ -29,10 +26,6 @@
+ const bad=new THREE.MeshBasicMaterial({color:0xf06450,transparent:true,opacity:.62,depthWrite:false});
+ const chosen=new THREE.MeshBasicMaterial({color:0xffd675,transparent:true,opacity:.89,depthWrite:false});
+ const spot=new THREE.Mesh(square,chosen), pickMark=new THREE.Mesh(new THREE.RingGeometry(.19,.28,32).rotateX(-Math.PI/2),chosen);
+-const furnitureOutline=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),
+-  new THREE.LineBasicMaterial({color:0xffd675,transparent:true,opacity:.85,depthWrite:false,toneMapped:false}));
+-furnitureOutline.name='Build Mode furniture highlight';
+-furnitureOutline.visible=false;
+ const locked=new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,depthWrite:false,toneMapped:false});
+ pickMark.material=locked;
+ const dropMark=new THREE.Mesh(new THREE.RingGeometry(.22,.32,32).rotateX(-Math.PI/2),locked);
+@@ -60,7 +53,7 @@
+ const pickBadge=pointBadge('1','PICK-UP',true), dropBadge=pointBadge('2','DROP-OFF',true);
+ const aimPickBadge=pointBadge('1','PICK-UP',false), aimDropBadge=pointBadge('2','DROP-OFF',false);
+ const putBadge=(badge,[x,y,z])=>{badge.position.set(x,y+.43,z);badge.visible=true;};
+-group.add(furnitureOutline,preview,spot,pickMark,dropMark,cursorRing,baseMark,portGroup,pickBadge,dropBadge,aimPickBadge,aimDropBadge);
++group.add(preview,spot,pickMark,dropMark,cursorRing,baseMark,portGroup,pickBadge,dropBadge,aimPickBadge,aimDropBadge);
+ const projectTile=p=>[meter(p[0]),meter(p[1])];
+ const putRing=(m,[x,y,z])=>{m.position.set(x,y+.035,z);m.visible=true;};
+ function portRing(i, xyz) {
+@@ -167,16 +160,9 @@
+   }
+   const port=aimPort(ports);
+   if(port)return {belt:port.belt,anchor:port.anchor,block:gridBeltMoveBlock(port.belt)};
+-  const hit=aimBuildFurniture(P,[...lines.filter(Boolean).flatMap(l=>l.st.filter(s=>s.k<6)),...storeTargets(),...furnitureTargets]);
+-  if(!hit)return null;
+-  const {s,bounds}=hit;
+-  const [x0,x1,z0,z1,h]=bounds;
+-  furnitureOutline.position.set((x0+x1)/2,h/2,(z0+z1)/2);
+-  furnitureOutline.scale.set(x1-x0+.12,Math.max(.4,h)+.10,z1-z0+.12);
+-  const block=s.fixtureId?furnitureMoveBlock(s):s.store?storageMoveBlock(s):stationMoveBlock(s);
+-  furnitureOutline.material.color.setHex(block?0xff855c:0xffd675);
+-  furnitureOutline.visible=true;
+-  return {fixture:s.fixtureId?s:null,storage:s.store?s:null,station:s.d&&!s.fixtureId?s:null,block};
++  const station=session.target;
++  if(station?.store)return {storage:station,block:storageMoveBlock(station)};
++  return station?.d?{station,block:stationMoveBlock(station)}:null;
+ }
+ export function updateFactoryEditor(){
+   showBeltStock(availableBeltTiles());
+@@ -187,7 +173,7 @@
+     return;
+   }
+   if(session.heldStation){hud().hidden=true;group.visible=false;return;}
+-  group.visible=true;furnitureOutline.visible=false;
++  group.visible=true;
+   const c=cues(), raw=project(.025), tileAt=raw.map(tile);
+   const p=tileAt, x=meter(p[0]),z=meter(p[1]);
+   if(draft.kind==='arm'||draft.kind==='furniture')hideFloorGrid();else showFloorGrid(x,z,draft.kind==='belt'||draft.kind==='belt-move');
+@@ -213,8 +199,8 @@
+     spot.visible=false;
+     const target=draft.target=buildTarget();
+     const label=target?.arm?`Robot arm ${target.arm.id}`:target?.stock?`Conveyor tiles · ${availableBeltTiles()} available`:
+-      target?.belt?`Conveyor ${target.belt.rec.id}`:target?.fixture?target.fixture.name:target?.storage?storageName(target.storage):target?.station?.d?.name;
+-    text('Build Mode',label||'Walk up and aim at the whole station, table or storage container.',
++      target?.belt?`Conveyor ${target.belt.rec.id}`:target?.storage?storageName(target.storage):target?.station?.d?.name;
++    text('Build Mode',label||'Walk up and aim at a station, storage container, robot arm or conveyor.',
+       `${target?.block|| (label?`${c.q} picks up · `:'')}${target?.block?' · ':''}${c.cancel} exits Build Mode`,!!target?.block);
+     return;
+   }
+@@ -350,7 +336,6 @@
+     if(a.arm){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
+     else if(a.stock)takeBeltTiles();
+     else if(a.belt){start({kind:'belt-move',movingBelt:a.belt,anchor:a.anchor,viewKey:''});a.belt.root.visible=false;}
+-    else if(a.fixture)beginFurnitureCarry(a.fixture);
+     else if(a.storage)beginStorageCarry(a.storage);
+     else if(a.station)beginStationCarry(a.station);
+     return true;
+diff --git a/src/furniture.js b/src/furniture.js
+deleted file mode 100644
+--- a/src/furniture.js
++++ /dev/null
+@@ -1,86 +0,0 @@
+-// Flyttbara möbler har stabila ID:n. Varor och animationer behåller samma objekt vid en flytt.
+-import { COL } from './collision.js';
+-import { G, session } from './state.js';
+-import { FACTORY_GRID } from './config.js';
+-import { keepClear, roomBounds, savePosition, currentPosition, layoutFootprints } from './station-layout.js';
+-import { stationBounds, stationPoint } from './station-space.js';
+-import { annexBox } from './storeroom.js';
+-
+-export const furnitureTargets = [];
+-export const furnitureYaw = (_f,p) => p.facing * Math.PI / 2;
+-export const serialiseFurniturePosition = savePosition;
+-const valid = p => !!p && [p.x,p.z].every(Number.isFinite) && [0,1,2,3].includes(p.facing);
+-export function furnitureCustomPosition(f) {
+-  const p = G.furniturePositions?.[f.fixtureId];
+-  return valid(p) && p.room === savePosition(p).room ? p : null;
+-}
+-export const defaultFurniturePosition = f => ({...f.home});
+-export const furnitureMoveBlock = f => f?.fixtureId && furnitureTargets.includes(f) ? '' : 'This fixture has a fixed position.';
+-export const furnitureBounds = (f,p=f) => stationBounds(p,0,0,f.width,f.depth);
+-const access = (f,p=f) => stationBounds(p,0,f.reach,.80,.72);
+-const overlap = (a,b,gap=0) => a[0]<b[1]+gap && a[1]>b[0]-gap && a[2]<b[3]+gap && a[3]>b[2]-gap;
+-const inside = (a,b,g=.04) => a[0]>=b[0]+g && a[1]<=b[1]-g && a[2]>=b[2]+g && a[3]<=b[3]-g;
+-const snapped = x => Math.abs(x/FACTORY_GRID.cell - Math.round(x/FACTORY_GRID.cell)) < 1e-5;
+-
+-export function validateFurnitureMove(f,p,player,floor,stations,stores,reset=false,movePlayers=[]) {
+-  const blocked=furnitureMoveBlock(f);
+-  if(blocked)return blocked;
+-  if(!valid(p)||(!reset&&![p.x,p.z].every(snapped)))return 'Choose a spot on the floor grid.';
+-  const physical=furnitureBounds(f,p), approach=access(f,p);
+-  const a=G.annex && annexBox();
+-  const annex=a && [a.x0,a.x1,a.z0,a.z1];
+-  if(![roomBounds,annex].some(b=>b&&inside(physical,b)&&inside(approach,b)))
+-    return 'Keep the furniture and its working space inside.';
+-  const annexDoor=annex && [a.side>0?a.x0:a.x1-1.10,a.side>0?a.x0+1.10:a.x1,a.door-.76,a.door+.76];
+-  const reserved=[...keepClear(),...(annexDoor?[annexDoor]:[])];
+-  // Påfyllningsbordets gamla plats är intill den fasta butiken. Ge bara normala nya placeringar
+-  // tillgång till arbetsgången; en återställning får använda det redan reserverade originalet.
+-  const legacyStockHome=reset && f.stockTable;
+-  if (COL.some(b=>b!==f.col&&(overlap(physical,b,.045)||overlap(approach,b,.04)))
+-      || (!legacyStockHome && reserved.some(b=>overlap(physical,b,.05)||overlap(approach,b,.04))))
+-    return 'Leave space around walls, doors and other fixtures.';
+-  if(furnitureTargets.some(o=>o!==f&&(!o.carried||o!==session.heldStation)
+-      && (overlap(physical,access(o),.03)||(!reset&&overlap(physical,furnitureBounds(o,o.home),.05))))
+-    ||stores.some(s=>overlap(physical,stationBounds(s,0,s.rz+.44,.66,.68),.02))
+-    ||stations.some(s=>s.k<6&&!s.data.tier&&(
+-      overlap(physical,stationBounds(s,0,2.13,1.06,1.16),.05)
+-      || (!reset && layoutFootprints(s,currentPosition(s)).some(b=>overlap(approach,b,.05))))))
+-    return 'Leave space to use nearby stations and storage.';
+-  const around=[[player.x,player.z,.42],...movePlayers.map(p=>[p.x,p.z,.42]),
+-    ...floor.map(it=>[it.g.position.x,it.g.position.z,.15])];
+-  if(around.some(([x,z,r])=>overlap(physical,[x-r,x+r,z-r,z+r])))return 'Clear players and loose items from that spot first.';
+-  return '';
+-}
+-
+-function syncCarried(f) {
+-  f.group.visible=!f.carried;
+-  const i=COL.indexOf(f.col);
+-  if(f.carried&&i>=0)COL.splice(i,1);
+-  if(!f.carried&&i<0)COL.push(f.col);
+-  if(f.bagShelf)for(const it of f.line.shelfItems||[])it.g.visible=!f.carried;
+-}
+-export function setFurnitureCarried(f,active) {
+-  if(furnitureMoveBlock(f))return;
+-  f.carried=!!active;
+-  syncCarried(f);
+-}
+-export function placeFurniture(f,p=furnitureCustomPosition(f)||f.home) {
+-  if(f.x===p.x && f.z===p.z && f.facing===p.facing)return false;
+-  const [sx,,sz]=stationPoint(p,0,0,f.reach), yaw=furnitureYaw(f,p);
+-  Object.assign(f,{x:p.x,z:p.z,facing:p.facing,yaw,sx,sz});
+-  f.group.position.set(p.x,0,p.z-f.line.z); f.group.rotation.y=yaw;
+-  f.col.splice(0,4,...furnitureBounds(f));
+-  syncCarried(f);
+-  return true;
+-}
+-export function mountFurniture(line,f) {
+-  const col=[0,0,0,0]; col.height=f.height;
+-  Object.assign(f,{line,g:f.group,col,collider:col,carried:false});
+-  f.group.name=f.name; line.g.add(f.group);
+-  furnitureTargets.push(f);
+-  placeFurniture(f);
+-  return f;
+-}
+-export function applyFurniturePositions() {
+-  return furnitureTargets.filter(f=>placeFurniture(f));
+-}
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -16,7 +16,6 @@
+ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
+ import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
+ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
+-import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove } from './furniture.js';
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { buildFarm, plots } from './farm.js';
+@@ -29,7 +28,7 @@
+ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
+ import { emit, pm } from './particles.js';
+ import { leverPan } from './benchfx.js';
+-import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
++import { CHECK_SCALE, BAG_TRAY, shopStockOffset } from './handstations.js';
+ import { peelingToolResearchBlock } from './skills.js';
+ import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
+ import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
+@@ -477,12 +476,12 @@
+ export const boxRecipe = (line) => (boxOf(line)[0] || {}).rid || null;
+ export const packSteps = () => CARTON.size + 3;
+ // Kan E göra något vid packbordet: vika en kartong, eller stänga och tejpa en full.
+-export const packCanE = (line) => { const pk = packState(line); return !line.pack.carried && pk.done <= 0.45 && (pk.step === 0 || boxCount(line) >= CARTON.size); };
++export const packCanE = (line) => { const pk = packState(line); return pk.done <= 0.45 && (pk.step === 0 || boxCount(line) >= CARTON.size); };
+ function packStep(line) {
+   const pk = packState(line), N = CARTON.size;
+   if (!packCanE(line)) return;
+   pk.acc = 0;
+-  const [x,,z] = stationPoint(line.pack,line.pv.x,1.1,line.pv.z);
++  const x = line.pv.x, z = line.z + line.pv.z;
+   if (pk.step === 0) { pk.step = 1; emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); return; } // vikt
+   pk.step = Math.max(pk.step, N + 1) + 1;
+   if (pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // stängd
+@@ -496,7 +495,7 @@
+ // Q vid packbordet: påsarna man bär läggs ned i kartongen (ett recept, tolv påsar). Bär man inga tas de tillbaka.
+ function packQ(line) {
+   const pk = packState(line), b = boxOf(line), N = CARTON.size, c = session.carry;
+-  if (line.pack.carried || pk.done > 0.45) return;
++  if (pk.done > 0.45) return;
+   const chips = (it) => it.stage === 5 && it.r && !PRODUCT_RECIPES[it.r.id];
+   if (!c.some(chips)) {
+     if (c.some((it) => it.stage === 5)) return toast('Only chips go in cartons.');
+@@ -520,7 +519,7 @@
+     take.push(c[k]);
+   }
+   for (const it of take) { c.splice(c.indexOf(it), 1); b.push(bagRec(line, it)); scene.remove(it.g); n++; }
+-  if (pk.step === 0) emit(...stationPoint(line.pack,line.pv.x,1.1,line.pv.z), pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // kartongen viks av sig själv
++  if (pk.step === 0) emit(line.pv.x, 1.1, line.z + line.pv.z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // kartongen viks av sig själv
+   pk.step = 1 + b.length; pk.rid = b[0].rid;
+   const left = N - b.length;
+   toast(`Put ${n} bag${n > 1 ? 's' : ''} of ${recipeById(pk.rid).n} in the carton (${b.length}/${N}).${left ? '' : ' Full: hold E to close and tape it.'}${other ? ' One carton holds one recipe.' : ''}`);
+@@ -855,7 +854,7 @@
+   line.shelfItems.forEach((it, i) => {
+     const t = Math.floor(i / 12), j = i % 12;
+     const dx=-.65+(j%6)*.26, dz=-.1+Math.floor(j/6)*.18;
+-    it.g.visible = !s.carried; it.g.rotation.set(0, Math.PI+s.yaw, 0);
++    it.g.visible = true; it.g.rotation.set(0, Math.PI+s.yaw, 0);
+     it.g.position.set(s.x+c*dx+d*dz, [0.94, 0.38][t] ?? 0.38, s.z-d*dx+c*dz);
+   });
+ }
+@@ -865,7 +864,6 @@
+   layoutShelf(line);
+ }
+ function shelfQ(line) {
+-  if(line.bagShelf.carried)return;
+   ensureShelf(line);
+   const c = session.carry, rec = shelfOf(line.i), room = BAG_SHELF.cap - rec.length;
+   if (handHas(5) >= 0) {
+@@ -935,7 +933,7 @@
+ export function benchAimAreas(s) {
+   if (s.pack) {
+     const {x,z}=s.line.pv, raised=s.line.pk?.step || s.line.pk?.done;
+-    const area = y => stationArea(s,'work',{x,y,z,w:.55,d:.4});
++    const area = (y) => ({ part:'work', xyz:[x,y,s.line.z+z], w:.55, d:.4 });
+     return raised ? [area(1.19), area(.93)] : [area(.93)];
+   }
+   if (aimedChecking(s)) return checkingAreas(s);
+@@ -985,10 +983,10 @@
+   ];
+ }
+ export function shopAreas(s) {
+-  const c=SHOP.counter, f=s.line.stockTable;
++  const c = SHOP.counter, h = SHOP.shelf;
+   return [
+     { part: 'work', xyz: shopPoint(s.line, c.dx + 0.15, c.h + 0.23, c.dz + 0.18), w: 0.53, d: 0.46 },
+-    ...(f.carried?[]:[stationArea(f,'in',{x:0,y:1.055,z:0,w:.8,d:.34})]),
++    { part: 'in', xyz: shopPoint(s.line, h.dx + shopStockOffset(PLACE), 1.055, h.dz + h.d / 2 + 0.14), w: 0.8, d: 0.34 },
+   ];
+ }
+ export function checkingQ(s, part, quiet) {
+@@ -1044,7 +1042,7 @@
+   }
+ }
+ export function shopQ(s, part) {
+-  if (part !== 'in' || s.line.stockTable.carried) return;
++  if (part !== 'in') return;
+   const c = session.carry;
+   let n = 0;
+   for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
+@@ -2867,10 +2865,6 @@
+   syncGridHardware();
+ }
+ 
+-export const furnitureMoveCheck = (f,p,reset=false) => validateFurnitureMove(f,p,P,loose,lines.flatMap(l=>l.st),storeTargets(),reset,session.coopPlacementPlayers?.()||[]);
+-function applyFurnitureLayout() {
+-  for(const f of applyFurniturePositions()) if(f.bagShelf&&f.line.shelfItems)layoutShelf(f.line);
+-}
+ export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset,session.coopPlacementPlayers?.()||[]);
+ const hasManualLayout = (line) => line.st.some(customPosition);
+ function applyManualStationLayout(s, colliders=true) {
+@@ -2921,7 +2915,7 @@
+   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
+ export function coopSnapshot() {
+   return {
+-    shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{} },
++    shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
+     spiceSlots: spiceRackLayout(),
+     researchSummary: coopResearchSummary(),
+     plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode,
+@@ -2953,8 +2947,6 @@
+   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
+   if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester]:[false]))buildFarm();
+   if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
+-  G.furniturePositions=b.shared.furniturePositions||{};
+-  if(changed('furnitureLayout',G.furniturePositions))applyFurnitureLayout();
+   applySpiceRackLayout(b.spiceSlots);
+   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+   if (floor !== G.flooring) updateMainFloor();
+@@ -3019,7 +3011,7 @@
+ }
+ export function act(type, a = {}) {
+   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
+-  if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
++  if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
+   if (session.coopRole && session.coopDispatch && !session.coopDispatch(type, a)) return;
+   const s = a.s;
+   if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
+@@ -3134,20 +3126,6 @@
+       const r=gridArms().find(r=>r.id===a.id);
+       if(!gridArmOpen()||!r?.sensor||!hasResearch('variety_sorting')||a.variety&&!Object.hasOwn(VARIETIES,a.variety))return false;
+       r.variety=a.variety||'';save();return true;
+-    }
+-    case 'moveFurniture': {
+-      if(session.moving)return false;
+-      const f=a.f||s, reset=a.reset===true;
+-      if(!f?.fixtureId)return false;
+-      const p=reset?defaultFurniturePosition(f):(a.position||a.pos);
+-      const problem=furnitureMoveCheck(f,p,reset);
+-      if(problem){toast(problem);return false;}
+-      if(!G.furniturePositions||typeof G.furniturePositions!=='object'||Array.isArray(G.furniturePositions))G.furniturePositions={};
+-      if(reset)delete G.furniturePositions[f.fixtureId];
+-      else G.furniturePositions[f.fixtureId]=serialiseFurniturePosition(p);
+-      applyFurnitureLayout();
+-      save();toast(reset?`${f.name} returned to its original spot.`:`${f.name} moved.`);
+-      return true;
+     }
+     case 'moveStorage': {
+       if(!Number.isSafeInteger(a.index)||session.moving)return false;
+@@ -3346,7 +3324,6 @@
+       if (back) addPotatoes('russet', back, potatoQ('russet'));
+       for (const l of G.lines) for (const st of l.st) delete st.position;
+       delete G.storagePositions;
+-      delete G.furniturePositions;
+       G.premises = PLACE.next;
+       save();
+       session.moving = nx.name;
+--- a/src/player.js
++++ b/src/player.js
+@@ -14,7 +14,7 @@
+ import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried } from './logic.js';
+ import { isSeasonRefill } from './seasonfx.js';
+ import { wovenBasket } from './inventoryfx.js';
+-import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
++import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
+ import { loadModel, prepare } from './models.js';
+ import { plots, outdoorBounds } from './farm.js';
+ import { storeTargets, storageAimScore } from './storage.js';
+@@ -207,7 +207,8 @@
+ putRing.name = "Interaction aim ring"; putRing.visible = false; scene.add(putRing);
+ // punkten man ska titta på för att använda en station: bordet, packbordet eller lasthyllan
+ function workPoint(s) {
+-  if (s.bagShelf || s.pack) return [s.x, s.z];
++  if (s.bagShelf) return [s.x, s.z];
++  if (s.pack) return [s.x, s.sz - 1.4];
+   const [x, , z] = stationPoint(s, 0, 0, 1.05);
+   return [x, z];
+ }
+@@ -220,7 +221,7 @@
+   return n > 0 && (fx * tx + fz * tz) / n > Math.cos(LOOK_AT.angle * Math.PI / 180);
+ }
+ const cdir = new THREE.Vector3(), tdir = new THREE.Vector3();
+-function findLook(shelf) {
++function findLook() {
+   let best = null, bs = Infinity;
+   if (session.mode === 'fp') { // siktet: minsta vinkeln från kamerans riktning
+     cam.getWorldDirection(cdir);
+@@ -244,17 +245,16 @@
+       if (sc < bs) { bs = sc; best = it; }
+     }
+   }
+-  const jar = findJar();
+-  return shelf ? (jar?.rack===shelf.k ? jar : null) : best || jar;
++  return best || findJar();
+ }
+ // Otto 2026-12-15: kryddburkarna på hyllan väljs som potatisarna. Kamerans siktlinje, närmast linjen vinner (i båda kameralägena).
+ const jv = new THREE.Vector3();
+ function findJar() {
+-  let best = null, bs = 0.19;
++  let best = null, bs = 0.14;
+   cam.getWorldDirection(cdir);
+   for (const sp of jarSpots()) {
+     const p = sp.g.position;
+-    if (!spiceRackReach(rackTargets()[sp.rack],P) || Math.hypot(p.x-P.x,p.z-P.z)>2.5) continue;
++    if (Math.hypot(p.x - P.x, p.z - P.z) > (session.mode === 'fp' ? 2.0 : 2.2)) continue;
+     jv.set(p.x - cam.position.x, p.y + 0.08 - cam.position.y, p.z - cam.position.z);
+     const along = jv.dot(cdir);
+     if (along <= 0) continue;
+@@ -284,8 +284,7 @@
+   for (const a of benchAimAreas(s)) {
+     const [x, y, z] = a.xyz, dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
+     if (d > 1.95 || d < 0.1) continue;
+-    if (PLACE.shopDivider && s.k === 6 && (P.z < PLACE.shopDivider.z || P.x < PLACE.shopDivider.left)
+-      && !(a.part==='in' && G.furniturePositions?.[s.line.stockTable.fixtureId])) continue;
++    if (PLACE.shopDivider && s.k === 6 && (P.z < PLACE.shopDivider.z || P.x < PLACE.shopDivider.left)) continue;
+     let off;
+     if (fp) {
+       if (cdir.y >= -0.07) continue;
+@@ -436,12 +435,7 @@
+       if (hit && (!slicePick || hit.d < slicePick.d)) slicePick = { s, ...hit };
+     } else if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
+   }
+-  let spiceAim = null;
+-  if(fp)cam.getWorldDirection(cdir);
+-  for (const u of rackTargets()) {
+-    const hit=spiceRackAim(u,P,fp?cdir.x:fx,fp?cdir.z:fz,fp?cam.position:null,cdir.y);
+-    if(hit&&(!spiceAim||hit.along<spiceAim.along))spiceAim={...hit,target:u};
+-  }
++  for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
+   let storageAim = null;
+   for (const u of storeTargets()) {
+     const score=storageAimScore(u,P,fx,fz);
+@@ -450,7 +444,6 @@
+   if (storageAim && storageAim.d < bd) { bd = storageAim.d; target = storageAim.target; }
+   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
+   if (slicePick) target = slicePick.s;
+-  if (spiceAim && (!slicePick || spiceAim.along<=slicePick.d+.15)) target = spiceAim.target;
+   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
+   const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
+   if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
+@@ -458,11 +451,19 @@
+   session.lookAway = !target && near ? near : null; // står vid en station men tittar bort
+   if(session.factoryEdit==='furniture'){
+     if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+-    Object.assign(session,{target:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+-    lookRing.visible=putRing.visible=sliceOutline.visible=false;
++    Object.assign(session,{look:null,lookAway:null,put:null,inventoryTransfer:null});
++    lookRing.visible=false;
++    const area=target?.d&&target.k<6&&!target.data.tier&&session.sliceAim&&benchAimAreas(target).find(a=>a.part===session.sliceAim);
++    putRing.visible=!!area;
++    sliceOutline.visible=!!area;
++    if(area){
++      putRing.position.set(...area.xyz);putRing.position.y+=.018;
++      putRing.scale.setScalar(1.05);prCore.scale.setScalar(.85);
++      prFill.visible=prWave.visible=false;
++    }
+     return;
+   }
+-  const lk = can && session.started ? findLook(target?.spiceRack?target:null) : null;
++  const lk = can && session.started ? findLook() : null;
+   session.look = lk;
+   session.aim = aimPoint();
+   lookRing.visible = !!lk;
+--- a/src/shop.js
++++ b/src/shop.js
+@@ -8,7 +8,6 @@
+ import { PLACE, SHOP } from './config.js';
+ import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
+ import { shopStockOffset } from './handstations.js';
+-import { mountFurniture } from './furniture.js';
+ 
+ const FONT = '"Barlow Condensed",sans-serif';
+ const dark = M(0x5a3820, { roughness: 0.55 }), varnish = M(0x7a4b28, { roughness: 0.35, metalness: 0.05 });
+@@ -151,6 +150,16 @@
+       for (const sx of [-1, 1]) box(.018, .013, .013, pin, x + sx * (w / 2 - .14), y + .028, pz + sz * .014, bay);
+     }
+   }
++  // Den grunda påfyllningsytan är kvar där Q placerar påsarna.
++  const dropZ = z + d / 2 + .14, dropX = x + shopStockOffset(PLACE);
++  box(.8, .055, .31, displayFinish, dropX, 1.02, dropZ, bay);
++  for (const side of [-1, 1]) box(.06, 1, .06, olive, dropX + .32 * side, .5, dropZ + .09, bay);
++  const drop = new THREE.Mesh(new THREE.PlaneGeometry(.53, .10), new THREE.MeshBasicMaterial({
++    map: sign('STOCK BAGS', 512, 96, '#eee0bf', '#424b37'),
++  }));
++  drop.name = 'Stock Bags label';
++  drop.position.set(dropX, 1.05, dropZ + .065); drop.rotation.x = -Math.PI / 2; bay.add(drop);
++
+   // Dubbelsidig emaljskylt utan ryggskiva som döljer varorna.
+   const plaque = ctex(512, 128, (c, tw, th) => {
+     c.fillStyle = '#f5ebce'; c.fillRect(0, 0, tw, th);
+@@ -171,30 +180,14 @@
+   }
+ }
+ 
+-// Påfyllningsbordet har ett eget ankare; kunderna går fortfarande till den fasta chipshyllan.
+-function stockTable(line) {
+-  const S=SHOP.shelf;
+-  const [x,,z]=shopPoint(line,S.dx+shopStockOffset(PLACE),0,S.dz+S.d/2+.14);
+-  const table=new THREE.Group(), open=!!PLACE.shopDivider;
+-  const paint=open?M(0x485240,{roughness:.83}):dark;
+-  box(.8,.055,.31,open?displayFinish:varnish,0,1.02,0,table);
+-  for(const dir of open?[-1,1]:[-1])box(.06,1,.06,paint,dir*.32,.5,.09,table);
+-  const drop=new THREE.Mesh(new THREE.PlaneGeometry(open?.53:.52,open?.10:.094),new THREE.MeshBasicMaterial({
+-    map:sign('STOCK BAGS',512,96,open?'#eee0bf':'#315e4c',open?'#424b37':'#f3e3b5'),
+-  }));
+-  drop.name='Stock Bags label';
+-  drop.position.set(0,open?1.05:1.035,open?.065:.152);drop.rotation.x=open?-Math.PI/2:-.54;
+-  table.add(drop);
+-  line.stockTable=mountFurniture(line,{fixtureId:'stock-table-'+line.i,name:'Stock Bags table',stockTable:true,
+-    group:table,home:{x,z,facing:PLACE.salesWall?2:0},reach:.82,width:.8,depth:.31,height:1.1});
+-}
+-
+ // Chipshyllan bredvid disken; mått, kollision och påfyllningssikte delas mellan utförandena.
+ function shelf(line, g) {
+   const S = SHOP.shelf, x = S.dx, z = S.dz;
+   if (PLACE.shopDivider) {
+     displayShelf(g, S);
++    const dropZ = z + S.d / 2 + 0.14, dropX = x + shopStockOffset(PLACE);
+     addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
++    addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
+     return;
+   }
+   for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
+@@ -204,6 +197,15 @@
+   box(S.w, backH, 0.03, dark, x, backH / 2, z + S.d / 2 - 0.015, g);
+   for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, backH - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, backH / 2, z + S.d / 2 + 0.005, g);
+   for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
++  // Spelarens sida: en liten påfyllningsyta visar var de färdiga påsarna läggs in.
++  const dropZ = z + S.d / 2 + 0.14, dropX = x + shopStockOffset(PLACE);
++  box(0.8, 0.055, 0.31, varnish, dropX, 1.02, dropZ, g);
++  box(0.06, 1, 0.06, dark, dropX - 0.32, 0.5, dropZ + 0.09, g);
++  const drop = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.094), new THREE.MeshBasicMaterial({
++    map: sign('STOCK BAGS', 512, 96, '#315e4c', '#f3e3b5'),
++  }));
++  drop.name = 'Stock Bags label';
++  drop.rotation.x = -0.54; drop.position.set(dropX, 1.035, dropZ + 0.152); g.add(drop);
+   // skylt på toppen, läsbar från båda håll
+   const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
+   for (const r of [0, Math.PI]) {
+@@ -212,6 +214,7 @@
+   }
+   box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
+   addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
++  addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
+ }
+ 
+ export function buildShop(line, g) {
+@@ -219,7 +222,6 @@
+   stand.position.set(x, 0, z - line.z); stand.rotation.y = shopYaw(); g.add(stand);
+   counter(line, stand);
+   shelf(line, stand);
+-  stockTable(line);
+ }
+ 
+ // Visningsfönstret visar senaste köpet (anropas från ringUp i logic.js).
+--- a/src/station-move-view.js
++++ b/src/station-move-view.js
+@@ -8,9 +8,8 @@
+ import { P } from './player.js';
+ import { pad } from './gamepad.js';
+ import { COL, clearFraction, fitStationCol, collide } from './collision.js';
+-import { act, furnitureMoveCheck, stationMoveCheck, loose } from './logic.js';
++import { act, stationMoveCheck, loose } from './logic.js';
+ import { anchoredPosition, customPosition, currentPosition, defaultStationPosition, stationMoveBlock } from './station-layout.js';
+-import { defaultFurniturePosition, furnitureCustomPosition, furnitureMoveBlock, furnitureYaw, setFurnitureCarried } from './world.js';
+ import { stationYaw } from './station-space.js';
+ import { storageCustomPosition, defaultStoragePosition, setStorageCarried, storageYaw, storageName, storageMoveBlock, storageMoveCheck } from './storage.js';
+ 
+@@ -53,27 +52,18 @@
+   held={s:target,storage:true,ghost,facing:target.facing,start:startPoint(),snapHome:false,problem:''};
+   updateStationCarry();
+ }
+-export function beginFurnitureCarry(f) {
+-  if(held||session.panel||session.factoryEdit!=='furniture'||furnitureMoveBlock(f)||session.coopPickFixture?.(f)===false)return;
+-  const ghost=carryGhost(f.group);
+-  scene.add(ghost);setFurnitureCarried(f,true);
+-  session.heldStation=f;
+-  held={s:f,fixture:true,ghost,facing:f.facing,start:startPoint(),snapHome:false,problem:''};
+-  updateStationCarry();
+-}
+ function finish(placed) {
+-  const {s,storage,fixture,ghost,visibility,start}=held;
++  const {s,storage,ghost,visibility,start}=held;
+   scene.remove(ghost);
+-  if(storage||fixture){
+-    if(fixture)setFurnitureCarried(s,false);
+-    else setStorageCarried(s.k,false);
++  if(storage){
++    setStorageCarried(s.k,false);
+     if(!placed){
+       collide(P,.46);
+-      const c=s.col||s.collider;
++      const c=s.col;
+       if(c&&P.x>c[0]&&P.x<c[1]&&P.z>c[2]&&P.z<c[3])Object.assign(P,start);
+     }
+   } else s.g.visible=true;
+-  if (!storage&&!fixture&&!placed) {
++  if (!storage&&!placed) {
+     for(const [o,wasVisible] of visibility) o.visible=wasVisible;
+     fitStationCol(s);
+     // Står spelaren precis där bordet kom tillbaka, välj närmaste fria sida.
+@@ -85,39 +75,39 @@
+ }
+ export function updateStationCarry() {
+   if (!held) return;
+-  const {s,storage,fixture,facing,snapHome,ghost}=held;
++  const {s,storage,facing,snapHome,ghost}=held;
+   // Håll golvprojektionen framför spelaren även när blicken är horisontell.
+   const reach=clamp((1.68+P.jy)/Math.max(.35,Math.tan(-P.pitch)),1.9,4.0);
+   const snap=v=>Math.round(v/cell)*cell;
+-  const p=snapHome ? (fixture?defaultFurniturePosition(s):storage?defaultStoragePosition(s.k):defaultStationPosition(s)) : {x:snap(P.x-Math.sin(P.yaw)*reach),z:snap(P.z-Math.cos(P.yaw)*reach),facing};
++  const p=snapHome ? (storage ? defaultStoragePosition(s.k) : defaultStationPosition(s)) : {x:snap(P.x-Math.sin(P.yaw)*reach),z:snap(P.z-Math.cos(P.yaw)*reach),facing};
+   const dist=Math.hypot(p.x-P.x,p.z-P.z);
+   const clipped=clearFraction(P.x,P.z,p.x-P.x,p.z-P.z,.025,.75);
+-  const problem=dist>4.6?'Walk closer to the original spot.':clipped<.995?'Move around the obstacle.':fixture?furnitureMoveCheck(s,p,snapHome):storage?storageMoveCheck(s,p,P,loose,snapHome):stationMoveCheck(s,p,snapHome);
++  const problem=dist>4.6?'Walk closer to the original spot.':clipped<.995?'Move around the obstacle.':storage?storageMoveCheck(s,p,P,loose,snapHome):stationMoveCheck(s,p,snapHome);
+   held.position=p; held.problem=problem;
+-  const rig=storage||fixture?p:anchoredPosition(s,p);
++  const rig=storage?p:anchoredPosition(s,p);
+   ghost.position.set(rig.x,.012,rig.z);
+-  ghost.rotation.y=fixture?furnitureYaw(s,p):storage?storageYaw(s,p):stationYaw(rig); ghost.visible=dist<=5.2;
++  ghost.rotation.y=storage?storageYaw(s,p):stationYaw(rig); ghost.visible=dist<=5.2;
+   if(ghost.visible)showFloorGrid(p.x,p.z);else hideFloorGrid();
+   previewMat.color.setHex(problem?0xf66a57:0x80e4a5);
+   const hud=document.getElementById('stationCarry');
+   hud.hidden=false;hud.classList.toggle('bad',!!problem);
+-  hud.querySelector('b').textContent=`Carrying ${fixture?s.name:storage?storageName(s):s.d.name}`;
++  hud.querySelector('b').textContent=`Carrying ${storage?storageName(s):s.d.name}`;
+   hud.querySelector('span').textContent=problem||'Ready to place';
+   hud.querySelector('small').textContent=(pad.active?'✕ Place · L1 Rotate · ○ Cancel':'Q Place · R Rotate · Esc Cancel')
+-     +((fixture?furnitureCustomPosition(s):storage?storageCustomPosition(s.k):customPosition(s))?(pad.active?' · △ Original spot':' · H Original spot'):'');
++     +((storage?storageCustomPosition(s.k):customPosition(s))?(pad.active?' · △ Original spot':' · H Original spot'):'');
+ }
+ export function stationCarryKey(code) {
+   if (!held) return;
+   if (code==='Escape') { finish(false); return; }
+   if (code==='KeyR'||code==='PadRotateBench') {
+     held.facing=(held.facing+3)%4; held.snapHome=false;
+-  } else if ((code==='Home'||code==='PadOriginalBench'||code==='KeyH') && (held.fixture?furnitureCustomPosition(held.s):held.storage?storageCustomPosition(held.s.k):customPosition(held.s))) {
++  } else if ((code==='Home'||code==='PadOriginalBench'||code==='KeyH') && (held.storage?storageCustomPosition(held.s.k):customPosition(held.s))) {
+     held.snapHome=!held.snapHome;
+   } else if (code==='KeyQ'||code==='PadX') {
+     updateStationCarry();
+     if (held.problem) return;
+-    const action=held.fixture?'moveFurniture':held.storage?'moveStorage':'moveStation';
+-    const target=held.fixture?{f:held.s,pos:held.position}:held.storage?{index:held.s.k}:{s:held.s};
++    const action=held.storage?'moveStorage':'moveStation';
++    const target=held.storage?{index:held.s.k}:{s:held.s};
+     if(act(action,{...target,position:held.position,reset:held.snapHome}))finish(session.coopRole!=='guest');
+   }
+ }
+--- a/src/storeroom.js
++++ b/src/storeroom.js
+@@ -30,20 +30,6 @@
+ // ---------- kryddhyllor ----------
+ const targets = [];
+ export const rackTargets = () => targets;
+-const spiceRackFront = r => r.sz + .84;
+-export function spiceRackReach(r,p) {
+-  return r?.spiceRack && p.z <= r.sz + 1.04 &&
+-    Math.hypot(Math.max(0,Math.abs(p.x-r.x)-r.w/2),p.z-spiceRackFront(r)) <= 2.45;
+-}
+-// The player can aim at the whole front of the shelf, not just a small jar.
+-export function spiceRackAim(r,p,fx,fz,eye=null,fy=0) {
+-  if (!spiceRackReach(r,p) || fz < .12) return null;
+-  const along = (spiceRackFront(r)-(eye?.z ?? p.z))/fz;
+-  if (along <= 0) return null;
+-  const x = (eye?.x ?? p.x) + fx*along, y = eye && eye.y+fy*along;
+-  const off = Math.abs(x-r.x);
+-  return off<=r.w/2+.24 && (!eye || (y>=.18 && y<=2.16)) ? {along,off} : null;
+-}
+ let rGroup = null, jars = null, lids = null, spots = [], sig = '';
+ // Otto 2026-12-15: burkarna plockas som potatisar, man tittar på en burk och den markeras.
+ // slotF = smaken som står på varje plats (-1 = tom). Platserna ligger kvar, så att bara burken man tar försvinner.
+@@ -66,7 +52,7 @@
+ 
+ // Hyllplan (y-lägen) och antal burkar per plan för en hylla.
+ const SHELF_Y = { small: [0.9, 1.35], rack: [0.3, 0.75, 1.2, 1.65] };
+-function buildRack(id, p, g, rack) {
++function buildRack(id, p, g) {
+   const r = SPICE_RACKS[id], w = r.w, ys = SHELF_Y[id] || SHELF_Y.rack, top = ys[ys.length - 1] + 0.35;
+   const frame = id === 'small' ? mat.wood : M(0x8a3a2a, { roughness: 0.7, metalness: 0.2 });
+   for (const x of [-w / 2 + 0.03, w / 2 - 0.03]) box(0.05, top, 0.3, frame, p.x + x, top / 2, p.z);
+@@ -75,7 +61,7 @@
+   const per = Math.ceil(r.jars / ys.length), step = (w - 0.14) / per;
+   for (let k = 0; k < r.jars; k++) {
+     const y = ys[Math.floor(k / per)], i = k % per;
+-    spots.push([p.x - w / 2 + 0.07 + step * (i + 0.5), y, p.z - 0.02, rack]);
++    spots.push([p.x - w / 2 + 0.07 + step * (i + 0.5), y, p.z - 0.02]);
+   }
+   // skylt ovanpå
+   const t = ctex(256, 64, (c, W, H) => { c.fillStyle = '#2a1c10'; c.fillRect(0, 0, W, H); c.fillStyle = '#f6c418'; c.font = '700 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('SPICES', W / 2, H / 2 + 2); });
+@@ -93,7 +79,7 @@
+   const start = new Set(scene.children);
+   G.spiceRacks.forEach((id, k) => {
+     const p = pos[k], w = SPICE_RACKS[id].w;
+-    buildRack(id, p, rGroup,k);
++    buildRack(id, p, rGroup);
+     targets.push({ spiceRack: true, k, id, x: p.x, w, sx: p.x, sz: p.z - 1.0 });
+     const c = [p.x - w / 2, p.x + w / 2, p.z - 0.17, p.z + 0.2]; COL.push(c); rCols.push(c);
+   });
+@@ -138,7 +124,7 @@
+     col.set(FLAVORS[f].c);
+     m4.makeTranslation(s[0], s[1] + 0.075, s[2]); jars.setMatrixAt(n, m4); jars.setColorAt(n, col);
+     m4.makeTranslation(s[0], s[1] + 0.165, s[2]); lids.setMatrixAt(n, m4);
+-    shown.push({ jar: true, i, f, rack:s[3], g: { position: new THREE.Vector3(s[0], s[1], s[2]) } });
++    shown.push({ jar: true, i, f, g: { position: new THREE.Vector3(s[0], s[1], s[2]) } });
+     n++;
+   });
+   jars.count = lids.count = n;
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1572,10 +1572,10 @@
+ }
+ // Otto 2026-12-15: burken man tittar på (gul ring). Ingen kvalitet, bara smak och portioner.
+ function jarLookTxt(lk) {
+-  const j = jarOf(), nm = FLAVORS[lk.f].n, sv = Math.min(SPICE_JAR, spiceOf(lk.f)), grab = pad.active ? 'L2' : 'Q';
+-  if (j && j.f === lk.f) return `<b>${grab}</b> put the ${nm} jar back`;
+-  if (j) return `<b>${grab}</b> swap your ${FLAVORS[j.f].n} jar for ${nm} <span class="dim">(${sv} servings)</span>`;
+-  return carried() < carryCap() ? `<b>${grab}</b> take the jar of ${nm} <span class="dim">(${sv} servings)</span>` : 'Put down what you are carrying to free one slot for the seasoning jar.';
++  const j = jarOf(), nm = FLAVORS[lk.f].n, sv = Math.min(SPICE_JAR, spiceOf(lk.f));
++  if (j && j.f === lk.f) return `<b>Q</b> put the ${nm} jar back`;
++  if (j) return `<b>Q</b> swap your ${FLAVORS[j.f].n} jar for ${nm} <span class="dim">(${sv} servings)</span>`;
++  return carried() < carryCap() ? `<b>Q</b> take the jar of ${nm} <span class="dim">(${sv} servings)</span>` : `Your hands are full <span class="dim">(jar of ${nm})</span>`;
+ }
+ // Otto 2026-12-15: väljaren (pick.js) vid skärstationen och kryddstationen, eller null.
+ function pickData(s) {
+@@ -1613,11 +1613,11 @@
+     return actions ? `${stock} · ${actions}` : stock;
+   }
+   if (s.spiceRack) { // Next 24: kryddburkar på hyllan
+-    const j = jarOf(), f = wantedSpice(0), n = spiceTotal(), grab = pad.active ? 'L2' : 'Q';
+-    if (j) return `Carrying a jar of ${FLAVORS[j.f].n} (${j.n}) · <b>${grab}</b> ${FLAVORS.some((x, k) => k > j.f && !x.none && spiceOf(k) > 0) ? 'swap for the next flavour' : 'put it back'} <span class="dim">· or look at a jar</span>`;
++    const j = jarOf(), f = wantedSpice(0), n = spiceTotal();
++    if (j) return `Carrying a jar of ${FLAVORS[j.f].n} (${j.n}) · <b>Q</b> ${FLAVORS.some((x, k) => k > j.f && !x.none && spiceOf(k) > 0) ? 'swap for the next flavour' : 'put it back'} <span class="dim">· or look at a jar</span>`;
+     if (f === null) return `${SPICE_RACKS[s.id].n}: no seasoning. Order it at the office computer (Ordering → Supplies).`;
+-    if (carried() >= carryCap()) return 'Put down what you are carrying to free one slot for the seasoning jar.';
+-    return `<b>${grab}</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span> · Aim at a jar to pick a different flavour`;
++    if (carried() >= carryCap()) return `Your hands are full <span class="dim">(${n} of ${spiceCap()} servings on the shelves)</span>`;
++    return `Look at a jar to pick it · <b>Q</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span>`;
+   }
+   if (s.plot) {
+     const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;
+--- a/src/world.js
++++ b/src/world.js
+@@ -2,8 +2,6 @@
+ import { flooringTexture } from './flooring.js';
+ import { mountPrototypeBench } from './prototype-bench.js';
+ import { anchoredPosition, customPosition } from './station-layout.js';
+-import { mountFurniture, placeFurniture } from './furniture.js';
+-export { furnitureTargets, defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, furnitureCustomPosition, furnitureMoveBlock, furnitureYaw, setFurnitureCarried } from './furniture.js';
+ // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
+ import * as THREE from 'three';
+ import { scene, M, mat, mesh, box, cyl, ctex, rnd, lights } from './engine.js';
+@@ -565,14 +563,10 @@
+   // Packbord för kartonger (Next 7). Kartongerna i lagret staplas bredvid.
+   const px = PLACE.cartonTable?.x ?? CRATE_X + 2.6, pz = PLACE.cartonTable ? PLACE.cartonTable.z - z : 2;
+   const cardboard = M(0xb8895a, { roughness: 1 });
+-  const table=new THREE.Group();
+-  box(1.4, 0.06, 0.9, mat.wood, 0, 0.85, 0, table);
+-  for (const x of [-0.62, 0.62]) for (const z of [-0.38, 0.38]) box(0.06, 0.84, 0.06, mat.wood, x, 0.42, z, table);
+-  buildPackTable(line, table, -0.3, 0, cardboard); // Kartongen och packanimationen följer med bordet.
+-  table.add(ring(0, 1.4, 0.55));
+-  line.pack=mountFurniture(line,{fixtureId:'carton-table-'+i,name:'Carton packing table',pack:true,
+-    group:table,home:{x:px,z:z+pz,facing:0},reach:1.4,width:1.5,depth:1,height:1.55});
+-  line.pack.interaction=line.pack;
++  box(1.4, 0.06, 0.9, mat.wood, px, 0.85, pz, g);
++  for (const a of [-0.62, 0.62]) for (const b of [pz - 0.38, pz + 0.38]) box(0.06, 0.84, 0.06, mat.wood, px + a, 0.42, b, g);
++  buildPackTable(line, g, px - 0.3, pz, cardboard); // kartongen som viks och packas steg för steg (benchfx.js)
++  line.pack = { pack: true, line, sx: px, sz: z + pz + 1.4, x: px };
+   const stack = PLACE.cartonTable?.stack;
+   const [stackX, stackZ] = stack ? [stack.x, stack.z - z] : [px + 1.1, pz - 1.1];
+   line.cartonG = new THREE.Group(); line.cartonG.position.set(stackX, stack ? 0.075 : 0, stackZ); g.add(line.cartonG);
+@@ -593,10 +587,11 @@
+   sm.position.set(signX, 1.75, signZ); g.add(sm);
+   box(0.66, 0.3, 0.02, mat.dark, signX, 1.75, signZ - 0.015, g);
+   box(0.04, 1.75, 0.04, mat.dark, signX, 0.875, signZ - 0.04, g);
++  addCollider(px - 0.75, px + 0.75, z + pz - 0.5, z + pz + 0.5, 1.55);
++  g.add(ring(px, pz + 1.4, 0.55));
+ 
+   lines[i] = line;
+   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
+-  line.stockTable.interaction=line.st[6];
+   buildBagShelf(line);
+   return line;
+ }
+@@ -637,17 +632,19 @@
+   box(0.84, 0.24, 0.02, mat.dark, 0, 1.6, 0.215, shelf);
+   const reach = PLACE.shopDivider ? 1.32 : 0.85;
+   shelf.add(ring(0, -reach, 0.49));
+-  const home=aisle=>{const p=aisle?preferred:legacy;return {x:p.x,z:p.z,facing:p.turned?1:0};};
+-  const aisle=!!preferred&&aisleShelfClear(line,preferred);
+-  line.bagShelf=mountFurniture(line,{fixtureId:'bag-shelf-'+i,name:'Bag Shelf',bagShelf:true,group:shelf,
+-    home:home(aisle),aisle,reach:-reach,width:1.74,depth:.54,height:1.73});
+-  line.bagShelf.interaction=line.bagShelf;
++  const col=[0,0,0,0]; col.height=1.73; COL.push(col);
++  line.bagShelf = {bagShelf:true,line};
+   line.mountBagShelf = usePreferred => {
+-    const f=line.bagShelf, aisle=!!preferred&&usePreferred;
+-    if(f.aisle===aisle)return false;
+-    f.aisle=aisle;f.home=home(aisle);
+-    return placeFurniture(f);
++    const aisle=!!preferred&&usePreferred;
++    if(line.bagShelf.aisle===aisle)return false;
++    const p=aisle?preferred:legacy;
++    const yaw=p.turned?Math.PI/2:0;
++    shelf.position.set(p.x,0,p.z-z);shelf.rotation.y=yaw;
++    col.splice(0,4,...shelfBounds(p));
++    Object.assign(line.bagShelf,{x:p.x,z:p.z,sz:p.z-(p.turned?0:reach),sx:p.x-(p.turned?reach:0),yaw,aisle});
++    return true;
+   };
++  line.mountBagShelf(!!preferred&&aisleShelfClear(line,preferred));
+ }
+ 
+ export function drawSign(s) {

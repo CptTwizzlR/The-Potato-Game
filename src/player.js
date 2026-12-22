@@ -14,7 +14,7 @@ import { keys } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried } from './logic.js';
 import { isSeasonRefill } from './seasonfx.js';
 import { wovenBasket } from './inventoryfx.js';
-import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots } from './storeroom.js';
+import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { storeTargets, storageAimScore } from './storage.js';
@@ -207,8 +207,7 @@ putRing.add(sliceOutline);
 putRing.name = "Interaction aim ring"; putRing.visible = false; scene.add(putRing);
 // punkten man ska titta på för att använda en station: bordet, packbordet eller lasthyllan
 function workPoint(s) {
-  if (s.bagShelf) return [s.x, s.z];
-  if (s.pack) return [s.x, s.sz - 1.4];
+  if (s.bagShelf || s.pack) return [s.x, s.z];
   const [x, , z] = stationPoint(s, 0, 0, 1.05);
   return [x, z];
 }
@@ -221,7 +220,7 @@ function facing(s) {
   return n > 0 && (fx * tx + fz * tz) / n > Math.cos(LOOK_AT.angle * Math.PI / 180);
 }
 const cdir = new THREE.Vector3(), tdir = new THREE.Vector3();
-function findLook() {
+function findLook(shelf) {
   let best = null, bs = Infinity;
   if (session.mode === 'fp') { // siktet: minsta vinkeln från kamerans riktning
     cam.getWorldDirection(cdir);
@@ -245,16 +244,17 @@ function findLook() {
       if (sc < bs) { bs = sc; best = it; }
     }
   }
-  return best || findJar();
+  const jar = findJar();
+  return shelf ? (jar?.rack===shelf.k ? jar : null) : best || jar;
 }
 // Otto 2026-12-15: kryddburkarna på hyllan väljs som potatisarna. Kamerans siktlinje, närmast linjen vinner (i båda kameralägena).
 const jv = new THREE.Vector3();
 function findJar() {
-  let best = null, bs = 0.14;
+  let best = null, bs = 0.19;
   cam.getWorldDirection(cdir);
   for (const sp of jarSpots()) {
     const p = sp.g.position;
-    if (Math.hypot(p.x - P.x, p.z - P.z) > (session.mode === 'fp' ? 2.0 : 2.2)) continue;
+    if (!spiceRackReach(rackTargets()[sp.rack],P) || Math.hypot(p.x-P.x,p.z-P.z)>2.5) continue;
     jv.set(p.x - cam.position.x, p.y + 0.08 - cam.position.y, p.z - cam.position.z);
     const along = jv.dot(cdir);
     if (along <= 0) continue;
@@ -284,7 +284,8 @@ function aimBench(s) {
   for (const a of benchAimAreas(s)) {
     const [x, y, z] = a.xyz, dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz);
     if (d > 1.95 || d < 0.1) continue;
-    if (PLACE.shopDivider && s.k === 6 && (P.z < PLACE.shopDivider.z || P.x < PLACE.shopDivider.left)) continue;
+    if (PLACE.shopDivider && s.k === 6 && (P.z < PLACE.shopDivider.z || P.x < PLACE.shopDivider.left)
+      && !(a.part==='in' && G.furniturePositions?.[s.line.stockTable.fixtureId])) continue;
     let off;
     if (fp) {
       if (cdir.y >= -0.07) continue;
@@ -435,7 +436,12 @@ export function updatePlayer(dt) {
       if (hit && (!slicePick || hit.d < slicePick.d)) slicePick = { s, ...hit };
     } else if (d < bd && facing(s)) { bd = d; target = s; } // Otto: man måste titta mot bordet, inte bara stå i ringen
   }
-  for (const u of rackTargets()) { const d = Math.hypot(Math.max(0, Math.abs(P.x - u.x) - u.w / 2), P.z - u.sz); if (d < Math.min(bd, 1.2)) { bd = d; target = u; } } // kryddhyllorna (Next 24)
+  let spiceAim = null;
+  if(fp)cam.getWorldDirection(cdir);
+  for (const u of rackTargets()) {
+    const hit=spiceRackAim(u,P,fp?cdir.x:fx,fp?cdir.z:fz,fp?cam.position:null,cdir.y);
+    if(hit&&(!spiceAim||hit.along<spiceAim.along))spiceAim={...hit,target:u};
+  }
   let storageAim = null;
   for (const u of storeTargets()) {
     const score=storageAimScore(u,P,fx,fz);
@@ -444,6 +450,7 @@ export function updatePlayer(dt) {
   if (storageAim && storageAim.d < bd) { bd = storageAim.d; target = storageAim.target; }
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
   if (slicePick) target = slicePick.s;
+  if (spiceAim && (!slicePick || spiceAim.along<=slicePick.d+.15)) target = spiceAim.target;
   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
   const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
   if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
@@ -451,19 +458,11 @@ export function updatePlayer(dt) {
   session.lookAway = !target && near ? near : null; // står vid en station men tittar bort
   if(session.factoryEdit==='furniture'){
     if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
-    Object.assign(session,{look:null,lookAway:null,put:null,inventoryTransfer:null});
-    lookRing.visible=false;
-    const area=target?.d&&target.k<6&&!target.data.tier&&session.sliceAim&&benchAimAreas(target).find(a=>a.part===session.sliceAim);
-    putRing.visible=!!area;
-    sliceOutline.visible=!!area;
-    if(area){
-      putRing.position.set(...area.xyz);putRing.position.y+=.018;
-      putRing.scale.setScalar(1.05);prCore.scale.setScalar(.85);
-      prFill.visible=prWave.visible=false;
-    }
+    Object.assign(session,{target:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+    lookRing.visible=putRing.visible=sliceOutline.visible=false;
     return;
   }
-  const lk = can && session.started ? findLook() : null;
+  const lk = can && session.started ? findLook(target?.spiceRack?target:null) : null;
   session.look = lk;
   session.aim = aimPoint();
   lookRing.visible = !!lk;

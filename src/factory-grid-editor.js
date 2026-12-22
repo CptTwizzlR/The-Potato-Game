@@ -15,9 +15,12 @@ import { act, armStationPorts, gridArmPickupProblem, gridArmPlan, gridArms, avai
 import { showGridArm, gridArmVisualBusy } from './grid-arm-view.js';
 import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
 import { toast } from './ui.js';
-import { beginStorageCarry, beginStationCarry } from './station-move-view.js';
-import { storageMoveBlock, storageName } from './storage.js';
+import { beginStorageCarry, beginStationCarry, beginFurnitureCarry } from './station-move-view.js';
+import { storageMoveBlock, storageName, storeTargets } from './storage.js';
 import { stationMoveBlock } from './station-layout.js';
+import { lines, furnitureTargets, furnitureMoveBlock } from './world.js';
+import { aimBuildFurniture } from './build-hover.js';
+
 
 let draft=null;
 const ray=new THREE.Vector3(), portRay=new THREE.Vector3(), portOrigin=new THREE.Vector3(), group=new THREE.Group(), preview=new THREE.Group();
@@ -26,6 +29,10 @@ const good=new THREE.MeshBasicMaterial({color:0x67d484,transparent:true,opacity:
 const bad=new THREE.MeshBasicMaterial({color:0xf06450,transparent:true,opacity:.62,depthWrite:false});
 const chosen=new THREE.MeshBasicMaterial({color:0xffd675,transparent:true,opacity:.89,depthWrite:false});
 const spot=new THREE.Mesh(square,chosen), pickMark=new THREE.Mesh(new THREE.RingGeometry(.19,.28,32).rotateX(-Math.PI/2),chosen);
+const furnitureOutline=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1,1,1)),
+  new THREE.LineBasicMaterial({color:0xffd675,transparent:true,opacity:.85,depthWrite:false,toneMapped:false}));
+furnitureOutline.name='Build Mode furniture highlight';
+furnitureOutline.visible=false;
 const locked=new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,depthWrite:false,toneMapped:false});
 pickMark.material=locked;
 const dropMark=new THREE.Mesh(new THREE.RingGeometry(.22,.32,32).rotateX(-Math.PI/2),locked);
@@ -53,7 +60,7 @@ const pointBadge=(num, label, set)=>{
 const pickBadge=pointBadge('1','PICK-UP',true), dropBadge=pointBadge('2','DROP-OFF',true);
 const aimPickBadge=pointBadge('1','PICK-UP',false), aimDropBadge=pointBadge('2','DROP-OFF',false);
 const putBadge=(badge,[x,y,z])=>{badge.position.set(x,y+.43,z);badge.visible=true;};
-group.add(preview,spot,pickMark,dropMark,cursorRing,baseMark,portGroup,pickBadge,dropBadge,aimPickBadge,aimDropBadge);
+group.add(furnitureOutline,preview,spot,pickMark,dropMark,cursorRing,baseMark,portGroup,pickBadge,dropBadge,aimPickBadge,aimDropBadge);
 const projectTile=p=>[meter(p[0]),meter(p[1])];
 const putRing=(m,[x,y,z])=>{m.position.set(x,y+.035,z);m.visible=true;};
 function portRing(i, xyz) {
@@ -160,9 +167,16 @@ function buildTarget(){
   }
   const port=aimPort(ports);
   if(port)return {belt:port.belt,anchor:port.anchor,block:gridBeltMoveBlock(port.belt)};
-  const station=session.target;
-  if(station?.store)return {storage:station,block:storageMoveBlock(station)};
-  return station?.d?{station,block:stationMoveBlock(station)}:null;
+  const hit=aimBuildFurniture(P,[...lines.filter(Boolean).flatMap(l=>l.st.filter(s=>s.k<6)),...storeTargets(),...furnitureTargets]);
+  if(!hit)return null;
+  const {s,bounds}=hit;
+  const [x0,x1,z0,z1,h]=bounds;
+  furnitureOutline.position.set((x0+x1)/2,h/2,(z0+z1)/2);
+  furnitureOutline.scale.set(x1-x0+.12,Math.max(.4,h)+.10,z1-z0+.12);
+  const block=s.fixtureId?furnitureMoveBlock(s):s.store?storageMoveBlock(s):stationMoveBlock(s);
+  furnitureOutline.material.color.setHex(block?0xff855c:0xffd675);
+  furnitureOutline.visible=true;
+  return {fixture:s.fixtureId?s:null,storage:s.store?s:null,station:s.d&&!s.fixtureId?s:null,block};
 }
 export function updateFactoryEditor(){
   showBeltStock(availableBeltTiles());
@@ -173,7 +187,7 @@ export function updateFactoryEditor(){
     return;
   }
   if(session.heldStation){hud().hidden=true;group.visible=false;return;}
-  group.visible=true;
+  group.visible=true;furnitureOutline.visible=false;
   const c=cues(), raw=project(.025), tileAt=raw.map(tile);
   const p=tileAt, x=meter(p[0]),z=meter(p[1]);
   if(draft.kind==='arm'||draft.kind==='furniture')hideFloorGrid();else showFloorGrid(x,z,draft.kind==='belt'||draft.kind==='belt-move');
@@ -199,8 +213,8 @@ export function updateFactoryEditor(){
     spot.visible=false;
     const target=draft.target=buildTarget();
     const label=target?.arm?`Robot arm ${target.arm.id}`:target?.stock?`Conveyor tiles · ${availableBeltTiles()} available`:
-      target?.belt?`Conveyor ${target.belt.rec.id}`:target?.storage?storageName(target.storage):target?.station?.d?.name;
-    text('Build Mode',label||'Walk up and aim at a station, storage container, robot arm or conveyor.',
+      target?.belt?`Conveyor ${target.belt.rec.id}`:target?.fixture?target.fixture.name:target?.storage?storageName(target.storage):target?.station?.d?.name;
+    text('Build Mode',label||'Walk up and aim at the whole station, table or storage container.',
       `${target?.block|| (label?`${c.q} picks up · `:'')}${target?.block?' · ':''}${c.cancel} exits Build Mode`,!!target?.block);
     return;
   }
@@ -336,6 +350,7 @@ export function editorKey(code,down){
     if(a.arm){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
     else if(a.stock)takeBeltTiles();
     else if(a.belt){start({kind:'belt-move',movingBelt:a.belt,anchor:a.anchor,viewKey:''});a.belt.root.visible=false;}
+    else if(a.fixture)beginFurnitureCarry(a.fixture);
     else if(a.storage)beginStorageCarry(a.storage);
     else if(a.station)beginStationCarry(a.station);
     return true;

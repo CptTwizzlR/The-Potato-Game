@@ -48,8 +48,10 @@ ska kunna spela. Det är ingen molnsparning mellan enheter.
 
 Multiplayer gäller startfabriken och butikens chipsloop. Build Mode är
 tillgängligt direkt för alla: håll **B** eller tryck **D-pad upp**, sikta på
-en handstation eller lagerbehållare och använd **Q / ✕** för att lyfta och
-ställa ned. **R / L1** roterar. Ändringar skickas till alla och sparas i
+själva möbeln (inte en arbetscirkel) och använd **Q / ✕** för att lyfta
+och ställa ned. Bag Shelf, kartongbordet och Stock Bags-bordet kan också
+flyttas. Även vid kryddhyllan räcker det att sikta på hyllan och välja
+**Q / L2** för att ta nästa burk. **R / L1** roterar. Ändringar skickas till alla och sparas i
 värdens fabrik. Fabriksutbyggnad och extra produktionslinjer är fortfarande
 solo. Spelarna öppnar sina egna färdigheter på **kontorsdatorn**. Under **Esc / Options** finns
 rumskod, deltagarantal och Exit Multiplayer; fabriken fortsätter köra.

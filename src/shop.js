@@ -8,6 +8,7 @@ import { loadModel, prepare } from './models.js';
 import { PLACE, SHOP } from './config.js';
 import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
 import { shopStockOffset } from './handstations.js';
+import { mountFurniture } from './furniture.js';
 
 const FONT = '"Barlow Condensed",sans-serif';
 const dark = M(0x5a3820, { roughness: 0.55 }), varnish = M(0x7a4b28, { roughness: 0.35, metalness: 0.05 });
@@ -150,16 +151,6 @@ function displayShelf(g, S) {
       for (const sx of [-1, 1]) box(.018, .013, .013, pin, x + sx * (w / 2 - .14), y + .028, pz + sz * .014, bay);
     }
   }
-  // Den grunda påfyllningsytan är kvar där Q placerar påsarna.
-  const dropZ = z + d / 2 + .14, dropX = x + shopStockOffset(PLACE);
-  box(.8, .055, .31, displayFinish, dropX, 1.02, dropZ, bay);
-  for (const side of [-1, 1]) box(.06, 1, .06, olive, dropX + .32 * side, .5, dropZ + .09, bay);
-  const drop = new THREE.Mesh(new THREE.PlaneGeometry(.53, .10), new THREE.MeshBasicMaterial({
-    map: sign('STOCK BAGS', 512, 96, '#eee0bf', '#424b37'),
-  }));
-  drop.name = 'Stock Bags label';
-  drop.position.set(dropX, 1.05, dropZ + .065); drop.rotation.x = -Math.PI / 2; bay.add(drop);
-
   // Dubbelsidig emaljskylt utan ryggskiva som döljer varorna.
   const plaque = ctex(512, 128, (c, tw, th) => {
     c.fillStyle = '#f5ebce'; c.fillRect(0, 0, tw, th);
@@ -180,14 +171,30 @@ function displayShelf(g, S) {
   }
 }
 
+// Påfyllningsbordet har ett eget ankare; kunderna går fortfarande till den fasta chipshyllan.
+function stockTable(line) {
+  const S=SHOP.shelf;
+  const [x,,z]=shopPoint(line,S.dx+shopStockOffset(PLACE),0,S.dz+S.d/2+.14);
+  const table=new THREE.Group(), open=!!PLACE.shopDivider;
+  const paint=open?M(0x485240,{roughness:.83}):dark;
+  box(.8,.055,.31,open?displayFinish:varnish,0,1.02,0,table);
+  for(const dir of open?[-1,1]:[-1])box(.06,1,.06,paint,dir*.32,.5,.09,table);
+  const drop=new THREE.Mesh(new THREE.PlaneGeometry(open?.53:.52,open?.10:.094),new THREE.MeshBasicMaterial({
+    map:sign('STOCK BAGS',512,96,open?'#eee0bf':'#315e4c',open?'#424b37':'#f3e3b5'),
+  }));
+  drop.name='Stock Bags label';
+  drop.position.set(0,open?1.05:1.035,open?.065:.152);drop.rotation.x=open?-Math.PI/2:-.54;
+  table.add(drop);
+  line.stockTable=mountFurniture(line,{fixtureId:'stock-table-'+line.i,name:'Stock Bags table',stockTable:true,
+    group:table,home:{x,z,facing:PLACE.salesWall?2:0},reach:.82,width:.8,depth:.31,height:1.1});
+}
+
 // Chipshyllan bredvid disken; mått, kollision och påfyllningssikte delas mellan utförandena.
 function shelf(line, g) {
   const S = SHOP.shelf, x = S.dx, z = S.dz;
   if (PLACE.shopDivider) {
     displayShelf(g, S);
-    const dropZ = z + S.d / 2 + 0.14, dropX = x + shopStockOffset(PLACE);
     addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
-    addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
     return;
   }
   for (const y of S.ys.concat([S.top])) box(S.w, 0.04, S.d, shelfWood, x, y, z, g);
@@ -197,15 +204,6 @@ function shelf(line, g) {
   box(S.w, backH, 0.03, dark, x, backH / 2, z + S.d / 2 - 0.015, g);
   for (let i = 0; i < 2; i++) box(S.w / 2 - 0.14, backH - 0.3, 0.02, panel, x + (i ? 1 : -1) * S.w / 4, backH / 2, z + S.d / 2 + 0.005, g);
   for (const y of S.ys) box(S.w, 0.05, 0.015, varnish, x, y + 0.045, z - S.d / 2 + 0.008, g);
-  // Spelarens sida: en liten påfyllningsyta visar var de färdiga påsarna läggs in.
-  const dropZ = z + S.d / 2 + 0.14, dropX = x + shopStockOffset(PLACE);
-  box(0.8, 0.055, 0.31, varnish, dropX, 1.02, dropZ, g);
-  box(0.06, 1, 0.06, dark, dropX - 0.32, 0.5, dropZ + 0.09, g);
-  const drop = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.094), new THREE.MeshBasicMaterial({
-    map: sign('STOCK BAGS', 512, 96, '#315e4c', '#f3e3b5'),
-  }));
-  drop.name = 'Stock Bags label';
-  drop.rotation.x = -0.54; drop.position.set(dropX, 1.035, dropZ + 0.152); g.add(drop);
   // skylt på toppen, läsbar från båda håll
   const t = sign('POTATO CHIPS', 512, 112, '#f3e3b5', '#8b2e16');
   for (const r of [0, Math.PI]) {
@@ -214,7 +212,6 @@ function shelf(line, g) {
   }
   box(1.34, 0.32, 0.02, dark, x, S.top + 0.22, z, g);
   addCollider(...shopBounds(line, x - S.w / 2, x + S.w / 2, z - S.d / 2, z + S.d / 2), 2.32);
-  addCollider(...shopBounds(line, dropX - 0.4, dropX + 0.4, dropZ - 0.155, dropZ + 0.155), 1.1);
 }
 
 export function buildShop(line, g) {
@@ -222,6 +219,7 @@ export function buildShop(line, g) {
   stand.position.set(x, 0, z - line.z); stand.rotation.y = shopYaw(); g.add(stand);
   counter(line, stand);
   shelf(line, stand);
+  stockTable(line);
 }
 
 // Visningsfönstret visar senaste köpet (anropas från ringUp i logic.js).

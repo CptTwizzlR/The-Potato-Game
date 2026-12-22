@@ -16,6 +16,7 @@ import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
 import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
+import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove } from './furniture.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
 import { buildFarm, plots } from './farm.js';
@@ -28,7 +29,7 @@ import { stockShape } from './potato.js';
 import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C_GOLD, C_PALE } from './items.js';
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
-import { CHECK_SCALE, BAG_TRAY, shopStockOffset } from './handstations.js';
+import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
 import { peelingToolResearchBlock } from './skills.js';
 import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
@@ -476,12 +477,12 @@ export const boxCount = (line) => boxOf(line).length;
 export const boxRecipe = (line) => (boxOf(line)[0] || {}).rid || null;
 export const packSteps = () => CARTON.size + 3;
 // Kan E göra något vid packbordet: vika en kartong, eller stänga och tejpa en full.
-export const packCanE = (line) => { const pk = packState(line); return pk.done <= 0.45 && (pk.step === 0 || boxCount(line) >= CARTON.size); };
+export const packCanE = (line) => { const pk = packState(line); return !line.pack.carried && pk.done <= 0.45 && (pk.step === 0 || boxCount(line) >= CARTON.size); };
 function packStep(line) {
   const pk = packState(line), N = CARTON.size;
   if (!packCanE(line)) return;
   pk.acc = 0;
-  const x = line.pv.x, z = line.z + line.pv.z;
+  const [x,,z] = stationPoint(line.pack,line.pv.x,1.1,line.pv.z);
   if (pk.step === 0) { pk.step = 1; emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); return; } // vikt
   pk.step = Math.max(pk.step, N + 1) + 1;
   if (pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // stängd
@@ -495,7 +496,7 @@ function packStep(line) {
 // Q vid packbordet: påsarna man bär läggs ned i kartongen (ett recept, tolv påsar). Bär man inga tas de tillbaka.
 function packQ(line) {
   const pk = packState(line), b = boxOf(line), N = CARTON.size, c = session.carry;
-  if (pk.done > 0.45) return;
+  if (line.pack.carried || pk.done > 0.45) return;
   const chips = (it) => it.stage === 5 && it.r && !PRODUCT_RECIPES[it.r.id];
   if (!c.some(chips)) {
     if (c.some((it) => it.stage === 5)) return toast('Only chips go in cartons.');
@@ -519,7 +520,7 @@ function packQ(line) {
     take.push(c[k]);
   }
   for (const it of take) { c.splice(c.indexOf(it), 1); b.push(bagRec(line, it)); scene.remove(it.g); n++; }
-  if (pk.step === 0) emit(line.pv.x, 1.1, line.z + line.pv.z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // kartongen viks av sig själv
+  if (pk.step === 0) emit(...stationPoint(line.pack,line.pv.x,1.1,line.pv.z), pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // kartongen viks av sig själv
   pk.step = 1 + b.length; pk.rid = b[0].rid;
   const left = N - b.length;
   toast(`Put ${n} bag${n > 1 ? 's' : ''} of ${recipeById(pk.rid).n} in the carton (${b.length}/${N}).${left ? '' : ' Full: hold E to close and tape it.'}${other ? ' One carton holds one recipe.' : ''}`);
@@ -854,7 +855,7 @@ function layoutShelf(line) {
   line.shelfItems.forEach((it, i) => {
     const t = Math.floor(i / 12), j = i % 12;
     const dx=-.65+(j%6)*.26, dz=-.1+Math.floor(j/6)*.18;
-    it.g.visible = true; it.g.rotation.set(0, Math.PI+s.yaw, 0);
+    it.g.visible = !s.carried; it.g.rotation.set(0, Math.PI+s.yaw, 0);
     it.g.position.set(s.x+c*dx+d*dz, [0.94, 0.38][t] ?? 0.38, s.z-d*dx+c*dz);
   });
 }
@@ -864,6 +865,7 @@ function ensureShelf(line) {
   layoutShelf(line);
 }
 function shelfQ(line) {
+  if(line.bagShelf.carried)return;
   ensureShelf(line);
   const c = session.carry, rec = shelfOf(line.i), room = BAG_SHELF.cap - rec.length;
   if (handHas(5) >= 0) {
@@ -933,7 +935,7 @@ export function sliceAreas(s) {
 export function benchAimAreas(s) {
   if (s.pack) {
     const {x,z}=s.line.pv, raised=s.line.pk?.step || s.line.pk?.done;
-    const area = (y) => ({ part:'work', xyz:[x,y,s.line.z+z], w:.55, d:.4 });
+    const area = y => stationArea(s,'work',{x,y,z,w:.55,d:.4});
     return raised ? [area(1.19), area(.93)] : [area(.93)];
   }
   if (aimedChecking(s)) return checkingAreas(s);
@@ -983,10 +985,10 @@ export function baggingAreas(s) {
   ];
 }
 export function shopAreas(s) {
-  const c = SHOP.counter, h = SHOP.shelf;
+  const c=SHOP.counter, f=s.line.stockTable;
   return [
     { part: 'work', xyz: shopPoint(s.line, c.dx + 0.15, c.h + 0.23, c.dz + 0.18), w: 0.53, d: 0.46 },
-    { part: 'in', xyz: shopPoint(s.line, h.dx + shopStockOffset(PLACE), 1.055, h.dz + h.d / 2 + 0.14), w: 0.8, d: 0.34 },
+    ...(f.carried?[]:[stationArea(f,'in',{x:0,y:1.055,z:0,w:.8,d:.34})]),
   ];
 }
 export function checkingQ(s, part, quiet) {
@@ -1042,7 +1044,7 @@ export function baggingQ(s, part, quiet) {
   }
 }
 export function shopQ(s, part) {
-  if (part !== 'in') return;
+  if (part !== 'in' || s.line.stockTable.carried) return;
   const c = session.carry;
   let n = 0;
   for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
@@ -2865,6 +2867,10 @@ function loadFreeFactory(){
   syncGridHardware();
 }
 
+export const furnitureMoveCheck = (f,p,reset=false) => validateFurnitureMove(f,p,P,loose,lines.flatMap(l=>l.st),storeTargets(),reset,session.coopPlacementPlayers?.()||[]);
+function applyFurnitureLayout() {
+  for(const f of applyFurniturePositions()) if(f.bagShelf&&f.line.shelfItems)layoutShelf(f.line);
+}
 export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset,session.coopPlacementPlayers?.()||[]);
 const hasManualLayout = (line) => line.st.some(customPosition);
 function applyManualStationLayout(s, colliders=true) {
@@ -2915,7 +2921,7 @@ const COOP_SHARED = ['stock','storage','storagePositions','potatoBins','pq','ord
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
 export function coopSnapshot() {
   return {
-    shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
+    shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{} },
     spiceSlots: spiceRackLayout(),
     researchSummary: coopResearchSummary(),
     plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode,
@@ -2947,6 +2953,8 @@ function applyCoopSnapshot(b) {
   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
   if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester]:[false]))buildFarm();
   if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
+  G.furniturePositions=b.shared.furniturePositions||{};
+  if(changed('furnitureLayout',G.furniturePositions))applyFurnitureLayout();
   applySpiceRackLayout(b.spiceSlots);
   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
   if (floor !== G.flooring) updateMainFloor();
@@ -3011,7 +3019,7 @@ function applyCoopSnapshot(b) {
 }
 export function act(type, a = {}) {
   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
-  if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
+  if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
   if (session.coopRole && session.coopDispatch && !session.coopDispatch(type, a)) return;
   const s = a.s;
   if (STARTER_LOCKED_PURCHASES.has(type) && !(type === 'startResearch' && a.id === 'wholesaleorders')) {
@@ -3126,6 +3134,20 @@ export function act(type, a = {}) {
       const r=gridArms().find(r=>r.id===a.id);
       if(!gridArmOpen()||!r?.sensor||!hasResearch('variety_sorting')||a.variety&&!Object.hasOwn(VARIETIES,a.variety))return false;
       r.variety=a.variety||'';save();return true;
+    }
+    case 'moveFurniture': {
+      if(session.moving)return false;
+      const f=a.f||s, reset=a.reset===true;
+      if(!f?.fixtureId)return false;
+      const p=reset?defaultFurniturePosition(f):(a.position||a.pos);
+      const problem=furnitureMoveCheck(f,p,reset);
+      if(problem){toast(problem);return false;}
+      if(!G.furniturePositions||typeof G.furniturePositions!=='object'||Array.isArray(G.furniturePositions))G.furniturePositions={};
+      if(reset)delete G.furniturePositions[f.fixtureId];
+      else G.furniturePositions[f.fixtureId]=serialiseFurniturePosition(p);
+      applyFurnitureLayout();
+      save();toast(reset?`${f.name} returned to its original spot.`:`${f.name} moved.`);
+      return true;
     }
     case 'moveStorage': {
       if(!Number.isSafeInteger(a.index)||session.moving)return false;
@@ -3324,6 +3346,7 @@ export function act(type, a = {}) {
       if (back) addPotatoes('russet', back, potatoQ('russet'));
       for (const l of G.lines) for (const st of l.st) delete st.position;
       delete G.storagePositions;
+      delete G.furniturePositions;
       G.premises = PLACE.next;
       save();
       session.moving = nx.name;

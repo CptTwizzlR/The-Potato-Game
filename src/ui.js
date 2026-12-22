@@ -1572,10 +1572,10 @@ function promptText() {
 }
 // Otto 2026-12-15: burken man tittar på (gul ring). Ingen kvalitet, bara smak och portioner.
 function jarLookTxt(lk) {
-  const j = jarOf(), nm = FLAVORS[lk.f].n, sv = Math.min(SPICE_JAR, spiceOf(lk.f));
-  if (j && j.f === lk.f) return `<b>Q</b> put the ${nm} jar back`;
-  if (j) return `<b>Q</b> swap your ${FLAVORS[j.f].n} jar for ${nm} <span class="dim">(${sv} servings)</span>`;
-  return carried() < carryCap() ? `<b>Q</b> take the jar of ${nm} <span class="dim">(${sv} servings)</span>` : `Your hands are full <span class="dim">(jar of ${nm})</span>`;
+  const j = jarOf(), nm = FLAVORS[lk.f].n, sv = Math.min(SPICE_JAR, spiceOf(lk.f)), grab = pad.active ? 'L2' : 'Q';
+  if (j && j.f === lk.f) return `<b>${grab}</b> put the ${nm} jar back`;
+  if (j) return `<b>${grab}</b> swap your ${FLAVORS[j.f].n} jar for ${nm} <span class="dim">(${sv} servings)</span>`;
+  return carried() < carryCap() ? `<b>${grab}</b> take the jar of ${nm} <span class="dim">(${sv} servings)</span>` : 'Put down what you are carrying to free one slot for the seasoning jar.';
 }
 // Otto 2026-12-15: väljaren (pick.js) vid skärstationen och kryddstationen, eller null.
 function pickData(s) {
@@ -1613,11 +1613,11 @@ function stationPrompt(s) {
     return actions ? `${stock} · ${actions}` : stock;
   }
   if (s.spiceRack) { // Next 24: kryddburkar på hyllan
-    const j = jarOf(), f = wantedSpice(0), n = spiceTotal();
-    if (j) return `Carrying a jar of ${FLAVORS[j.f].n} (${j.n}) · <b>Q</b> ${FLAVORS.some((x, k) => k > j.f && !x.none && spiceOf(k) > 0) ? 'swap for the next flavour' : 'put it back'} <span class="dim">· or look at a jar</span>`;
+    const j = jarOf(), f = wantedSpice(0), n = spiceTotal(), grab = pad.active ? 'L2' : 'Q';
+    if (j) return `Carrying a jar of ${FLAVORS[j.f].n} (${j.n}) · <b>${grab}</b> ${FLAVORS.some((x, k) => k > j.f && !x.none && spiceOf(k) > 0) ? 'swap for the next flavour' : 'put it back'} <span class="dim">· or look at a jar</span>`;
     if (f === null) return `${SPICE_RACKS[s.id].n}: no seasoning. Order it at the office computer (Ordering → Supplies).`;
-    if (carried() >= carryCap()) return `Your hands are full <span class="dim">(${n} of ${spiceCap()} servings on the shelves)</span>`;
-    return `Look at a jar to pick it · <b>Q</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span>`;
+    if (carried() >= carryCap()) return 'Put down what you are carrying to free one slot for the seasoning jar.';
+    return `<b>${grab}</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span> · Aim at a jar to pick a different flavour`;
   }
   if (s.plot) {
     const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;

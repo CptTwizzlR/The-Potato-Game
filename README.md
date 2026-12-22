@@ -32,20 +32,26 @@ npm run build    # bygger till dist/
 | `engine.js` | Renderare, scen, ljus och hjälpfunktioner |
 | `main.js` | Startpunkt och spelloop |
 
-## Multiplayer för två
+## Multiplayer för upp till fem
 
-Välj **Multiplayer → Host New** och dela inbjudan till en vän. Värden går in
-med **Enter factory**; gästen öppnar länken eller klistrar in den under
-**Join**. Läget har det gemensamma startskjulet och butikens chipsloop.
-Utbyggnad, extra produktionslinjer och fritt byggläge är fortfarande solo.
+Välj **Multiplayer → Host a new factory** eller öppna en sparad fabrik.
+Skapa en sex tecken lång **Room code** och dela den med upp till fyra
+vänner. Vännerna anger den under **Multiplayer → Join**, och värden godkänner
+varje anslutning. Den gamla typen av inbjudningslänk fungerar också.
+Koden upphör efter fem minuter; fabriken och spelarnas framsteg finns kvar.
 
-Värden sparar fabriken separat på sin enhet. Gästen använder samma
-inbjudan och webbläsarprofil igen för att behålla sitt XP, sin nivå och
-sina färdigheter. Det är ingen molnsparning mellan enheter; rensa inte
-webbläsarens speldata. Värden måste vara inne för att gästen ska kunna spela.
-Båda kan öppna sina personliga färdigheter med **Skills** i multiplayerpanelen.
+Bara anslutna spelare tar plats. Att lämna rummet frigör platsen; om
+anslutningen bryts tar det några sekunder. Gästen har kvar sitt XP, sin nivå
+och sina valda skills när samma webbläsarprofil ansluter till samma fabrik igen.
+Värden sparar fabriken separat på sin enhet och måste vara inne för att gästerna
+ska kunna spela. Det är ingen molnsparning mellan enheter.
 
-Lokalt fungerar två oberoende browserprofiler med `npm run dev` på loopback.
+Multiplayer gäller startfabriken och butikens chipsloop. Fabriksutbyggnad,
+extra produktionslinjer och fritt byggläge är fortfarande solo. Spelarna
+öppnar sina egna färdigheter på **kontorsdatorn**. Under **Esc / Options** finns
+rumskod, deltagarantal och Exit Multiplayer; fabriken fortsätter köra.
+
+Lokalt fungerar oberoende browserprofiler med `npm run dev` på loopback.
 För att aktivera onlinebygget krävs ett godkänt Supabase-projekt med privat
 Realtime Broadcast och anonyma sessioner, samt dess **publika** projekt-URL
 och publishable key som `VITE_SUPABASE_URL` och

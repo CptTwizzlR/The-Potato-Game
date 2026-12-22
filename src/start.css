@@ -67,6 +67,25 @@
 #start #coopEnter { margin-top:16px; }
 
 
+/* Sammankoppling med kort rumskod, med samma stil i startkortet och sidopanelen. */
+#coopRoomCodeShare [hidden],#coopApprovalChoices[hidden] { display:none !important; }
+#coopRoomCodeShare { min-width:0; margin:.55rem 0; }
+#coopDisplayCode { display:flex; flex-wrap:wrap; align-items:center; gap:5px 9px; }
+#coopDisplayCode > span { flex-basis:100%; font-size:.8rem; font-weight:700; opacity:.86; }
+#coopRoomCode, #coopGuestRequestTag, #coopRequestTag, #coopApprovalTag, [data-approval-tag] {
+  font:700 1rem/1.1 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:.12em;
+}
+#coopRoomCode { font-size:clamp(1.05rem,3vw,1.35rem); background:#f6e5c4; color:#39201a; border:1px solid #ac8556; padding:7px 10px; border-radius:8px; }
+#coopRoomCodeStatus { font-size:.82rem; margin:.4rem 0; }
+#coopRoomCodeRequest,#coopHostApproval { margin:.6rem 0; padding:7px; border:1px solid currentColor; border-radius:7px; }
+#coopRoomCodeRequest > span { display:block; margin-bottom:5px; }
+#coopRoomCodeRequest > button { margin:2px 3px 1px 0; }
+#coopApprovalChoices { display:flex; flex-wrap:wrap; gap:6px; margin:5px 0 7px; }
+#coopVerifyPane details > div { display:grid; grid-template-columns:minmax(0,1fr) max-content; gap:6px; margin-top:5px; }
+#coopApprovalFallback,#coopLegacyShare,.coopLinkHint { font-size:.8rem; margin:5px 0; }
+#coopApprovalFallback summary,#coopLegacyShare summary { cursor:pointer; }
+#coopCancelCode { margin-top:.4rem; }
+.coopVisuallyHidden { position:absolute; width:1px;height:1px; overflow:hidden; clip-path:inset(50%);white-space:nowrap; }
 /* WebGL-scenen är dekorativ. Illustrationen finns kvar om enheten inte kan visa den. */
 #start #farmMenu3d {
   position:absolute; inset:0; width:100%; height:100%; display:block;
@@ -82,5 +101,9 @@
   #start #farmMenu3d { mask-image:linear-gradient(#000 84%,transparent); }
 }
 /* Fristående från startmenyn när fabriken har öppnats. */
-.coop-lobby:not([hidden]){display:flex;gap:8px;align-items:center;flex-wrap:wrap;position:fixed;left:8px;bottom:58px;z-index:2;max-width:min(620px,96vw);padding:8px 10px;background:#282719e9;border:1px solid #8e8151;border-radius:10px;font-size:13px;color:#fff4db}
-.coop-lobby output{min-width:9em}.coop-lobby input{width:min(180px,40vw);color:#fff4db;background:#393629;border:1px solid #817d5c;padding:5px;border-radius:4px}.coop-lobby button{margin:0;padding:5px 8px}
+#panel .coop-pause-controls{display:grid;gap:.65rem;margin-top:.85rem}
+#panel .coop-pause-controls output{color:#f4d987;font-size:.9em}
+#panel .coop-pause-controls #coopLegacyShare{font-size:.87em}
+#panel .coop-pause-controls #coopLegacyShare input{max-width:100%;margin:.3rem 0}
+#panel .coop-pause-controls #coopRoomCodeShare{margin:0}
+#panel .coop-pause-controls>button:last-child{width:100%;margin:0}

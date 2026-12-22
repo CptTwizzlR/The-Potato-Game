@@ -2885,14 +2885,14 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts'];
-export function coopSnapshot(guestCarry) {
+export function coopSnapshot() {
   return {
     shared: Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])),
     plan: G.lines[0].plan, crateMode: G.lines[0].crateMode,
     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
     shelf: shelfOf(0),
     data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
-    players: G.players, carry: { p1: session.carry.map(itemRec), p2: guestCarry.map(itemRec) },
+    players: {p1: G.players.p1}, carry: { p1: session.carry.map(itemRec) },
     floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
   };
 }
@@ -2909,7 +2909,7 @@ export function clearCoopItem(it) {
   if (it.mat) { it.mat.map?.dispose(); it.mat.dispose(); } // unik chipsyta, geometri delas
 }
 function applyCoopSnapshot(b) {
-  if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.p2) ||
+  if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.[session.pid]) ||
       !b.players || !Array.isArray(b.data) || !Array.isArray(b.floor) || !b.shared) return;
   const line = lines[0];
   const debt = G.shedDeed?.remaining, floor = floorLevel(G.flooring);
@@ -2926,9 +2926,9 @@ function applyCoopSnapshot(b) {
     const rebuild = s.data.sin !== v.sin || s.data.sout !== v.sout || s.data.tool?.lv !== v.tool?.lv || s.data.starterTool !== v.starterTool;
     Object.assign(s.data, v); if (rebuild) buildSurf(s);
   });
-  if (changed('carry', b.carry.p2)) {
+  if (changed('carry', b.carry[session.pid])) {
     for (const it of session.carry) clearCoopItem(it);
-    session.carry.splice(0, session.carry.length, ...b.carry.p2.map(o => { const it = itemFrom(o); it.g.visible = false; return it; }));
+    session.carry.splice(0, session.carry.length, ...b.carry[session.pid].map(o => { const it = itemFrom(o); it.g.visible = false; return it; }));
   }
   if (changed('floor', b.floor)) {
     for (const it of loose.splice(0)) clearCoopItem(it);
@@ -3100,9 +3100,14 @@ export function act(type, a = {}) {
     case 'coopEnter':
       if (session.coopRole) {
         (G.players.p1 ||= {mainPointOffset:0}).cls ||= 'worker';
-        (G.players.p2 ||= {mainPointOffset:0}).cls ||= 'worker';
       }
       break;
+    case 'coopRegisterGuest':
+      if(!/^p[0-9]+$/.test(a.pid)||a.pid==='p1'||!session.coopRole||
+          (session.coopRole==='guest'&&(a.remove||a.pid!==session.pid||session.started)))return false;
+      if(a.remove)delete G.players[a.pid];
+      else (G.players[a.pid] ||= {mainPointOffset:0}).cls ||= 'worker';
+      return true;
     case 'coopSync': if (session.coopRole === 'guest') applyCoopSnapshot(a.snapshot); break;
     case 'work': work(s, a.dt); break;
     case 'crank': crank(s, a.now); break;

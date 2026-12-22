@@ -79,7 +79,6 @@ function refillTxt(s) {
 let sig = '', confirmReset = false;
 
 export function openPanel(t) {
-  if (session.coopRole && t === 'menu') return toast('Use Exit Multiplayer to return to the main menu.');
   if (session.coopRole === 'guest' && t === 'office') t = 'coopSkills';
   session.panel = t; sig = ''; confirmReset = false;
   $('panel').classList.toggle('pc', t === 'office' || t === 'coopSkills' || !!t?.prototypeBench);
@@ -1062,6 +1061,14 @@ function renderStation(s) {
 
 // Esc/Options-menyn: sparning och omstart (flyttat från Finances, Otto 2026-12-13).
 function renderMenu() {
+  if(session.coopRole){
+    if(sig==='coopPause')return;sig='coopPause';
+    const body=$('pBody');
+    body.innerHTML='<h2>Multiplayer</h2><p class="dim">The factory keeps running while this menu is open.</p>'
+      +'<button class="wide" data-a="resume">Resume</button>';
+    session.mountCoopPause?.(body);
+    return;
+  }
   const ns = JSON.stringify(['m', confirmReset, SLOT]);
   if (ns === sig) return; sig = ns;
   $('pBody').innerHTML = `<h2>Menu</h2><p class="dim">The game saves itself every few seconds in slot ${SLOT}.</p>` +

@@ -1,4 +1,4 @@
-import { ownerKeyPattern, peerPattern, roomPattern } from './coop-config.js';
+import { ownerKeyPattern, peerPattern, roomPattern, isLookupTopic } from './coop-config.js';
 
 // Different namespace from single-player. Only the host writes room progression.
 const storageKey=room=>'potato-coop-world-v1:'+room;
@@ -7,6 +7,9 @@ export function loadCoopWorld(room){
   try{
     const c=JSON.parse(localStorage.getItem(storageKey(room)));
     if(c?.version!==1||!ownerKeyPattern.test(c.owner)||c.guest&&!ownerKeyPattern.test(c.guest)||!c.world?.players?.p1||!Array.isArray(c.world?.lines)||!c.world.lines.length)return null;
+    if(c.seats!=null&&(!c.seats||typeof c.seats!=='object'||Array.isArray(c.seats)
+      ||Object.entries(c.seats).some(([fp,pid])=>!ownerKeyPattern.test(fp)||!/^p[0-9]+$/.test(pid)||Number(pid.slice(1))<2||!Object.hasOwn(c.world.players,pid))
+      ||new Set(Object.values(c.seats)).size!==Object.keys(c.seats).length))return null;
     return c;
   }catch{return null;}
 }
@@ -14,9 +17,10 @@ export function existingCoopWorld(room){
   if(!roomPattern.test(room||''))return false;
   try{return localStorage.getItem(storageKey(room))!==null;}catch{return true;}
 }
-export function writeCoopWorld(room,owner,guest,world){
-  if(!roomPattern.test(room)||!ownerKeyPattern.test(owner)||guest&&!ownerKeyPattern.test(guest))return false;
-  try{localStorage.setItem(storageKey(room),JSON.stringify({version:1,owner,guest,world}));return true;}catch{return false;}
+export function writeCoopWorld(room,owner,seats,world){
+  if(!roomPattern.test(room)||!ownerKeyPattern.test(owner))return false;
+  const guest=Object.keys(seats).find(fp=>seats[fp]==='p2')||null;
+  try{localStorage.setItem(storageKey(room),JSON.stringify({version:1,owner,guest,seats,world}));return true;}catch{return false;}
 }
 
 // Each role and factory has its own non-exportable signing key in IndexedDB.
@@ -78,7 +82,7 @@ export async function verifyPacket(room,wire,expected=null){
   if(typeof wire?.json!=='string'||wire.json.length>92000||typeof wire.proof!=='string'||!(/^[a-f0-9]{128}$/).test(wire.proof))return null;
   let m;
   try{m=JSON.parse(wire.json);}catch{return null;}
-  if(m?.v!==2||m.room!==room||!peerPattern.test(m.from||''))return null;
+  if(m?.v!==(isLookupTopic(room)?2:3)||m.room!==room||!peerPattern.test(m.from||''))return null;
   const peer=await peerKey(wire.key);
   if(!peer||expected&&peer.fingerprint!==expected||!await crypto.subtle.verify(digest,peer.key,fromHex(wire.proof),encoder.encode(wire.json)))return null;
   return {m,fingerprint:peer.fingerprint};

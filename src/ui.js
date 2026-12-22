@@ -1,3 +1,4 @@
+import { SEASONING, SEASONING_BLEND, seasoningAmount, savedSeasoningBlend } from './seasoning-rules.js';
 import { linkToSaveList } from './save-menu.js';
 import { officeVersion, validOfficeVersion } from './coop-office.js';
 import { FLOORING, floorLevel } from './config.js';
@@ -8,7 +9,7 @@ import { TRANSFER_ARMS } from './config.js';
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
-import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
+import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
@@ -17,7 +18,7 @@ import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProdu
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
 import { binItems } from './potatobins.js';
-import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, machineInCap, machineOutCount } from './logic.js';
+import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, fryObservedTime, machineInCap, machineOutCount } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -82,7 +83,7 @@ let sig = '', confirmReset = false;
 
 export function openPanel(t) {
   session.panel = t; sig = ''; confirmReset = false;
-  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
+  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab);
   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
   $('panel').classList.toggle('menu', t === 'menu');
@@ -303,9 +304,14 @@ function supplyCard(img, name, sub, have, it, f, c) {
 }
 
 function seasoningTable() {
-  const flavors = FLAVORS.flatMap((f, i) => !f.none && partOpen('flavor', i) ? [i] : []);
+  const b = savedSeasoningBlend(G);
+  const lab = hasResearch('seasoning_lab'), fi = SEASONING_BLEND.flavor;
+  const flavors = FLAVORS.flatMap((f, i) => !f.none && partOpen('flavor', i) && !(lab && i===fi && (b || !G.seasoningLegacyBlend)) ? [i] : []);
   return `<h3>Seasoning</h3><p class="dim">Take a jar from the spice shelf with Q, then hold E at the shaker or the machine to pour it in. Room on the shelves: ${Math.max(0, spiceRoom())} of ${spiceCap()} servings free.</p>`
-    + shop(flavors.map((f) => supplyCard('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings · ${idxTag(FLAVORS[f].id)}`, spiceOf(f), 'spice', f, spicePackCost(f))));
+    + shop(flavors.map((f) => supplyCard('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings · ${idxTag(FLAVORS[f].id)}`, spiceOf(f), 'spice', f, spicePackCost(f))))
+    + (!lab ? '' : '<h3>My Recipes</h3>' + (b
+      ? shop([supplyCard('spice',SEASONING_BLEND.name,`${b.ratio}% Sour Cream · ${100-b.ratio}% Onion · Taste ${b.score}%`,spiceOf(fi),'spice',fi,spicePackCost(fi))])
+      : '<p class="dim">Save a blend at the Seasoning Lab to order it here.</p>'));
 }
 
 function suppliesTable() {
@@ -997,7 +1003,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1016,7 +1022,7 @@ function renderOffice() {
     `<nav class="tabs top" aria-label="Office tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</nav>`;
   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
   let el = $('pBody').querySelector('.pcBody');
-  if (!el) {
+  if (!el || !$('pBody').querySelector('.pcTop') || !$('pBody').querySelector('.pcFoot')) {
     $('pBody').innerHTML = '<div class="pcTop"></div><div class="pcBody"></div><p class="dim pcFoot"></p>';
     el = $('pBody').querySelector('.pcBody');
   }
@@ -1062,7 +1068,8 @@ function renderOffice() {
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
 function renderStation(s) {
   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
-  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+  const fryTech=s.k===3?fryTechniqueView(s):null;
+  const ns = JSON.stringify([s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
@@ -1082,6 +1089,12 @@ function renderStation(s) {
       knownParts().fry.map((v) => `<button data-a="plan" data-l="${s.line.i}" data-k="fry" data-t="${v}" class="${fr === v ? 'on' : ''}">${FRIES[v].n} <small>(${+(FRY_IDEAL * FRIES[v].t).toFixed(1)} s)</small></button>`).join('') + '</div>';
   }
   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
+  if(fryTech?.settings.length || fryTech?.filter || s.fryFilter){
+    h+='<h3>Fryer Techniques</h3><div class="seg">'+(fryTech?.settings||[]).map(({id,label,on})=>
+      `<button data-a="frySetting" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}" ${s.frying||s.fryRedip||!fryTech.available?'disabled':''}>${label}</button>`).join('')
+      +(fryTech?.available&&(fryTech.filter||s.fryFilter)?`<button data-a="fryFilter" class="${s.fryFilter?'on':''}">${s.fryFilter?'Cancel controlled filter':'Prepare controlled filter'}</button>`:'')
+      +'</div>';
+  }
   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
   h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? '<i class="ps t">△</i> or <i class="ps o">○</i>' : 'F or Esc') + ' closes</p>';
@@ -1117,9 +1130,35 @@ function renderPrototype(){
   }
   updateResearchProgress(body.querySelector('.rsScreen'),active);
 }
+let seasoningRatio=50;
+function renderSeasoningLab() {
+  const test = session.seasoningTests?.[session.pid], b = savedSeasoningBlend(G);
+  const unlocked = hasResearch('seasoning_ingredients') && hasResearch('f1');
+  const ready=FLAVORS.flatMap((f,i)=>f.ingredient?[i]:[]).every(i=>spiceOf(i)>=SEASONING.sampleServings);
+  const ns = JSON.stringify(['seasoningLab',test,b,unlocked,ready]);
+  if(sig===ns)return;
+  sig=ns;
+  const lock='Complete Base Ingredients and Sour Cream &amp; Onion under Research → Seasoning.';
+  $('pBody').innerHTML = `<header class="pcHead"><div class="pcIdentity"><small>THE POTATO GAME · RESEARCH</small><h2>Seasoning Lab</h2></div></header>
+    <div class="pcBody"><h3>Sour Cream &amp; Onion</h3>${!unlocked?`<p class="dim">${lock}</p>`:`
+    <p>Choose the ratio and test a small sample. The ingredients always add up to 100%.</p>
+    <label for="blendRatio">Sour Cream / Onion</label>
+    <input id="blendRatio" type="range" min="1" max="99" value="${seasoningRatio}">
+    <output id="blendMix" for="blendRatio">${seasoningRatio}% / ${100-seasoningRatio}%</output>
+    <p><button data-a="seasonLabTest" ${ready?'':'disabled'}>Test Blend</button>
+    <button data-a="seasonLabSave" ${test?.a===seasoningRatio?'':'disabled'}>Save as Recipe</button></p>
+    ${ready?'': '<p class="dim">Order Sour Cream and Onion under Seasoning first. Each test uses one serving of each.</p>'}
+    ${test?`<p><b>Taste Score: ${test.score}%</b> · ${test.hint}</p>`:''}
+    ${b?`<p class="dim">Saved: ${b.ratio}% sour cream / ${100-b.ratio}% onion · Ordering → Seasoning → My Recipes.</p>`:''}`}</div>`;
+  $('blendRatio')?.addEventListener('input',e=>{
+    seasoningRatio=Number(e.target.value);
+    $('blendMix').textContent=`${seasoningRatio}% / ${100-seasoningRatio}%`;
+    $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
+  });
+}
 function renderPanel() {
   if (!session.panel) return;
-  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 }
 
 export function initUI() {
@@ -1186,6 +1225,10 @@ export function initUI() {
     if (a === 'research') act('startResearch', { id: b.dataset.t });
     if (a === 'product') act('product', { line: +b.dataset.l, t: b.dataset.t });
     if (a === 'license') act('license', { t: b.dataset.t });
+    if(a==='seasonLabTest')act('seasoningLabTest',{ratio:seasoningRatio});
+    if(a==='seasonLabSave')act('seasoningLabSave',{ratio:seasoningRatio});
+    if(a==='frySetting')act('fryTechnique',{s,name:'setting',setting:b.dataset.t,enabled:b.getAttribute('aria-pressed')!=='true'});
+    if(a==='fryFilter')act('fryTechnique',{s,name:'armFilter',enabled:!s.fryFilter});
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
     if (a === 'part') act('buyPart', { part: b.dataset.p });
     if (a === 'carry') act('buyCarry', { lv: v });
@@ -1329,8 +1372,8 @@ function fryPrompt(s, fit, room, sep, svc, tail) {
 
 export function fryingAimPrompt(s, part) {
   const fit = session.carry.some((it) => fitsStation(it, s));
-  const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s);
-  const title = stageNameOf(productOf(s.line.i), 2);
+  const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s), v=fryTechniqueView(s);
+  const title = stageNameOf(productOf(s.line.i), 2), left=pad.active?'<b>D-pad ←</b>':'<b>1</b>', right=pad.active?'<b>D-pad →</b>':'<b>2</b>';
   if (part === 'in') {
     const count = s.pin.length, max = inCap(s);
     if (!max) return 'No IN tray installed. Aim at the station instead.';
@@ -1339,22 +1382,41 @@ export function fryingAimPrompt(s, part) {
   }
   if (part === 'out') {
     const out = outCount(s);
-    return !out ? 'OUT tray: no fried portions yet' : carried() < carryCap()
+    if(v?.redip && !v.available)return 'Another player is working on the second dip.';
+    if(v?.redip){
+      const r=v.redip.it.fryResult;
+      return `<b>Q</b> or ${left} lift the second dip in green${fryBar(r.t+v.redip.t,r.ideal,fryZone(s))}`;
+    }
+    const base=!out?'OUT tray: no fried portions yet':s.ready?.fryRest>0
+      ? '<span class="ok">Pull and Rest: finishing on the warm tray…</span>' : (s.ready?.fryDrain?.extra>0 || s.coopFryTilting)
+      ? '<span class="ok">Tilt Drain: the basket is draining…</span>' : carried()<carryCap()
       ? `<b>Q</b> collect from the OUT tray <span class="dim">(${out} ready)</span>` : 'Your hands are full';
+    return base+(v?.canDip?` · ${left} Second Dip`:'')+(v?.canSwap?` · ${right} Basket Swap`:'');
   }
   const basket = n === 1 ? 'the basket' : 'the baskets';
   if (s.frying && s.busy) {
-    const ideal = fryIdealAt(s, s.busy.r);
-    return `<b>Release E</b> or <b>Q</b> to lift ${basket} in the green <span style="color:#${fryColor(s.t, ideal).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, ideal, fryZone(s))}`;
+    const ideal = fryIdealAt(s, s.busy.r), time=fryObservedTime(s);
+    if(v&&!v.available)return `Another player is working this fryer.${fryBar(time,ideal,fryZone(s))}`;
+    const bubble = v?.bubbles ? ' <span class="ok">Bubbles are changing. Green is close.</span>' : '';
+    const actions = (v?.canShake?` · ${left} shake`:'')+(v?.canPeek?` · ${right} check a chip`:'');
+    const label=v?.checking?'Basket raised to check · <b>keep holding E</b> to lower again'
+      : `<b>Release E</b> or <b>Q</b> to lift ${basket} in the green`;
+    const split=v&&v.immersed<n?` · ${v.immersed}/${n} in the oil`:'';
+    return `${label} <span style="color:#${fryColor(time, ideal).getHexString()}">${time.toFixed(1)} s</span>${split}${bubble}${actions}${fryBar(time, ideal, fryZone(s))}`;
   }
+  if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
   const worn = Math.round((s.data.oil || 0) * 100);
   const kind = serviceKind(s);
-  const oil = kind ? ` · <b>Hold E</b> ${kind === 'oil' ? 'change' : 'filter'} the oil <span class="dim">(${worn}% worn)</span>${s.svc ? `<div class="pb"><i style="width:${Math.round(s.svc * 100)}%"></i></div>` : ''}`
+  const oil = kind==='filterControl' ? ` · <b>Hold E</b> to filter, release at clear: ${v?.clear||0}%<div class="pb"><i style="width:${v?.clear||0}%"></i></div>`
+    : kind ? ` · <b>Hold E</b> ${kind === 'oil' ? 'change' : 'filter'} the oil <span class="dim">(${worn}% worn)</span>${s.svc ? `<div class="pb"><i style="width:${Math.round(s.svc * 100)}%"></i></div>` : ''}`
     : worn >= Math.round(CONSUME.oilBad * 100) ? ' · <span class="dim">Worn oil: order more on the computer</span>' : '';
+  const guidance=v?.oil?` · Oil Check: ~${v.oil.portions} portions, ${v.oil.advice}`:'';
+  const skim=v?.canSkim?` · ${left} Quick Skim`:'';
+  const mode=v?.settings.some(x=>x.on)?' · '+v.settings.filter(x=>x.on).map(x=>x.label).join(' · '):'';
   const count = ` <span class="dim">(${n}/${cap} loaded)</span>`;
   const load = fit && n < cap ? '<b>Q</b> fill one basket' : !n ? `Bring a ${title} and press Q to fill a basket` : '';
-  if (!n) return load + count + oil;
-  return `${load ? load + ' · ' : ''}<b>Hold E</b> to lower ${basket}${count}${toolWear(s)}`;
+  if (!n) return load + count + oil + guidance + skim;
+  return `${load ? load + ' · ' : ''}<b>Hold E</b> to lower ${basket}${count}${toolWear(s)}${v?.canShake?` · ${left} shake`:''}${mode}`;
 }
 
 function slicingPrompt(s, part) {
@@ -1414,6 +1476,7 @@ function peelingPrompt(s, part) {
   return (pad.active ? prompt.replaceAll('<b>1</b>', '<b>D-pad ←</b>').replaceAll('<b>2</b>', '<b>D-pad →</b>').replaceAll('<b>Hold E</b>', '<b>Hold R2</b>').replaceAll('<b>hold E</b>', '<b>hold R2</b>').replaceAll('<b>Tap E</b>', '<b>Tap R2</b>').replaceAll('<b>Q</b>', '<b>L2</b>') : prompt) + meter + pb;
 }
 
+const infoForSeason=(status)=>'<br>'+status;
 function seasoningAimPrompt(s, part) {
   const jar = jarOf(), tub = tubOf(s), cap = seasonCapacity(s), multi = seasonCompartments(s) > 1;
   const flavorName = (f) => f === 0 ? 'Salt' : FLAVORS[f]?.n;
@@ -1424,7 +1487,7 @@ function seasoningAimPrompt(s, part) {
   const status = `<span class="dim">${multi ? `Compartment ${s.data.sel+1}/3` : 'Shaker'} · ${name} · ${tub.n}/${cap} servings</span>`;
   const use = pad.active ? 'R2' : 'E', grab = pad.active ? 'L2' : 'Q';
   if (part === 'spiceDial') {
-    const next = s.data.tubs[(s.data.sel+1)%3];
+    const next = s.data.tubs[(s.data.sel+seasoningDialHop(s))%3];
     return status + '<br>' + (s.prog ? 'Finish seasoning this batch first.'
       : `<b>Press ${use}</b> to turn the dial · Next: ${flavorName(next.f) || 'Empty'} (${next.n}/${cap})`);
   }
@@ -1441,8 +1504,29 @@ function seasoningAimPrompt(s, part) {
     return header + `<b>Hold ${use}</b> to refill with ${flavorName(jar.f)} <span class="dim">(${jar.n} in jar)</span>` + refill + bar;
   }
   if (part === 'in') return `<span class="dim">IN · ${s.pin.length}/${inCap(s)}</span> · ${s.pin.length >= inCap(s) ? 'Tray full' : fit ? `<b>${grab}</b> unload fried chips onto the tray` : 'Bring fried chips to queue the next batch'}`;
-  if (part === 'out') return !ready ? (out ? 'OUT · Portions are moving to the tray…' : 'OUT · Nothing to collect yet')
-    : `<span class="dim">OUT · ${ready} ready</span> · ${carried() < carryCap() ? `<b>${grab}</b> collect portions` : 'Your hands are full'}`;
+  if (part === 'out') {
+    if(!ready)return out ? 'OUT · Portions are moving to the tray…' : 'OUT · Nothing to collect yet';
+    const rec=seasoningOut(s)?.seasoningRec, taste=rec && timedSeasoning(s) && sk('taste_test');
+    const left=pad.active?'D-pad ←':'1', right=pad.active?'D-pad →':'2';
+    const extra=taste?` · <b>${use}</b> Taste${!rec.fixed&&sk('pinch_finish')&&seasoningAmount(rec.dose).label!=='high'?` · <b>${left}</b> Pinch Finish`:''}${!rec.fixed&&sk('blend_back')&&seasoningAmount(rec.dose).label==='high'?` · <b>${right}</b> Blend Back`:''}`:'';
+    return `<span class="dim">OUT · ${ready} ready</span> · ${carried() < carryCap() ? `<b>${grab}</b> collect portions` : 'Your hands are full'}${extra}`;
+  }
+  if(timedSeasoning(s) && n && outCap(s)-out>=n && tub.n>=n){
+    const r=s.seasoningRound, choice=seasoningChoice(s);
+    const left=pad.active?'D-pad ←':'1',right=pad.active?'D-pad →':'2';
+    const option=!r?`${choice.two?` · <b>${left}</b> ${s.seasonTwoPass?'Two passes selected':'Switch to two passes'}`:''}${choice.partner>=0?` · <b>${right}</b> ${choice.blend?'Double Season selected':'Double Season'}`:''}`:'';
+    const pct=v=>Math.max(0,Math.min(100,v*100));
+    const marker=v=>`<i class="seasonMarker" style="left:${pct(v)}%"></i>`;
+    if(r && r.pid!==session.pid)return 'Another player is seasoning this batch.'+infoForSeason(status);
+    const since=session.coopRole==='guest'&&r?.receivedAt?Math.min(.20,Math.max(0,(performance.now()-r.receivedAt)/1000)):0;
+    if(r?.phase==='sweep'){
+      const zones=r.points.map((x,i)=>`<span class="seasonBand${r.hits.includes(i)?' hit':''}" style="left:${pct(x-r.width)}%;width:${r.width*200}%"></span>`).join('');
+      return `<b>Tap ${use}</b> at each green point · ${r.hits.length}/${r.points.length}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true">${zones}${marker((r.elapsed+since)/r.duration)}</div>`;
+    }
+    const label=r?.doses.length?'the second seasoning':name;
+    const load=!r && n<batch && fit?`<b>${grab}</b> load one portion · `:'';
+    return `${load}<b>Hold ${use}</b> and release in green · ${label}${option}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true"><span class="seasonBand" style="left:${pct(SEASONING.doseCenter-SEASONING.doseGreen)}%;width:${SEASONING.doseGreen*200}%"></span>${marker(s.prog+(r?.held?since*r.rate:0))}</div>`;
+  }
   const add = !s.prog && n < batch && fit ? `<b>${grab}</b> load one portion` : '';
   const count = `<span class="dim">(${n}/${batch} loaded)</span>`;
   const info = '<br>' + status + (multi ? ' · Aim at the dial to switch' : '');
@@ -1518,6 +1602,7 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
   if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
   const lk = session.look;
   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
@@ -1766,6 +1851,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if (s === 'office') return 'Office';
+  if(s.seasoningLab)return 'Seasoning Lab';
   if(s.prototypeBench)return 'Prototype Bench';
   if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
   if (s.pack) return 'Packing table';

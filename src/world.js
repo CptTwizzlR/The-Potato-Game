@@ -1,3 +1,4 @@
+import { mountSeasoningLab } from './seasoning-lab.js';
 import { mountFixturePlaque, stationSignTexture } from './station-sign.js';
 import { floorLevel } from './config.js';
 import { flooringTexture } from './flooring.js';
@@ -523,7 +524,8 @@ export function buildPremises() {
   beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping;
   beltTex.repeat.set((BELT_END + 0.5 - BELT_START) / 1.4, 1);
 
-  mountPrototypeBench(); // återställ den färdigforskade arbetsbänken nära kontoret
+  mountPrototypeBench();
+  mountSeasoningLab(); // återställ den färdigforskade arbetsbänken nära kontoret
 
   // chipspåsarna ritas i bags.js (ett tryck per recept)
 }

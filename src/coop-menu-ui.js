@@ -50,7 +50,13 @@ export function initCoopMenu({
   const cancelCode=document.createElement('button');cancelCode.type='button';cancelCode.id='coopCancelCode';
   cancelCode.textContent='Cancel';cancelCode.hidden=true;form.after(cancelCode);
   const hostCodeData={code:null,onOpen:null,status:'',expiresAt:0};
-  const openCode=byId('coopOpenCode');
+  // The host panel moves from the lobby into the pause menu and may be
+  // detached while a lease renews. Keep its controls by reference.
+  const openCode=hostShare.querySelector('#coopOpenCode');
+  const codeValue=hostShare.querySelector('#coopRoomCode');
+  const codeDisplay=hostShare.querySelector('#coopDisplayCode');
+  const codeStatus=hostShare.querySelector('#coopRoomCodeStatus');
+  const copyRoomCode=hostShare.querySelector('#coopCopyRoomCode');
   let activeSearch=null, openingCode=false;
   function resetSearch(){
     activeSearch?.abort(); activeSearch=null;cancelCode.hidden=true;
@@ -58,9 +64,9 @@ export function initCoopMenu({
   function renderHostCode(){
     const x=hostCodeData;
     hostShare.hidden=!x.onOpen&&!x.code;
-    byId('coopRoomCode').textContent=x.code||'';byId('coopDisplayCode').hidden=!x.code;
+    codeValue.textContent=x.code||'';codeDisplay.hidden=!x.code;
     openCode.hidden=!!x.code; openCode.disabled=openingCode||!x.onOpen;
-    byId('coopRoomCodeStatus').textContent=x.status||'';
+    codeStatus.textContent=x.status||'';
   }
   openCode.onclick=async()=>{
     if(openingCode||!hostCodeData.onOpen)return;
@@ -68,12 +74,12 @@ export function initCoopMenu({
     try{await hostCodeData.onOpen();}catch{hostCodeData.status='Could not create a room code. Try again.';}
     finally{openingCode=false;renderHostCode();}
   };
-  byId('coopCopyRoomCode').onclick=async()=>{
+  copyRoomCode.onclick=async()=>{
     if(!hostCodeData.code)return;
-    const b=byId('coopCopyRoomCode');
+    const b=copyRoomCode;
     try{await navigator.clipboard.writeText(hostCodeData.code);b.textContent='Copied';}
     catch {
-      const area=document.createRange();area.selectNodeContents(byId('coopRoomCode'));
+      const area=document.createRange();area.selectNodeContents(codeValue);
       const selection=getSelection();selection.removeAllRanges();selection.addRange(area);
     }
   };
@@ -182,7 +188,7 @@ export function initCoopMenu({
     setMode,
     roomCodeElement:hostShare,
     setRoomCode(update={}){
-      if(Object.hasOwn(update,'code') && update.code!==hostCodeData.code) byId('coopCopyRoomCode').textContent='Copy code';
+      if(Object.hasOwn(update,'code') && update.code!==hostCodeData.code) copyRoomCode.textContent='Copy code';
       Object.assign(hostCodeData,update);renderHostCode();
     },
     setSavedFactory: showSaved,

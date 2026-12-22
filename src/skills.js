@@ -1,7 +1,7 @@
 // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
 // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
 import { G, session } from './state.js';
-import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH } from './config.js';
+import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH, FLAVORS } from './config.js';
 
 import { playerProgress, skillProgress, skillWallet } from './skill-progression.js';
 
@@ -17,7 +17,7 @@ export const bestLevel = (sk) => (session.coopRole==='guest' ? session.coopResea
 // ---------- Skills (personliga) ----------
 export const nodeById = (id) => SKILL_NODES.find((n) => n.id === id);
 export const hasNode = (id, p = me()) => (p.nodes || []).includes(id);
-export const sk = (id) => (hasNode(id) ? nodeById(id).v : null); // nodens värde om man har den, annars null
+export const sk = (id, p = me()) => (hasNode(id,p) ? nodeById(id).v : null); // nodens värde om man har den, annars null
 export const pointsLeft = (p = me()) => skillWallet(p);
 // Synlig i trädet: roten och noderna direkt under det man låst upp. Resten syns inte alls.
 export const ownsPeelingTool = () => G.lines.some((line) => !!line?.st?.[1]?.tool);
@@ -31,9 +31,13 @@ export const nodeKnown = (n, p = me()) => hasNode(n.id, p) || level(n.skill, p) 
 export function nodeBlock(n, p = me()) {
   if (hasNode(n.id, p)) return 'Unlocked';
   if (n.legacy) return 'This legacy skill cannot be purchased';
+  if (n.needsFryBaskets && !G.lines.some(line => !line.st[3].tier && line.st[3].tool)) return 'Install a fryer with at least two baskets';
+  if (n.needsFryFilter && !(G.stock.filters > 0 || G.lines.some(line => line.st[3].filters > 0))) return 'Order a filter before learning this technique';
   if (needsPeelingTool(n) && !ownsPeelingTool()) return 'Install a Crank Peeler first';
   if (needsSlicingTool(n) && !ownsSlicingTool()) return 'Install a Lever Slicer first';
   if(n.research && !hasResearch(n.research)) return `Research ${researchById(n.research)?.n || 'Thin Cut'} first`;
+  if (n.extraNode && !hasNode(n.extraNode,p)) return `Unlock ${nodeById(n.extraNode).n} first`;
+  if (n.id === 'feel_the_dial' && !G.lines.some(line=>(line?.st?.[4]?.tool?.lv ?? -1)>=1 || line?.st?.[4]?.tier)) return 'Install a seasoning carousel first';
   if (n.par && !hasNode(n.par, p)) return `Unlock ${nodeById(n.par).n} first`;
   if (level(n.skill, p) < n.lvl) return `Needs ${SKILLS[n.skill].n} level ${n.lvl}`;
   if (pointsLeft(p) < n.pts) return `Needs ${n.pts} skill point${n.pts > 1 ? 's' : ''}`;
@@ -111,6 +115,7 @@ export const researchVisible = (r) => researchKnownAt(r, research(), bestLevel(r
 // Är en receptdel upplåst? Grunddelarna har alla, resten kommer från Research.
 export function partOpen(key, v) {
   if (BASE_PARTS[key] === v) return true;
+  if (key === 'flavor' && FLAVORS[v]?.ingredient) return hasResearch('seasoning_ingredients');
   if (key === 'variety') return (G.varieties || []).includes(v); // Otto: sorterna låses upp med krav
   const r = RESEARCH.find((x) => x.part && x.part[0] === key && x.part[1] === v);
   return !!r && hasResearch(r.id);

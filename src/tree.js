@@ -4,7 +4,7 @@
 // Noderna är dolda tills man når dem: roten och noderna direkt under det man låst upp syns, ??? tills man har nivån.
 // Research: företagets projekt, dolda tills en färdighet når rätt nivå.
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
-import { G } from './state.js';
+import { G, session } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
 import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
 import { price, act } from './logic.js';
@@ -23,7 +23,7 @@ const ROOT = { x: W / 2 - V.w / 2, y: 6 };
 // Ett träd som HTML. ghost = grannträdet i kanten: bara former, inga knappar.
 function treeOf(s, ghost) {
   const nodes = SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n));
-  const peel = s === 'peel', slicing = s === 'slice' || peel, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
+  const peel = s === 'peel', season = s === 'season', fry = s === 'fry', slicing = s === 'slice' || peel || season || fry, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
   const hgt = slicing ? top + 3 * gap + V.h + 12 : H;
   const root = slicing ? { x: (w - V.w) / 2, y: 6 } : ROOT;
   const xy = !slicing ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
@@ -43,7 +43,7 @@ function treeOf(s, ghost) {
   let h = box('root', root, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
   if (slicing) {
     const hasTools = nodes.some((n) => n.br === 2);
-    h += [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools'].map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
+    h += (fry ? ['Basket Technique','Timing','Oil Care'] : season ? ['Rescue the Batch','Tool Technique','Blend Flavours'] : [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools']).map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools && !season && !fry ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
   }
   for (const n of nodes) {
     const known = nodeKnown(n), own = hasNode(n.id), open = !own && !nodeBlock(n);
@@ -80,7 +80,7 @@ export function skillsHTML() {
   // färdigheterna som en rad överst: var man är, och var det finns något att låsa upp
   h += '<div class="skdots">' + SKILL_ORDER.map((k, i) => { const c = canUnlockIn(k); return `<button data-a="skgo" data-v="${i}" class="${i === cur ? 'on' : ''}">${SKILLS[k].n}${c ? ` <i class="badge">${c}</i>` : ''}</button>`; }).join('') + '</div>';
   h += `<div class="skview"><div class="skghost l">${treeOf(prev, true)}<span>${SKILLS[prev].n}</span></div><button class="skarrow" data-a="skstep" data-v="-1" title="Previous skill (A or ←)">◀</button>` +
-    `<div class="skmain${s === 'slice' || s === 'peel' ? ' sliceSkills' : ''}">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
+    `<div class="skmain${s === 'slice' || s === 'peel' || s === 'season' || s === 'fry' ? ' sliceSkills' : ''}">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
     `<div class="tinfo skinfo">${infoHTML(s)}</div></div>`;
   h += `<div class="skfoot"><b>${SKILLS[s].n}</b> <span class="dim">level ${li.lvl}</span><div class="xpbar"><i style="width:${pct}%"></i></div>` +
     `<small class="dim">${li.next ? `${fmt(li.into)} / ${fmt(li.next)} XP` : 'Max level'} · ${can ? `<span class="ok">${can} can be unlocked</span>` : 'nothing to unlock right now'}</small></div>`;

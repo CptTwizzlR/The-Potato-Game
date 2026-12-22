@@ -1,3 +1,4 @@
+import { fryTechniqueView } from './logic.js';
 import { starterToolActive } from './config.js';
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
@@ -432,30 +433,35 @@ function fry(s, T, dt, precise) {
   T.small.forEach((b, i) => {
     b.g.visible = multi && i < nb;
     if (!b.g.visible) return;
-    const dn = !!s.frying;
+    const dn=(!!s.frying&&!s.fryCheck&&i<(s.fryImmersed||Infinity))||!!s.fryRedip&&i===0;
     b.y += ((dn ? FRY.down : FRY.up) - b.y) * ease(dt, dn ? 6 : 5);
     b.g.position.y = b.y;
-    const x = b.g.position.x = precise ? fryBasketX(i, nb) : b.x;
+    const shake=precise&&s.fryShake>0?Math.sin(s.fryShake*50)*.027:0;
+    const x = b.g.position.x = (precise ? fryBasketX(i, nb) : b.x)+shake;
     const it = its[i];
     if (it) {
       it.g.visible = true; it.g.rotation.set(0, 0, 0);
       it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT + x * FRY_SCALE_X : x,b.y+.005,FRY.z));
     }
   });
-  const down = !!s.frying, it = multi ? null : s.busy || (precise ? null : s.ready);
+  const down = !!(s.frying && !s.fryCheck) || !!s.fryRedip, it = multi ? null : s.busy || (precise ? null : s.ready);
+  const shift=precise&&s.fryShake>0?Math.sin(s.fryShake*50)*.027:0;
+  if(precise)T.g.position.x=FRY_SHIFT+shift;
   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
   T.g.position.y = T.y;
   if (it) {
-    it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT : FRY.x,T.y+.005,FRY.z));
+    it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT+shift : FRY.x,T.y+.005,FRY.z));
   }
   T.temp += ((down ? 1 : 0) - T.temp) * ease(dt, 1.5);
   T.needle.rotation.z = 0.9 - T.temp * 1.8; // termometern sjunker när kall mat läggs i, stiger igen
   T.lamp.material.color.setHex(down ? 0xff7a1a : 0x552200);
   T.oil.material.emissiveIntensity = down ? 0.6 + Math.sin(performance.now() * 0.02) * 0.12 : 0.45;
+  // Visuellt rytmskifte strax före det gröna fältet, och bara med Read the Bubbles.
+  const alert=precise&&s.frying&&fryTechniqueView(s)?.bubbles;
   // bubblor i oljan medan korgen är nere
   if (down && (multi || T.y < FRY.oil)) {
     T.bub += dt;
-    if (T.bub > 0.05) {
+    if (T.bub > (alert ? .10 : .05)) {
       T.bub = 0;
       const w = world(s, (precise ? FRY_SHIFT : FRY.x) + (Math.random() - 0.5) * 0.34, FRY.oil + 0.01, FRY.z + (Math.random() - 0.5) * 0.26);
       emit(w.x, w.y, w.z, pm.steam, 1, { s: 0.01, v: 0.05, vy: 0.25, life: 0.35, size: 0.035, grow: 1.5 });

@@ -1,0 +1,2128 @@
+diff --git b/src/benchfx.js a/src/benchfx.js
+index 3012b7e..6731ab9 100644
+--- b/src/benchfx.js
++++ a/src/benchfx.js
+@@ -1,4 +1,3 @@
+-import { fryTechniqueView } from './logic.js';
+ import { starterToolActive } from './config.js';
+ import { stationPoint, stationYaw } from './station-space.js';
+ import { trayLayout, trayCell } from './station-space.js';
+@@ -433,35 +432,30 @@ function fry(s, T, dt, precise) {
+   T.small.forEach((b, i) => {
+     b.g.visible = multi && i < nb;
+     if (!b.g.visible) return;
+-    const dn=(!!s.frying&&!s.fryCheck&&i<(s.fryImmersed||Infinity))||!!s.fryRedip&&i===0;
++    const dn = !!s.frying;
+     b.y += ((dn ? FRY.down : FRY.up) - b.y) * ease(dt, dn ? 6 : 5);
+     b.g.position.y = b.y;
+-    const shake=precise&&s.fryShake>0?Math.sin(s.fryShake*50)*.027:0;
+-    const x = b.g.position.x = (precise ? fryBasketX(i, nb) : b.x)+shake;
++    const x = b.g.position.x = precise ? fryBasketX(i, nb) : b.x;
+     const it = its[i];
+     if (it) {
+       it.g.visible = true; it.g.rotation.set(0, 0, 0);
+       it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT + x * FRY_SCALE_X : x,b.y+.005,FRY.z));
+     }
+   });
+-  const down = !!(s.frying && !s.fryCheck) || !!s.fryRedip, it = multi ? null : s.busy || (precise ? null : s.ready);
+-  const shift=precise&&s.fryShake>0?Math.sin(s.fryShake*50)*.027:0;
+-  if(precise)T.g.position.x=FRY_SHIFT+shift;
++  const down = !!s.frying, it = multi ? null : s.busy || (precise ? null : s.ready);
+   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
+   T.g.position.y = T.y;
+   if (it) {
+-    it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT+shift : FRY.x,T.y+.005,FRY.z));
++    it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT : FRY.x,T.y+.005,FRY.z));
+   }
+   T.temp += ((down ? 1 : 0) - T.temp) * ease(dt, 1.5);
+   T.needle.rotation.z = 0.9 - T.temp * 1.8; // termometern sjunker när kall mat läggs i, stiger igen
+   T.lamp.material.color.setHex(down ? 0xff7a1a : 0x552200);
+   T.oil.material.emissiveIntensity = down ? 0.6 + Math.sin(performance.now() * 0.02) * 0.12 : 0.45;
+-  // Visuellt rytmskifte strax före det gröna fältet, och bara med Read the Bubbles.
+-  const alert=precise&&s.frying&&fryTechniqueView(s)?.bubbles;
+   // bubblor i oljan medan korgen är nere
+   if (down && (multi || T.y < FRY.oil)) {
+     T.bub += dt;
+-    if (T.bub > (alert ? .10 : .05)) {
++    if (T.bub > 0.05) {
+       T.bub = 0;
+       const w = world(s, (precise ? FRY_SHIFT : FRY.x) + (Math.random() - 0.5) * 0.34, FRY.oil + 0.01, FRY.z + (Math.random() - 0.5) * 0.26);
+       emit(w.x, w.y, w.z, pm.steam, 1, { s: 0.01, v: 0.05, vy: 0.25, life: 0.35, size: 0.035, grow: 1.5 });
+diff --git b/src/config.js a/src/config.js
+index 892c157..469dd86 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -20,8 +20,6 @@ export const FLAVORS = [
+   { id: 'unsalted', n: 'Unsalted', c: '#9c9384', v: 0.75, none: true },
+   // Next 22: ostchips. Ligger sist så att Unsalted behåller sitt index (8) i gamla sparningar.
+   { id: 'cheese', n: 'Cheese', c: '#e8b923', v: 1.2 },
+-  { id: 'sour-cream-base', n: 'Sour Cream', c: '#e4d7ae', v: 1.06, ingredient: true },
+-  { id: 'onion-base', n: 'Onion', c: '#c88c56', v: 1.07, ingredient: true },
+ ];
+ export const UNSALTED = FLAVORS.findIndex((f) => f.none);
+ export const flavorById = (id) => FLAVORS.findIndex((f) => f.id === id);
+@@ -372,7 +370,7 @@ export const VARIETY_UNLOCK = {
+   sweet: { main: 'rep', rep: 80, sold: 400, checked: 250 }, // söt potatis: köparna måste lita på en
+ };
+ export const DEMAND = {
+-  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08, 0.65, 0.48, 0.46], // samma ordning som FLAVORS (Unsalted på plats 8, Cheese på 9)
++  flavor: [1, 0.7, 0.9, 0.35, 0.6, 0.6, 0.3, 0.12, 0.08, 0.65], // samma ordning som FLAVORS (Unsalted på plats 8, Cheese på 9)
+   cut: { regular: 1, thin: 0.6, crinkle: 0.5 },
+   fry: { regular: 1, kettle: 0.45 },
+   variety: { russet: 1, yukon: 0.55, sweet: 0.3 },
+@@ -577,33 +575,12 @@ export const SKILL_NODES = [
+   { id: 'quickreset', skill: 'slice', br: 2, row: 1, par: 'steadypull', lvl: 7, pts: 1, v: 0.24, n: 'Quick Reset', d: 'After a good pull the lever returns sooner, so you can pull again earlier.' },
+   { id: 'recoverypull', skill: 'slice', br: 2, row: 2, par: 'quickreset', lvl: 9, pts: 2, v: 1, n: 'Recovery Pull', d: 'The first missed pull each batch is a free retry. It does not lower quality or break your streak.' },
+   { id: 'batchrhythm', skill: 'slice', br: 2, row: 3, par: 'recoverypull', lvl: 12, pts: 2, v: 1.08, n: 'Batch Rhythm', d: 'Make three accurate pulls in a row to improve the quality of the next batch.' },
+-  { id: 'hothands', skill: 'fry', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.1, n: 'Hot hands', d: 'Frying by hand goes 10% faster.' },
+-  { id: 'oilwhisperer', skill: 'fry', legacy: true, br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
+-  { id: 'perfecttiming', skill: 'fry', legacy: true, br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
+-  { id: 'fry_basket_shake', skill: 'fry', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Basket Shake', d: 'Shake a loaded basket to separate stuck slices before they shed extra crumbs.' },
+-  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time, then tilt above the oil before emptying.' },
+-  { id: 'fry_split_load', skill: 'fry', br: 0, row: 2, par: 'fry_tilt_drain', lvl: 7, pts: 2, v: 1, n: 'Split Load', d: 'Choose Split Load at the fryer to lower only half of the loaded baskets at once.' },
+-  { id: 'fry_basket_swap', skill: 'fry', br: 0, row: 3, par: 'fry_split_load', needsFryBaskets: 2, lvl: 10, pts: 2, v: 1, n: 'Basket Swap', d: 'While one batch is draining at OUT, move the next portion straight from your hands into an empty basket. Requires two baskets.' },
+-  { id: 'fry_bubbles', skill: 'fry', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Read the Bubbles', d: 'Recognise a change in the bubbling just before the green timing window.' },
+-  { id: 'fry_check_chip', skill: 'fry', br: 1, row: 1, par: 'fry_bubbles', lvl: 4, pts: 1, v: 1, n: 'Check a Chip', d: 'Briefly lift the basket for a closer look. Keep holding to lower it again.' },
+-  { id: 'fry_second_dip', skill: 'fry', br: 1, row: 2, par: 'fry_check_chip', lvl: 7, pts: 2, v: 1, n: 'Second Dip', d: 'Return a pale portion from OUT for one brief second dip. Time the lift yourself.' },
+-  { id: 'fry_pull_rest', skill: 'fry', br: 1, row: 3, par: 'fry_second_dip', lvl: 10, pts: 2, v: 1, n: 'Pull and Rest', d: 'Choose Pull and Rest, lift just before green and let the carryover heat finish the chips on the tray.' },
+-  { id: 'fry_oil_check', skill: 'fry', br: 2, row: 0, lvl: 3, pts: 1, v: 1, n: 'Oil Check', d: 'Estimate how many portions the oil can handle before a change, and whether it is worth filtering.' },
+-  { id: 'fry_quick_skim', skill: 'fry', br: 2, row: 1, par: 'fry_oil_check', lvl: 5, pts: 1, v: 1, n: 'Quick Skim', d: 'Skim loose crumbs from the oil between batches so they do not carry over.' },
+-  { id: 'fry_filter_control', skill: 'fry', br: 2, row: 2, par: 'fry_quick_skim', needsFryFilter: true, lvl: 8, pts: 2, v: 1, n: 'Filter Control', d: 'Watch the oil clarify while filtering and stop when it runs clear. Requires a filter.' },
+-  { id: 'fry_full_flush', skill: 'fry', br: 2, row: 3, par: 'fry_filter_control', lvl: 11, pts: 2, v: 1, n: 'Full Flush', d: 'Choose Full Flush when changing the oil to clear out residue left at the bottom.' },
+-  { id: 'quickshake', skill: 'season', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick shake', d: 'Seasoning by hand goes 15% faster.' },
+-  { id: 'spicesaver', skill: 'season', legacy: true, br: 0, par: 'quickshake', lvl: 6, pts: 2, v: 0.2, n: 'Spice saver', d: '20% less spice per batch.' },
+-  { id: 'evencoating', skill: 'season', legacy: true, br: 1, lvl: 4, pts: 1, v: 1.05, n: 'Even coating', d: 'Even seasoning: everything you season by hand gets 5% better quality.' },
+-  { id: 'taste_test', skill: 'season', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Taste Test', d: 'Taste a seasoned batch before packing. At the lab, identify which ingredient is throwing off the blend.' },
+-  { id: 'pinch_finish', skill: 'season', br: 0, row: 1, par: 'taste_test', lvl: 4, pts: 1, v: 1, n: 'Pinch Finish', d: 'Correct one missed seasoning point or add a small pinch to a lightly seasoned batch.' },
+-  { id: 'blend_back', skill: 'season', br: 0, row: 2, par: 'pinch_finish', lvl: 6, pts: 2, v: 1, n: 'Blend Back', d: 'Use a spare unseasoned portion to rescue an over-seasoned batch.' },
+-  { id: 'even_sweep', skill: 'season', br: 1, row: 0, lvl: 3, pts: 1, v: 1, n: 'Even Sweep', d: 'The timing windows are wider when you distribute seasoning across the tray.' },
+-  { id: 'feel_the_dial', skill: 'season', br: 1, row: 1, par: 'even_sweep', lvl: 5, pts: 1, v: 1, n: 'Feel the Dial', d: 'Use the carousel dial to jump straight to the next filled compartment.' },
+-  { id: 'two_pass_sweep', skill: 'season', br: 1, row: 2, par: 'even_sweep', lvl: 8, pts: 2, v: 1, n: 'Two-Pass Sweep', d: 'Cover the same tray in two passes instead of three taps, with the same dose.' },
+-  { id: 'double_season', skill: 'season', br: 2, row: 0, research: 'f1', lvl: 3, pts: 1, v: 1, n: 'Double Season', d: 'Use two complementary seasonings directly on the same batch instead of using a premixed jar.' },
+-  { id: 'separate_doses', skill: 'season', br: 2, row: 1, par: 'double_season', lvl: 5, pts: 1, v: 1, n: 'Separate Doses', d: 'Time the dose of each seasoning separately to set the balance.' },
+-  { id: 'balance_check', skill: 'season', br: 2, row: 2, par: 'separate_doses', extraNode: 'taste_test', lvl: 8, pts: 2, v: 1, n: 'Balance Check', d: 'Get a more precise tasting hint at the lab. Requires Taste Test as well.' },
++  { id: 'hothands', skill: 'fry', br: 0, lvl: 2, pts: 1, v: 1.1, n: 'Hot hands', d: 'Frying by hand goes 10% faster.' },
++  { id: 'oilwhisperer', skill: 'fry', br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
++  { id: 'perfecttiming', skill: 'fry', br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
++  { id: 'quickshake', skill: 'season', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick shake', d: 'Seasoning by hand goes 15% faster.' },
++  { id: 'spicesaver', skill: 'season', br: 0, par: 'quickshake', lvl: 6, pts: 2, v: 0.2, n: 'Spice saver', d: '20% less spice per batch.' },
++  { id: 'evencoating', skill: 'season', br: 1, lvl: 4, pts: 1, v: 1.05, n: 'Even coating', d: 'Even seasoning: everything you season by hand gets 5% better quality.' },
+   { id: 'fastpacker', skill: 'bag', br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Fast packer', d: 'Bags and cartons are packed 15% faster by hand.' },
+   { id: 'lessair', skill: 'bag', br: 0, par: 'fastpacker', lvl: 5, pts: 2, v: 10, n: 'Less air', d: 'Less air in the bags: one extra bag for every ten you bag by hand.' },
+   { id: 'tightseal', skill: 'bag', br: 1, lvl: 7, pts: 2, v: 1.05, n: 'Tight seal', d: 'Bags you seal by hand keep fresh on the shelf: 5% better quality.' },
+@@ -644,9 +621,7 @@ export const RESEARCH = [
+   { id:'twin_cutters', skill:'slice', lvl:8, parent:'batch_hopper', needsWorkshop:true, price:340, seconds:20, n:'Twin Cutters', d:'Makes the Industrial slicing machine available to order.' },
+   { id: 'fries', skill: 'slice', lvl: 10, hideBelow: true, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
+   { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+-  { id: 'seasoning_lab', skill: 'season', lvl: 1, tier: 1, price: 18, seconds: 15, n: 'Seasoning Lab', d: 'Unlocks the workbench for testing and saving your own seasoning blends.' },
+-  { id: 'seasoning_ingredients', skill: 'season', lvl: 2, tier: 2, parent: 'seasoning_lab', price: 24, seconds: 15, n: 'Base Ingredients', d: 'Unlocks sour cream and onion for your first lab blend.' },
+-  { id: 'f1', skill: 'season', lvl: 3, tier: 3, parent: 'seasoning_ingredients', price: 30, seconds: 15, part: ['flavor', 1], n: 'Sour Cream & Onion', d: 'Unlocks the combination for testing in the Seasoning Lab and for Double Season.' },
++  { id: 'f1', skill: 'season', lvl: 1, price: 30, days: 1, part: ['flavor', 1], n: 'Sour cream & onion', d: 'A new flavour.' },
+   { id: 'f2', skill: 'season', lvl: 2, price: 40, days: 1, part: ['flavor', 2], n: 'Paprika', d: 'A new flavour.' },
+   { id: 'f3', skill: 'season', lvl: 3, price: 60, days: 1, part: ['flavor', 3], n: 'Dill', d: 'A new flavour.' },
+   { id: 'f4', skill: 'season', lvl: 4, price: 80, days: 1, part: ['flavor', 4], n: 'BBQ', d: 'A new flavour.' },
+diff --git b/src/coop-menu-ui.js a/src/coop-menu-ui.js
+index 7b75f7b..ab9f942 100644
+--- b/src/coop-menu-ui.js
++++ a/src/coop-menu-ui.js
+@@ -50,13 +50,7 @@ export function initCoopMenu({
+   const cancelCode=document.createElement('button');cancelCode.type='button';cancelCode.id='coopCancelCode';
+   cancelCode.textContent='Cancel';cancelCode.hidden=true;form.after(cancelCode);
+   const hostCodeData={code:null,onOpen:null,status:'',expiresAt:0};
+-  // The host panel moves from the lobby into the pause menu and may be
+-  // detached while a lease renews. Keep its controls by reference.
+-  const openCode=hostShare.querySelector('#coopOpenCode');
+-  const codeValue=hostShare.querySelector('#coopRoomCode');
+-  const codeDisplay=hostShare.querySelector('#coopDisplayCode');
+-  const codeStatus=hostShare.querySelector('#coopRoomCodeStatus');
+-  const copyRoomCode=hostShare.querySelector('#coopCopyRoomCode');
++  const openCode=byId('coopOpenCode');
+   let activeSearch=null, openingCode=false;
+   function resetSearch(){
+     activeSearch?.abort(); activeSearch=null;cancelCode.hidden=true;
+@@ -64,9 +58,9 @@ export function initCoopMenu({
+   function renderHostCode(){
+     const x=hostCodeData;
+     hostShare.hidden=!x.onOpen&&!x.code;
+-    codeValue.textContent=x.code||'';codeDisplay.hidden=!x.code;
++    byId('coopRoomCode').textContent=x.code||'';byId('coopDisplayCode').hidden=!x.code;
+     openCode.hidden=!!x.code; openCode.disabled=openingCode||!x.onOpen;
+-    codeStatus.textContent=x.status||'';
++    byId('coopRoomCodeStatus').textContent=x.status||'';
+   }
+   openCode.onclick=async()=>{
+     if(openingCode||!hostCodeData.onOpen)return;
+@@ -74,12 +68,12 @@ export function initCoopMenu({
+     try{await hostCodeData.onOpen();}catch{hostCodeData.status='Could not create a room code. Try again.';}
+     finally{openingCode=false;renderHostCode();}
+   };
+-  copyRoomCode.onclick=async()=>{
++  byId('coopCopyRoomCode').onclick=async()=>{
+     if(!hostCodeData.code)return;
+-    const b=copyRoomCode;
++    const b=byId('coopCopyRoomCode');
+     try{await navigator.clipboard.writeText(hostCodeData.code);b.textContent='Copied';}
+     catch {
+-      const area=document.createRange();area.selectNodeContents(codeValue);
++      const area=document.createRange();area.selectNodeContents(byId('coopRoomCode'));
+       const selection=getSelection();selection.removeAllRanges();selection.addRange(area);
+     }
+   };
+@@ -188,7 +182,7 @@ export function initCoopMenu({
+     setMode,
+     roomCodeElement:hostShare,
+     setRoomCode(update={}){
+-      if(Object.hasOwn(update,'code') && update.code!==hostCodeData.code) copyRoomCode.textContent='Copy code';
++      if(Object.hasOwn(update,'code') && update.code!==hostCodeData.code) byId('coopCopyRoomCode').textContent='Copy code';
+       Object.assign(hostCodeData,update);renderHostCode();
+     },
+     setSavedFactory: showSaved,
+diff --git b/src/coop-office.js a/src/coop-office.js
+index 526606d..0c5d604 100644
+--- b/src/coop-office.js
++++ a/src/coop-office.js
+@@ -1,5 +1,3 @@
+-import { savedSeasoningBlend, validBlendRatio } from './seasoning-rules.js';
+-import { labTarget } from './seasoning-lab.js';
+ // Endast handlingar som redan fungerar från värdens kontorsdator i multiplayer.
+ import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, PARTS, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+
+@@ -14,26 +12,19 @@ const plain=['buyField','newsSub','startShedDeed','varieties'];
+ const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
+ export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
+   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
+-  'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe','seasoningLabTest','seasoningLabSave']);
++  'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe']);
+
+ // En kort version av den gemensamma orderbild gästen klickade på.
+ // Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
+ export const officeVersion=g=>[
+   Math.round(g.money*100),g.orders.length,g.orders.filter(o=>o.arrived).length,
+   g.research?.active?.id||'',g.shedDeed?.remaining??null,
+-  JSON.stringify([savedSeasoningBlend(g)?.ratio??null,g.stock?.spice?.[10]||0,g.stock?.spice?.[11]||0]),
+   JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v]),
+ ];
+ export const validOfficeVersion=(actual,expected)=>Array.isArray(actual) &&
+   actual.length===expected.length && expected.every((v,i)=>actual[i]===v);
+
+ // Samma riktning mot datorn som det ordinarie spelkontrollen.
+-export const labAction=t=>t==='seasoningLabTest'||t==='seasoningLabSave';
+-export const labVersion=g=>[
+-  savedSeasoningBlend(g)?.ratio??null,
+-  ...FLAVORS.flatMap((f,i)=>f.ingredient?[g.stock?.spice?.[i]||0]:[]),
+-];
+-export const labReach=p=>!!labTarget&&Math.hypot(p.x-labTarget.sx,p.z-labTarget.sz)<=2.35;
+ export function officeReach(p){
+   return officeDistance(p)<=2.35;
+ }
+@@ -44,7 +35,6 @@ export const safeRecipeName=name=>typeof name==='string'
+ export function officeArgs(type,a={}){
+   if(!a||!coopOfficeActions.has(type))return null;
+   switch(type){
+-    case 'seasoningLabTest': case 'seasoningLabSave': return validBlendRatio(a.ratio)==null?null:{ratio:a.ratio};
+     case 'buyPotatoes': return index(a.i,POTATO_PACKS.length)&&owns(VARIETIES,a.variety)?{i:a.i,variety:a.variety}:null;
+     case 'buyCarry': return index(a.lv,CARRY.length,1)?{lv:a.lv}:null;
+     case 'buyPack': return index(a.lv,BACKPACKS.length,1)?{lv:a.lv}:null;
+diff --git b/src/coop.js a/src/coop.js
+index 988bfa4..8c7336a 100644
+--- b/src/coop.js
++++ a/src/coop.js
+@@ -1,4 +1,3 @@
+-import { labTarget } from './seasoning-lab.js';
+ import { initCoopMenu } from './coop-menu-ui.js';
+ import { linkToSaveList } from './save-menu.js';
+ import { activeSaveFactory, multiplayerSaveProblem } from './save-store.js';
+@@ -19,22 +18,21 @@ import { buildCanReach } from './build-hover.js';
+ import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
+ import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
+ import { collide } from './collision.js';
+-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf, timedSeasoning, abortSeasoningRound, fryingAreas, fryManualActorFree, releaseFryPlayer } from './logic.js';
++import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf } from './logic.js';
+ import { toast } from './ui.js';
+ import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
+ import { aimedSeasoning, seasonControls } from './seasonfx.js';
+-import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
++import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion } from './coop-office.js';
+ import { partOpen, researchById } from './skills.js';
+
+-const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
+-const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
++const actorActions = new Set(['q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+ const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
+ const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
+ const guestHeld = new Set(['work', 'service']);
+-const guestPress = new Set([...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
++const guestPress = new Set(['q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine']);
+ const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
+   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
+-  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave']);
++  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode']);
+ const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
+ const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
+ const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
+@@ -85,7 +83,7 @@ function guestActive() {
+     && performance.now() - snapshotAt < STALE_MS;
+ }
+ let hostPoseDuringGuest=null, fixtureSend=Promise.resolve(), officeSend=Promise.resolve(), officeRemote=null;
+-let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null, seasoningSend=Promise.resolve();
++let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null;
+ let ghostPos, ghostCarry=null;
+ const blankVisual = () => ({ghost:null, pos:null, carry:null, phase:0, arms:null, legs:null, item:null, sig:''});
+ function drawGhostItem(v,g) {
+@@ -164,7 +162,6 @@ function setHealth() {
+   announce(begun ? `Co-op · ${playerCount}/${MAX_PLAYERS} players connected` : 'Connected. Waiting for the host to enter the factory…');
+ }
+ function releaseGuest(g) {
+-  releaseFryPlayer(g.pid);
+   g.id=null;g.lease=null;g.picked=null;g.posing=null;g.edge.length=0;g.paused=false;
+ }
+ function heartbeat() {
+@@ -263,38 +260,8 @@ function canReach(p, s) {
+   // Definierade siktpunkter används i klienten; värden avvisar handlingar från andra sidan rummet.
+   return closeTo(p, s, 2.45) || Math.hypot(p.x - s.x, p.z - s.z) < 2.45;
+ }
+-const frySettings=new Set(['fry_tilt_drain','fry_split_load','fry_pull_rest','fry_full_flush']);
+-const fryTechniqueParts={setting:['work','out','in'],armFilter:['work','out','in'],
+-  shake:['work'],peek:['work'],skim:['work'],basketSwap:['out'],secondDip:['out']};
+-function fryTechniqueIntent(type,a){
+-  const area=Object.hasOwn(fryTechniqueParts,a.name)&&fryTechniqueParts[a.name];
+-  if(!area)return null;
+-  const panel=a.name==='setting'||a.name==='armFilter';
+-  if(panel && typeof a.enabled!=='boolean')return null;
+-  if(a.name==='setting'&&!frySettings.has(a.setting))return null;
+-  return {type,ref:stationRef(a.s),part:panel?partOf(session.sliceAim)||'work':partOf(a.slicePart ?? session.sliceAim),
+-    name:a.name,...(panel?{enabled:a.enabled}:{}),...(a.name==='setting'?{setting:a.setting}:{})};
+-}
+-function guestFryTechnique(g,a,p,s){
+-  if(s!==lines[0].st[3]||s===hostClaim||!fryManualActorFree(s,g.pid))return false;
+-  const name=a.name, parts=Object.hasOwn(fryTechniqueParts,name)&&fryTechniqueParts[name];
+-  if(!parts||!parts.includes(a.part))return false;
+-  const panel=name==='setting'||name==='armFilter';
+-  if(panel&&typeof a.enabled!=='boolean'||name==='setting'&&!frySettings.has(a.setting))return false;
+-  const reach=fryingAreas(s).find(area=>area.part===a.part);
+-  if(!reach)return false;
+-  const dx=reach.xyz[0]-p.x,dz=reach.xyz[2]-p.z,dist=Math.hypot(dx,dz);
+-  if(dist>2.65||(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)<dist*.15)return false;
+-  const previous={target:session.target,sliceAim:session.sliceAim,panel:session.panel};
+-  try{
+-    session.target=s;session.sliceAim=a.part;session.panel=panel?s:null;
+-    return asGuest(g,p,()=>act('fryTechnique',{s,name,setting:a.setting,enabled:a.enabled}));
+-  }finally{Object.assign(session,previous);}
+-}
+ function toWire(type, a) {
+-  if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
+   if(type==='unlockNode')return {type,id:a.id};
+-  if(type==='fryTechnique')return fryTechniqueIntent(type,a);
+   if(type==='coopPickFixture')return {type,ref:fixtureRef(a.s)};
+   if(fixtureMoves.has(type)){
+     const ref=type==='moveFurniture'?fixtureRef(a.f):type==='moveStorage'?'store-'+a.index:fixtureRef(a.s);
+@@ -381,10 +348,9 @@ function validShakerHold(s, a, p) {
+ }
+ function guestOfficeAction(g,a,p){
+   const type=a.type, args=officeArgs(type,a.args);
+-  const lab=labAction(type);
+-  if(!args||!(lab?labReach(p):officeReach(p)))return fixtureNotice(g,lab?'Use the Seasoning Lab to do that.':'Use the office computer to do that.');
+-  if(!validOfficeVersion(a.basis,lab?labVersion(G):officeVersion(G))){
+-    fixtureNotice(g,lab?'The lab stock or recipe changed. Review the current sample and try again.':'The factory account or deliveries changed. Review the current office screen and try again.');
++  if(!args||!officeReach(p))return fixtureNotice(g,'Use the office computer to do that.');
++  if(!validOfficeVersion(a.basis,officeVersion(G))){
++    fixtureNotice(g,'The factory account or deliveries changed. Review the current office screen and try again.');
+     return;
+   }
+   if(type==='startResearch' && researchById(args.id)?.experimental)return;
+@@ -398,7 +364,7 @@ function guestOfficeAction(g,a,p){
+   }
+   const prev=session.panel;
+   try{
+-    session.panel=lab?labTarget:'office'; officeRemote=type;
++    session.panel='office'; officeRemote=type;
+     asGuest(g,p,()=>act(type,type==='pickParcels'?{...args,regularOnly:true}:args));
+   }finally{officeRemote=null;session.panel=prev;}
+   checkpoint();
+@@ -460,18 +426,8 @@ function guestAction(g, a, p, dt, now, office=false) {
+     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
+     if (a.look != null && (!look || Math.hypot(p.x - look.g.position.x, p.z - look.g.position.z) > 2.6)) return;
+     asGuest(g,p, () => act('q', { s, slicePart: partOf(a.part), look }));
+-  } else if(type==='fryTechnique'){
+-    if(guestFryTechnique(g,a,p,s)&&performance.now()-sendAt>=110)snapshot();
+   } else if (type === 'work' && s && !s.store && !s.pack && !s.bagShelf && (!aimedBench(s) || aimedWork(partOf(a.part)))) {
+-    if (hostClaim !== s && !s.svcPid && !timedSeasoning(s) && fryManualActorFree(s,g.pid)) asGuest(g,p, () => act('work', { s, dt }));
+-  } else if(seasoningActions.has(type) && timedSeasoning(s) && hostClaim!==s){
+-    const part=partOf(a.part), mode=a.mode;
+-    if(type==='seasoningRescue' ? part!=='out'||!['taste','pinch','blend'].includes(mode)
+-      : !aimedWork(part) || type==='seasoningMode'&&!['passes','blend'].includes(mode))return;
+-    if(s.seasoningRound && s.seasoningRound.pid!==g.pid && type!=='seasoningRescue')return;
+-    if(s.svcPid && s.svcPid!==g.pid)return;
+-    asGuest(g,p,()=>act(type,{s,part,mode,remote:true}));
+-    if(performance.now()-sendAt>=65)snapshot();
++    if (hostClaim !== s && !s.svcPid) asGuest(g,p, () => act('work', { s, dt }));
+   } else if ((type === 'peelWorkStart' || type === 'peelTechnique') &&
+       aimedPeeling(s) && a.part === 'work' && hostClaim !== s) {
+     asGuest(g,p, () => act(type, { s, step: a.d === -1 ? -1 : 1 }));
+@@ -484,7 +440,7 @@ function guestAction(g, a, p, dt, now, office=false) {
+   } else if (type === 'step' && s === lines[0].st[4]) {
+     // Keep an in-progress pour on the selected compartment.
+     if (s.svcPid) return;
+-    asGuest(g,p, () => act('step', { s, d: a.d === -1 ? -1 : 1, part:partOf(a.part), remote:true }));
++    asGuest(g,p, () => act('step', { s, d: a.d === -1 ? -1 : 1 }));
+   } else if (type === 'packStep' && s?.pack) {
+     asGuest(g,p, () => act('packStep', { line: s.line }));
+   }
+@@ -499,8 +455,7 @@ function dispatch(type, a) {
+   if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
+   if (coopRole === 'host') {
+     if (type === 'work' || type === 'service') {
+-      if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)) return false;
+-      if(a.s?.seasoningRound && a.s.seasoningRound.pid!==session.pid)return false;
++      if (a.s?.svcPid && a.s.svcPid !== session.pid) return false;
+       hostClaim = a.s;
+     }
+     if (type === 'step' && a.s?.svcPid) return false;
+@@ -512,11 +467,10 @@ function dispatch(type, a) {
+   }
+   if (!guestActive()) return false;
+   if(coopOfficeActions.has(type)){
+-    const lab=labAction(type);
+-    const atOffice=lab?session.panel===labTarget:type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
++    const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
+     const args=officeArgs(type,{...a,k:a.s?.line===lines[0]?a.s.k:undefined});
+-    if(!atOffice||!(lab?labReach(P):officeReach(P))||!args)return false;
+-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):type==='pickParcels'?officeVersion(G):session.coopOfficeVersion}};
++    if(!atOffice||!officeReach(P)||!args)return false;
++    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:type==='pickParcels'?officeVersion(G):session.coopOfficeVersion}};
+     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
+     return true;
+   }
+@@ -527,18 +481,11 @@ function dispatch(type, a) {
+     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+     return true;
+   }
+-  if(seasoningActions.has(type)){
+-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
+-    seasoningSend=seasoningSend.catch(()=>{}).then(()=>send('input',packet));
+-    return false;
+-  }
+   if (guestHeld.has(type)) {
+     if (type === 'service' && (!aimedSeasoning(a.s) || a.refillTub == null || session.sliceAim !== 'spiceFill')) return false;
+     wantsWork = toWire(type, a);
+   } else if (guestPress.has(type)) {
+-    const packet=toWire(type,a);
+-    if(!packet)return false;
+-    send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: packet }).catch(()=>{});
++    send('input', { to: peer, n: ++seq, h: peerEpoch, p: pose(), a: toWire(type, a) }).catch(()=>{});
+   }
+   return false;
+ }
+@@ -608,7 +555,7 @@ function receiveGuest(m,fp,now){
+   if(m.kind==='heartbeat'){
+     if(n<=g.rx.heartbeat)return;
+     g.rx.heartbeat=n;g.seenAt=now;g.paused=!!m.paused;
+-    if(g.paused){g.edge.length=0;g.posing=null;releaseFryPlayer(g.pid);}
++    if(g.paused){g.edge.length=0;g.posing=null;}
+     setHealth();return;
+   }
+   if(hostSuspended||g.paused||m.h!==epoch||!['pose','input','fixture','office'].includes(m.kind)||n<=g.rx[m.kind])return;
+@@ -620,7 +567,7 @@ function receiveGuest(m,fp,now){
+     if(coopOfficeActions.has(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,office:true});
+   }else if(m.kind==='fixture'){
+     if(fixtureAction(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,fixture:true});
+-  }else if(guestPress.has(m.a?.type)&&(m.a.type==='seasoningDoseEnd'||now-g.lastInputAt>30)&&g.edge.length<8){
++  }else if(guestPress.has(m.a?.type)&&now-g.lastInputAt>30&&g.edge.length<8){
+     g.edge.push({p,a:m.a,at:now});g.lastInputAt=now;
+   }
+ }
+@@ -701,12 +648,6 @@ export function tickCoop(dt, now, visible=true) {
+     const stationClaims=new Map(hostClaim ? [[hostClaim,'p1']] : []);
+     const liveShaker = (g,s) => g && !g.paused && G.players[g.pid]?.jar?.n > 0 && g.posing?.a?.type === 'service' &&
+       now-g.posing.at<SPICE_HELD_MS && resolve(g.posing.a.ref)===s && validShakerHold(s,g.posing.a,g.posing.p);
+-    for(const s of lines[0].st){
+-      const op=s.seasoningRound?.pid;
+-      if(!op||op==='p1')continue;
+-      const guest=online.find(g=>g.pid===op);
+-      if(!guest||guest.paused||!guest.pos||!canReach(guest.pos,s))abortSeasoningRound(s,op);
+-    }
+     for(const s of lines[0].st) if(s.svcPid && s.svcPid !== 'p1' &&
+         (!coopCanSimulate() || !liveShaker(online.find(g=>g.pid===s.svcPid),s))) stopShakerRefill(s,s.svcPid);
+     if(begun&&coopCanSimulate())for(const g of online){
+@@ -714,7 +655,7 @@ export function tickCoop(dt, now, visible=true) {
+       for(const {p,a,at,fixture,office} of g.edge.splice(0))if(now-at<(fixture||office?2200:QUEUED_MS))guestAction(g,a,p,dt,now,office);
+       if(g.posing?.a && now-g.posing.at<HELD_MS){
+         const a=g.posing.a, s=resolve(a.ref), claim=stationClaims.get(s);
+-        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) && fryManualActorFree(s,g.pid) &&
++        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) &&
+             (a.type !== 'service' || liveShaker(g,s))){
+           stationClaims.set(s,g.pid);guestAction(g,a,g.posing.p,dt,now);
+         }
+@@ -726,8 +667,7 @@ export function tickCoop(dt, now, visible=true) {
+       }
+       for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
+     }
+-    const timingActive=lines[0].st.some(s=>s.seasoningRound && s.seasoningRound.pid!=='p1');
+-    if(now-sendAt>=(timingActive?125:330)&&online.length)snapshot();
++    if(now-sendAt>=330&&online.length)snapshot();
+   }
+   hostClaim = null;
+   if (coopRole === 'guest') {
+@@ -737,7 +677,7 @@ export function tickCoop(dt, now, visible=true) {
+     const s = wantsWork ? JSON.stringify(wantsWork) : '';
+     const p=pose(), moved=!sentPose||Math.hypot(p.x-sentPose.x,p.z-sentPose.z)>.035
+       ||Math.abs(p.yaw-sentPose.yaw)>.035||Math.abs(p.jy-sentPose.jy)>.035;
+-    const interval=playerCount>2 && wantsWork?.ref!==3?420:115;
++    const interval=playerCount>2?420:115;
+     if(active && (s!==sentWork || (moved||wantsWork) && now-poseAt>interval)){
+       poseAt=now;sentPose=p;sentWork=s;
+       send('pose',{to:peer,n:++seq,h:peerEpoch,p,a:wantsWork}).catch(()=>{});
+@@ -808,12 +748,6 @@ export function initCoop(start, backgroundStep){
+   act('coopEnter');
+   if(coopRole==='guest'){session.pid=guestPid;P.x-=.85;}
+   session.coopDispatch=dispatch;
+-  if(coopRole==='host')session.coopFryNotice=(pid,message)=>{
+-    const g=activeGuests().find(g=>g.pid===pid);
+-    if(!g||performance.now()-g.lastNotice<300)return;
+-    g.lastNotice=performance.now();
+-    fixtureNotice(g,message.slice(0,270));
+-  };
+   session.coopPlacementPlayers=placementPlayers;
+   if(coopRole==='guest')session.coopPickFixture=s=>act('coopPickFixture',{s});
+   const gui=document.createElement('section');gui.id='coopLobby';gui.className='coop-pause-controls';
+diff --git b/src/fryerfx.js a/src/fryerfx.js
+index e682f2e..fbc167f 100644
+--- b/src/fryerfx.js
++++ a/src/fryerfx.js
+@@ -1,4 +1,3 @@
+-import { FRY_TECH } from './frying-techniques.js';
+ import { MathUtils } from 'three';
+ import { trayLayout, traySpot, stationArea, stationPoint } from './station-space.js';
+ // Handfritösens korgar och dräneringsbricka. Här finns bara mått, modeller och animation.
+@@ -25,10 +24,10 @@ export function fryBasketSpot(s, i) {
+   return stationPoint(s,x,FRY_WELL.up + .005,FRY_WELL.z);
+ }
+
+-export function startFryDrain(s, it, index, to, tilt = false) {
++export function startFryDrain(s, it, index, to) {
+   const rig = s.tool, from = fryBasketSpot(s, index);
+   from[1] = (fryerCount(s) > 1 ? rig?.small[index]?.y : rig?.y) ?? FRY_WELL.up;
+-  it.fryDrain = { t: 0, delay: index * 0.04, from, to, extra: tilt?FRY_TECH.tiltExtraSeconds:0 };
++  it.fryDrain = { t: 0, delay: index * 0.04, from, to };
+   spillChips(it, 0);
+   it.g.visible = true; it.g.position.set(...from);
+   it.g.rotation.set(0, 0, 0);
+@@ -45,14 +44,7 @@ export function animateFryDrain(s, dt) {
+   items.forEach((it, i) => {
+     const f = it.fryDrain; if (!f) return;
+     f.t += dt;
+-    const raw = Math.max(0, f.t - f.delay), extra=f.extra||0;
+-    if(extra && raw>.18 && raw<.18+extra){
+-      const tilt=(raw-.18)/extra;
+-      it.g.position.set(f.from[0],FRY_WELL.up+.045,f.from[2]);
+-      it.g.rotation.z=-Math.sin(tilt*Math.PI)*.34;
+-      return;
+-    }
+-    const t=raw>.18?Math.max(.18,raw-extra):raw;
++    const t = Math.max(0, f.t - f.delay);
+     if (t >= 0.50) { setFryDrainPose(it, f.to, i, s); delete it.fryDrain; return; }
+     const lift = Math.min(1, t / 0.18), tip = Math.max(0, (t - 0.18) / 0.32);
+     const y = f.from[1] + (FRY_WELL.up - f.from[1]) * lift;
+diff --git b/src/frying-techniques.js a/src/frying-techniques.js
+deleted file mode 100644
+index c8d2387..0000000
+--- b/src/frying-techniques.js
++++ /dev/null
+@@ -1,42 +0,0 @@
+-// Gränser för manuella tekniker. Ingen effekt sker bara för att noden är köpt.
+-export const FRY_TECH = Object.freeze({
+-  bubbleLead: 0.48,
+-  peekSeconds: 0.72,
+-  shakeSeconds: 0.40,
+-  tiltExtraSeconds: 0.45,
+-  carrySeconds: 0.48,
+-  restSeconds: 0.75,
+-  dipLimit: 2,
+-  crumbLoad: 0.016,
+-  crumbUnshaken: 0.022,
+-  crumbsMax: 0.16,
+-  skimMax: 0.09,
+-  filterClarity: 0.06,
+-});
+-
+-export function fryPressMode(part, step, state) {
+-  if (part === 'out') return step < 0 && state.canDip ? 'secondDip'
+-    : step > 0 && state.canSwap ? 'basketSwap' : null;
+-  if (part !== 'work') return null;
+-  if (state.frying) return step < 0 && state.canShake ? 'shake'
+-    : step > 0 && state.canPeek ? 'peek' : null;
+-  if (state.loaded) return step < 0 && state.canShake ? 'shake' : null;
+-  return step < 0 && state.canSkim ? 'skim' : null;
+-}
+-
+-export function fryingOilGuide(wear, crumbs, perPortion, usableFilter) {
+-  const oil = Math.max(0, Math.min(1, (wear || 0) + (crumbs || 0)));
+-  const portions = perPortion > 0 ? Math.max(0, Math.floor((.8-oil)/perPortion)) : 0;
+-  const advice = oil >= .72 ? (usableFilter && oil < .92 ? 'filter before the next batch' : 'change before the next batch')
+-    : oil >= .45 && usableFilter ? 'filter soon' : 'keep using';
+-  return { oil, portions, advice };
+-}
+-
+-export function restedFryTime(time, ideal, zone, selected) {
+-  if (!selected || time >= ideal-zone || time + FRY_TECH.carrySeconds < ideal-zone) return time;
+-  return Math.min(ideal, time + FRY_TECH.carrySeconds);
+-}
+-
+-export function fryDipTime(first, redip, ideal) {
+-  return Math.min(ideal+FRY_TECH.dipLimit, first+Math.max(0,Math.min(redip,FRY_TECH.dipLimit)));
+-}
+diff --git b/src/input.js a/src/input.js
+index 710ce2f..80b0e15 100644
+--- b/src/input.js
++++ a/src/input.js
+@@ -4,7 +4,7 @@ import { renderer } from './engine.js';
+ import { session } from './state.js';
+ import { openPanel, closePanel } from './ui.js';
+ import { P, orbit, jump } from './player.js';
+-import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut } from './logic.js';
++import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried } from './logic.js';
+ import { productOf } from './products.js';
+ import { knownParts } from './recipes.js';
+ import { stationCarryKey } from './station-move-view.js';
+@@ -38,10 +38,9 @@ export function updateBuildHold(dt) {
+   }
+ }
+
+-let guestSeasoningPress=null;
+ export function initInput() {
+   addEventListener('keydown', (e) => {
+-    if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
++    if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && e.target.readOnly)) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
+     if (!session.started) return;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+@@ -77,7 +76,7 @@ export function initInput() {
+       if (session.panel) { closePanel(); return; }
+       if (!t) return;
+       if (t === 'office') openPanel('office');
+-      else if(t.prototypeBench || t.seasoningLab)openPanel(t);
++      else if(t.prototypeBench)openPanel(t);
+       // vid stationerna håller man in E, det sköts i player.js
+       else if (t.store && !session.look) {
+         const part = 'storeReturn', { count: total } = inventoryTransferAt(t, part);
+@@ -88,17 +87,11 @@ export function initInput() {
+       }
+       else if (aimedPeeling(t) && !crankTool(t) && session.sliceAim === 'work') act('peelWorkStart', { s: t });
+       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
+-      else if(timedSeasoning(t) && session.sliceAim==='out')act('seasoningRescue',{s:t,mode:'taste'});
+-      else if(timedSeasoning(t) && aimedWork(session.sliceAim)){
+-        if(session.coopRole==='guest' && t.seasoningRound?.phase!=='sweep'){
+-          guestSeasoningPress=t;act('seasoningDoseStart',{s:t});
+-        }else if(t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
+-      }
+       else if (t.k === 2 && session.sliceAim === 'out') act('sliceRefine', { s: t, slicePart: 'out' });
+       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
+       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
+     }
+-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab ? t : null; // stationen man står vid, om någon
++    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench ? t : null; // stationen man står vid, om någon
+     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
+     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
+     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
+@@ -107,25 +100,17 @@ export function initInput() {
+     if (step && st?.d && !session.panel) {
+       if (aimedPeeling(st) && session.sliceAim === 'work') {
+         act('peelTechnique', { s: st, step });
+-      } else if(timedSeasoning(st) && session.sliceAim==='out'){
+-        act('seasoningRescue',{s:st,mode:step<0?'pinch':'blend'});
+-      } else if(timedSeasoning(st) && aimedWork(session.sliceAim)){
+-        act('seasoningMode',{s:st,mode:step<0?'passes':'blend'});
+       } else if (st.k === 4 && productOf(st.line.i) === 'chips') {
+         act('step', { s: st, d: step });
+       } else if (slicerCut(st)) {
+         const cuts = knownParts().cut, i = cuts.indexOf(slicerCut(st));
+         if (cuts.length > 1) act('plan', { line: st.line.i, k: 'cut', v: cuts[(i + step + cuts.length) % cuts.length] });
+-      } else if (fryerFry(st)) {
+-        const name=fryShortcut(st,session.sliceAim,step);
+-        if(name)act('fryTechnique',{s:st,name});
+-        else if(!st.frying&&!st.fryRedip){
+-          const frs=knownParts().fry,i=frs.indexOf(fryerFry(st));
+-          if(frs.length>1)act('plan',{line:st.line.i,k:'fry',v:frs[(i+step+frs.length)%frs.length]});
+-        }
++      } else if (fryerFry(st)) { // Otto 2026-12-16: regular / deep fried på fritösen
++        const frs = knownParts().fry, i = frs.indexOf(fryerFry(st));
++        if (frs.length > 1) act('plan', { line: st.line.i, k: 'fry', v: frs[(i + step + frs.length) % frs.length] });
+       }
+     }
+-    if (qk !== null && !session.panel && !t?.prototypeBench && !t?.seasoningLab) {
++    if (qk !== null && !session.panel && !t?.prototypeBench) {
+       const port=aimedGridPort();
+       if(port&&!session.look){act('useGridBelt',{id:port.id,side:port.side});return;}
+       const part = session.sliceAim, transfer = !session.look && inventoryTransferAt(t, part);
+@@ -145,19 +130,11 @@ export function initInput() {
+   });
+   addEventListener('keyup', (e) => {
+     keys[e.code] = false;
+-    if(e.code==='KeyE' && guestSeasoningPress){
+-      const s=guestSeasoningPress; guestSeasoningPress=null;
+-      act('seasoningDoseEnd',{s,slicePart:'work'});
+-    }
+     if(session.factoryEdit&&!session.panel)editorKey(e.code,false);
+     if (e.code==='KeyB') buildHold=null;
+     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
+   });
+   addEventListener('blur', () => {
+-    if(guestSeasoningPress){
+-      const s=guestSeasoningPress;guestSeasoningPress=null;
+-      act('seasoningDoseEnd',{s,slicePart:'work'});
+-    }
+     buildHold=null;
+     for (const k in keys) keys[k] = false;
+     session.inventoryTransfer = null;
+diff --git b/src/logic.js a/src/logic.js
+index 6da0d08..0761b21 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -1,6 +1,3 @@
+-import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
+-import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
+-import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
+ import { safeRecipeName } from './coop-office.js';
+ import { officeFurniture } from './office-space.js';
+ import { progressAtXp } from './skill-progression.js';
+@@ -39,7 +36,7 @@ import { peelingToolResearchBlock } from './skills.js';
+ import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
+ import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
+ import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
+-import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, fryBasketSpot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
++import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
+ import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
+ import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
+ import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
+@@ -69,8 +66,8 @@ function maybeBreak(s) {
+ }
+ // ---------- färdigheter (Next 14) ----------
+ // Erfarenhet till den lokala spelaren. Worker får mer i fabriken, Farmer mer på fältet.
+-function gainXp(sk, n, pid=session.pid) {
+-  const p = G.players[pid];
++function gainXp(sk, n) {
++  const p = G.players[session.pid];
+   if (!p || !SKILLS[sk] || !n) return;
+   p.xp = p.xp || {};
+   const cls = p.cls, factory = sk !== 'farm';
+@@ -94,7 +91,7 @@ function gainXp(sk, n, pid=session.pid) {
+   const note = newSkill && newResearch ? 'New skills and research available.'
+     : newSkill ? 'New skills available.' : newResearch ? 'New research available.' : '';
+   const count = gained > 1 ? gained + ' skill points' : '1 skill point';
+-  if(pid===session.pid)showSkillProgress(SKILLS[sk].n, gained ? `Player level ${main.level} · +${count}` : '', note);
++  showSkillProgress(SKILLS[sk].n, gained ? `Player level ${main.level} · +${count}` : '', note);
+ }
+
+ const stationSkill = (s) => SKILL_OF_STATION[s.k];
+@@ -118,7 +115,7 @@ export function pourTub(s, f) {
+ // Stega mellan karen (1/2/3 eller styrkorset). Bara vid chipslinjens kryddstation.
+ export function pickTub(s, i) {
+   if (!s || s.k !== 4 || productOf(s.line.i) !== 'chips') return;
+-  if (aimedSeasoning(s) && (seasonCompartments(s) < 2 || s.prog > 0 || s.seasoningRound)) return;
++  if (aimedSeasoning(s) && (seasonCompartments(s) < 2 || s.prog > 0)) return;
+   const n = aimedSeasoning(s) ? seasonCompartments(s) : s.data.tubs.length;
+   s.data.sel = ((i % n) + n) % n;
+   save();
+@@ -132,13 +129,13 @@ export function refillFlavor(s) {
+   const j = jarOf();
+   if (!j || j.n <= 0) return null;
+   const h = s.data.tubs[refillTubIndex(s, j.f)];
+-  return h.f !== j.f || h.n < seasonCapacity(s) || validBlendRatio(h.ratio)!==validBlendRatio(j.ratio) ? j.f : null;
++  return h.f !== j.f || h.n < seasonCapacity(s) ? j.f : null;
+ }
+ // En installerad maskin eller ett band fortsätter använda den tidigare kapaciteten.
+ function fitLegacySpiceTubs(s) {
+   for (const t of s.data.tubs) {
+     const excess = t.n - CONSUME.hopper;
+-    if (excess > 0) { stashSeasoning(G.stock,t.f,excess,t.ratio); t.n -= excess; }
++    if (excess > 0) { G.stock.spice[t.f] = spiceOf(t.f) + excess; t.n -= excess; }
+   }
+ }
+ // Den krydda man borde hämta till en linje: linjens valda smak om den finns på hyllan, annars den man har mest av.
+@@ -182,14 +179,14 @@ function installSpiceRack(id) {
+ function jarBack() {
+   const p = me(), j = p.jar;
+   if (!j) return;
+-  stashSeasoning(G.stock,j.f,j.n,j.ratio); p.jar = null;
++  G.stock.spice[j.f] = spiceOf(j.f) + j.n; p.jar = null;
+ }
+ function takeJar(f, spot) {
+-  const p=me(), jar=scoopSeasoning(G.stock,f,SPICE_JAR);
+-  if(!jar)return;
++  const p = me(), n = Math.min(SPICE_JAR, spiceOf(f));
++  if (n <= 0) return;
+   if (spot !== undefined) markJarTaken(spot);
+-  p.jar=jar;
+-  toast(`Took a jar of ${FLAVORS[f].n} (${jar.n} servings${jar.ratio==null?'':` · ${jar.ratio}/${100-jar.ratio} blend`}). At the seasoning bench, aim at the shaker and hold E. At a machine, hold E at the drum.`);
++  G.stock.spice[f] -= n; p.jar = { f, n };
++  toast(`Took a jar of ${FLAVORS[f].n} (${n} servings). At the seasoning bench, aim at the shaker and hold E. At a machine, hold E at the drum.`);
+   save();
+ }
+ function lookJarQ(look) {
+@@ -219,145 +216,15 @@ function rackQ() {
+ export const oilQ = (w) => (w <= CONSUME.oilBad ? 1 : 1 - ((w - CONSUME.oilBad) / (1 - CONSUME.oilBad)) * (1 - CONSUME.oilWorst));
+ // Otto: ju äldre olja, desto mindre grönt fält att pricka vid handfritering. Ny olja (eller filter) gör det större igen.
+ export const oilZone = (w) => 1 - Math.min(1, Math.max(0, w)) * (1 - CONSUME.zoneMin);
+-const fryTechAt = s => aimedFrying(s) && productOf(s.line.i)==='chips';
+-export const fryManualActorFree=(s,pid=session.pid)=>!fryTechAt(s)||!session.coopRole||!s.fryPid||s.fryPid===pid;
+-const claimFryer=s=>{if(session.coopRole==='host'&&fryTechAt(s))s.fryPid ||= session.pid;};
+-const releaseFryer=s=>{s.fryPid=null;};
+-// Värdens tick avgör när en gäst släpper korgen. Bara XP/skilltolkning växlar
+-// till satsens ägare här; den lokala spelarens händer och position rörs inte.
+-function asFryOwner(s,run){
+-  if(session.coopRole!=='host'||!s.fryPid||s.fryPid===session.pid||!G.players[s.fryPid])return run();
+-  const previous={pid:session.pid,notice:session.coopToast}, pid=s.fryPid;
+-  session.pid=pid;session.coopToast=message=>session.coopFryNotice?.(pid,message);
+-  try{return run();}finally{session.pid=previous.pid;session.coopToast=previous.notice;}
+-}
+-export function releaseFryPlayer(pid){
+-  if(session.coopRole!=='host'||!pid)return;
+-  for(const line of lines){
+-    const s=line?.st?.[3];
+-    if(s?.fryPid!==pid)continue;
+-    s.held=false;s.fryServiceHeld=false;
+-    // Keep ownership on immersion until the host lifts and awards the work once.
+-    if(s.frying||s.fryRedip)continue;
+-    s.fryFilter=false;s.fryFilterHeld=false;s.svc=0;
+-    releaseFryer(s);
+-  }
+-}
+-export function fryObservedTime(s){
+-  const extra=session.coopRole==='guest'&&s.frying&&!s.fryCheck&&Number.isFinite(s.frySeenAt)
+-    ? Math.max(0,Math.min(.36,(performance.now()-s.frySeenAt)/1000)):0;
+-  return (s.t||0)+extra;
+-}
+-export function fryObservedDip(s){
+-  const d=s?.fryRedip;
+-  if(!d)return null;
+-  const extra=session.coopRole==='guest'&&Number.isFinite(s.frySeenAt)
+-    ? Math.max(0,Math.min(.36,(performance.now()-s.frySeenAt)/1000)):0;
+-  return {it:d.it,t:Math.min(FRY_TECH.dipLimit,d.t+extra)};
+-}
+-const fryCrumbs = s => fryTechAt(s) ? Math.min(FRY_TECH.crumbsMax,Math.max(0,+s.data.fryCrumbs||0)) : 0;
+-const fryerWorn = s => Math.min(1,(s?.data?.oil||0)+(s?fryCrumbs(s):0));
+-export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone(fryerWorn(s)) * (sk('perfecttiming') || 1); // Perfect timing
+-const mayFilter = s => G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters;
+-const frySetting = (s,id) => fryTechAt(s) && s.data.fryTech?.[id] && !!sk(id);
+-export function fryTechniqueView(s){
+-  if(!fryTechAt(s))return null;
+-  const idle=!s.busy && !s.frying && !s.fryRedip,
+-    available=fryManualActorFree(s),
+-    observed=fryObservedTime(s),
+-    n=s.busy?1+s.more.length:0,
+-    checking=!!s.fryCheck,
+-    ideal=s.busy?fryIdealAt(s,s.busy.r):0,
+-    greenStart=ideal-fryZone(s),
+-    ready=s.ready,
+-    canDip=!!(available && sk('fry_second_dip') && (s.fryRedip || idle && ready?.fryResult && !ready.fryResult.used && !ready.fryDrain && !ready.fryRest && !s.coopFryDraining)),
+-    canSwap=!!(available && sk('fry_basket_swap')&&toolBatch(s)>=2&&!s.frying&&!s.fryRedip&&ready&&(s.coopFryDraining||[ready,...s.rdy].some(it=>it.fryDrain||it.fryRest>0))
+-      && n<toolBatch(s)&&handFor(s)>=0);
+-  return { idle,available,loaded:n>0,frying:!!s.frying,checking,canDip,canSwap,
+-    canShake:!!(available && sk('fry_basket_shake')&&n&&!s.fryShaken&&!checking),
+-    canPeek:!!(available && sk('fry_check_chip')&&s.frying&&!checking&&!s.fryPeekUsed),
+-    canSkim:!!(available && idle&&sk('fry_quick_skim')&&fryCrumbs(s)>0),
+-    bubbles:!!(sk('fry_bubbles')&&s.frying&&observed>=greenStart-FRY_TECH.bubbleLead&&observed<greenStart),
+-    skim:fryCrumbs(s), redip:fryObservedDip(s),
+-    immersed:s.fryImmersed || n,
+-    oil:sk('fry_oil_check')?fryingOilGuide(s.data.oil,fryCrumbs(s),CONSUME.oilWear*(sk('oilwhisperer')||1),mayFilter(s)):null,
+-    filter: !!(available && idle && sk('fry_filter_control') && fryerWorn(s)>.15 && mayFilter(s)),
+-    clear:s.fryFilter?Math.round(100*Math.min(1,(s.svc||0))):0,
+-    settings:[
+-      ['fry_tilt_drain','Tilt Drain',true],
+-      ['fry_split_load','Split Load',toolBatch(s)>=2],
+-      ['fry_pull_rest','Pull and Rest',true],
+-      ['fry_full_flush','Full Flush on next oil change',true],
+-    ].filter(([id,,equipped])=>equipped&&sk(id)).map(([id,label])=>({id,label,on:!!frySetting(s,id)})),
+-  };
+-}
+-export function fryShortcut(s,part,step){
+-  const view=fryTechniqueView(s);
+-  return view?fryPressMode(part,step,view):null;
+-}
+-function fryTechniqueAction(s, name, setting, enabled) {
+-  if(!fryTechAt(s)||session.target!==s||!fryManualActorFree(s))return false;
+-  const v=fryTechniqueView(s);
+-  if(name==='setting'&&session.panel===s&&!s.frying&&!s.fryRedip&&v.settings.some(x=>x.id===setting)){
+-    s.data.fryTech ||= {};
+-    s.data.fryTech[setting]=typeof enabled==='boolean'?enabled:!s.data.fryTech[setting];
+-    save();return true;
+-  }
+-  if(name==='armFilter'&&session.panel===s&&(v.filter||s.fryFilter)){
+-    const armed=typeof enabled==='boolean'?enabled:!s.fryFilter;
+-    if(armed===!!s.fryFilter)return true;
+-    if(armed)claimFryer(s);else releaseFryer(s);
+-    s.fryFilter=armed;s.svc=0;s.fryFilterHeld=false;s.fryFilterTime=0;
+-    toast(s.fryFilter?'Hold E to filter, then release when clear.':'Filter cancelled.');
+-    return true;
+-  }
+-  if(name!==fryPressMode(session.sliceAim,name==='peek'||name==='basketSwap'?1:-1,v))return false;
+-  if(name==='shake'){
+-    s.fryShaken=true;s.fryShake=FRY_TECH.shakeSeconds;
+-    toast('Basket Shake: slices loosened.');
+-  }else if(name==='peek'){
+-    s.fryCheck=FRY_TECH.peekSeconds;s.fryPeekUsed=true;
+-    toast(s.t<fryIdealAt(s,s.busy.r)-fryZone(s)?'Still pale · keep holding to lower it again':'The chips are changing colour.');
+-  }else if(name==='skim'){
+-    s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.skimMax);
+-    toast('Skimmed the loose crumbs.');
+-    save();
+-  }else if(name==='basketSwap'){
+-    const it=takeFor(s);if(!it)return false;
+-    it.inside=true;loadAimedSlot(s,it);layoutBench(s);
+-    toast('Basket Swap: the next portion is loaded.');
+-    save();
+-  }else if(name==='secondDip'){
+-    if(s.fryRedip) return liftSecondDip(s);
+-    claimFryer(s);s.fryRedip={it:s.ready,t:0};s.svc=0;
+-    toast('Second Dip: lift the portion again before it darkens.');
+-  }else return false;
+-  return true;
+-}
+-function liftSecondDip(s) {
+-  const d=s.fryRedip, result=d?.it.fryResult;
+-  s.fryRedip=null;
+-  releaseFryer(s);
+-  if(!result || d.it!==s.ready) return false;
+-  const t=fryDipTime(result.t,d.t,result.ideal);
+-  d.it.q=result.base*fryQuality(t,result.ideal,fryZone(s));
+-  d.it.mat.color.copy(fryColor(t,result.ideal)).convertSRGBToLinear();
+-  result.used=true;
+-  s.data.oil=Math.min(1,(s.data.oil||0)+CONSUME.oilWear*.25);
+-  layoutFryingOutputs(s);
+-  toast(fryMsg(d.it,t,result.ideal,fryZone(s)));
+-  save();return true;
+-}
+-
++export const fryZone = (s) => (s && starterToolActive(s) && s.d.id === 'fry' ? STARTER_TOOLS.fry.zone : 1) * FRY_ZONE * oilZone((s && s.data && s.data.oil) || 0) * (sk('perfecttiming') || 1); // Perfect timing
+ // Vad håll E gör som skötsel vid stationen just nu: 'refill', 'oil', 'filter' eller null.
+ export function serviceKind(s, tubIndex = null) {
+-  if (!s || s.k === undefined || s.frying || s.fryRedip || !fryManualActorFree(s)) return null;
++  if (!s || s.k === undefined || s.frying) return null;
+   if (s.busy && !isAuto(s) && !(tubIndex !== null && aimedSeasoning(s) && !s.prog)) return null; // ladda kar före bearbetning, även med chips i skålen
+   if (s.k === 4 && productOf(s.line.i) !== 'chips') return null; // Next 26: frysen och pannan har ingen krydda
+   if (s.k === 3 && productOf(s.line.i) === 'vodka') return null; // jäskaret har ingen olja
+-  if (s.k === 4) return s.seasoningRound || refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
+-  if (s.k === 3 && fryerWorn(s) > 0.15) {
+-    if (fryTechAt(s) && s.fryFilter && sk('fry_filter_control') && mayFilter(s)) return 'filterControl';
++  if (s.k === 4) return refillFlavor(s) === null ? null : 'refill'; // Next 24: bara med en burk i handen
++  if (s.k === 3 && s.data.oil > 0.15) {
+     if (G.stock.oil > 0) return 'oil';
+     if (G.stock.filters > 0 && (s.data.filters || 0) < CONSUME.maxFilters) return 'filter';
+   }
+@@ -381,23 +248,13 @@ function service(s, dt, tubIndex = null) {
+   }
+   s.svcT = performance.now(); // spicedisplay.js visar burken som häller så länge E hålls in
+   P.stamp = P.stamp || 0.25;
+-  if (kind==='filterControl'){
+-    s.fryFilterHeld=true;s.fryFilterTime=0;
+-    s.svc=Math.min(1.30,(s.svc||0)+dt/CONSUME.serviceHold);
+-    return;
+-  }
+-  if(kind==='oil'||kind==='filter'){
+-    claimFryer(s);s.fryServiceHeld=true;
+-  }
+   s.svc = (s.svc || 0) + (dt * workSpeed()) / (kind === 'refill' ? CONSUME.refillHold : CONSUME.serviceHold);
+   if (s.svc < 1) return;
+   s.svc = 0;
+   if (kind === 'refill') {
+     const j = jarOf(), f = j.f, i = s.svcTub, h = s.data.tubs[i];
+-    const ratio=validBlendRatio(j.ratio), replace=h.f!==f||validBlendRatio(h.ratio)!==ratio;
+-    const back=replace&&h.n?h.n:0, old=h.f;
+-    if(replace){if(back)stashSeasoning(G.stock,h.f,back,h.ratio); h.f=f;h.n=0;h.ratio=ratio;}
+-
++    const back = h.f !== f && h.n ? h.n : 0, old = h.f;
++    if (h.f !== f) { if (h.n) G.stock.spice[h.f] = spiceOf(h.f) + h.n; h.f = f; h.n = 0; } // gammal smak tillbaka på hyllan
+     const cap = seasonCapacity(s), n = Math.min(cap - h.n, j.n);
+     j.n -= n; h.n += n;
+     s.data.sel = i; // karet man fyllde blir det valda
+@@ -407,53 +264,14 @@ function service(s, dt, tubIndex = null) {
+     const vessel = aimedSeasoning(s) ? (seasonCompartments(s) > 1 ? `compartment ${i + 1}` : 'the shaker') : `tub ${i + 1}`;
+     toast(`Filled ${vessel} with ${FLAVORS[f].n} (${h.n}/${cap}).${left}${back ? ` The remaining ${FLAVORS[old].n} seasoning went back to the shelf.` : ''}`);
+   } else if (kind === 'oil') {
+-    const flush=frySetting(s,'fry_full_flush');
+-    G.stock.oil--; s.data.oil = 0; s.data.filters = 0;
+-    if(flush) s.data.fryCrumbs=0; else if(fryTechAt(s))s.data.fryCrumbs=fryCrumbs(s)*.40;
+-    if(fryTechAt(s))releaseFryer(s);
+-    toast(flush?'Full Flush: fresh oil and a clean fryer bottom.':'Fresh oil in the fryer');
++    G.stock.oil--; s.data.oil = 0; s.data.filters = 0; toast('Fresh oil in the fryer');
+   } else {
+     G.stock.filters--; s.data.filters = (s.data.filters || 0) + 1; s.data.oil = Math.max(0, s.data.oil - CONSUME.filterCut);
+-    if(fryTechAt(s)){s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.filterClarity);releaseFryer(s);}
+     toast(`Oil filtered (${s.data.filters}/${CONSUME.maxFilters} before it must be changed)`);
+   }
+   save();
+ }
+
+-function tickFryTechniques(s,dt) {
+-  if(s.fryCheck>0)s.fryCheck=Math.max(0,s.fryCheck-dt);
+-  if(s.fryShake>0)s.fryShake=Math.max(0,s.fryShake-dt);
+-  for(const it of [s.ready,...s.rdy])if(it?.fryRest>0)it.fryRest=Math.max(0,it.fryRest-dt);
+-  if (s.fryRedip) {
+-    s.fryRedip.t+=dt;
+-    if(s.fryRedip.t>=FRY_TECH.dipLimit)liftSecondDip(s);
+-    else {const [x,,z]=fryBasketSpot(s,0);s.fryRedip.it.g.position.set(x,FRY_WELL.down+.04,z);}
+-  }
+-  if(!s.fryFilter){
+-    if(session.coopRole && s.fryPid && !s.frying && !s.fryRedip){
+-      if(s.fryServiceHeld)s.fryServiceHeld=false;
+-      else {s.svc=0;releaseFryer(s);}
+-    }
+-    return;
+-  }
+-  if(s.fryFilterHeld){s.fryFilterHeld=false;return;}
+-  if(!s.svc){
+-    // A prepared filter never reserves the station indefinitely.
+-    s.fryFilterTime=(s.fryFilterTime||0)+dt;
+-    if(s.fryFilterTime>12){s.fryFilter=false;releaseFryer(s);}
+-    return;
+-  }
+-  const clarity=Math.min(1,s.svc);
+-  s.svc=0;
+-  if(!mayFilter(s)||s.busy||s.frying){s.fryFilter=false;releaseFryer(s);return;}
+-  if(clarity<.25){toast('Keep holding the filter until the oil starts clearing.');return;}
+-  G.stock.filters--;s.data.filters=(s.data.filters||0)+1;
+-  s.data.oil=Math.max(0,(s.data.oil||0)-CONSUME.filterCut*clarity);
+-  s.data.fryCrumbs=Math.max(0,fryCrumbs(s)-FRY_TECH.filterClarity*clarity);
+-  s.fryFilter=false;releaseFryer(s);
+-  toast(clarity>=1?'Filter Control: the oil is clear.':'Filter Control: stopped before the oil was clear.');
+-  save();
+-}
+ export function breakPart(s, part) {
+   s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
+ }
+@@ -855,8 +673,6 @@ export function itemRec(it) {
+   if (it.trimmed) o.trim = it.trimmed;
+   if (it.sliceRecovered) o.sr = 1;
+   if (it.sliceBoost) o.sb = it.sliceBoost;
+-  if (it.stage === 4 && it.seasoningRec) o.seasoningRec = it.seasoningRec;
+-  if(it.stage===3 && it.fryResult) o.fr=[it.fryResult.t,it.fryResult.ideal,it.fryResult.base,!!it.fryResult.used];
+   if (it.bad) o.bad = 1;
+   if (it.ok) o.ok = 1;
+   if (it.stage === 0 && it.stockDay) o.sd = it.stockDay;
+@@ -877,11 +693,6 @@ export function itemFrom(o) {
+   if (o.trim) it.trimmed = o.trim;
+   if (o.sr) it.sliceRecovered = true;
+   if (o.sb) it.sliceBoost = o.sb;
+-  if (o.st===4 && o.seasoningRec && Number.isFinite(o.seasoningRec.q0)
+-    && Number.isFinite(o.seasoningRec.dose) && Number.isFinite(o.seasoningRec.coverage)) it.seasoningRec = o.seasoningRec;
+-  if(o.st===3&&Array.isArray(o.fr)&&o.fr.length===4&&o.fr.slice(0,3).every(n=>Number.isFinite(n)&&n>=0&&n<=60)){
+-    it.fryResult={t:o.fr[0],ideal:o.fr[1],base:o.fr[2],used:o.fr[3]===true};
+-  }
+   if (o.sd) it.stockDay = o.sd;
+   if (o.w) it.w = o.w;
+   if (o.c !== undefined) {
+@@ -1144,7 +955,7 @@ export function benchAimAreas(s) {
+   if (inCap(s)) a.push(aimSurface(s, 'in'));
+   return a;
+ }
+-const canLoadBench = (s) => !s.busy || (!s.prog && !s.seasoningRound && 1 + s.more.length < toolBatch(s));
++const canLoadBench = (s) => !s.busy || (!s.prog && 1 + s.more.length < toolBatch(s));
+ export function benchAimMarker(s, part) {
+   if (aimedFrying(s)) return fryingMarker(s, part);
+   const area = benchAimAreas(s).find((a) => a.part === part);
+@@ -1278,10 +1089,7 @@ export function settleFryingVisuals(s) {
+ }
+ export function fryingQ(s, part, quiet) {
+   if (part === 'out') {
+-    if(s.fryRedip)return fryManualActorFree(s)?liftSecondDip(s):false;
+     if (!s.ready) return toast('There is nothing to collect from the drain tray yet.');
+-    if (s.ready.fryRest>0) return toast('Let the chips finish on the warm drain tray.');
+-    if (s.ready.fryDrain?.extra>0) return toast('Let the tilted basket finish draining first.');
+     if (invFull()) return fullMsg();
+     delete s.ready.fryDrain;
+     toHand(s.ready); s.ready = s.rdy.shift() || null;
+@@ -1295,7 +1103,7 @@ export function fryingQ(s, part, quiet) {
+     layoutPin(s); if (!quiet) toast('Put one portion on the IN tray.');
+     return;
+   }
+-  if (part !== 'work' || !fryManualActorFree(s) || s.fryRedip || s.fryFilter) return;
++  if (part !== 'work') return;
+   if (s.busy && s.frying) {
+     s.fryLiftWait = s.fryWorkHeld = true; // håll E ska inte omedelbart sänka nästa sats efter Q
+     liftBasket(s); return;
+@@ -1655,7 +1463,7 @@ export function orderName(o) {
+     case 'potatoes': return `${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes`;
+     case 'machine': return `${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine`;
+     case 'part': return `${o.n} × ${PARTS[o.part].n.toLowerCase()}`;
+-    case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning${validBlendRatio(o.ratio)==null?'':` · ${o.ratio}/${100-o.ratio} blend`}` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
++    case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
+     case 'seeds': return `${o.n} ${VARIETIES[o.v].n} seed potatoes`;
+     case 'carry': return CARRY[o.lv].n;
+     case 'pack': return BACKPACKS[o.lv].n;
+@@ -1716,7 +1524,7 @@ function applyOrders(due) {
+     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
+     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
+     if (o.kind === 'supply') {
+-      if (o.item === 'spice') { stashSeasoning(G.stock,o.f,o.n,o.ratio); toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
++      if (o.item === 'spice') { G.stock.spice[o.f] = spiceOf(o.f) + o.n; toast(`Delivery: ${o.n} servings of ${FLAVORS[o.f].n} seasoning`); }
+       else if (o.item === 'oil') { G.stock.oil++; toast('Delivery: a can of frying oil'); }
+       else { G.stock.filters++; toast('Delivery: an oil filter'); }
+     }
+@@ -1914,136 +1722,12 @@ function spawnPotato(line, hand) {
+ // Kryddningen (Otto 2026-12-14): det som ligger i trumman bestämmer smaken. Är trumman tom blir chipsen osaltade.
+ // En ny kombination är ett upptäckt recept.
+ function seasonItem(s, it) {
+-  const h = tubOf(s), blend = s.seasoningRound?.blend;
+-  const f = blend ? SEASONING_BLEND.flavor : h.n > 0 ? h.f : UNSALTED;
+-  if (h.n > 0 && (blend || !(Math.random() < (sk('spicesaver',G.players[s.seasoningRound?.pid]||me()) || 0)))) h.n--;
+-  if(blend){
+-    s.data.tubs[blend.other].n--;
+-    it.q*=it.seasoningRec?.recipeQuality ?? 1;
+-  }
+-  if(!blend && f===SEASONING_BLEND.flavor && validBlendRatio(h.ratio)!=null){
+-    const taste=blendFeedback(h.ratio), quality=.92+.08*taste.score/100;
+-    it.q*=quality;
+-    if(it.seasoningRec)it.seasoningRec.q0*=quality;
+-  }
++  const h = tubOf(s), f = h.n > 0 ? h.f : UNSALTED; // det valda karet
++  if (h.n > 0 && !(Math.random() < (sk('spicesaver') || 0))) h.n--; // Spice saver
+   const base = it.r ? partsOf(it.r) : planOf(s.line.i);
+   it.r = recipeFor({ ...base, flavor: f }); it.fl = f;
+   if (!owns(it.r.id)) discover(it.r);
+ }
+-const seasoningQ = (rec) => .70 + .30 * (.55 * seasoningAmount(rec.dose).score + .45 * rec.coverage) / 100;
+-export const timedSeasoning = (s) => aimedSeasoning(s) && !starterShopStep();
+-export const seasoningOut = (s) => s?.ready && !s.ready.seasonSlide ? s.ready : null;
+-const seasoningPart = (s,a) => a.remote && session.coopRole==='host' ? a.part : session.target===s ? session.sliceAim : null;
+-function seasoningAdjust(s,type,a) {
+-  if(!timedSeasoning(s) || seasoningPart(s,a)!=='out' || !sk('taste_test'))return;
+-  const it=seasoningOut(s), rec=it?.seasoningRec;
+-  if(!rec)return;
+-  const amount=seasoningAmount(rec.dose);
+-  if(type==='taste')return toast(`${amount.label==='balanced'?'The total dose is right':amount.label==='low'?'Too little seasoning':'Too much seasoning'} · ${rec.coverage}% even coating`);
+-  if(type==='pinch' && sk('pinch_finish') && !rec.fixed && amount.label!=='high'){
+-    if(amount.label==='low')rec.dose=Math.min(SEASONING.doseCenter,rec.dose+.12);
+-    else if(rec.coverage<100)rec.coverage=Math.min(100,rec.coverage+Math.round(100/(rec.points||3)));
+-    else return;
+-  } else if(type==='blend' && sk('blend_back') && !rec.fixed && amount.label==='high'){
+-    const i=session.carry.findIndex(x=>x.stage===3 && !x.bad && itemProduct(x)==='chips');
+-    if(i===-1)return toast('Bring one unseasoned portion of fried chips to blend in.');
+-    const [spare]=session.carry.splice(i,1); scene.remove(spare.g);
+-    rec.dose=Math.max(SEASONING.doseCenter,rec.dose-.20);
+-    rec.q0=(rec.q0+spare.q)/2;
+-  } else return;
+-  rec.fixed=true; it.q=rec.q0*seasoningQ(rec); save();
+-  toast(`Adjusted the batch · ${seasoningAmount(rec.dose).score}% dose · ${rec.coverage}% coverage`);
+-}
+-function seasoningPartner(s){
+-  if(!sk('double_season') || !partOpen('flavor',SEASONING_BLEND.flavor))return -1;
+-  const h=tubOf(s), first=FLAVORS[h.f]?.id, n=s.busy?1+s.more.length:1;
+-  const other=first==='sour-cream-base'?'onion-base':first==='onion-base'?'sour-cream-base':null;
+-  if(!other)return -1;
+-  return s.data.tubs.slice(0,seasonCompartments(s)).findIndex(t=>FLAVORS[t.f]?.id===other&&t.n>=n);
+-}
+-export function seasoningChoice(s) {
+-  return { two:!!sk('two_pass_sweep'), partner:seasoningPartner(s), blend:!!s?.seasonBlendWanted };
+-}
+-export function seasoningDialHop(s){
+-  const n=seasonCompartments(s);
+-  return n>1&&sk('feel_the_dial') ? Array.from({length:n-1},(_,i)=>i+1).find(i=>s.data.tubs[(s.data.sel+i)%n]?.n>0)||1 : 1;
+-}
+-function seasoningTap(s,a){
+-  const round=s?.seasoningRound;
+-  if(!round || round.pid!==session.pid || round.phase!=='sweep' || !timedSeasoning(s) || !aimedWork(seasoningPart(s,a)))return;
+-  if(round.taps>=round.points.length)return;
+-  round.taps++;
+-  // Ta emot trycket på värdens tidslinje; klienten ändrar aldrig resultat eller tid.
+-  round.hits=seasoningHit(round.elapsed/round.duration,round.points,round.width,round.hits);
+-}
+-function startSeasoningRound(s, edge=false){
+-  if(!timedSeasoning(s)||!s.busy||s.svcPid)return null;
+-  const n=1+s.more.length;
+-  if(tubOf(s).n<n||outCap(s)-outCount(s)<n)return null;
+-  if(!s.seasoningRound){
+-    s.prog=0;
+-    const other=s.seasonBlendWanted?seasoningPartner(s):-1;
+-    const t=toolOf(s), dur=s.d.hold*stepTime(s.k,busyR(s))*(t?toolDef(s).time*n/toolSpeed(s):1);
+-    const remote=!!session.coopRole && session.pid!=='p1';
+-    s.seasoningRound={pid:session.pid,phase:'dose',held:false,edgeHeld:false,sel:s.data.sel,elapsed:0,idle:0,taps:0,hits:[],doses:[],
+-      rate:.70/dur, duration:remote?2.45:SEASONING.sweepSecs,
+-      points:sk('two_pass_sweep')&&s.seasonTwoPass?SEASONING.twoZones:SEASONING.zones,
+-      width:(sk('even_sweep')?SEASONING.evenWindow:SEASONING.window)+(remote ? .026 : 0),
+-      separate:!!sk('separate_doses'),blend:other===-1?null:{other}};
+-  }
+-  const r=s.seasoningRound;
+-  if(r.pid!==session.pid||r.phase==='sweep')return null;
+-  if(r.phase==='dose2')r.phase='dose';
+-  if(edge)r.edgeHeld=true;
+-  return r;
+-}
+-export function abortSeasoningRound(s,pid){
+-  if(!s?.seasoningRound || (pid && s.seasoningRound.pid!==pid))return;
+-  s.seasoningRound=null;s.prog=0;
+-}
+-function tickSeasoningRound(s,dt){
+-  const r=s.seasoningRound;
+-  if(!r)return;
+-  if(!s.busy || !timedSeasoning(s) || s.data.sel!==r.sel){abortSeasoningRound(s);return;}
+-  if(r.phase==='dose2'){
+-    r.idle+=dt;if(r.idle>12)abortSeasoningRound(s);
+-    return;
+-  }
+-  if(r.phase==='dose'&&r.edgeHeld){
+-    s.wt=.12;s.prog=Math.min(1,s.prog+dt*r.rate);
+-    if(s.prog>=1){r.idle+=dt;if(r.idle>8)abortSeasoningRound(s);}
+-    return;
+-  }
+-  if(r.phase==='dose' && !r.held){
+-    r.doses.push(s.prog);
+-    if(r.blend && r.separate && r.doses.length===1){s.prog=0;r.idle=0;r.phase='dose2';if(r.pid===session.pid&&!r.warned)toast('Now hold and release to add the second seasoning.');r.warned=true;}
+-    else { r.phase='sweep';r.elapsed=0; }
+-  } else if(r.phase==='sweep'){
+-    r.elapsed+=dt;
+-    if(r.elapsed>=r.duration || r.taps>=r.points.length){
+-      const n=1+s.more.length;
+-      const valid=tubOf(s).n>=n && (!r.blend || s.data.tubs[r.blend.other].n>=n);
+-      if(!valid || outCap(s)-outCount(s)<n){s.seasoningRound=null;s.prog=0;toast('Make room and refill before trying again.');return;}
+-      const dose=r.doses.reduce((a,b)=>a+b,0)/r.doses.length,
+-        coverage=seasoningCoverage(r.hits,r.points.length);
+-      const items=[s.busy,...s.more];
+-      for(const it of items){
+-        const rec={dose,coverage,points:r.points.length,q0:it.q*toolQ(s)};
+-        if(r.blend){
+-          const first=FLAVORS[tubOf(s).f]?.id==='sour-cream-base';
+-          const a=r.doses.length<2?50:Math.round(100*r.doses[first?0:1]/Math.max(.01,r.doses[0]+r.doses[1]));
+-          const taste=blendFeedback(Math.max(1,Math.min(99,a)));
+-          rec.recipeQuality=.92+.08*taste.score/100;rec.q0*=rec.recipeQuality;
+-        }
+-        it.seasoningRec=rec;
+-      }
+-      finishBatch(s,true);
+-      s.seasoningRound=null; s.seasonBlendWanted=false; s.prog=0;
+-      toast(`Seasoned · ${seasoningAmount(dose).score}% dose · ${coverage}% coverage`);save();return;
+-    }
+-  }
+-  r.held=false;
+-}
+ // Next 23: en ny upptäckt hamnar i trädet på datorn. Vissa ger en bonus (DISCOVERY i config).
+ function discover(r) {
+   G.found.push(r.id);
+@@ -2139,8 +1823,8 @@ function finish(s, manualQ, batchIndex = 0) {
+     setStage(it, k);
+   }
+   it.inside = false;
+-  if (!auto) it.q *= it.seasoningRec && k===4 ? seasoningQ(it.seasoningRec) * (sk(HAND_Q[k]) || 1) : sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
+-  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand,k===4?s.seasoningRound?.pid:undefined);
++  if (!auto) it.q *= sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
++  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand);
+   if (bench) {
+     if (s.ready) s.rdy.push(it); else s.ready = it;
+     if (aimedSlicing(s)) layoutSlicerOutputs(s);
+@@ -2320,7 +2004,6 @@ export function updateLine(line, dt) {
+   for (let k = 1; k < 6; k++) {
+     const s = S[k];
+     if (session.heldStation === s) continue;
+-    if(k===3 && fryTechAt(s))asFryOwner(s,()=>tickFryTechniques(s,dt));
+     if (k === 2 && knifeBoard(s) && s.busy && s.prog > 0 && s.prog < 1) {
+       s.slicePause = (s.slicePause || 0) + dt;
+       if (s.slicePause > (sk('steadystart') || 0.6)) { s.prog = 0; s.slicePause = 0; }
+@@ -2351,13 +2034,9 @@ export function updateLine(line, dt) {
+     else if (k === 3 && isTank(s)) { if (s.tankMsg && !s.data.tank) s.tankMsg = false; tankDone(s); }
+     else if (s.busy && !isAuto(s) && s.frying) {
+       // handfritering: korgen är nere så länge spelaren håller E, släpper man lyfts den
+-      if (s.held) {
+-        if(!s.fryCheck)s.t +=dt;
+-        for(const it of [s.busy,...s.more].slice(0,s.fryImmersed||Infinity))it.mat.color.copy(fryColor(s.t,fryIdealAt(s,it.r))).convertSRGBToLinear();
+-      } // Otto: alla korgar har samma tid
+-      else asFryOwner(s,()=>liftBasket(s));
++      if (s.held) { s.t += dt; for (const it of [s.busy, ...s.more]) it.mat.color.copy(fryColor(s.t, fryIdealAt(s, it.r))).convertSRGBToLinear(); } // Otto: alla korgar har samma tid
++      else liftBasket(s);
+     }
+-    if(k===4 && s.seasoningRound)tickSeasoningRound(s,dt);
+     s.held = false;
+   }
+   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
+@@ -2366,7 +2045,7 @@ export function updateLine(line, dt) {
+     if (session.heldStation === s) continue;
+     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
+     let moved = false;
+-    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.seasoningRound && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
++    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+       const it = s.pin.shift();
+       if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
+       moved = true;
+@@ -2438,7 +2117,6 @@ function fryMsg(it, tt, ideal, z = FRY_ZONE) {
+   return (tt < ideal - z ? 'Pale and soggy…' : tt > ideal + z ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
+ }
+ function liftBasket(s) {
+-  if(fryTechAt(s))return liftTechniqueBasket(s);
+   const before = G.chipPotatoes;
+   const tt = s.t, ideal = fryIdealAt(s, s.busy && s.busy.r), first = s.busy, rest = s.more || [];
+   const z = fryZone(s), q = fryQuality(tt, ideal, z) * toolQ(s), precise = aimedFrying(s);
+@@ -2460,45 +2138,6 @@ function liftBasket(s) {
+   if (milestone) save();
+ }
+
+-function liftTechniqueBasket(s) {
+-  const before=G.chipPotatoes, tt=s.t, precise=aimedFrying(s), tech=fryTechAt(s);
+-  const loaded=[s.busy,...s.more], cut=s.fryImmersed||loaded.length;
+-  const batch=loaded.slice(0,cut), waiting=loaded.slice(cut), z=fryZone(s);
+-  if(precise && outCap(s)-outCount(s)<batch.length){if(!s.full)toast('No room after the fryer');s.full=true;return;}
+-  const drained=[], held=[];
+-  let restApplied=false;
+-  s.more=[];
+-  for(const [i,it] of batch.entries()){
+-    if(held.length){held.push(it);continue;}
+-    const ideal=fryIdealAt(s,it.r), effective=restedFryTime(tt,ideal,z,frySetting(s,'fry_pull_rest')), resting=effective!==tt, q0=it.q*toolQ(s);
+-    const tilt=frySetting(s,'fry_tilt_drain'),
+-      drainQ=tilt && Math.abs(effective-ideal)<=z ? 1.015 : 1;
+-    s.busy=it;s.t=effective;
+-    if(!finish(s,fryQuality(effective,ideal,z)*toolQ(s)*drainQ)){s.t=tt;held.push(it);continue;}
+-    if(tech && effective<ideal-z){
+-      it.fryResult={t:effective,ideal,base:q0,used:false};
+-    }
+-    if(resting){it.fryRest=FRY_TECH.restSeconds;restApplied=true;}
+-    if(precise)startFryDrain(s,it,i,fryingOutputSpot(s,outCount(s)-1),tilt);
+-    drained.push(it);
+-  }
+-  if(!drained.length && !s.full){s.full=true;toast('No room after the fryer');}
+-  if(drained.length)s.full=false;
+-  if(tech && drained.length)s.data.fryCrumbs=Math.min(FRY_TECH.crumbsMax,fryCrumbs(s)+drained.length*(FRY_TECH.crumbLoad+(s.fryShaken?0:FRY_TECH.crumbUnshaken)));
+-  if(batch.length>1)wearTool(s,drained.length);
+-  const left=[...held,...waiting];
+-  s.busy=left.shift()||null;s.more=left;s.t=held.length?tt:0;s.frying=held.length>0;
+-  if(!held.length){s.fryImmersed=0;s.fryShaken=false;s.fryCheck=0;s.fryPeekUsed=false;releaseFryer(s);}
+-  if(!drained.length)return;
+-  layoutBench(s);
+-  const first=drained[0], ideal=fryIdealAt(s,first.r);
+-  const milestone=SHED_DEED.milestones.find(n=>n>before&&n<=G.chipPotatoes);
+-  toast((restApplied?'Pull and Rest: finishing on the warm tray.':fryMsg(first,tt,ideal,z))
+-    +(drained.length>1?` (${drained.length} baskets)`:'')
+-    +(milestone?` · Milestone: ${milestone} potatoes turned into chips!`:''));
+-  if(milestone)save();
+-}
+-
+ // Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)
+ export const lineBusy = (line) => line.items.some((it) => it.stage >= 2) || line.st.some((st) => st.k >= 2 && (onBench(st) || st.inQ.length || machineOutCount(st) || (st.pin && st.pin.length) || st.data.tank));
+ // Kan stationen arbetas på för hand just nu?
+@@ -2867,7 +2506,6 @@ function workHandPeeler(s, dt) {
+   save();
+ }
+ function work(s, dt) {
+-  if (!fryManualActorFree(s))return;
+   if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
+   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
+   if (s.k === 6) { ringUp(s, dt); return; } // kassaapparaten vid säljdisken
+@@ -2880,13 +2518,6 @@ function work(s, dt) {
+     const t = toolOf(s), dur = s.d.hold * stepTime(s.k, busyR(s)) * (t ? toolDef(s).time * n / toolSpeed(s) : 1);
+     P.stamp = P.stamp || 0.25;
+     s.wt = 0.12;
+-    if(timedSeasoning(s)){
+-      const r=startSeasoningRound(s);
+-      if(!r)return;
+-      r.held=true;
+-      s.prog=Math.min(1,s.prog+dt*r.rate);
+-      return;
+-    }
+     s.prog = Math.min(1, s.prog + dt * workSpeed() * skillSpeed('season') / dur);
+     if (s.prog >= 1) { finishBatch(s, true); save(); }
+     return;
+@@ -2895,8 +2526,7 @@ function work(s, dt) {
+   P.stamp = P.stamp || 0.25;
+   const [bx, , bz] = stationPoint(s, 0, 0, 1.05);
+   if (s.k === 3) {
+-    if (s.fryRedip || s.fryFilter) return;
+-    if (!s.frying) { claimFryer(s);s.frying = true; s.t = 0; s.fryImmersed=frySetting(s,'fry_split_load')?Math.ceil((1+s.more.length)/2):1+s.more.length; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
++    if (!s.frying) { s.frying = true; s.t = 0; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
+     s.held = true;
+     return;
+   }
+@@ -2961,7 +2591,7 @@ export function starterResupply(step) {
+ const STARTER_LOCKED_PURCHASES = new Set([
+   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
+   'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
+-  'startResearch', 'testRecipe', 'seasoningLabTest', 'seasoningLabSave', 'line', 'buySpiceRack', 'buyAnnex',
++  'startResearch', 'testRecipe', 'line', 'buySpiceRack', 'buyAnnex',
+   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
+   'buySeeds', 'newsSub', 'upgradeOffice', 'buyFloor', 'addRule', 'addContract',
+ ]);
+@@ -3266,19 +2896,10 @@ const poseItem = (it) => {
+   const g = it.g;
+   return { id: coopItemId(it), p: g.position.toArray(), q: g.quaternion.toArray(), s: g.scale.toArray(), visible: g.visible };
+ };
+-function seasoningPose(s){
+-  const r=s.seasoningRound;
+-  return r?{pid:r.pid,phase:r.phase,elapsed:r.elapsed,duration:r.duration,points:r.points,
+-    width:r.width,hits:r.hits,taps:r.taps,rate:r.rate,held:r.edgeHeld||r.held,doses:r.doses}:null;
+-}
+ const stationPose = (s) => ({
+-  ...(aimedSeasoning(s)?{seasoning:seasoningPose(s),seasonModes:[!!s.seasonTwoPass,!!s.seasonBlendWanted]}:{}),
+   items: stationItems(s).map(poseItem), wt: s.wt || 0,
+   // Bara visuellt/läsbart på gästen. Spelreglerna körs av värden.
+   ...(aimedSeasoning(s) && s.svc > 0 && s.svcPid ? { pour: [s.svc, s.svcFlavor, s.svcTub] } : {}),
+-  ...(fryTechAt(s) ? { fry: [s.fryPid||null,s.svc||0,!!s.fryFilter,s.fryCheck||0,s.fryShake||0,
+-    !!s.fryShaken,!!s.fryPeekUsed,s.fryImmersed||0,s.fryRedip?.t??null,
+-    s.ready?.fryRest||0,[s.ready,...s.rdy].some(it=>it?.fryDrain||it?.fryRest>0),!!s.ready?.fryDrain?.extra] } : {}),
+   ...(aimedPeeling(s) ? { peel: [
+     s.peelMask || 0, s.peelPatch || 0, s.peelPart || 0, s.peelGrip || 0,
+     s.peelTurn || 0, !!s.peelFine, !!s.peelAwait, !!s.peelRescue, !!s.rhy?.hit, s.cr || 0, s.crT,
+@@ -3304,7 +2925,7 @@ export function applyCoopStationVisuals(dt = 0) {
+     }
+   }
+ }
+-const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
++const COOP_SHARED = ['stock','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
+   'export','licenses','annex','earned','grown','loose','beltTiles'];
+ export function coopSnapshot() {
+@@ -3312,8 +2933,6 @@ export function coopSnapshot() {
+     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
+       custom:G.custom.map(r=>({...r,n:safeRecipeName(r.n)||'House recipe'})) },
+     spiceSlots: spiceRackLayout(),
+-    seasoningLabPos:labTarget?[labTarget.x,labTarget.z]:null,
+-    seasoningTests:session.seasoningTests||{},
+     researchSummary: coopResearchSummary(),
+     plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode, packer:!!G.lines[0].packer,
+     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
+@@ -3349,8 +2968,6 @@ function applyCoopSnapshot(b) {
+   if(changed('spiceRacks',G.spiceRacks))buildSpiceRacks();
+   if(changed('furnitureLayout',G.furniturePositions))applyFurnitureLayout();
+   if(officeLevel!==G.office)buildOfficeExtras();
+-  mountSeasoningLab(b.seasoningLabPos);
+-  session.seasoningTests={[session.pid]:b.seasoningTests?.[session.pid]};
+   applySpiceRackLayout(b.spiceSlots);
+   if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+   if (floor !== G.flooring) updateMainFloor();
+@@ -3403,18 +3020,6 @@ function applyCoopSnapshot(b) {
+     if (aimedSeasoning(s)) {
+       const pour = b.stationPoses?.[k]?.pour;
+       [s.svc, s.svcFlavor, s.svcTub] = Array.isArray(pour) ? pour : [0, null, null];
+-      const rec = b.stationPoses?.[k]?.seasoning;
+-      const modes=b.stationPoses?.[k]?.seasonModes;
+-      if(Array.isArray(modes))[s.seasonTwoPass,s.seasonBlendWanted]=modes;
+-      s.seasoningRound=rec?{...rec,receivedAt:performance.now()}:null;
+-    }
+-    if(k===3 && fryTechAt(s)){
+-      const fr=b.stationPoses?.[k]?.fry;
+-      const [pid,progress,filter,check,shake,shaken,peek,immersed,redip,rest,draining,tilting]=Array.isArray(fr)?fr:[];
+-      Object.assign(s,{fryPid:pid||null,svc:progress||0,fryFilter:!!filter,fryCheck:check||0,fryShake:shake||0,
+-        fryShaken:!!shaken,fryPeekUsed:!!peek,fryImmersed:immersed||0,coopFryDraining:!!draining,coopFryTilting:!!tilting,
+-        fryRedip:s.ready?.fryResult&&Number.isFinite(redip)?{it:s.ready,t:redip}:null,frySeenAt:performance.now()});
+-      if(s.ready)s.ready.fryRest=rest||0;
+     }
+     const peel = b.stationPoses?.[k]?.peel;
+     if (aimedPeeling(s) && Array.isArray(peel)) {
+@@ -3598,26 +3203,6 @@ export function act(type, a = {}) {
+       return true;
+     case 'coopSync': if (session.coopRole === 'guest') applyCoopSnapshot(a.snapshot); break;
+     case 'work': work(s, a.dt); break;
+-    case 'seasoningDoseStart': {
+-      if(!timedSeasoning(s)||!aimedWork(seasoningPart(s,a)))break;
+-      if(s.seasoningRound?.phase==='sweep')seasoningTap(s,a);
+-      else startSeasoningRound(s,true);
+-      break;
+-    }
+-    case 'seasoningDoseEnd': {
+-      const r=s?.seasoningRound;
+-      if(r?.phase==='dose' && r.pid===session.pid)r.edgeHeld=false;
+-      break;
+-    }
+-    case 'seasoningTap': seasoningTap(s,a);break;
+-    case 'seasoningRescue': seasoningAdjust(s,a.mode,a);break;
+-    case 'seasoningMode': {
+-      if(!timedSeasoning(s)||!aimedWork(seasoningPart(s,a))||s.seasoningRound)return;
+-      if(a.mode==='passes'&&sk('two_pass_sweep'))s.seasonTwoPass=!s.seasonTwoPass;
+-      if(a.mode==='blend'&&seasoningPartner(s)>=0)s.seasonBlendWanted=!s.seasonBlendWanted;
+-      break;
+-    }
+-    case 'fryTechnique': return fryTechniqueAction(s,a.name,a.setting,a.enabled);
+     case 'crank': crank(s, a.now); break;
+     case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;
+     case 'peelTechnique': peelTechnique(s, a.step); break;
+@@ -3678,47 +3263,19 @@ export function act(type, a = {}) {
+     case 'repair': repairStep(s, a.dt); break;
+     case 'service': service(s, a.dt, a.refillTub ?? null); break;
+     case 'stopShakerRefill': stopShakerRefill(s); break;
+-    case 'seasoningLabTest': {
+-      if (!labTarget || session.panel !== labTarget || Math.hypot(P.x-labTarget.sx,P.z-labTarget.sz)>2.35
+-        || !hasResearch('seasoning_ingredients') || !hasResearch('f1')) return;
+-      const test = blendFeedback(Number(a.ratio),sk('balance_check')?2:sk('taste_test')?1:0);
+-      const ingredients=FLAVORS.flatMap((f,i)=>f.ingredient?[i]:[]);
+-      if(!test || ingredients.length!==2) return;
+-      if(ingredients.some(f=>spiceOf(f)<SEASONING.sampleServings)) return toast('Order Sour Cream and Onion under Seasoning first.');
+-      for(const f of ingredients)G.stock.spice[f]=spiceOf(f)-SEASONING.sampleServings;
+-      session.seasoningTests ||= {}; session.seasoningTests[session.pid] = test; save(); break;
+-    }
+-    case 'seasoningLabSave': {
+-      if (!labTarget || session.panel !== labTarget || Math.hypot(P.x-labTarget.sx,P.z-labTarget.sz)>2.35
+-        || !hasResearch('seasoning_ingredients') || !hasResearch('f1')) return;
+-      const test=session.seasoningTests?.[session.pid];
+-      if (!test || test.a !== Number(a.ratio)) return toast('Test the new ratio before saving.');
+-      G.seasoningBlueprints ||= {};
+-      G.seasoningBlueprints[SEASONING_BLEND.id]={ ratio:test.a, score:test.score };
+-      toast('Sour Cream & Onion saved. Order it under Ordering → Seasoning → My Recipes.');
+-      save(); break;
+-    }
+     case 'buySupply': { // krydda, olja och filter levereras som reservdelar
+       const it = a.item, f = +a.f || 0;
+       const c = it === 'spice' ? spicePackCost(f) : it === 'oil' ? price(CONSUME.oilPrice) : it === 'filter' ? price(CONSUME.filterPrice) : 0;
+-      if (!c || G.money < c || (it === 'spice' && !partOpen('flavor',f))) return;
+-      if (it === 'spice' && f === SEASONING_BLEND.flavor && hasResearch('seasoning_lab') && !G.seasoningLegacyBlend && !savedSeasoningBlend(G)) return toast('Save this blend at the Seasoning Lab before ordering.');
++      if (!c || G.money < c || (it === 'spice' && !FLAVORS[f])) return;
+       if (it === 'spice' && spiceRoom() < CONSUME.spicePack) return toast(`No room on the spice shelves (${spiceTotal()} of ${spiceCap()} servings, ${incomingSpice()} on the way). Buy a spice rack under Ordering → Equipment.`); // Next 24
+       spend('supplies', c);
+-      const blend=it==='spice'&&f===SEASONING_BLEND.flavor?savedSeasoningBlend(G):null;
+-      G.orders.push({ kind: 'supply', item: it, f, ...(blend?{ratio:blend.ratio}:{}), n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
++      G.orders.push({ kind: 'supply', item: it, f, n: it === 'spice' ? CONSUME.spicePack : 1, eta: G.time + DELIVERY.parts + (it === 'spice' ? eventDelay('spice') : 0) }); // Next 25: fast lastskepp försenar kryddor
+       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
+     }
+     case 'q':
+       qAction(s, a.mode, a.look, a.aim, a.slicePart, a.quiet); break;
+     case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
+-    case 'step': if(s?.k===4){
+-      const n=seasonCompartments(s);
+-      if(n>1 && a.d===1 && seasoningPart(s,a)==='spiceDial'){
+-        pickTub(s,s.data.sel+seasoningDialHop(s));
+-      }else pickTub(s,s.data.sel+a.d);
+-      break;
+-    } else break; // styrkorset vänster/höger
++    case 'step': if (s && s.k === 4) pickTub(s, s.data.sel + a.d); break; // styrkorset vänster/höger
+     case 'pack': { // håll in E vid packbordet: ett steg i taget i jämn takt (eller tryck E för att gå snabbare)
+       const line = a.line;
+       if (!packCanE(line)) return;
+@@ -3936,12 +3493,6 @@ export function act(type, a = {}) {
+       const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
+       if (!r || researchRemaining(R0.active) > 0) return;
+       R0.done.push(r.id); R0.active = null;
+-      if (r.id === 'seasoning_lab') {
+-        if(hasResearch('f1'))G.seasoningLegacyBlend=true; // Gamla upplåsningar behåller butiksköpet.
+-        const lab = mountSeasoningLab();
+-        toast(lab ? 'Seasoning Lab ready! Look for the workbench near the office.' : 'Seasoning Lab unlocked. It needs a free spot near the office.');
+-        save(); break;
+-      }
+       if (r.id === 'prototype_bench') {
+         mountPrototypeBench();
+         toast('Prototype Bench ready! Use it in the Workshop to open Experimental research.');
+diff --git b/src/main.js a/src/main.js
+index dbe1407..e597df8 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -1,4 +1,3 @@
+-import { animateFryDrain, preciseFryer } from './fryerfx.js';
+ import { lineRecipe, potStock } from './recipes.js';
+ import { TRAY_CAP } from './config.js';
+ import { updateFactoryEditor } from './factory-grid-editor.js';
+@@ -64,7 +63,6 @@ function tickBackgroundHost(dt,now) {
+     for(const l of lines) if(l){
+       // These animation timers are also used by packing/selling gameplay.
+       animatePack(l,step);syncChipDispatch(l,step);updateCustomers(l,step);
+-      if(preciseFryer(l.st[3]))animateFryDrain(l.st[3],step);
+     }
+     elapsed+=step;
+   }
+diff --git b/src/player.js a/src/player.js
+index 60d3370..227aac9 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -1,4 +1,3 @@
+-import { labTarget } from './seasoning-lab.js';
+ import { officeDistance } from './office-space.js';
+ import { FLOORING, floorLevel } from './config.js';
+ import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
+@@ -13,7 +12,7 @@ import { session, G } from './state.js';
+ import { ROOM_LEFT, ROOM_RIGHT, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
+ import { lines } from './world.js';
+ import { keys } from './input.js';
+-import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried, timedSeasoning } from './logic.js';
++import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried } from './logic.js';
+ import { isSeasonRefill } from './seasonfx.js';
+ import { wovenBasket } from './inventoryfx.js';
+ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
+@@ -415,12 +414,12 @@ export function updatePlayer(dt) {
+   // närmaste station eller kontoret
+   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
+   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
+-  for(const workbench of [prototypeTarget,labTarget].filter(Boolean)){
+-    const d=Math.hypot(P.x-workbench.sx,P.z-workbench.sz);
++  if(prototypeTarget){
++    const d=Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz);
+     if(d<1.65 && d<bd){
+-      const vx=workbench.x-P.x,vz=workbench.z-P.z;
+-      if(fx*vx+fz*vz>Math.hypot(vx,vz)*.50){bd=d;target=workbench;}
+-      if(d<nd){nd=d;near=workbench;}
++      const vx=prototypeTarget.x-P.x,vz=prototypeTarget.z-P.z;
++      if(fx*vx+fz*vz>Math.hypot(vx,vz)*.50){bd=d;target=prototypeTarget;}
++      if(d<nd){nd=d;near=prototypeTarget;}
+     }
+   }
+   for (const ln of lines) if (ln) for (const s of ln.st.concat([ln.pack, ln.bagShelf]).filter(Boolean)) {
+@@ -466,7 +465,7 @@ export function updatePlayer(dt) {
+   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
+   updateInventoryTransfer(dt, target, lk, can && session.started);
+   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
+-  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab
++  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench
+     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
+   sliceOutline.visible = sliceFocus || sackFocus;
+   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
+@@ -489,13 +488,13 @@ export function updatePlayer(dt) {
+
+   // håll in E: laga en trasig maskin eller gör handarbete
+   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
+-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab)) { /* lagret och lasthyllan: bara Q */ }
++  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench)) { /* lagret och lasthyllan: bara Q */ }
+   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
+   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
+   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
+     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
+     else if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }
+-    else if (!(session.coopRole==='guest' && timedSeasoning(target)) && !(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
++    else if (!(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
+   }
+   const pnl = session.panel;
+   if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
+diff --git b/src/seasoning-lab.js a/src/seasoning-lab.js
+deleted file mode 100644
+index 3d779c9..0000000
+--- b/src/seasoning-lab.js
++++ /dev/null
+@@ -1,50 +0,0 @@
+-import * as THREE from 'three';
+-import { OFFICE, PLACE, ROOM_LEFT, ROOM_RIGHT, FACTORY_GRID } from './config.js';
+-import { G,session } from './state.js';
+-import { scene, mat, M, box, cyl, ctex } from './engine.js';
+-import { COL, addCollider } from './collision.js';
+-import { hasResearch } from './skills.js';
+-export let labTarget = null;
+-export function mountSeasoningLab(remote) {
+-  if(!hasResearch('seasoning_lab'))return labTarget;
+-  const remoteSpot=session.coopRole==='guest' && Array.isArray(remote) && remote.length===2 && remote.every(Number.isFinite) ? remote : null;
+-  if(labTarget || (session.coopRole==='guest'&&!remoteSpot))return labTarget;
+-  const occupied = COL.slice(), w=FACTORY_GRID.beltWidth/2;
+-  for (const belt of G.gridBelts||[]) for (const cell of belt.path||[]) {
+-    const [x,z]=cell.map(v=>v*FACTORY_GRID.cell); occupied.push([x-w,x+w,z-w,z+w]);
+-  }
+-  for(const arm of G.gridArms||[])if(Array.isArray(arm.base)){
+-    const [x,z]=arm.base.map(v=>v*FACTORY_GRID.cell); occupied.push([x-.36,x+.36,z-.36,z+.36]);
+-  }
+-  const candidates = remoteSpot?[remoteSpot]:[2,3,4,5,6,8,10,12,16,20,24,28].flatMap(r=>
+-    [[0,1],[1,0],[-1,0],[0,-1],[1,1],[-1,-1],[-1,1],[1,-1]].map(axis=>[OFFICE.x+axis[0]*r,OFFICE.z+axis[1]*r]));
+-  for(const [x,z] of candidates){
+-    const footprint=[x-.73,x+.73,z-.33,z+1.00];
+-    if(footprint[0]<=ROOM_LEFT || footprint[1]>=ROOM_RIGHT || footprint[2]<=-PLACE.d/2 || footprint[3]>=PLACE.d/2)continue;
+-    if(!remoteSpot && occupied.some(b=>footprint[0]<b[1]&&footprint[1]>b[0]&&footprint[2]<b[3]&&footprint[3]>b[2]))continue;
+-    const g=new THREE.Group(), olive=M(0x53634a,{metalness:.2,roughness:.5}), cream=M(0xecdcb9), red=M(0x984f35);
+-    g.position.set(x,0,z);g.name='Seasoning Lab';scene.add(g);
+-    box(1.40,.10,.65,mat.wood,0,.92,0,g);
+-    box(1.36,.06,.58,olive,0,.3,0,g);
+-    for(const a of [-1,1])for(const b of [-1,1])box(.065,.87,.065,olive,a*.62,.44,b*.25,g);
+-    box(.35,.07,.29,mat.steel,-.45,1.005,.06,g);
+-    box(.25,.07,.12,mat.dark,-.45,1.047,.18,g);
+-    cyl(.19,.13,.16,mat.steel,.28,1.05,.08,g,24);
+-    for(const [i,m] of [cream,red,olive].entries()){
+-      cyl(.058,.058,.17,m,-.12+i*.17,1.055,-.20,g,16);
+-      cyl(.065,.065,.028,mat.steel,-.12+i*.17,1.145,-.20,g,16);
+-    }
+-    const signMap=ctex(400,95,(c,w,h)=>{
+-      c.fillStyle='#efe4c8';c.fillRect(0,0,w,h);
+-      c.fillStyle='#354833';c.textAlign='center';c.textBaseline='middle';
+-      c.font='700 51px Barlow Condensed,sans-serif';c.fillText('SEASONING LAB',w/2,h/2,w-36);
+-    });
+-    const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.33,.32),new THREE.MeshBasicMaterial({map:signMap,toneMapped:false}));
+-    sign.position.set(0,1.51,-.18);g.add(sign);
+-    for(const a of [-1,1])box(.045,.47,.045,olive,a*.56,1.20,-.26,g);
+-    addCollider(x-.70,x+.70,z-.32,z+.32,1.25);
+-    labTarget={seasoningLab:true,x,z,sx:x,sz:z+.93,g};
+-    return labTarget;
+-  }
+-  return null;
+-}
+diff --git b/src/seasoning-rules.js a/src/seasoning-rules.js
+deleted file mode 100644
+index 9364eb9..0000000
+--- b/src/seasoning-rules.js
++++ /dev/null
+@@ -1,79 +0,0 @@
+-// Skillspoäng förändrar återkopplingen, inte betyget. Mängd och jämnhet bedöms separat.
+-export const SEASONING = Object.freeze({ doseCenter: .60, doseGreen: .10, sweepSecs: 1.65,
+-  zones: [.20,.50,.80], twoZones: [.30,.70], window: .082, evenWindow: .125,
+-  sampleServings: 1 });
+-export const SEASONING_BLEND = Object.freeze({
+-  id: 'sour-cream-onion', name: 'Sour Cream & Onion', flavor: 1,
+-  a: 'Sour cream', b: 'Onion', target: 65,
+-});
+-const clamp = (x,lo=0,hi=1) => Math.min(hi,Math.max(lo,x));
+-export function seasoningAmount(value) {
+-  const ratio = Number.isFinite(value) ? clamp(value) : 0;
+-  const delta = ratio - SEASONING.doseCenter;
+-  return { ratio, label: Math.abs(delta) <= SEASONING.doseGreen ? 'balanced' : delta < 0 ? 'low' : 'high',
+-    score: Math.round(100 * clamp(1 - Math.max(0, Math.abs(delta) - SEASONING.doseGreen) / .55)) };
+-}
+-export function seasoningCoverage(hits, expected = 3) {
+-  return Math.round(100 * Math.min(expected,new Set(hits.filter(i=>Number.isInteger(i)&&i>=0&&i<expected)).size)/expected);
+-}
+-export function seasoningHit(progress, points, width, hits) {
+-  const i = points.findIndex((point,index)=>!hits.includes(index)&&Math.abs(point-progress)<=width);
+-  return i < 0 ? hits : [...hits,i];
+-}
+-export function blendFeedback(ratio, expertise = 0, blend = SEASONING_BLEND) {
+-  const a = Number.isFinite(ratio) ? Math.round(clamp(ratio,0,100)) : null;
+-  if (a == null || a < 1 || a > 99) return null;
+-  const delta=a-blend.target, score=Math.max(0,100-Math.abs(delta)*2);
+-  const dominant=delta>0?blend.a:blend.b;
+-  const hint = !delta ? 'The flavours are balanced.' : !expertise
+-    ? 'The two flavours are out of balance.'
+-    : expertise === 1 ? `Too much ${dominant.toLowerCase()}.`
+-      : `Reduce ${dominant.toLowerCase()} by ${Math.abs(delta)<=4?'a few':Math.abs(delta)<=12?'several':'at least ten'} percentage points and try again.`;
+-  return {a,b:100-a,score,hint};
+-}
+-
+-export function savedSeasoningBlend(g) {
+-  const b=g?.seasoningBlueprints?.[SEASONING_BLEND.id];
+-  if(!b || !Number.isInteger(b.ratio) || b.ratio<1 || b.ratio>99) return null;
+-  const result=blendFeedback(b.ratio);
+-  return { ratio:result.a, score:result.score };
+-}
+-
+-// Lagerbok för färdigblandningar: ändrat recept påverkar inte äldre leveranser.
+-export const validBlendRatio = ratio => Number.isInteger(ratio) && ratio >= 1 && ratio <= 99 ? ratio : null;
+-function blendLots(stock,total) {
+-  const clean=[];
+-  let remaining=total;
+-  if(Array.isArray(stock.seasoningLots))for(const lot of stock.seasoningLots){
+-    if(remaining<=0)break;
+-    if(!Number.isSafeInteger(lot?.n)||lot.n<=0)continue;
+-    const n=Math.min(remaining,lot.n);
+-    clean.push({n,ratio:validBlendRatio(lot.ratio)});
+-    remaining-=n;
+-  }
+-  if(remaining>0)clean.unshift({ n:remaining,ratio:null });
+-  stock.seasoningLots=clean;
+-  return clean;
+-}
+-export function stashSeasoning(stock,f,n,ratio=null) {
+-  const total=stock.spice[f]||0;
+-  if(f===SEASONING_BLEND.flavor){
+-    const lots=blendLots(stock,total), clean=validBlendRatio(ratio), last=lots[lots.length-1];
+-    if(last && last.ratio===clean)last.n+=n;
+-    else lots.push({n,ratio:clean});
+-  }
+-  stock.spice[f]=total+n;
+-}
+-export function scoopSeasoning(stock,f,count) {
+-  const total=stock.spice[f]||0;
+-  if(total<=0||count<=0)return null;
+-  let n=Math.min(total,count), ratio=null;
+-  if(f===SEASONING_BLEND.flavor){
+-    const lots=blendLots(stock,total);
+-    n=Math.min(n,lots[0].n); ratio=lots[0].ratio;
+-    lots[0].n-=n;
+-    if(!lots[0].n)lots.shift();
+-  }
+-  stock.spice[f]=total-n;
+-  return {f,n,...(ratio==null?{}:{ratio})};
+-}
+diff --git b/src/skills.js a/src/skills.js
+index a6174a4..1fcf40f 100644
+--- b/src/skills.js
++++ a/src/skills.js
+@@ -1,7 +1,7 @@
+ // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
+ // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
+ import { G, session } from './state.js';
+-import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH, FLAVORS } from './config.js';
++import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH } from './config.js';
+
+ import { playerProgress, skillProgress, skillWallet } from './skill-progression.js';
+
+@@ -17,7 +17,7 @@ export const bestLevel = (sk) => (session.coopRole==='guest' ? session.coopResea
+ // ---------- Skills (personliga) ----------
+ export const nodeById = (id) => SKILL_NODES.find((n) => n.id === id);
+ export const hasNode = (id, p = me()) => (p.nodes || []).includes(id);
+-export const sk = (id, p = me()) => (hasNode(id,p) ? nodeById(id).v : null); // nodens värde om man har den, annars null
++export const sk = (id) => (hasNode(id) ? nodeById(id).v : null); // nodens värde om man har den, annars null
+ export const pointsLeft = (p = me()) => skillWallet(p);
+ // Synlig i trädet: roten och noderna direkt under det man låst upp. Resten syns inte alls.
+ export const ownsPeelingTool = () => G.lines.some((line) => !!line?.st?.[1]?.tool);
+@@ -31,13 +31,9 @@ export const nodeKnown = (n, p = me()) => hasNode(n.id, p) || level(n.skill, p)
+ export function nodeBlock(n, p = me()) {
+   if (hasNode(n.id, p)) return 'Unlocked';
+   if (n.legacy) return 'This legacy skill cannot be purchased';
+-  if (n.needsFryBaskets && !G.lines.some(line => !line.st[3].tier && line.st[3].tool)) return 'Install a fryer with at least two baskets';
+-  if (n.needsFryFilter && !(G.stock.filters > 0 || G.lines.some(line => line.st[3].filters > 0))) return 'Order a filter before learning this technique';
+   if (needsPeelingTool(n) && !ownsPeelingTool()) return 'Install a Crank Peeler first';
+   if (needsSlicingTool(n) && !ownsSlicingTool()) return 'Install a Lever Slicer first';
+   if(n.research && !hasResearch(n.research)) return `Research ${researchById(n.research)?.n || 'Thin Cut'} first`;
+-  if (n.extraNode && !hasNode(n.extraNode,p)) return `Unlock ${nodeById(n.extraNode).n} first`;
+-  if (n.id === 'feel_the_dial' && !G.lines.some(line=>(line?.st?.[4]?.tool?.lv ?? -1)>=1 || line?.st?.[4]?.tier)) return 'Install a seasoning carousel first';
+   if (n.par && !hasNode(n.par, p)) return `Unlock ${nodeById(n.par).n} first`;
+   if (level(n.skill, p) < n.lvl) return `Needs ${SKILLS[n.skill].n} level ${n.lvl}`;
+   if (pointsLeft(p) < n.pts) return `Needs ${n.pts} skill point${n.pts > 1 ? 's' : ''}`;
+@@ -115,7 +111,6 @@ export const researchVisible = (r) => researchKnownAt(r, research(), bestLevel(r
+ // Är en receptdel upplåst? Grunddelarna har alla, resten kommer från Research.
+ export function partOpen(key, v) {
+   if (BASE_PARTS[key] === v) return true;
+-  if (key === 'flavor' && FLAVORS[v]?.ingredient) return hasResearch('seasoning_ingredients');
+   if (key === 'variety') return (G.varieties || []).includes(v); // Otto: sorterna låses upp med krav
+   const r = RESEARCH.find((x) => x.part && x.part[0] === key && x.part[1] === v);
+   return !!r && hasResearch(r.id);
+diff --git b/src/state.js a/src/state.js
+index e07f89b..c0d84bb 100644
+--- b/src/state.js
++++ a/src/state.js
+@@ -1,4 +1,3 @@
+-import { savedSeasoningBlend, SEASONING_BLEND, stashSeasoning } from './seasoning-rules.js';
+ import { floorLevel } from './config.js';
+ import { legacyPointOffset } from './skill-progression.js';
+ import { coopRole, coopRoom } from './coop-config.js';
+@@ -76,9 +75,6 @@ function load(s) {
+       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
+       s.premises = s.premises || 'shed';
+       s.stock.pv = s.stock.pv || {};
+-      const savedBlend=savedSeasoningBlend(s);
+-      if(savedBlend) s.seasoningBlueprints={[SEASONING_BLEND.id]:savedBlend};
+-      else delete s.seasoningBlueprints;
+       for (const l of s.lines) { l.crateMode = l.crateMode || 'shop'; l.packer = !!l.packer; }
+       if (!s.cartons) Object.assign(s, { cartons: {}, offers: [], deals: [], rep: 50, nextOffer: s.time + 60 });
+       if (!s.recipes) { // före Next 6 fanns bara en smak per fabrik
+@@ -165,8 +161,8 @@ for (const l of G.lines) {
+     [k.tubs[0], k.tubs[k.sel]] = [k.tubs[k.sel], k.tubs[0]];
+     k.sel = 0;
+     for (const t of k.tubs.slice(1)) {
+-      if (t.n > 0) stashSeasoning(G.stock,t.f,t.n,t.ratio);
+-      t.n = 0; t.f = null; delete t.ratio;
++      if (t.n > 0) G.stock.spice[t.f] = (G.stock.spice[t.f] || 0) + t.n;
++      t.n = 0; t.f = null;
+     }
+   }
+ }
+diff --git b/src/style.css a/src/style.css
+index b954eeb..0cccf67 100644
+--- b/src/style.css
++++ a/src/style.css
+@@ -501,9 +501,3 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
+ #panel.pc .playerProgress strong{color:inherit}
+ @media(max-width:760px){#levelToast{top:17vh}}
+ @media(prefers-reduced-motion:reduce){#levelToast{transition:none}}
+-
+-/* Kryddningen: samma markör för dos och träffpunkter. */
+-.seasonTiming{position:relative;height:13px;border:1px solid #685643;background:#2c2420;margin-top:5px;border-radius:4px;overflow:hidden}
+-.seasonTiming .seasonBand{position:absolute;top:0;bottom:0;background:#72ae68}
+-.seasonTiming .seasonBand.hit{background:#e8c460}
+-.seasonTiming .seasonMarker{position:absolute;top:0;bottom:0;width:3px;background:#fff3dc;box-shadow:0 0 3px #201d16;transform:translateX(-1px)}
+diff --git b/src/tree.js a/src/tree.js
+index c9eaf32..66886a3 100644
+--- b/src/tree.js
++++ a/src/tree.js
+@@ -4,7 +4,7 @@
+ // Noderna är dolda tills man når dem: roten och noderna direkt under det man låst upp syns, ??? tills man har nivån.
+ // Research: företagets projekt, dolda tills en färdighet når rätt nivå.
+ // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
+-import { G, session } from './state.js';
++import { G } from './state.js';
+ import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
+ import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
+ import { price, act } from './logic.js';
+@@ -23,7 +23,7 @@ const ROOT = { x: W / 2 - V.w / 2, y: 6 };
+ // Ett träd som HTML. ghost = grannträdet i kanten: bara former, inga knappar.
+ function treeOf(s, ghost) {
+   const nodes = SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n));
+-  const peel = s === 'peel', season = s === 'season', fry = s === 'fry', slicing = s === 'slice' || peel || season || fry, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
++  const peel = s === 'peel', slicing = s === 'slice' || peel, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
+   const hgt = slicing ? top + 3 * gap + V.h + 12 : H;
+   const root = slicing ? { x: (w - V.w) / 2, y: 6 } : ROOT;
+   const xy = !slicing ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
+@@ -43,7 +43,7 @@ function treeOf(s, ghost) {
+   let h = box('root', root, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
+   if (slicing) {
+     const hasTools = nodes.some((n) => n.br === 2);
+-    h += (fry ? ['Basket Technique','Timing','Oil Care'] : season ? ['Rescue the Batch','Tool Technique','Blend Flavours'] : [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools']).map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools && !season && !fry ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
++    h += [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools'].map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
+   }
+   for (const n of nodes) {
+     const known = nodeKnown(n), own = hasNode(n.id), open = !own && !nodeBlock(n);
+@@ -80,7 +80,7 @@ export function skillsHTML() {
+   // färdigheterna som en rad överst: var man är, och var det finns något att låsa upp
+   h += '<div class="skdots">' + SKILL_ORDER.map((k, i) => { const c = canUnlockIn(k); return `<button data-a="skgo" data-v="${i}" class="${i === cur ? 'on' : ''}">${SKILLS[k].n}${c ? ` <i class="badge">${c}</i>` : ''}</button>`; }).join('') + '</div>';
+   h += `<div class="skview"><div class="skghost l">${treeOf(prev, true)}<span>${SKILLS[prev].n}</span></div><button class="skarrow" data-a="skstep" data-v="-1" title="Previous skill (A or ←)">◀</button>` +
+-    `<div class="skmain${s === 'slice' || s === 'peel' || s === 'season' || s === 'fry' ? ' sliceSkills' : ''}">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
++    `<div class="skmain${s === 'slice' || s === 'peel' ? ' sliceSkills' : ''}">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
+     `<div class="tinfo skinfo">${infoHTML(s)}</div></div>`;
+   h += `<div class="skfoot"><b>${SKILLS[s].n}</b> <span class="dim">level ${li.lvl}</span><div class="xpbar"><i style="width:${pct}%"></i></div>` +
+     `<small class="dim">${li.next ? `${fmt(li.into)} / ${fmt(li.next)} XP` : 'Max level'} · ${can ? `<span class="ok">${can} can be unlocked</span>` : 'nothing to unlock right now'}</small></div>`;
+diff --git b/src/ui.js a/src/ui.js
+index 97df03d..7439df7 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1,4 +1,3 @@
+-import { SEASONING, SEASONING_BLEND, seasoningAmount, savedSeasoningBlend } from './seasoning-rules.js';
+ import { linkToSaveList } from './save-menu.js';
+ import { officeVersion, validOfficeVersion } from './coop-office.js';
+ import { FLOORING, floorLevel } from './config.js';
+@@ -9,7 +8,7 @@ import { TRANSFER_ARMS } from './config.js';
+ // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
+ import { TRAY_CAP, CRATE_SIZE } from './config.js';
+ import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
+-import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
++import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady } from './logic.js';
+ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
+ import { G, session } from './state.js';
+ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
+@@ -18,7 +17,7 @@ import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProdu
+ import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
+ import { lines } from './world.js';
+ import { binItems } from './potatobins.js';
+-import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, fryObservedTime, machineInCap, machineOutCount } from './logic.js';
++import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, machineInCap, machineOutCount } from './logic.js';
+ import { plots } from './farm.js';
+ import { P } from './player.js';
+ import { fryColor } from './items.js';
+@@ -83,7 +82,7 @@ let sig = '', confirmReset = false;
+
+ export function openPanel(t) {
+   session.panel = t; sig = ''; confirmReset = false;
+-  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab);
++  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench);
+   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
+   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
+   $('panel').classList.toggle('menu', t === 'menu');
+@@ -304,14 +303,9 @@ function supplyCard(img, name, sub, have, it, f, c) {
+ }
+
+ function seasoningTable() {
+-  const b = savedSeasoningBlend(G);
+-  const lab = hasResearch('seasoning_lab'), fi = SEASONING_BLEND.flavor;
+-  const flavors = FLAVORS.flatMap((f, i) => !f.none && partOpen('flavor', i) && !(lab && i===fi && (b || !G.seasoningLegacyBlend)) ? [i] : []);
++  const flavors = FLAVORS.flatMap((f, i) => !f.none && partOpen('flavor', i) ? [i] : []);
+   return `<h3>Seasoning</h3><p class="dim">Take a jar from the spice shelf with Q, then hold E at the shaker or the machine to pour it in. Room on the shelves: ${Math.max(0, spiceRoom())} of ${spiceCap()} servings free.</p>`
+-    + shop(flavors.map((f) => supplyCard('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings · ${idxTag(FLAVORS[f].id)}`, spiceOf(f), 'spice', f, spicePackCost(f))))
+-    + (!lab ? '' : '<h3>My Recipes</h3>' + (b
+-      ? shop([supplyCard('spice',SEASONING_BLEND.name,`${b.ratio}% Sour Cream · ${100-b.ratio}% Onion · Taste ${b.score}%`,spiceOf(fi),'spice',fi,spicePackCost(fi))])
+-      : '<p class="dim">Save a blend at the Seasoning Lab to order it here.</p>'));
++    + shop(flavors.map((f) => supplyCard('spice', `${FLAVORS[f].n} seasoning`, `${CONSUME.spicePack} servings · ${idxTag(FLAVORS[f].id)}`, spiceOf(f), 'spice', f, spicePackCost(f))));
+ }
+
+ function suppliesTable() {
+@@ -1003,7 +997,7 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pcTab, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pcTab, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1022,7 +1016,7 @@ function renderOffice() {
+     `<nav class="tabs top" aria-label="Office tabs">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</nav>`;
+   const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
+   let el = $('pBody').querySelector('.pcBody');
+-  if (!el || !$('pBody').querySelector('.pcTop') || !$('pBody').querySelector('.pcFoot')) {
++  if (!el) {
+     $('pBody').innerHTML = '<div class="pcTop"></div><div class="pcBody"></div><p class="dim pcFoot"></p>';
+     el = $('pBody').querySelector('.pcBody');
+   }
+@@ -1068,8 +1062,7 @@ function renderOffice() {
+ // Stationspanelen visar bara information, köp sker på kontorsdatorn.
+ function renderStation(s) {
+   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
+-  const fryTech=s.k===3?fryTechniqueView(s):null;
+-  const ns = JSON.stringify([s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
++  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+   if (ns === sig) return; sig = ns;
+   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
+   h += s.broken
+@@ -1089,12 +1082,6 @@ function renderStation(s) {
+       knownParts().fry.map((v) => `<button data-a="plan" data-l="${s.line.i}" data-k="fry" data-t="${v}" class="${fr === v ? 'on' : ''}">${FRIES[v].n} <small>(${+(FRY_IDEAL * FRIES[v].t).toFixed(1)} s)</small></button>`).join('') + '</div>';
+   }
+   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
+-  if(fryTech?.settings.length || fryTech?.filter || s.fryFilter){
+-    h+='<h3>Fryer Techniques</h3><div class="seg">'+(fryTech?.settings||[]).map(({id,label,on})=>
+-      `<button data-a="frySetting" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}" ${s.frying||s.fryRedip||!fryTech.available?'disabled':''}>${label}</button>`).join('')
+-      +(fryTech?.available&&(fryTech.filter||s.fryFilter)?`<button data-a="fryFilter" class="${s.fryFilter?'on':''}">${s.fryFilter?'Cancel controlled filter':'Prepare controlled filter'}</button>`:'')
+-      +'</div>';
+-  }
+   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
+     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
+   h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? '<i class="ps t">△</i> or <i class="ps o">○</i>' : 'F or Esc') + ' closes</p>';
+@@ -1130,35 +1117,9 @@ function renderPrototype(){
+   }
+   updateResearchProgress(body.querySelector('.rsScreen'),active);
+ }
+-let seasoningRatio=50;
+-function renderSeasoningLab() {
+-  const test = session.seasoningTests?.[session.pid], b = savedSeasoningBlend(G);
+-  const unlocked = hasResearch('seasoning_ingredients') && hasResearch('f1');
+-  const ready=FLAVORS.flatMap((f,i)=>f.ingredient?[i]:[]).every(i=>spiceOf(i)>=SEASONING.sampleServings);
+-  const ns = JSON.stringify(['seasoningLab',test,b,unlocked,ready]);
+-  if(sig===ns)return;
+-  sig=ns;
+-  const lock='Complete Base Ingredients and Sour Cream &amp; Onion under Research → Seasoning.';
+-  $('pBody').innerHTML = `<header class="pcHead"><div class="pcIdentity"><small>THE POTATO GAME · RESEARCH</small><h2>Seasoning Lab</h2></div></header>
+-    <div class="pcBody"><h3>Sour Cream &amp; Onion</h3>${!unlocked?`<p class="dim">${lock}</p>`:`
+-    <p>Choose the ratio and test a small sample. The ingredients always add up to 100%.</p>
+-    <label for="blendRatio">Sour Cream / Onion</label>
+-    <input id="blendRatio" type="range" min="1" max="99" value="${seasoningRatio}">
+-    <output id="blendMix" for="blendRatio">${seasoningRatio}% / ${100-seasoningRatio}%</output>
+-    <p><button data-a="seasonLabTest" ${ready?'':'disabled'}>Test Blend</button>
+-    <button data-a="seasonLabSave" ${test?.a===seasoningRatio?'':'disabled'}>Save as Recipe</button></p>
+-    ${ready?'': '<p class="dim">Order Sour Cream and Onion under Seasoning first. Each test uses one serving of each.</p>'}
+-    ${test?`<p><b>Taste Score: ${test.score}%</b> · ${test.hint}</p>`:''}
+-    ${b?`<p class="dim">Saved: ${b.ratio}% sour cream / ${100-b.ratio}% onion · Ordering → Seasoning → My Recipes.</p>`:''}`}</div>`;
+-  $('blendRatio')?.addEventListener('input',e=>{
+-    seasoningRatio=Number(e.target.value);
+-    $('blendMix').textContent=`${seasoningRatio}% / ${100-seasoningRatio}%`;
+-    $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
+-  });
+-}
+ function renderPanel() {
+   if (!session.panel) return;
+-  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
++  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+ }
+
+ export function initUI() {
+@@ -1225,10 +1186,6 @@ export function initUI() {
+     if (a === 'research') act('startResearch', { id: b.dataset.t });
+     if (a === 'product') act('product', { line: +b.dataset.l, t: b.dataset.t });
+     if (a === 'license') act('license', { t: b.dataset.t });
+-    if(a==='seasonLabTest')act('seasoningLabTest',{ratio:seasoningRatio});
+-    if(a==='seasonLabSave')act('seasoningLabSave',{ratio:seasoningRatio});
+-    if(a==='frySetting')act('fryTechnique',{s,name:'setting',setting:b.dataset.t,enabled:b.getAttribute('aria-pressed')!=='true'});
+-    if(a==='fryFilter')act('fryTechnique',{s,name:'armFilter',enabled:!s.fryFilter});
+     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
+     if (a === 'part') act('buyPart', { part: b.dataset.p });
+     if (a === 'carry') act('buyCarry', { lv: v });
+@@ -1372,8 +1329,8 @@ function fryPrompt(s, fit, room, sep, svc, tail) {
+
+ export function fryingAimPrompt(s, part) {
+   const fit = session.carry.some((it) => fitsStation(it, s));
+-  const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s), v=fryTechniqueView(s);
+-  const title = stageNameOf(productOf(s.line.i), 2), left=pad.active?'<b>D-pad ←</b>':'<b>1</b>', right=pad.active?'<b>D-pad →</b>':'<b>2</b>';
++  const n = s.busy ? 1 + s.more.length : 0, cap = toolBatch(s);
++  const title = stageNameOf(productOf(s.line.i), 2);
+   if (part === 'in') {
+     const count = s.pin.length, max = inCap(s);
+     if (!max) return 'No IN tray installed. Aim at the station instead.';
+@@ -1382,41 +1339,22 @@ export function fryingAimPrompt(s, part) {
+   }
+   if (part === 'out') {
+     const out = outCount(s);
+-    if(v?.redip && !v.available)return 'Another player is working on the second dip.';
+-    if(v?.redip){
+-      const r=v.redip.it.fryResult;
+-      return `<b>Q</b> or ${left} lift the second dip in green${fryBar(r.t+v.redip.t,r.ideal,fryZone(s))}`;
+-    }
+-    const base=!out?'OUT tray: no fried portions yet':s.ready?.fryRest>0
+-      ? '<span class="ok">Pull and Rest: finishing on the warm tray…</span>' : (s.ready?.fryDrain?.extra>0 || s.coopFryTilting)
+-      ? '<span class="ok">Tilt Drain: the basket is draining…</span>' : carried()<carryCap()
++    return !out ? 'OUT tray: no fried portions yet' : carried() < carryCap()
+       ? `<b>Q</b> collect from the OUT tray <span class="dim">(${out} ready)</span>` : 'Your hands are full';
+-    return base+(v?.canDip?` · ${left} Second Dip`:'')+(v?.canSwap?` · ${right} Basket Swap`:'');
+   }
+   const basket = n === 1 ? 'the basket' : 'the baskets';
+   if (s.frying && s.busy) {
+-    const ideal = fryIdealAt(s, s.busy.r), time=fryObservedTime(s);
+-    if(v&&!v.available)return `Another player is working this fryer.${fryBar(time,ideal,fryZone(s))}`;
+-    const bubble = v?.bubbles ? ' <span class="ok">Bubbles are changing. Green is close.</span>' : '';
+-    const actions = (v?.canShake?` · ${left} shake`:'')+(v?.canPeek?` · ${right} check a chip`:'');
+-    const label=v?.checking?'Basket raised to check · <b>keep holding E</b> to lower again'
+-      : `<b>Release E</b> or <b>Q</b> to lift ${basket} in the green`;
+-    const split=v&&v.immersed<n?` · ${v.immersed}/${n} in the oil`:'';
+-    return `${label} <span style="color:#${fryColor(time, ideal).getHexString()}">${time.toFixed(1)} s</span>${split}${bubble}${actions}${fryBar(time, ideal, fryZone(s))}`;
+-  }
+-  if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
++    const ideal = fryIdealAt(s, s.busy.r);
++    return `<b>Release E</b> or <b>Q</b> to lift ${basket} in the green <span style="color:#${fryColor(s.t, ideal).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, ideal, fryZone(s))}`;
++  }
+   const worn = Math.round((s.data.oil || 0) * 100);
+   const kind = serviceKind(s);
+-  const oil = kind==='filterControl' ? ` · <b>Hold E</b> to filter, release at clear: ${v?.clear||0}%<div class="pb"><i style="width:${v?.clear||0}%"></i></div>`
+-    : kind ? ` · <b>Hold E</b> ${kind === 'oil' ? 'change' : 'filter'} the oil <span class="dim">(${worn}% worn)</span>${s.svc ? `<div class="pb"><i style="width:${Math.round(s.svc * 100)}%"></i></div>` : ''}`
++  const oil = kind ? ` · <b>Hold E</b> ${kind === 'oil' ? 'change' : 'filter'} the oil <span class="dim">(${worn}% worn)</span>${s.svc ? `<div class="pb"><i style="width:${Math.round(s.svc * 100)}%"></i></div>` : ''}`
+     : worn >= Math.round(CONSUME.oilBad * 100) ? ' · <span class="dim">Worn oil: order more on the computer</span>' : '';
+-  const guidance=v?.oil?` · Oil Check: ~${v.oil.portions} portions, ${v.oil.advice}`:'';
+-  const skim=v?.canSkim?` · ${left} Quick Skim`:'';
+-  const mode=v?.settings.some(x=>x.on)?' · '+v.settings.filter(x=>x.on).map(x=>x.label).join(' · '):'';
+   const count = ` <span class="dim">(${n}/${cap} loaded)</span>`;
+   const load = fit && n < cap ? '<b>Q</b> fill one basket' : !n ? `Bring a ${title} and press Q to fill a basket` : '';
+-  if (!n) return load + count + oil + guidance + skim;
+-  return `${load ? load + ' · ' : ''}<b>Hold E</b> to lower ${basket}${count}${toolWear(s)}${v?.canShake?` · ${left} shake`:''}${mode}`;
++  if (!n) return load + count + oil;
++  return `${load ? load + ' · ' : ''}<b>Hold E</b> to lower ${basket}${count}${toolWear(s)}`;
+ }
+
+ function slicingPrompt(s, part) {
+@@ -1476,7 +1414,6 @@ function peelingPrompt(s, part) {
+   return (pad.active ? prompt.replaceAll('<b>1</b>', '<b>D-pad ←</b>').replaceAll('<b>2</b>', '<b>D-pad →</b>').replaceAll('<b>Hold E</b>', '<b>Hold R2</b>').replaceAll('<b>hold E</b>', '<b>hold R2</b>').replaceAll('<b>Tap E</b>', '<b>Tap R2</b>').replaceAll('<b>Q</b>', '<b>L2</b>') : prompt) + meter + pb;
+ }
+
+-const infoForSeason=(status)=>'<br>'+status;
+ function seasoningAimPrompt(s, part) {
+   const jar = jarOf(), tub = tubOf(s), cap = seasonCapacity(s), multi = seasonCompartments(s) > 1;
+   const flavorName = (f) => f === 0 ? 'Salt' : FLAVORS[f]?.n;
+@@ -1487,7 +1424,7 @@ function seasoningAimPrompt(s, part) {
+   const status = `<span class="dim">${multi ? `Compartment ${s.data.sel+1}/3` : 'Shaker'} · ${name} · ${tub.n}/${cap} servings</span>`;
+   const use = pad.active ? 'R2' : 'E', grab = pad.active ? 'L2' : 'Q';
+   if (part === 'spiceDial') {
+-    const next = s.data.tubs[(s.data.sel+seasoningDialHop(s))%3];
++    const next = s.data.tubs[(s.data.sel+1)%3];
+     return status + '<br>' + (s.prog ? 'Finish seasoning this batch first.'
+       : `<b>Press ${use}</b> to turn the dial · Next: ${flavorName(next.f) || 'Empty'} (${next.n}/${cap})`);
+   }
+@@ -1504,29 +1441,8 @@ function seasoningAimPrompt(s, part) {
+     return header + `<b>Hold ${use}</b> to refill with ${flavorName(jar.f)} <span class="dim">(${jar.n} in jar)</span>` + refill + bar;
+   }
+   if (part === 'in') return `<span class="dim">IN · ${s.pin.length}/${inCap(s)}</span> · ${s.pin.length >= inCap(s) ? 'Tray full' : fit ? `<b>${grab}</b> unload fried chips onto the tray` : 'Bring fried chips to queue the next batch'}`;
+-  if (part === 'out') {
+-    if(!ready)return out ? 'OUT · Portions are moving to the tray…' : 'OUT · Nothing to collect yet';
+-    const rec=seasoningOut(s)?.seasoningRec, taste=rec && timedSeasoning(s) && sk('taste_test');
+-    const left=pad.active?'D-pad ←':'1', right=pad.active?'D-pad →':'2';
+-    const extra=taste?` · <b>${use}</b> Taste${!rec.fixed&&sk('pinch_finish')&&seasoningAmount(rec.dose).label!=='high'?` · <b>${left}</b> Pinch Finish`:''}${!rec.fixed&&sk('blend_back')&&seasoningAmount(rec.dose).label==='high'?` · <b>${right}</b> Blend Back`:''}`:'';
+-    return `<span class="dim">OUT · ${ready} ready</span> · ${carried() < carryCap() ? `<b>${grab}</b> collect portions` : 'Your hands are full'}${extra}`;
+-  }
+-  if(timedSeasoning(s) && n && outCap(s)-out>=n && tub.n>=n){
+-    const r=s.seasoningRound, choice=seasoningChoice(s);
+-    const left=pad.active?'D-pad ←':'1',right=pad.active?'D-pad →':'2';
+-    const option=!r?`${choice.two?` · <b>${left}</b> ${s.seasonTwoPass?'Two passes selected':'Switch to two passes'}`:''}${choice.partner>=0?` · <b>${right}</b> ${choice.blend?'Double Season selected':'Double Season'}`:''}`:'';
+-    const pct=v=>Math.max(0,Math.min(100,v*100));
+-    const marker=v=>`<i class="seasonMarker" style="left:${pct(v)}%"></i>`;
+-    if(r && r.pid!==session.pid)return 'Another player is seasoning this batch.'+infoForSeason(status);
+-    const since=session.coopRole==='guest'&&r?.receivedAt?Math.min(.20,Math.max(0,(performance.now()-r.receivedAt)/1000)):0;
+-    if(r?.phase==='sweep'){
+-      const zones=r.points.map((x,i)=>`<span class="seasonBand${r.hits.includes(i)?' hit':''}" style="left:${pct(x-r.width)}%;width:${r.width*200}%"></span>`).join('');
+-      return `<b>Tap ${use}</b> at each green point · ${r.hits.length}/${r.points.length}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true">${zones}${marker((r.elapsed+since)/r.duration)}</div>`;
+-    }
+-    const label=r?.doses.length?'the second seasoning':name;
+-    const load=!r && n<batch && fit?`<b>${grab}</b> load one portion · `:'';
+-    return `${load}<b>Hold ${use}</b> and release in green · ${label}${option}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true"><span class="seasonBand" style="left:${pct(SEASONING.doseCenter-SEASONING.doseGreen)}%;width:${SEASONING.doseGreen*200}%"></span>${marker(s.prog+(r?.held?since*r.rate:0))}</div>`;
+-  }
++  if (part === 'out') return !ready ? (out ? 'OUT · Portions are moving to the tray…' : 'OUT · Nothing to collect yet')
++    : `<span class="dim">OUT · ${ready} ready</span> · ${carried() < carryCap() ? `<b>${grab}</b> collect portions` : 'Your hands are full'}`;
+   const add = !s.prog && n < batch && fit ? `<b>${grab}</b> load one portion` : '';
+   const count = `<span class="dim">(${n}/${batch} loaded)</span>`;
+   const info = '<br>' + status + (multi ? ' · Aim at the dial to switch' : '');
+@@ -1602,7 +1518,6 @@ export function shopAimPrompt(s, part) {
+ function promptText() {
+   const s = session.target;
+   if (session.panel || session.mode === 'tour') return '';
+-  if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
+   if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
+   const lk = session.look;
+   const jt = lk && lk.jar ? jarLookTxt(lk) : null;
+@@ -1851,7 +1766,6 @@ hudLayout.observe($('goal'));
+ function stationLabel(s) {
+   if (!s || session.look) return '';
+   if (s === 'office') return 'Office';
+-  if(s.seasoningLab)return 'Seasoning Lab';
+   if(s.prototypeBench)return 'Prototype Bench';
+   if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
+   if (s.pack) return 'Packing table';
+diff --git b/src/world.js a/src/world.js
+index 58ae512..e7bb7f9 100644
+--- b/src/world.js
++++ a/src/world.js
+@@ -1,4 +1,3 @@
+-import { mountSeasoningLab } from './seasoning-lab.js';
+ import { mountFixturePlaque, stationSignTexture } from './station-sign.js';
+ import { floorLevel } from './config.js';
+ import { flooringTexture } from './flooring.js';
+@@ -524,8 +523,7 @@ export function buildPremises() {
+   beltTex.wrapS = beltTex.wrapT = THREE.RepeatWrapping;
+   beltTex.repeat.set((BELT_END + 0.5 - BELT_START) / 1.4, 1);
+
+-  mountPrototypeBench();
+-  mountSeasoningLab(); // återställ den färdigforskade arbetsbänken nära kontoret
++  mountPrototypeBench(); // återställ den färdigforskade arbetsbänken nära kontoret
+
+   // chipspåsarna ritas i bags.js (ett tryck per recept)
+ }

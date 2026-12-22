@@ -501,3 +501,9 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 #panel.pc .playerProgress strong{color:inherit}
 @media(max-width:760px){#levelToast{top:17vh}}
 @media(prefers-reduced-motion:reduce){#levelToast{transition:none}}
+
+/* Kryddningen: samma markör för dos och träffpunkter. */
+.seasonTiming{position:relative;height:13px;border:1px solid #685643;background:#2c2420;margin-top:5px;border-radius:4px;overflow:hidden}
+.seasonTiming .seasonBand{position:absolute;top:0;bottom:0;background:#72ae68}
+.seasonTiming .seasonBand.hit{background:#e8c460}
+.seasonTiming .seasonMarker{position:absolute;top:0;bottom:0;width:3px;background:#fff3dc;box-shadow:0 0 3px #201d16;transform:translateX(-1px)}

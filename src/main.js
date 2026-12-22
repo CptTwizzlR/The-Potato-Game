@@ -1,3 +1,4 @@
+import { animateFryDrain, preciseFryer } from './fryerfx.js';
 import { lineRecipe, potStock } from './recipes.js';
 import { TRAY_CAP } from './config.js';
 import { updateFactoryEditor } from './factory-grid-editor.js';
@@ -63,6 +64,7 @@ function tickBackgroundHost(dt,now) {
     for(const l of lines) if(l){
       // These animation timers are also used by packing/selling gameplay.
       animatePack(l,step);syncChipDispatch(l,step);updateCustomers(l,step);
+      if(preciseFryer(l.st[3]))animateFryDrain(l.st[3],step);
     }
     elapsed+=step;
   }

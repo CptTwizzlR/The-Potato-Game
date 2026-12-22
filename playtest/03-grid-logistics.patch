@@ -1,0 +1,1233 @@
+diff --git a/index.html b/index.html
+index e21f428..be1ba62 100644
+--- a/index.html
++++ b/index.html
+@@ -39,10 +39,11 @@
+ <div id="goal" class="box"><small id="gLong" style="display:block;font-weight:700;margin-bottom:6px"></small><small>Next step</small><h3 id="gTitle" style="font-size:22px">–</h3><div id="gTxt" class="dim"></div></div></div>
+ <div id="prompt" class="hud"></div>
+ <div id="cross" class="hud"></div>
++<div id="factoryBuild" class="hud box" hidden><b></b><span></span><small></small></div>
+ <div id="stationCarry" class="hud box" hidden><b></b><span></span><small></small></div>
+ <div id="layoutHold" class="hud box" hidden>Picking up station…<div class="pb"><i></i></div></div>
+-<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · hold <b>↓</b> to pick up a hand station · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
+-<div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · hold <b>Z</b> to pick up a hand station · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span></div>
++<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · <b>↑</b> draw belt · hold <b>↓</b> to pick up a hand station · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
++<div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · hold <b>Z</b> to pick up a hand station · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span> · <b>B</b> draw belt (Workshop)</div>
+ <div id="cap" class="hud"><h2 id="capH"></h2><p id="capP"></p><p class="dim">Press T to go back</p></div>
+ <div id="toast" class="hud"></div>
+ <div id="levelToast" class="hud" role="status" aria-live="polite"><b></b><span></span><small></small></div>
+diff --git a/src/config.js b/src/config.js
+index 369f2b7..f633c09 100644
+--- a/src/config.js
++++ b/src/config.js
+@@ -473,6 +473,7 @@ export const BACKPACKS = [
+ // Provisoriska värden för transferarmen på en befintlig linje.
+ export const TRANSFER_ARMS = { price: 250, sensorPrice: 120, max: 8, travel: 1.22, tapBack: [.95,.38] };
+ export const BELT_COST = 4000; // transportband för en linje, köps i maskinbutiken
++export const FACTORY_GRID = { cell: .25, beltWidth: .56, beltSpeed: 1.65, beltGap: .62, minCells: 5, maxCells: 145, maxBelts: 12, beltBase: 60, beltMetre: 80, armReach: 5.2 };
+ // Lasthylla för färdiga påsar (Otto 2026-12-14): man kan ställa undan påsar och vänta med att sälja.
+ export const BAG_SHELF = { cap: 24, dx: -2.5, z: 3.75 }; // dx = x-läge mot säljbordet, z = avstånd framför linjen
+ // Otto: hyllan ska stå mot väggen. Främsta linjen får den mot framväggen, övriga står mellan linjerna.
+diff --git a/src/factory-grid-editor.js b/src/factory-grid-editor.js
+new file mode 100644
+index 0000000..34816b2
+--- /dev/null
++++ b/src/factory-grid-editor.js
+@@ -0,0 +1,155 @@
++// Bygg i den vanliga kameravyn. Rutor som väljs i byggläget ändrar inte sparningen
++// förrän bygg eller programmera bekräftas.
++import * as THREE from 'three';
++import { cam, scene, clamp } from './engine.js';
++import { session } from './state.js';
++import { P } from './player.js';
++import { pad } from './gamepad.js';
++import { FACTORY_GRID as C, BELT_Y, ADMIN_PLAYTEST } from './config.js';
++import { meter, tile, tileKey, byBelt, beltCells, nearestBeltTile, extendRoute, routeProblem, endItem } from './grid-belts.js';
++import { act, armStationPoint, armGridDropAt, gridArmPlan, gridArms, gridBeltPrice, gridDropLabel, gridGroupsOpen, price } from './logic.js';
++import { TRANSFER_ARMS, money } from './config.js';
++import { hasResearch } from './skills.js';
++import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
++import { toast } from './ui.js';
++
++let draft=null;
++const ray=new THREE.Vector3(), group=new THREE.Group(), preview=new THREE.Group();
++const square=new THREE.PlaneGeometry(C.cell*.97,C.cell*.97).rotateX(-Math.PI/2);
++const runway=new THREE.BoxGeometry(C.cell*.96,.035,C.cell*.96);
++const good=new THREE.MeshBasicMaterial({color:0x67d484,transparent:true,opacity:.62,depthWrite:false,toneMapped:false});
++const bad=new THREE.MeshBasicMaterial({color:0xf06450,transparent:true,opacity:.62,depthWrite:false});
++const chosen=new THREE.MeshBasicMaterial({color:0xffd675,transparent:true,opacity:.89,depthWrite:false});
++const spot=new THREE.Mesh(square,chosen), pickMark=new THREE.Mesh(new THREE.RingGeometry(.19,.28,32).rotateX(-Math.PI/2),chosen);
++const dropMark=new THREE.Mesh(new THREE.RingGeometry(.22,.32,32).rotateX(-Math.PI/2),good);
++group.add(preview,spot,pickMark,dropMark);
++const hud=()=>document.getElementById('factoryBuild');
++const text=(title,body,hint,error)=>{const h=hud();h.hidden=false;h.querySelector('b').textContent=title;h.querySelector('span').textContent=body;h.querySelector('small').textContent=hint;h.classList.toggle('bad',!!error);};
++const cues=()=>pad.active?{q:'L2',finish:'R2',undo:'L1',cancel:'○'}:{q:'Q',finish:'E',undo:'Backspace',cancel:'Esc'};
++const updateRouteView=(path,error)=>{
++  const key=path.map(tileKey).join(';')+'|'+!!error;
++  if(draft.viewKey===key)return;
++  draft.viewKey=key;preview.clear();
++  for(const p of path){const m=new THREE.Mesh(runway,error?bad:good);m.position.set(meter(p[0]),BELT_Y+.08,meter(p[1]));preview.add(m);}
++};
++function project(y){
++  if(session.mode==='fp'){
++    cam.getWorldDirection(ray);
++    const depth=clamp((cam.position.y-y)/Math.max(.09,-ray.y),1.0,5.25);
++    return [cam.position.x+ray.x*depth,cam.position.z+ray.z*depth];
++  }
++  const reach=clamp((1.68-y)/Math.max(.24,Math.tan(-P.pitch)),1.0,4.45);
++  return [P.x-Math.sin(P.yaw)*reach,P.z-Math.cos(P.yaw)*reach];
++}
++function start(data){
++  if(draft||session.heldStation||session.panel||session.mode==='tour')return false;
++  draft=data;session.factoryEdit=data.kind;scene.add(group);return true;
++}
++export function beginGridBelt(){
++  if(!gridGroupsOpen()){toast('Free conveyors require a Workshop.');return false;}
++  return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
++}
++export function beginGridArm(id=0){
++  if(!gridGroupsOpen()||!ADMIN_PLAYTEST&&!hasResearch('robotic_handling')){toast('Requires a Workshop and Robotic Handling research.');return false;}
++  const old=gridArms().find(a=>a.id===id);
++  return start({kind:'arm',id,pick:null,drop:old?.drop||null,choosing:'pick'});
++}
++export function endGridEditor(){
++  if(!draft)return;
++  draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();hideFloorGrid();hud().hidden=true;
++}
++export function updateFactoryEditor(){
++  if(!draft)return;
++  const c=cues(), raw=project(.025), tileAt=raw.map(tile);
++  const surface=project(BELT_Y+.11), onBelt=nearestBeltTile(surface);
++  const p=draft.kind==='arm'&&onBelt?onBelt.tile:tileAt;
++  const x=meter(p[0]),z=meter(p[1]);
++  showFloorGrid(x,z);spot.position.set(x,draft.kind==='arm'&&onBelt?BELT_Y+.153:.04,z);spot.visible=true;
++  draft.cursor=p;
++  pickMark.visible=dropMark.visible=false;
++  if(draft.kind==='belt'){
++    const next=extendRoute(draft.path,p),block=routeProblem(next);
++    draft.preview=next;draft.block=block;
++    const cst=gridBeltPrice(next);
++    const body=block||(!draft.path.length?'Choose the green infeed position.':`${((next.length-1)*C.cell).toFixed(2)} m · ${money(cst)} · add another stretch to turn`);
++    text('Draw conveyor',body,`Hold or tap ${c.q} to draw · ${c.finish} builds the marked stretches · ${c.undo} undo · ${c.cancel} cancel`,block);
++    updateRouteView(next,block);
++    return;
++  }
++  // Ett band väljs i dess faktiska höjd, markrutor projiceras på golvet.
++  const projected=project(.90), over=armGridDropAt(projected), foot=armGridDropAt(raw);
++  draft.candidate=over.kind==='station'?over:onBelt?{kind:'belt',tile:p,id:onBelt.belt.rec.id}:foot;
++  if(draft.pick){
++    pickMark.visible=true;pickMark.position.set(meter(draft.pick[0]),beltCells.has(tileKey(draft.pick))?BELT_Y+.15:.043,meter(draft.pick[1]));
++  }
++  if(draft.drop?.tile){dropMark.visible=true;dropMark.position.set(meter(draft.drop.tile[0]),draft.drop.kind==='belt'?BELT_Y+.151:.044,meter(draft.drop.tile[1]));}
++  const dest=draft.choosing==='drop'?draft.candidate:draft.drop;
++  const problem=draft.pick&&dest?gridArmPlan(draft.pick,dest,draft.id).error:'';
++  const selection=draft.choosing==='pick'?'Choose any free or occupied pickup tile.':draft.choosing==='drop'?gridDropLabel(dest):gridDropLabel(draft.drop);
++  const cost=draft.id?'':` · ${money(price(TRANSFER_ARMS.price))}`;
++  if(draft.choosing==='drop' && dest?.kind==='station'){
++    const s=dest;
++    const line=armStationPoint(s);
++    if(line){dropMark.visible=true;dropMark.position.set(line[0],line[1]+.045,line[2]);}
++  }
++  text(draft.id?'Program grid arm':'Install grid arm',problem||selection+cost,`${c.q} selects pickup then drop · ${c.finish} confirms · ${c.undo} back · ${c.cancel} cancel`,problem);
++}
++
++
++function commitStretch(){
++  if(!draft||draft.kind!=='belt')return;
++  updateFactoryEditor();draft.drawing=false;
++  if(draft.block||draft.preview.length===draft.path.length)return;
++  draft.undo.push(draft.path);draft.path=draft.preview;
++}
++export function editorKey(code,down){
++  if(!draft)return false;
++  if(!down){if((code==='KeyQ'||code==='PadPick')&&draft.drawing)commitStretch();return true;}
++  if(code==='Escape'){endGridEditor();return true;}
++  if(code==='Backspace'||code==='PadRotateBench'){
++    if(draft.kind==='belt')draft.path=draft.undo.pop()||[];
++    else if(draft.choosing==='ready'){draft.drop=null;draft.choosing='drop';}
++    else {draft.pick=null;draft.choosing='pick';}
++    return true;
++  }
++  updateFactoryEditor();
++  if(code==='KeyQ'||code==='PadPick'){
++    if(draft.kind==='belt')draft.drawing=true;
++    else if(draft.choosing==='pick'){draft.pick=draft.cursor;draft.choosing='drop';}
++    else if(draft.choosing==='drop'){draft.drop=draft.candidate;draft.choosing='ready';}
++    return true;
++  }
++  if(code==='KeyE'||code==='PadX'){
++    if(draft.kind==='belt'){
++      if(draft.drawing)commitStretch();
++      if(act('buildGridBelt',{path:draft.path}))endGridEditor();
++    }else if(draft.choosing==='ready'&&act('programGridArm',{id:draft.id,pick:draft.pick,drop:draft.drop}))endGridEditor();
++  }
++  return true;
++}
++export function aimedGridPort(){
++  if(session.panel||session.factoryEdit||session.heldStation||session.mode==='tour')return null;
++  let best=null, score=Infinity;
++  for(const b of byBelt.values())for(const p of b.ports){
++    const dx=p.x-P.x,dz=p.z-P.z, d=Math.hypot(dx,dz);
++    if(d>1.82||d<.01)continue;
++    if(p.side==='out'&&!endItem(b))continue;
++    if(p.side==='in'&&!session.carry.length)continue;
++    let off;
++    if(session.mode==='fp'){
++      cam.getWorldDirection(ray);
++      // Sikta på själva bandänden eller dess ring på golvet.
++      const aimAt=y=>{
++        const t=(y-cam.position.y)/ray.y;
++        return ray.y<-.045&&t>0?Math.hypot(cam.position.x+ray.x*t-p.x,cam.position.z+ray.z*t-p.z):Infinity;
++      };
++      off=Math.min(aimAt(BELT_Y+.11),aimAt(.035));
++    }else{
++      const fx=-Math.sin(P.yaw),fz=-Math.cos(P.yaw);if(dx*fx+dz*fz<.22)continue;
++      off=Math.abs(dx*fz-dz*fx);
++    }
++    const value=off+d*.1;
++    if(off<.45&&value<score){score=value;best=p;}
++  }
++  return best;
++}
+diff --git a/src/factory-grid-view.js b/src/factory-grid-view.js
+new file mode 100644
+index 0000000..4ceef00
+--- /dev/null
++++ b/src/factory-grid-view.js
+@@ -0,0 +1,38 @@
++// Samma synliga golvrutnät för stationer, band och robotarmar.
++import * as THREE from 'three';
++import { scene } from './engine.js';
++import { roomBounds } from './station-layout.js';
++import { FACTORY_GRID } from './config.js';
++const cell = FACTORY_GRID.cell; // samma världsrutnät som placeringssnäppet, även efter vridning
++const [left,right,back,front]=roomBounds;
++const cursor = new THREE.Vector2();
++const gridMat = new THREE.ShaderMaterial({
++  transparent:true, depthWrite:false, extensions:{derivatives:true},
++  uniforms:{ cursor:{value:cursor}, cell:{value:cell} },
++  vertexShader:`
++    varying vec2 floorXZ;
++    void main(){
++      vec4 world=modelMatrix*vec4(position,1.0); floorXZ=world.xz;
++      gl_Position=projectionMatrix*viewMatrix*world;
++    }`,
++  fragmentShader:`
++    varying vec2 floorXZ;
++    uniform vec2 cursor;
++    uniform float cell;
++    float lines(vec2 p,float width){
++      vec2 edge=abs(fract(p+0.5)-0.5)/max(fwidth(p),vec2(.0001));
++      return 1.0-smoothstep(0.0,width,min(edge.x,edge.y));
++    }
++    void main(){
++      float major=lines(floorXZ,1.15);
++      float minor=lines(floorXZ/cell,.84);
++      float fade=1.0-smoothstep(2.6,4.0,length(floorXZ-cursor));
++      gl_FragColor=vec4(.91,.97,.86,fade*max(major*.62,minor*.32));
++    }`,
++});
++const grid = new THREE.Mesh(new THREE.PlaneGeometry(right-left,front-back),gridMat);
++grid.rotation.x=-Math.PI/2;
++grid.position.set((left+right)/2,.022,(back+front)/2);
++grid.visible=false; grid.raycast=()=>{};
++export function showFloorGrid(x,z){if(!grid.parent)scene.add(grid);grid.visible=true;cursor.set(x,z);}
++export function hideFloorGrid(){grid.visible=false;}
+diff --git a/src/gamepad.js b/src/gamepad.js
+index d0241fd..2bddeaf 100644
+--- a/src/gamepad.js
++++ b/src/gamepad.js
+@@ -12,7 +12,7 @@ import { PAD } from './config.js';
+ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
+ // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
+ // ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L2 plockar upp och lägger ned (som Q).
+-const GAME_KEYS = { down:'PadLayout', l1:'PadRotateBench', triangle:'KeyF', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
++const GAME_KEYS = { up:'PadBelt', down:'PadLayout', l1:'PadRotateBench', triangle:'KeyF', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+ 
+ export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
+ const prev = [];
+diff --git a/src/grid-arm-view.js b/src/grid-arm-view.js
+new file mode 100644
+index 0000000..f30276f
+--- /dev/null
++++ b/src/grid-arm-view.js
+@@ -0,0 +1,195 @@
++// Visuell robotarm för rutnätet. Spelloopen äger lasten, anslutningarna och köerna.
++import * as THREE from 'three';
++import { scene, M, box, cyl } from './engine.js';
++
++const steel = M(0x9ca6a2, { metalness: .66, roughness: .32 });
++const olive = M(0x61714a, { metalness: .3, roughness: .43 });
++const iron = M(0x343d3a, { metalness: .4, roughness: .54 });
++const rubber = M(0x1d2423, { metalness: .04, roughness: .76 });
++const enamel = M(0xe4c985, { metalness: .14, roughness: .41 });
++const amber = M(0xeac35c, { emissive: 0x8c4a0b, emissiveIntensity: .8 });
++const idle = M(0x9aa782, { emissive: 0x374929, emissiveIntensity: .65 });
++const cyan = M(0x80e4db, { emissive: 0x148a7f, emissiveIntensity: 1.1 });
++const dim = M(0x173e3c, { metalness: .36 });
++
++const views = new Map(), flights = new Map();
++let desired = new Map();
++const up = new THREE.Vector3(0, 1, 0), front = new THREE.Vector3(0, 0, 1);
++const reach = new THREE.Vector3(), plane = new THREE.Vector3(), end = new THREE.Vector3();
++const axis = new THREE.Vector3(), bend = new THREE.Vector3(), direction = new THREE.Vector3();
++const grip = new THREE.Vector3(), payload = new THREE.Vector3();
++
++const mix = (a,b,t) => a+(b-a)*t;
++const ease = t => t*t*(3-2*t);
++const amount = (t,a,b) => Math.max(0,Math.min(1,(t-a)/(b-a)));
++const finite = (a,n) => Array.isArray(a) && a.length === n && a.every(Number.isFinite);
++
++function setLink(mesh,a,b) {
++  direction.subVectors(b,a);
++  const length = direction.length();
++  mesh.position.copy(a).addScaledVector(direction,.5);
++  mesh.scale.y = length;
++  if (length>.0001) mesh.quaternion.setFromUnitVectors(up,direction.divideScalar(length));
++}
++function tubeAt(parent,y,mat,rad=.08) {
++  return cyl(rad,rad,1,mat,0,y,0,parent,12);
++}
++
++// Den nedre cylinderbasen står på en egen platta, aldrig över själva bandet.
++function rack(record) {
++  const { pick, drop } = record;
++  const dx = drop[0]-pick[0], dz=drop[2]-pick[1];
++  const d = Math.hypot(dx,dz);
++  const px=d>.001 ? -dz/d : 0, pz=d>.001 ? dx/d : 1;
++  const base=record.base || [pick[0]+px*.78,pick[1]+pz*.78];
++  const root = new THREE.Group();
++  root.name = `Grid transfer arm ${record.id}`;
++  root.position.set(base[0],0,base[1]);
++  scene.add(root);
++  box(.63,.09,.63,iron,0,.045,0,root);
++  for(const x of [-.235,.235]) for(const z of [-.235,.235])
++    cyl(.041,.045,.034,steel,x,.106,z,root,6);
++  cyl(.24,.29,.12,steel,0,.16,0,root,16);
++  cyl(.194,.23,.70,olive,0,.55,0,root,16);
++  cyl(.217,.205,.065,iron,0,.84,0,root,16);
++  cyl(.23,.23,.15,steel,0,.96,0,root,16);
++
++  const shoulder = new THREE.Vector3(0,1.14,0);
++  const turret = new THREE.Group();
++  turret.position.set(0,.99,0);
++  root.add(turret);
++  box(.38,.25,.36,olive,0,.11,0,turret);
++  box(.25,.105,.07,enamel,0,.125,.186,turret);
++  box(.11,.042,.016,iron,-.031,.125,.229,turret);
++  const pilot = cyl(.039,.039,.037,idle,.136,.253,.165,turret,12);
++  box(.063,.075,.025,record.sensor?cyan:dim,.098,.125,.229,turret);
++
++  const upper=tubeAt(root,0,olive,.118), fore=tubeAt(root,0,steel,.087);
++  const upperJoint=cyl(.156,.156,.236,iron,0,0,0,root,16);
++  const foreJoint=cyl(.118,.118,.218,olive,0,0,0,root,16);
++  const forePin=cyl(.056,.056,.235,steel,0,0,0,root,12);
++  const wrist=new THREE.Group();
++  root.add(wrist);
++  cyl(.094,.094,.093,iron,0,.054,0,wrist,12);
++  box(.20,.105,.174,olive,0,-.013,0,wrist);
++  box(.12,.034,.017,record.sensor?cyan:dim,0,-.017,.096,wrist);
++  const jaws=[-1,1].map(side=>{
++    const j=new THREE.Group();
++    wrist.add(j);
++    box(.043,.091,.069,steel,0,-.077,0,j);
++    box(.074,.042,.069,rubber,-side*.016,-.132,0,j);
++    return j;
++  });
++
++  // Två ledade länkar med en teleskopisk underarm för anslutningar längre bort.
++  const toward=new THREE.Vector3(pick[0]-base[0],0,pick[1]-base[1]);
++  if(toward.lengthSq()<.001)toward.set(0,0,-1);
++  toward.normalize();
++  const parked = toward.clone().multiplyScalar(.61);
++  parked.y=1.44;
++  const place=(point,closed) => {
++    wrist.position.copy(point);
++    reach.subVectors(point,shoulder);
++    axis.copy(reach).normalize();
++    if(axis.lengthSq()<.001)axis.copy(front);
++    const yaw = Math.atan2(point.x,point.z);
++    const facing = Math.abs(point.x)+Math.abs(point.z)>.002 ? yaw : Math.atan2(toward.x,toward.z);
++    turret.rotation.y=wrist.rotation.y=facing;
++    plane.copy(up).addScaledVector(axis,-up.dot(axis));
++    if(plane.lengthSq()<.001)plane.copy(front).addScaledVector(axis,-front.dot(axis));
++    plane.normalize();
++    const length = reach.length(), upperLen=Math.max(.87,length*.44), foreLen=Math.max(.79,length-upperLen+.13);
++    const along=(upperLen*upperLen-foreLen*foreLen+length*length)/(2*Math.max(.2,length));
++    const height=Math.sqrt(Math.max(.04,upperLen*upperLen-along*along));
++    bend.copy(shoulder).addScaledVector(axis,Math.max(-.34,along)).addScaledVector(plane,height);
++    setLink(upper,shoulder,bend);
++    setLink(fore,bend,point);
++    upperJoint.position.copy(shoulder);
++    forePin.position.copy(bend);
++    foreJoint.position.copy(bend);
++    const swivel = facing+Math.PI*.5;
++    for(const j of [upperJoint,foreJoint,forePin]) {
++      end.set(Math.sin(swivel),0,Math.cos(swivel));
++      j.quaternion.setFromUnitVectors(up,end);
++    }
++    const gap=mix(.119,.078,closed);
++    jaws[0].position.x=-gap;
++    jaws[1].position.x=gap;
++  };
++  place(parked,0);
++  return { root, place, parked, pilot, key: record.key };
++}
++
++function reconcile(id) {
++  if(flights.has(id))return;
++  const old=views.get(id), model=desired.get(id);
++  if(old && old.key!==model?.key) {
++    scene.remove(old.root);
++    old.root.traverse(o=>o.geometry?.dispose());
++    views.delete(id);
++  }
++  if(model&&!views.has(id))views.set(id,rack(model));
++}
++
++export function syncGridArmViews(arms) {
++  const previous=desired;
++  desired=new Map(arms.filter(r=>r.id!==undefined&&finite(r.pick,2)&&finite(r.drop,3)).map(r=>{
++    const pick=r.pick.slice(), drop=r.drop.slice(), base=finite(r.base,2)?r.base.slice():null;
++    const sensor=!!r.sensor;
++    return [r.id,{ id:r.id,pick,drop,base,sensor,key:[...pick,...drop,...(base||[]),sensor].join(':') }];
++  }));
++  for(const id of previous.keys())if(!desired.has(id))reconcile(id);
++  for(const id of desired.keys())reconcile(id);
++}
++export const gridArmVisualBusy = id => flights.has(id);
++
++export function startGridArmVisualFlight(id,item,fromXYZ,toXYZ) {
++  const view=views.get(id);
++  if(!view||!desired.has(id)||flights.has(id)||!item?.g||!finite(fromXYZ,3)||!finite(toXYZ,3))return false;
++  const from = new THREE.Vector3(...fromXYZ), to=new THREE.Vector3(...toXYZ);
++  const duration=Math.max(.62,Math.min(1.75,from.distanceTo(to)*.24+.50));
++  flights.set(id,{ item,view,from,to,age:0,carryEnd:.29+duration,restEnd:.77+duration,dropped:false });
++  view.pilot.material=amber;
++  item.g.position.copy(from);
++  item.g.visible=true;
++  return true;
++}
++
++export function tickGridArmVisuals(dt,onFinish) {
++  const step = Number.isFinite(dt) ? Math.max(0,dt) : 0;
++  for(const [id,f] of flights) {
++    const {view,item,from,to,carryEnd,restEnd}=f;
++    const base=view.root.position, t=f.age+=step;
++    const a=amount(t,0,.21), close=amount(t,.21,.29);
++    const b=amount(t,.29,carryEnd), c=amount(t,carryEnd,restEnd);
++    if(t<.29) {
++      grip.copy(from).sub(base);
++      grip.y+=.19;
++      grip.lerpVectors(view.parked,grip,ease(a));
++      view.place(grip,close);
++    } else if(t<carryEnd) {
++      payload.lerpVectors(from,to,ease(b));
++      payload.y+=Math.sin(Math.PI*b)*.80;
++      item.g.position.copy(payload);
++      grip.copy(payload).sub(base);
++      grip.y+=.19;
++      view.place(grip,1);
++    } else {
++      if(!f.dropped) {
++        f.dropped=true;
++        item.g.position.copy(to);
++        onFinish?.(id,item);
++      }
++      grip.copy(to).sub(base);
++      grip.y+=.19;
++      grip.lerp(view.parked,ease(c));
++      grip.y+=Math.sin(Math.PI*c)*.61;
++      view.place(grip,1-amount(c,0,.37));
++    }
++    if(t>=restEnd) {
++      view.pilot.material=idle;
++      flights.delete(id);
++      reconcile(id);
++    }
++  }
++}
+diff --git a/src/grid-belts.js b/src/grid-belts.js
+new file mode 100644
+index 0000000..9b3e618
+--- /dev/null
++++ b/src/grid-belts.js
+@@ -0,0 +1,147 @@
++// Fria band är helt separata från de äldre linjebanden. En sparad väg är en
++// lista med heltalsrutor; varan ägs av bandets kö tills den hämtas.
++import * as THREE from 'three';
++import { scene, M, mat, box, ctex } from './engine.js';
++import { FACTORY_GRID as C, BELT_Y } from './config.js';
++import { COL } from './collision.js';
++import { roomBounds, keepClear } from './station-layout.js';
++export const meter = n=>n*C.cell;
++export const tile = n=>Math.round(n/C.cell);
++export const tileKey = p=>p.join(',');
++export const validTile = p=>Array.isArray(p)&&p.length===2&&p.every(Number.isSafeInteger);
++export const Y=BELT_Y+.115;
++export const byBelt = new Map(), beltCells = new Map();
++const thickness=C.beltWidth/2, inRoom=([x,z],margin)=>x>roomBounds[0]+margin&&x<roomBounds[1]-margin&&z>roomBounds[2]+margin&&z<roomBounds[3]-margin;
++const overlaps=([x,z],h,b)=>x-h<b[1]&&x+h>b[0]&&z-h<b[3]&&z+h>b[2];
++const point=p=>p.map(meter);
++export function nearestBeltTile([x,z]){
++  const tx=tile(x),tz=tile(z);let found=null,best=.29;
++  for(let i=tx-1;i<=tx+1;i++)for(let j=tz-1;j<=tz+1;j++){
++    const p=[i,j],b=beltCells.get(tileKey(p)),d=Math.hypot(meter(i)-x,meter(j)-z);
++    if(b&&d<best){best=d;found={...b,tile:p};}
++  }
++  return found;
++}
++export const cellBlocked=(p,r=.10,except=[])=>!inRoom(point(p),r)||COL.some(b=>!except.includes(b)&&overlaps(point(p),r,b))||keepClear().some(b=>overlaps(point(p),r,b));
++export function extendRoute(points, dst) {
++  if (!validTile(dst)) return points;
++  if (!points.length) return [dst];
++  const a=points.at(-1), dx=dst[0]-a[0], dz=dst[1]-a[1], ix=Math.abs(dx)>=Math.abs(dz);
++  const n=Math.min(Math.abs(ix?dx:dz),C.maxCells+1-points.length);
++  const sign=Math.sign(ix?dx:dz);
++  return points.concat(Array.from({length:Math.max(0,n)},(_,i)=>[a[0]+(ix?(i+1)*sign:0),a[1]+(!ix?(i+1)*sign:0)]));
++}
++export function routeProblem(path) {
++  if(!Array.isArray(path)||!path.length||path.some(p=>!validTile(p)))return 'Aim at a free floor tile.';
++  if(path.length>C.maxCells)return 'This belt is too long. Finish it or undo a segment.';
++  const all=new Set();
++  for(let i=0;i<path.length;i++){
++    const p=path[i];
++    if(all.has(tileKey(p))||i&&Math.abs(p[0]-path[i-1][0])+Math.abs(p[1]-path[i-1][1])!==1)return 'The route must be connected and cannot cross itself.';
++    if(cellBlocked(p,thickness+.035))return 'Keep the belt clear of walls, fixtures and other belts.';
++    if(path.slice(0,Math.max(0,i-3)).some(a=>Math.hypot(a[0]-p[0],a[1]-p[1])<2.25))return 'Leave more space between parallel stretches.';
++    all.add(tileKey(p));
++  }
++  return '';
++}
++export const beltCostBase=path=>Math.ceil(C.beltBase+C.beltMetre*(path.length-1)*C.cell);
++export const length=b=>meter(b.rec.path.length-1);
++export function runs(path) {
++  const seg=[];
++  for(let i=1,a=0;i<path.length;i++){
++    const p=path[i-1],q=path[i],r=path[i+1];
++    if(!r||r[0]-q[0]!==q[0]-p[0]||r[1]-q[1]!==q[1]-p[1]){
++      seg.push([point(path[a]),point(q)]);a=i;
++    }
++  }
++  return seg;
++}
++let beltMat,yellow,startMat,arrowMat;
++function materials(){
++  yellow ||= new THREE.MeshBasicMaterial({color:0xffd64b,side:THREE.DoubleSide,transparent:true,opacity:.88,depthWrite:false});
++  startMat ||= new THREE.MeshBasicMaterial({color:0x9be592,side:THREE.DoubleSide,transparent:true,opacity:.8});
++  arrowMat ||= new THREE.MeshBasicMaterial({color:0xf3cb61,side:THREE.DoubleSide});
++  if(!beltMat){
++    const t=ctex(128,64,(ctx,w,h)=>{
++      ctx.fillStyle='#414c47';ctx.fillRect(0,0,w,h);
++      for(let x=0;x<w;x+=16){ctx.fillStyle='#2c3531';ctx.fillRect(x,0,3,h);ctx.fillStyle='#53625a';ctx.fillRect(x+6,0,1,h);}
++    });
++    t.wrapS=THREE.RepeatWrapping;
++    beltMat=M(0xffffff,{map:t,roughness:.93});
++  }
++}
++function marker(x,z,m,parent){
++  const ring=new THREE.Mesh(new THREE.RingGeometry(.39,.46,40),m);
++  ring.rotation.x=-Math.PI/2;ring.position.set(x,.023,z);parent.add(ring);return ring;
++}
++const arrowGeo=()=>{
++  const shape=new THREE.Shape();
++  shape.moveTo(-.12,-.06);shape.lineTo(.11,-.06);shape.lineTo(.11,-.13);shape.lineTo(.25,0);
++  shape.lineTo(.11,.13);shape.lineTo(.11,.06);shape.lineTo(-.12,.06);shape.closePath();
++  const g=new THREE.ShapeGeometry(shape);g.rotateX(-Math.PI/2);return g;
++};
++export function mountGridBelt(rec){
++  materials();
++  const root=new THREE.Group(), cols=[];
++  root.name=`Grid Conveyor ${rec.id}`; scene.add(root);
++  for(const [[a,c],[b,d]] of runs(rec.path)){
++    const horizontal=a!==b, span=Math.hypot(b-a,d-c), x=(a+b)/2,z=(c+d)/2;
++    const w=horizontal?span+C.beltWidth:C.beltWidth, dep=horizontal?C.beltWidth:span+C.beltWidth;
++    box(w,.14,dep,mat.dark,x,Y-.12,z,root);
++    box(w-.018,.035,dep-.018,beltMat,x,Y-.025,z,root);
++    // Låga sidolister och ben. Pilen visar i vilken riktning varorna går.
++    for(const side of [-1,1]){
++      const cross=side*thickness;
++      box(horizontal?span+.05:.036,.055,horizontal?.036:span+.05,mat.steel,x+(horizontal?0:cross),Y,z+(horizontal?cross:0),root);
++    }
++    const nx=Math.sign(b-a),nz=Math.sign(d-c);
++    for(let i=.42;i<span-.08;i+=.92){
++      const o=new THREE.Mesh(arrowGeo(),arrowMat);
++      o.position.set(a+nx*i,Y+.002,c+nz*i);o.rotation.y=-Math.atan2(nz,nx);root.add(o);
++      if(Math.round(i*10)%2===0)box(.17,Y-.17,.17,mat.dark,a+nx*i,(Y-.17)/2,c+nz*i,root);
++    }
++    const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);COL.push(col);
++  }
++  const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
++  marker(sx,sz,startMat,root);
++  const end=marker(ex,ez,yellow,root);end.visible=false;
++  const b={rec,root,cols,end,queue:[],ports:[
++    { id:rec.id, side:'in', x:sx,z:sz },{ id:rec.id,side:'out',x:ex,z:ez },
++  ]};
++  byBelt.set(rec.id,b);
++  rec.path.forEach((p,i)=>beltCells.set(tileKey(p),{belt:b,d:meter(i)}));
++  return b;
++}
++export function unmountGridBelt(b){
++  scene.remove(b.root);
++  b.root.traverse(o=>o.geometry?.dispose());
++  for(const col of b.cols){const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);}
++  for(const p of b.rec.path)beltCells.delete(tileKey(p));
++  byBelt.delete(b.rec.id);
++}
++export const endItem=b=>b&&b.queue[0]?.d>=length(b)-.007&&!b.queue[0].item.armFlight?b.queue[0]:null;
++export const beltRoom=(b,d)=>b.queue.every(o=>Math.abs(o.d-d)>=C.beltGap-.002);
++export function poseBeltItem(b,o){
++  const a=o.d/C.cell, p=b.rec.path[Math.min(b.rec.path.length-1,Math.floor(a))], q=b.rec.path[Math.min(b.rec.path.length-1,Math.floor(a)+1)], t=a%1;
++  o.item.g.position.set(meter(p[0]+t*(q[0]-p[0])),Y+.018,meter(p[1]+t*(q[1]-p[1])));
++  o.item.g.visible=true;o.item.g.rotation.set(0,0,0);
++}
++export function addGridItem(b,d,item){
++  const o={d,item};
++  b.queue.push(o);b.queue.sort((a,c)=>c.d-a.d);
++  poseBeltItem(b,o);
++}
++export function advanceGridBelts(dt, intercept){
++  for(const b of byBelt.values()){
++    const max=length(b);let ahead=max+C.beltGap;
++    for(let i=0;i<b.queue.length;){
++      const o=b.queue[i],next=Math.max(o.d,Math.min(max,ahead-C.beltGap,o.d+C.beltSpeed*dt));
++      const at=intercept(b,o,next);
++      if(at===true){b.queue.splice(i,1);continue;}
++      o.d=typeof at==='number'?at:next;
++      if(!o.item.armFlight)poseBeltItem(b,o);ahead=o.d;i++;
++    }
++    b.end.visible=!!endItem(b);
++  }
++  if(beltMat)beltMat.map.offset.x=(beltMat.map.offset.x+dt*.56)%1;
++}
+diff --git a/src/input.js b/src/input.js
+index cd8a4bb..0feba69 100644
+--- a/src/input.js
++++ b/src/input.js
+@@ -1,3 +1,4 @@
++import { aimedGridPort, beginGridBelt, editorKey, endGridEditor } from './factory-grid-editor.js';
+ // Tangentbord och mus.
+ import { renderer } from './engine.js';
+ import { session } from './state.js';
+@@ -47,6 +48,11 @@ export function initInput() {
+     if (!session.started) return;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
++    if(session.factoryEdit){
++      if(!e.repeat){editorKey(e.code,true);if(e.code==='Backspace'||e.code==='Escape')e.preventDefault();}
++      return;
++    }
++    if(!e.repeat && (e.code==='KeyB'||e.code==='PadBelt') && !session.panel && !session.heldStation && session.mode!=='tour'){beginGridBelt();return;}
+     if (session.heldStation) {
+       if (!e.repeat) stationCarryKey(e.code);
+       if (e.code==='Escape') e.preventDefault();
+@@ -102,6 +108,8 @@ export function initInput() {
+       }
+     }
+     if (qk !== null && !session.panel && !t?.prototypeBench) {
++      const port=aimedGridPort();
++      if(port&&!session.look){act('useGridBelt',{id:port.id,side:port.side});return;}
+       const part = session.sliceAim, transfer = !session.look && inventoryTransferAt(t, part);
+       if (transfer) {
+         const before = carried();
+@@ -119,6 +127,7 @@ export function initInput() {
+   });
+   addEventListener('keyup', (e) => {
+     keys[e.code] = false;
++    if(session.factoryEdit)editorKey(e.code,false);
+     if (layoutHold?.code === e.code) layoutHold=null;
+     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
+   });
+@@ -134,6 +143,7 @@ export function initInput() {
+   document.addEventListener('pointerlockchange', () => {
+     const wasLocked=session.locked;
+     session.locked = document.pointerLockElement === cv;
++    if(wasLocked && !session.locked && session.factoryEdit)endGridEditor();
+     if(wasLocked && !session.locked && session.heldStation) stationCarryKey('Escape');
+     $('lockHint').textContent = session.locked ? 'Esc releases the mouse' : 'click the view to use the mouse';
+   });
+diff --git a/src/logic.js b/src/logic.js
+index 4f711d0..4d4508f 100644
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -1,3 +1,7 @@
++import { FACTORY_GRID } from './config.js';
++import { roomBounds } from './station-layout.js';
++import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
++import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
+ import { customPosition, currentPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
+ import { mountPrototypeBench, prototypeTarget } from './prototype-bench.js';
+ import { ROBOTICS_TIER, PROTOTYPE_BENCH, TOOL_RESEARCH, SLICER_RESEARCH, SLICER_MACHINE, ADMIN_PLAYTEST, PLAYTEST_RESEARCH_SECONDS } from './config.js';
+@@ -305,6 +309,7 @@ export const surfPending = (s, side) => G.orders.find((o) => o.kind === 'surf' &
+ export const surfSpot = (s, side, i) => traySpot(s, side < 0 ? 'in' : 'out', i);
+ function layoutPin(s) {
+   (s.pin || []).forEach((it, i) => {
++    if(it.armFlight)return;
+     it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
+     it.g.position.set(...surfSpot(s, -1, i));
+   });
+@@ -631,6 +636,7 @@ const unchecked = (it) => it.stage === 0 && !it.ok;
+ const backSpot = (s, i) => traySpot(s, 'in', i);
+ function layoutBack(s) {
+   s.back.forEach((it, i) => {
++    if(it.armFlight)return;
+     it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
+     it.g.position.set(...backSpot(s, i));
+   });
+@@ -696,7 +702,8 @@ beforeSave.push(() => {
+   const p = G.players[session.pid] || (G.players[session.pid] = { cls: null });
+   if (session.started && !session.heldStation) p.at = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), yaw: +P.yaw.toFixed(3), pitch: +P.pitch.toFixed(3), prem: G.premises };
+   p.carry = session.carry.map(itemRec);
+-  G.floor = loose.map((it) => ({ ...itemRec(it), x: +it.g.position.x.toFixed(3), z: +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
++  G.floor = loose.map((it) => ({ ...itemRec(it), x: it.gridPendingDrop ? meter(it.gridPendingDrop[0]) : +it.g.position.x.toFixed(3), z: it.gridPendingDrop ? meter(it.gridPendingDrop[1]) : +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
++  for (const b of byBelt.values()) b.rec.items=b.queue.map(o=>({...itemRec(o.item),d:+o.d.toFixed(4)}));
+   G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
+ });
+ // Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
+@@ -808,6 +815,7 @@ export function restoreWorld() {
+     else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
+   });
+   for (const rec of G.benches || []) restoreLine(here ? rec : { ...rec, st: [], belt: [] });
++  loadFreeFactory();
+ }
+ const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a basket, crate or backpack at the office computer.`);
+ // mode: 'station' sköter bara stationerna, 'look' plockar upp eller lägger ned exakt där man tittar (används inte av knapparna sedan 2026-12-16).
+@@ -1968,7 +1976,7 @@ export function updateLine(line, dt) {
+     if (session.heldStation===s) continue;
+     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
+     let moved = false;
+-    while (s.pin.length && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
++    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+       const it = s.pin.shift();
+       if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; } else s.more.push(it);
+       moved = true;
+@@ -2299,6 +2307,7 @@ function inspect(s, dt) {
+   if (s.insp.length >= outCap(s)) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
+   s.full = false;
+   if (!s.cur) {
++    if(s.back[0]?.armFlight)return;
+     const back = s.back.length ? s.back.shift() : null; // först de som lagts tillbaka
+     if (back) layoutBack(s);
+     const it = back;
+@@ -2414,6 +2423,178 @@ const STARTER_LOCKED_PURCHASES = new Set([
+   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
+   'buySeeds', 'newsSub', 'upgradeOffice', 'addRule', 'addContract',
+ ]);
++// ---------- fria transportband och robotarmar på byggrutnätet ----------
++export const freeBelts=()=>G.gridBelts||[];
++export const gridArms=()=>G.gridArms||[];
++const armBases=new Map();
++export const gridBeltPrice=path=>price(beltCostBase(path));
++export const gridGroupsOpen=()=>!PLACE.folded;
++const gridArmOpen=()=>gridGroupsOpen()&&(ADMIN_PLAYTEST||hasResearch('robotic_handling'));
++const dist2=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
++const pointOfGrid=p=>p.map(meter);
++const itemTile=it=>[tile(it.g.position.x),tile(it.g.position.z)];
++const sameTile=(a,b)=>a[0]===b[0]&&a[1]===b[1];
++const freeAt=p=>!loose.some(it=>sameTile(it.gridPendingDrop||itemTile(it),p));
++export function gridInputPoint(s,i=0){
++  if(isAuto(s)) return machineSlot(s.inX,s.z,i);
++  return traySpot(s,'in',i);
++}
++function gridDropFor(d){
++  if(d?.kind==='station'){
++    const s=lines[d.line]?.st[d.k];
++    return s&&s.k>=0&&s.k<6&&!(s.k===0&&isAuto(s)) ? {xyz:gridInputPoint(s),s}:null;
++  }
++  if(!validTile(d?.tile))return null;
++  const [x,z]=pointOfGrid(d.tile), b=beltCells.get(tileKey(d.tile));
++  if(d.kind==='belt')return b&&b.belt.rec.id===d.id?{xyz:[x,GRID_BELT_Y+.018,z],b}:null;
++  return d.kind==='floor'?{xyz:[x,.005,z],floor:d.tile}:null;
++}
++export function armGridDropAt(p){
++  let best=null, dist=.53;
++  for(const l of lines)for(const s of l.st){
++    if(s.k>=6||s.k===0&&isAuto(s))continue;
++    const [x,,z]=gridInputPoint(s),d=Math.hypot(x-p[0],z-p[1]);
++    if(d<dist){dist=d;best={kind:'station',line:l.i,k:s.k};}
++  }
++  if(best)return best;
++  const t=p.map(tile),b=beltCells.get(tileKey(t));
++  return b?{kind:'belt',tile:t,id:b.belt.rec.id}:{kind:'floor',tile:t};
++}
++export const armStationPoint=d=>gridDropFor(d)?.xyz;
++export function gridDropLabel(d){
++  const s=d?.kind==='station'&&lines[d.line]?.st[d.k];
++  return s?`Line ${d.line+1} · ${s.d.name} IN`:d?.kind==='belt'?`Belt ${d.id} · tile ${d.tile.join(', ')}`:d?.tile?`Floor · tile ${d.tile.join(', ')}`:'Choose a destination';
++}
++export function gridArmPlan(pick,drop,id){
++  const prior=gridArms().find(a=>a.id===id);
++  if(!gridArmOpen())return {error:'Requires a Workshop and Robotic Handling research.'};
++  if(id&&!prior)return {error:'This arm no longer exists.'};
++  if(!id&&gridArms().length>=TRANSFER_ARMS.max)return {error:'Remove an arm before adding another.'};
++  if(prior&&gridArmVisualBusy(id))return {error:'Wait for the arm to finish.'};
++  if(!validTile(pick)||!gridDropFor(drop))return {error:'Choose a pickup tile and a valid destination.'};
++  const out=gridDropFor(drop);
++  if(out.s&&pendingMachine(out.s.line.i,out.s.k))return {error:'Wait for the machine delivery before connecting this arm.'};
++  const P=pointOfGrid(pick), {xyz}=out,D=[xyz[0],xyz[2]];
++  if(!roomBounds.every((v,i)=>i===0?P[0]>v:i===1?P[0]<v:i===2?P[1]>v:P[1]<v))return {error:'Choose a tile inside the factory.'};
++  if(sameTile(pick,D.map(tile)))return {error:'The drop location must differ from the pickup tile.'};
++  if(dist2(P,D)>FACTORY_GRID.armReach)return {error:'That destination is out of the arm’s reach.'};
++  if(drop.kind==='floor'&&cellBlocked(drop.tile,.10,[armBases.get(id)]))return {error:'Choose an open floor tile or an IN tray.'};
++  const options=[];
++  for(const n of [4,5,6,7,8])for(const [x,z] of [[n,0],[0,n],[-n,0],[0,-n]])options.push([pick[0]+x,pick[1]+z]);
++  const base=options.find(t=>!cellBlocked(t,.35,[armBases.get(id)])&&dist2(pointOfGrid(t),D)<=FACTORY_GRID.armReach&&dist2(pointOfGrid(t),D)>.44&&!sameTile(t,drop.tile||[]));
++  return base?{base}:{error:'Leave a free floor tile for the arm’s pedestal.'};
++}
++function syncGridHardware(){
++  const wanted=new Set(gridArms().map(r=>r.id));
++  for(const [id,col] of armBases)if(!wanted.has(id)){
++    const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);armBases.delete(id);
++  }
++  const views=[];
++  for(const a of gridArms()){
++    const out=gridDropFor(a.drop);
++    if(!out)continue;
++    const [x,z]=pointOfGrid(a.base), prev=armBases.get(a.id);
++    if(!prev||prev[0]!==x-.315||prev[2]!==z-.315){
++      if(prev){const i=COL.indexOf(prev);if(i>=0)COL.splice(i,1);}
++      const c=[x-.315,x+.315,z-.315,z+.315];c.height=1.28;armBases.set(a.id,c);COL.push(c);
++    }
++    const [px,pz]=pointOfGrid(a.pick);
++    views.push({...a,base:[x,z],pick:[px,pz],drop:out.xyz});
++  }
++  syncGridArmViews(views);
++}
++const canRoute=(arm,it,d=gridDropFor(arm.drop))=>!!d&&(!arm.sensor||!arm.variety||arm.variety===it.r?.variety)
++  &&(!d.s||(d.s.k===0?unchecked(it):fitsStation(it,d.s)));
++function availableGridDrop(d){
++  const s=d.s;
++  if(s){
++    if(session.heldStation===s||s.broken)return false;
++    return s.k===0?s.back.length<inCap(s):isAuto(s)?s.inQ.length<machineInCap(s):!hasBelt(s.line)&&s.pin.length<inCap(s);
++  }
++  if(d.b)return beltRoom(d.b.belt,d.b.d);
++  return freeAt(d.floor)&&!cellBlocked(d.floor,.08);
++}
++function startGridTransfer(arm,it,d){
++  if(gridArmVisualBusy(arm.id)||!availableGridDrop(d))return false;
++  const s=d.s, from=it.g.position.toArray();
++  const to=s?(s.k===0?traySpot(s,'in',s.back.length):gridInputPoint(s,isAuto(s)?s.inQ.length:s.pin.length)):d.xyz;
++  if(!startGridArmVisualFlight(arm.id,it,from,to))return false;
++  it.armFlight=true;it.gridArmId=arm.id;it.inside=!!s;
++  if(s){
++    stageAimedInput(s,it);
++    delete it.armTray;
++    (s.k===0?s.back:isAuto(s)?s.inQ:s.pin).push(it);
++  }else if(d.b){
++    addGridItem(d.b.belt,d.b.d,it);it.g.position.fromArray(from);
++  }else{it.gridPendingDrop=d.floor;loose.push(it);}
++  return true;
++}
++function takeGridSource(arm,it,d){
++  if(!canRoute(arm,it,d)||!startGridTransfer(arm,it,d))return false;
++  return true;
++}
++const gridReady=it=>!it.armFlight&&!it.peelRoll&&!it.sliceFall&&!it.boardSweep&&!it.seasonSlide&&!it.fryDrain;
++export function tickFreeFactory(dt){
++  const group=new Map(), pickups=new Map();
++  for(const a of gridArms()){
++    const p=beltCells.get(tileKey(a.pick));
++    if(p){if(!group.has(p.belt))group.set(p.belt,[]);group.get(p.belt).push({a,d:p.d});}
++    if(!pickups.has(tileKey(a.pick)))pickups.set(tileKey(a.pick),[]);
++    pickups.get(tileKey(a.pick)).push(a);
++  }
++  for(const t of group.values())t.sort((a,b)=>a.d-b.d);
++  const due=[];
++  advanceGridBelts(dt,(b,o,next)=>{
++    if(o.item.armFlight)return o.d;
++    for(const {a,d} of group.get(b)||[]){
++      const dest=gridDropFor(a.drop);
++      if(o.d>d+.006||next<d-.006||!canRoute(a,o.item,dest))continue;
++      if(due.some(v=>v.o===o))break;
++      o.d=d;due.push({a,b,o,dest});return d;
++    }
++  });
++  // Skjut upp överföring till efter banduppdateringen: målbandets kö får inte
++  // sorteras medan samma kö används i loopen.
++  for(const {a,b,o,dest} of due){
++    const i=b.queue.indexOf(o);
++    if(i>=0 && takeGridSource(a,o.item,dest)){b.queue.splice(b.queue.indexOf(o),1);b.end.visible=!!endItem(b);}
++  }
++  for(const it of pickups.size?loose.slice():[])if(gridReady(it)){
++    const k=tileKey(itemTile(it)), as=pickups.get(k);
++    if(as?.some(a=>takeGridSource(a,it,gridDropFor(a.drop)))){
++      const i=loose.indexOf(it);if(i>=0)loose.splice(i,1);
++    }
++  }
++  if(pickups.size)for(const l of lines)for(const s of l.st){
++    if(session.heldStation===s||s.k>=6)continue;
++    const out=isAuto(s)?s.out:s.k===0?s.insp:[s.ready,...s.rdy].filter(Boolean);
++    let relayout=false;
++    for(const it of out.slice())if(gridReady(it)&&pickups.get(tileKey(itemTile(it)))?.some(a=>takeGridSource(a,it,gridDropFor(a.drop)))){
++      if(out===s.insp||out===s.out)out.splice(out.indexOf(it),1);
++      else if(s.ready===it)s.ready=s.rdy.shift()||null;
++      else s.rdy.splice(s.rdy.indexOf(it),1);
++      relayout=true;
++    }
++    if(relayout){if(isAuto(s))layoutOut(s);else if(s.k===0)layoutInsp(s);else layoutBench(s);}
++  }
++  tickGridArmVisuals(dt,(id,it)=>{
++    delete it.armFlight;delete it.gridPendingDrop;delete it.gridArmId;
++    const arm=gridArms().find(a=>a.id===id),s=gridDropFor(arm?.drop)?.s;
++    if(s){
++      if(s.k===0)layoutBack(s);else if(isAuto(s))layoutIn(s);else layoutPin(s);
++    }else if(arm?.drop.kind==='floor'){it.inside=false;}
++  });
++}
++function loadFreeFactory(){
++  for(const rec of freeBelts()){
++    if(!rec?.path||rec.path.length<FACTORY_GRID.minCells||rec.path.some(p=>!validTile(p)))continue;
++    const b=mountGridBelt(rec);
++    for(const o of rec.items||[])addGridItem(b,Math.max(0,Math.min(gridBeltLength(b),o.d)),itemFrom(o));
++    b.end.visible=!!endItem(b);
++  }
++  syncGridHardware();
++}
++
+ export const stationMoveCheck = (s,p,reset=false) => validateStationMove(s,p,lines.flatMap(l=>l.st),P,loose,reset);
+ const hasManualLayout = (line) => line.st.some(customPosition);
+ export function act(type, a = {}) {
+@@ -2443,6 +2624,61 @@ export function act(type, a = {}) {
+         : 'Main goal complete: the bank loan is paid in full! You can keep running your factory.');
+       save(); break;
+     }
++    case 'buildGridBelt': {
++      if(!gridGroupsOpen())return false;
++      const path=a.path,error=routeProblem(path);
++      if(error||path.length<FACTORY_GRID.minCells||freeBelts().length>=FACTORY_GRID.maxBelts){
++        toast(error||(path.length<FACTORY_GRID.minCells?'Draw a belt at least one metre long.':'No more free belts can be placed.'));return false;
++      }
++      if(path.some(([x,z])=>Math.hypot(P.x-meter(x),P.z-meter(z))<.64)){toast('Step off the route before building.');return false;}
++      const c=gridBeltPrice(path);if(G.money<c){toast(`You need ${money(c)}.`);return false;}
++      const rec={id:Math.max(0,...freeBelts().map(b=>b.id))+1,path:path.map(p=>[...p]),items:[]};
++      spend('equipment',c);(G.gridBelts ||= []).push(rec);mountGridBelt(rec);syncGridHardware();save();
++      toast('Grid belt installed. Load the green end with Q.');return true;
++    }
++    case 'removeGridBelt': {
++      const b=byBelt.get(a.id);
++      if(!b||b.queue.length||gridArms().some(r=>r.drop?.id===a.id||beltCells.get(tileKey(r.pick))?.belt===b))
++        return toast('Empty the belt and disconnect its arms first.');
++      unmountGridBelt(b);G.gridBelts=freeBelts().filter(x=>x.id!==a.id);save();return true;
++    }
++    case 'useGridBelt': {
++      const b=byBelt.get(a.id), port=b?.ports.find(p=>p.side===a.side);
++      if(!port||Math.hypot(P.x-port.x,P.z-port.z)>2.05)return false;
++      if(a.side==='in'){
++        if(!session.carry.length)return toast('Bring something to the green infeed.');
++        if(!beltRoom(b,0))return toast('The infeed is occupied.');
++        const it=session.carry.shift();resetChips(it);it.inside=false;addGridItem(b,0,it);save();return true;
++      }
++      const o=endItem(b);
++      if(!o||o.item.armFlight)return toast('Nothing is ready at this pickup yet.');
++      if(invFull())return fullMsg();
++      b.queue.shift();toHand(o.item);b.end.visible=false;save();return true;
++    }
++    case 'programGridArm': {
++      const old=gridArms().find(r=>r.id===a.id),plan=gridArmPlan(a.pick,a.drop,a.id);
++      if(plan.error){toast(plan.error);return false;}
++      const c=price(TRANSFER_ARMS.price);
++      if(!old&&G.money<c){toast(`You need ${money(c)}.`);return false;}
++      const r=old||{id:Math.max(0,...gridArms().map(r=>r.id))+1,sensor:false,variety:''};
++      r.pick=[...a.pick];r.drop=a.drop.tile?{...a.drop,tile:[...a.drop.tile]}:{...a.drop};r.base=plan.base;
++      if(!old){spend('equipment',c);(G.gridArms ||= []).push(r);}
++      syncGridHardware();save();toast(old?'Grid arm reprogrammed.':'Grid arm installed.');return true;
++    }
++    case 'removeGridArm': {
++      if(gridArmVisualBusy(a.id))return toast('Wait for the arm to finish.');
++      G.gridArms=gridArms().filter(r=>r.id!==a.id);syncGridHardware();save();return true;
++    }
++    case 'gridArmSensor': {
++      const r=gridArms().find(r=>r.id===a.id),c=price(TRANSFER_ARMS.sensorPrice);
++      if(!r||r.sensor||!hasResearch('variety_sorting')||G.money<c||gridArmVisualBusy(r.id))return false;
++      spend('equipment',c);r.sensor=true;syncGridHardware();save();toast('Sorting sensor installed.');return true;
++    }
++    case 'gridArmFilter': {
++      const r=gridArms().find(r=>r.id===a.id);
++      if(!r?.sensor||!hasResearch('variety_sorting')||a.variety&&!Object.hasOwn(VARIETIES,a.variety))return false;
++      r.variety=a.variety||'';save();return true;
++    }
+     case 'moveStation': {
+       if (!s || lines[s.line.i]?.st[s.k] !== s || session.moving) return false;
+       const p = a.reset ? defaultStationPosition(s) : a.position;
+@@ -2495,6 +2731,7 @@ export function act(type, a = {}) {
+     }
+     case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
+       if (!s || !TIERS[a.t] || a.t < 1 || (s.k === 6 && productOf(s.line.i) === 'chips')) return;
++      if(gridArms().some(r=>r.drop?.kind==='station'&&r.drop.line===s.line.i&&r.drop.k===s.k))return toast('Disconnect the grid arm before changing this machine.');
+       const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t) || machineResearchBlock(s.k,a.t);
+       if (block) return toast(block);
+       if (a.t === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1) return toast('Install the Industrial machine at this station first.');
+@@ -2578,6 +2815,7 @@ export function act(type, a = {}) {
+       save(); break;
+     }
+     case 'move': { // flytta till nästa lokal. Maskinerna följer med; varor i produktion blir potatis igen.
++      if (freeBelts().length || gridArms().length) return toast('Dismantle free belts and grid arms before moving premises.');
+       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
+       if (!nx || G.money < cost || session.moving) return;
+       const block = extensionBlock();
+@@ -2782,6 +3020,7 @@ export function act(type, a = {}) {
+     }
+     case 'line': {
+       if (lines.some(hasManualLayout)) return toast(layoutOrderBlock());
++      if(freeBelts().length||gridArms().length)return toast('Build the fixed lines first, then place free belts and grid arms.');
+       const i = G.lines.length;
+       if (i >= LINE_Z.length || G.money < price(LINE_COST[i])) return;
+       spend('building', price(LINE_COST[i])); G.lines.push(newLine()); buildLine(i);
+diff --git a/src/main.js b/src/main.js
+index e0cd0f4..c475827 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,3 +1,5 @@
++import { updateFactoryEditor } from './factory-grid-editor.js';
++import { tickFreeFactory } from './logic.js';
+ import { updateStationCarry } from './station-move-view.js';
+ import { stationPoint } from './station-space.js';
+ import { mountPrototypeBench } from './prototype-bench.js';
+@@ -48,7 +50,7 @@ function tick(now) {
+   requestAnimationFrame(tick);
+   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // rAF-tiden kan ligga före last
+   last = now; flash += dt; emitT += dt; saveT += dt;
+-  if (session.started) { updateClock(dt); tickTransferArms(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
++  if (session.started) { updateClock(dt); tickTransferArms(dt); tickFreeFactory(dt); for (const l of lines) if (l) updateLine(l, dt); if (G.field) act('farmAuto', { dt }); }
+   updateFarmVisuals(growth);
+   updateWeather(dt); // Next 18
+   updateStorage(); updateSpiceRacks();
+@@ -113,7 +115,7 @@ function tick(now) {
+   updatePlayer(dt);
+   updateLayoutHold(dt);
+   updateCamera(dt);
+-  if (session.started) updateStationCarry();
++  if (session.started) { updateStationCarry();updateFactoryEditor(); }
+   if (session.started) updateHUD(dt);
+   if (saveT > 5) { saveT = 0; if (session.started) save(); }
+   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
+diff --git a/src/player.js b/src/player.js
+index 026b194..454249b 100644
+--- a/src/player.js
++++ b/src/player.js
+@@ -226,6 +226,7 @@ function findLook() {
+   if (session.mode === 'fp') { // siktet: minsta vinkeln från kamerans riktning
+     cam.getWorldDirection(cdir);
+     for (const it of loose) {
++      if(it.armFlight)continue;
+       const p = it.g.position, d = Math.hypot(p.x - P.x, p.z - P.z);
+       if (d > 2.4) continue;
+       tdir.set(p.x - cam.position.x, p.y + 0.08 - cam.position.y, p.z - cam.position.z).normalize();
+@@ -235,6 +236,7 @@ function findLook() {
+   } else { // tredjeperson: det figuren är vänd mot, nära först
+     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+     for (const it of loose) {
++      if(it.armFlight)continue;
+       const p = it.g.position, dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz);
+       if (d > 1.8 || d < 0.01) continue;
+       const a = Math.acos(clamp((dx * fx + dz * fz) / d, -1, 1));
+@@ -405,7 +407,7 @@ export function updatePlayer(dt) {
+     it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
+   });
+ 
+-  if (session.heldStation) {
++  if (session.heldStation || session.factoryEdit) {
+     Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+     lookRing.visible=putRing.visible=sliceOutline.visible=false;
+     return;
+diff --git a/src/station-layout.js b/src/station-layout.js
+index a167ffc..4e5f7d1 100644
+--- a/src/station-layout.js
++++ b/src/station-layout.js
+@@ -21,6 +21,7 @@ export const layoutOrderBlock = () => 'Return the moved stations to their origin
+ export function stationMoveBlock(s) {
+   if (!s || s.k < 0 || s.k >= 6) return 'This fixture has a fixed position.';
+   if (s.data.tier) return 'Only hand stations can be moved.';
++  if (G.gridArms?.some(r=>r.drop.kind==='station'&&r.drop.line===s.line.i&&r.drop.k===s.k)) return 'Disconnect the grid arm before moving this station.';
+   if (G.lines[s.line.i].belt || G.orders.some(o=>o.line===s.line.i && o.kind==='belt')) return 'This line uses a fixed conveyor.';
+   if (G.orders.some(o=>o.kind==='machine' && o.line===s.line.i)) return 'A machine is on its way.';
+   if (s.frying || s.held || s.svc > 0) return 'Finish the current operation before moving this station.';
+@@ -42,7 +43,7 @@ export function defaultStationPosition(s) {
+   const z = (k>=3 && k<=5 ? PLACE.rearBenchZ : null) ?? PLACE.stationZ?.[k] ?? s.line.z;
+   return currentPosition({x:STATION_X[k],z,facing});
+ }
+-function keepClear() {
++export function keepClear() {
+   const [left,right,z0,z1]=roomBounds, f=left+7;
+   const rects = [[f-1.02,f+1.02,z1-1.32,z1]];
+   if (PLACE.shopDivider) {
+diff --git a/src/station-move-view.js b/src/station-move-view.js
+index 600c087..c3ac9a0 100644
+--- a/src/station-move-view.js
++++ b/src/station-move-view.js
+@@ -1,3 +1,5 @@
++import { FACTORY_GRID } from './config.js';
++import { showFloorGrid, hideFloorGrid } from './factory-grid-view.js';
+ // Bordet bärs i den vanliga spelvyn. Den gröna/röda modellen är en lokal
+ // förhandsvisning; först när spelaren ställer ned det ändras spelstatus.
+ import * as THREE from 'three';
+@@ -7,42 +9,12 @@ import { P } from './player.js';
+ import { pad } from './gamepad.js';
+ import { COL, clearFraction, fitStationCol, collide } from './collision.js';
+ import { act, stationMoveCheck } from './logic.js';
+-import { anchoredPosition, customPosition, currentPosition, defaultStationPosition, stationMoveBlock, roomBounds } from './station-layout.js';
++import { anchoredPosition, customPosition, currentPosition, defaultStationPosition, stationMoveBlock } from './station-layout.js';
+ import { stationYaw } from './station-space.js';
+ 
+ let held = null;
+ const previewMat=new THREE.MeshBasicMaterial({color:0x7fdb9a,transparent:true,opacity:.50,depthWrite:false,side:THREE.FrontSide});
+-const cell = .25; // samma världsrutnät som placeringssnäppet, även efter vridning
+-const [left,right,back,front]=roomBounds;
+-const cursor = new THREE.Vector2();
+-const gridMat = new THREE.ShaderMaterial({
+-  transparent:true, depthWrite:false, extensions:{derivatives:true},
+-  uniforms:{ cursor:{value:cursor}, cell:{value:cell} },
+-  vertexShader:`
+-    varying vec2 floorXZ;
+-    void main(){
+-      vec4 world=modelMatrix*vec4(position,1.0); floorXZ=world.xz;
+-      gl_Position=projectionMatrix*viewMatrix*world;
+-    }`,
+-  fragmentShader:`
+-    varying vec2 floorXZ;
+-    uniform vec2 cursor;
+-    uniform float cell;
+-    float lines(vec2 p,float width){
+-      vec2 edge=abs(fract(p+0.5)-0.5)/max(fwidth(p),vec2(.0001));
+-      return 1.0-smoothstep(0.0,width,min(edge.x,edge.y));
+-    }
+-    void main(){
+-      float major=lines(floorXZ,1.15);
+-      float minor=lines(floorXZ/cell,.84);
+-      float fade=1.0-smoothstep(2.6,4.0,length(floorXZ-cursor));
+-      gl_FragColor=vec4(.91,.97,.86,fade*max(major*.62,minor*.32));
+-    }`,
+-});
+-const grid = new THREE.Mesh(new THREE.PlaneGeometry(right-left,front-back),gridMat);
+-grid.rotation.x=-Math.PI/2;
+-grid.position.set((left+right)/2,.022,(back+front)/2);
+-grid.visible=false; grid.raycast=()=>{}; scene.add(grid);
++const cell = FACTORY_GRID.cell;
+ const kitIds=['inQ','out','more','rdy','insp','back','pin'];
+ const itemObjects = s => new Set([...kitIds.flatMap(k=>s[k]||[]),s.busy,s.ready,s.cur,...s.toss.map(x=>x.it)].filter(Boolean).map(it=>it.g));
+ const startPoint = () => ({x:P.x,z:P.z});
+@@ -77,7 +49,7 @@ function finish(placed) {
+     collide(P,.46);
+     if (s.col && P.x>s.col[0]&&P.x<s.col[1]&&P.z>s.col[2]&&P.z<s.col[3]) Object.assign(P,start);
+   }
+-  held=null; session.heldStation=null;grid.visible=false;
++  held=null; session.heldStation=null;hideFloorGrid();
+   document.getElementById('stationCarry').hidden=true;
+ }
+ export function updateStationCarry() {
+@@ -94,7 +66,7 @@ export function updateStationCarry() {
+   const rig=anchoredPosition(s,p);
+   ghost.position.set(rig.x,.012,rig.z);
+   ghost.rotation.y=stationYaw(rig); ghost.visible=dist<=5.2;
+-  grid.visible=ghost.visible;cursor.set(p.x,p.z);
++  if(ghost.visible)showFloorGrid(p.x,p.z);else hideFloorGrid();
+   previewMat.color.setHex(problem?0xf66a57:0x80e4a5);
+   const hud=document.getElementById('stationCarry');
+   hud.hidden=false;hud.classList.toggle('bad',!!problem);
+diff --git a/src/style.css b/src/style.css
+index 29920c3..28de340 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -502,12 +502,12 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
+ 
+ /* Bärläge: informationsrutan ligger under siktet och tar inga klick. */
+ #layoutHold{left:50%;top:calc(50% + 28px);transform:translateX(-50%);width:170px;text-align:center;padding:8px;pointer-events:none}
+-#layoutHold[hidden],#stationCarry[hidden]{display:none}
++#layoutHold[hidden],#stationCarry[hidden],#factoryBuild[hidden]{display:none}
+ #layoutHold .pb{height:5px;border-radius:4px;background:#282c2a;margin-top:6px;overflow:hidden}
+ #layoutHold .pb i{height:100%;display:block;background:var(--y)}
+-#stationCarry{left:50%;bottom:82px;transform:translateX(-50%);max-width:calc(100vw - 24px);text-align:center;min-width:220px}
+-#stationCarry b,#stationCarry span,#stationCarry small{display:block}
+-#stationCarry b{color:#f3d170}
+-#stationCarry span{color:#aff0ba;margin:4px 0}
+-#stationCarry.bad span{color:#ffb6a2}
+-#stationCarry small{font-size:.84rem}
++#stationCarry,#factoryBuild{left:50%;bottom:82px;transform:translateX(-50%);max-width:calc(100vw - 24px);text-align:center;min-width:220px}
++#stationCarry b,#stationCarry span,#stationCarry small,#factoryBuild b,#factoryBuild span,#factoryBuild small{display:block}
++#stationCarry b,#factoryBuild b{color:#f3d170}
++#stationCarry span,#factoryBuild span{color:#aff0ba;margin:4px 0}
++#stationCarry.bad span,#factoryBuild.bad span{color:#ffb6a2}
++#stationCarry small,#factoryBuild small{font-size:.84rem}
+diff --git a/src/ui.js b/src/ui.js
+index 54f7d7a..3374c7a 100644
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -1,3 +1,5 @@
++import { beginGridArm, beginGridBelt, aimedGridPort } from './factory-grid-editor.js';
++import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen } from './logic.js';
+ import { customPosition, layoutOrderBlock, stationMoveBlock } from './station-layout.js';
+ import { machineInCap, machineOutCount } from './logic.js';
+ // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
+@@ -532,6 +534,19 @@ function armManagement() {
+     + arms.map(armControls).join('') + (arms.length<TRANSFER_ARMS.max ? armControls(null) : '');
+ }
+ 
++function gridLogistics(){
++  if(!gridGroupsOpen())return '';
++  const belts=freeBelts(), arms=gridArms(), canArm=ADMIN_PLAYTEST||hasResearch('robotic_handling');
++  return `<h3>Grid logistics</h3><p class="dim">Build straight stretches and corners on the floor. Load the green infeed by hand; a yellow ring marks goods ready at the far end. Nothing is delivered into a station until you carry it or program an arm.</p>
++    <div class="seg"><button data-a="drawGridBelt">Draw a belt on the floor</button><button data-a="drawGridArm" ${canArm?'':'disabled'}>Install grid arm</button></div>
++    ${canArm?'':'<p class="dim">Grid arms unlock with Robotic Handling at the Prototype Bench.</p>'}
++    ${belts.length?'<h4>Free belts</h4>':''}${belts.map(b=>`<p>Belt ${b.id} · ${((b.path.length-1)*.25).toFixed(2)} m <button data-a="delGridBelt" data-v="${b.id}">Dismantle</button></p>`).join('')}
++    ${arms.length?'<h4>Grid arms</h4>':''}${arms.map(r=>`<div class="mrow"><div><b>Grid arm ${r.id}</b><small>Tile ${r.pick.join(', ')} → ${gridDropLabel(r.drop)}</small></div>
++      <button data-a="drawGridArm" data-v="${r.id}">Reprogram on floor</button>
++      ${r.sensor?`<label>Pick variety <select data-grid-filter="${r.id}"><option value="">All varieties</option>${Object.entries(VARIETIES).map(([v,d])=>`<option value="${v}" ${v===r.variety?'selected':''}>${d.n}</option>`).join('')}</select></label>`:hasResearch('variety_sorting')?`<button data-a="gridSensor" data-v="${r.id}">Install sorting sensor · ${money(price(TRANSFER_ARMS.sensorPrice))}</button>`:''}
++      <button data-a="delGridArm" data-v="${r.id}">Remove</button></div>`).join('')}`;
++}
++
+ // Factory: se och sköta fabriken. Köp sker under Ordering.
+ function tabFactory() {
+   let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Face a hand station on the factory floor and hold Z or D-pad ↓ to pick it up.</p>';
+@@ -548,7 +563,7 @@ function tabFactory() {
+       return `<tr><td><b>${s.k + 1}. ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${layout}${fix}</td></tr>`;
+     }).join('') + '</table>';
+   }
+-  return h + armManagement() + `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} per day.</p><p class="dim">Order a bigger place under Ordering.</p>`;
++  return h + gridLogistics() + armManagement() + `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} per day.</p><p class="dim">Order a bigger place under Ordering.</p>`;
+ }
+ 
+ // Lokalen och nästa steg: skjul → verkstad → fabrikshall.
+@@ -945,7 +960,7 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), ['factory','order'].includes(pcTab) ? [transferArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pcTab, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), ['factory','order'].includes(pcTab) ? [transferArms(),freeBelts().map(b=>b.id),gridArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1066,6 +1081,8 @@ export function initUI() {
+   $('pBody').addEventListener('scroll', (e) => { if (!e.target.classList?.contains('rsGroups')) lastScroll = performance.now(); }, { capture: true, passive: true });
+   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
+   $('pBody').addEventListener('change', (e) => {
++    const idGrid=e.target.dataset?.gridFilter;
++    if(idGrid){act('gridArmFilter',{id:+idGrid,variety:e.target.value});sig='';renderPanel();return;}
+     const field = e.target.dataset?.armField, form = e.target.closest?.('[data-arm-form]');
+     if (!field || !form) return;
+     const id = +form.dataset.armForm, state = armDrafts.get(id) || {};
+@@ -1080,6 +1097,12 @@ export function initUI() {
+     if (!b || !s) return;
+     const a = b.dataset.a, v = +b.dataset.v;
+     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
++    if(a==='drawGridBelt'||a==='drawGridArm'){
++      closePanel();if(a==='drawGridBelt')beginGridBelt();else beginGridArm(v||0);return;
++    }
++    if(a==='delGridBelt')act('removeGridBelt',{id:v});
++    if(a==='delGridArm')act('removeGridArm',{id:v});
++    if(a==='gridSensor')act('gridArmSensor',{id:v});
+     if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; if (pcTab === 'calendar') calendarOffset = 0; }
+     if (a === 'calmonth') calendarOffset += v;
+     if (a === 'caltoday') calendarOffset = 0;
+@@ -1734,7 +1757,10 @@ function stationLabel(s) {
+ }
+ 
+ export function updateHUD(dt) {
+-  const hint = promptText();
++  const port=aimedGridPort();
++  const hint=session.factoryEdit?'':port&&!session.look
++    ? (port.side==='out'?'Belt pickup · <b>Q</b> collect':'Belt infeed · <b>Q</b> load')
++    :promptText();
+   const label = hint && stationLabel(session.target);
+   const pt = (label ? '<span class="stationLabel">' + label + '</span>' : '') + hint + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
+   if (pt !== lastPrompt) {

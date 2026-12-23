@@ -4,7 +4,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut } from './logic.js';
+import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { stationCarryKey } from './station-move-view.js';
@@ -86,6 +86,10 @@ export function initInput() {
         session.inventoryTransfer = total > 1 && carried() === before - 1
           ? { s: t, part, taking: false, code: e.code, total, n: 1, elapsed: 0 } : null;
       }
+      else if (aimedChecking(t) && session.sliceAim==='work') {
+        const name=washNext(t,'e');
+        if(name&&!e.repeat)act('washTechnique',{s:t,name});
+      }
       else if (aimedPeeling(t) && !crankTool(t) && session.sliceAim === 'work') act('peelWorkStart', { s: t });
       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
       else if(timedSeasoning(t) && session.sliceAim==='out')act('seasoningRescue',{s:t,mode:'taste'});
@@ -105,7 +109,10 @@ export function initInput() {
     // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
     const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;
     if (step && st?.d && !session.panel) {
-      if (aimedPeeling(st) && session.sliceAim === 'work') {
+      if(aimedChecking(st)&&session.sliceAim==='work'){
+        const name=washNext(st,step<0?'1':'2');
+        if(name&&!e.repeat)act('washTechnique',{s:st,name});
+      } else if (aimedPeeling(st) && session.sliceAim === 'work') {
         act('peelTechnique', { s: st, step });
       } else if(timedSeasoning(st) && session.sliceAim==='out'){
         act('seasoningRescue',{s:st,mode:step<0?'pinch':'blend'});

@@ -31,6 +31,7 @@ export const nodeKnown = (n, p = me()) => hasNode(n.id, p) || level(n.skill, p) 
 export function nodeBlock(n, p = me()) {
   if (hasNode(n.id, p)) return 'Unlocked';
   if (n.legacy) return 'This legacy skill cannot be purchased';
+  if (n.needsWashTrough && !G.lines.some(line => !line.st[0].tier && (line.st[0].tool?.lv ?? 0)>=1)) return 'Install a Rinse trough first';
   if (n.needsFryBaskets && !G.lines.some(line => !line.st[3].tier && line.st[3].tool)) return 'Install a fryer with at least two baskets';
   if (n.needsFryFilter && !(G.stock.filters > 0 || G.lines.some(line => line.st[3].filters > 0))) return 'Order a filter before learning this technique';
   if (needsPeelingTool(n) && !ownsPeelingTool()) return 'Install a Crank Peeler first';
@@ -58,6 +59,11 @@ export const research = () => G.research || { done: [], seen: [], active: null }
 export const researchById = (id) => RESEARCH.find((r) => r.id === id);
 export const hasResearch = (id) => research().done.includes(id);
 // Använd en gemensam spärr i butikens kort och köphandlingen. Redan monterade verktyg påverkas inte.
+// Existing installed or in-flight troughs are never removed or re-locked.
+export function washingToolResearchBlock(s) {
+  return s?.d?.id === 'in' && s.data.tool && (s.data.tool.lv ?? 0) === 0 && !hasResearch('rinse_trough')
+    ? 'Complete Rinse trough under Research → Washing first.' : null;
+}
 export function peelingToolResearchBlock(s) {
   if (s?.d?.id !== 'skal') return null;
   const tool = s.data.tool;

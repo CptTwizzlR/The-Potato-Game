@@ -23,7 +23,7 @@ const ROOT = { x: W / 2 - V.w / 2, y: 6 };
 // Ett träd som HTML. ghost = grannträdet i kanten: bara former, inga knappar.
 function treeOf(s, ghost) {
   const nodes = SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n));
-  const peel = s === 'peel', season = s === 'season', fry = s === 'fry', slicing = s === 'slice' || peel || season || fry, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
+  const wash = s === 'wash', peel = s === 'peel', season = s === 'season', fry = s === 'fry', slicing = s === 'slice' || peel || season || fry || wash, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
   const hgt = slicing ? top + 3 * gap + V.h + 12 : H;
   const root = slicing ? { x: (w - V.w) / 2, y: 6 } : ROOT;
   const xy = !slicing ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
@@ -43,7 +43,7 @@ function treeOf(s, ghost) {
   let h = box('root', root, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
   if (slicing) {
     const hasTools = nodes.some((n) => n.br === 2);
-    h += (fry ? ['Basket Technique','Timing','Oil Care'] : season ? ['Rescue the Batch','Tool Technique','Blend Flavours'] : [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools']).map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools && !season && !fry ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
+    h += (wash ? ['Brush Technique','Rinse Technique','Inspection'] : fry ? ['Basket Technique','Timing','Oil Care'] : season ? ['Rescue the Batch','Tool Technique','Blend Flavours'] : [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools']).map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools && !season && !fry && !wash ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
   }
   for (const n of nodes) {
     const known = nodeKnown(n), own = hasNode(n.id), open = !own && !nodeBlock(n);

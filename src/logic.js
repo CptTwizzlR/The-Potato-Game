@@ -1,3 +1,4 @@
+import { counterTerms, wholesaleStock } from './selling-techniques.js';
 import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
 import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
@@ -810,6 +811,11 @@ function newOffer() {
     due: gameDay() + 1 + (n > 2 ? 1 : 0), expires: G.time + DAY_LENGTH });
   return true;
 }
+export const offerStockCheck = o => wholesaleStock(G.cartons[o.rid], o, liveCartonOrders());
+function activeOffer(o) {
+  return wholesaleOpen() && o && o.expires > G.time && gameDay() <= o.due &&
+    (!o.buyerId || (orderBuyerOpen(o.buyerId) && orderBuyerLikes(o.buyerId, o.rid)));
+}
 function updateWholesale() {
   G.offers = G.offers.filter((o) => o.expires > G.time);
   if (wholesaleOpen() && G.time >= G.nextOffer) {
@@ -1111,10 +1117,20 @@ function makeBag(rec) {
   scene.add(it.g); setStage(it, 5);
   return it;
 }
+let reservedTag;
 function layoutShelf(line) {
   const s=line.bagShelf, c=Math.cos(s.yaw), d=Math.sin(s.yaw);
-  line.shelfItems.forEach((it, i) => {
+  const rec=shelfOf(line.i);
+  const items=line.shelfItems.map((it,i)=>({it,reserved:rec[i]?.reserved===true})).sort((a,b)=>a.reserved-b.reserved);
+  const ns=items.filter(x=>x.reserved).length;
+  items.forEach(({it,reserved}, k) => {
+    const i=reserved ? 24-ns+k-(items.length-ns) : k;
     const t = Math.floor(i / 12), j = i % 12;
+    if (reserved && !it.reserveTag) {
+      reservedTag ||= new THREE.Mesh(new THREE.BoxGeometry(.091,.045,.009),new THREE.MeshBasicMaterial({color:0xe6b34b}));
+      const tag=it.reserveTag=reservedTag.clone();
+      tag.position.set(0,.15,.058); it.g.add(tag);
+    }
     const dx=-.65+(j%6)*.26, dz=-.1+Math.floor(j/6)*.18;
     it.g.visible = !s.carried; it.g.rotation.set(0, Math.PI+s.yaw, 0);
     it.g.position.set(s.x+c*dx+d*dz, [0.94, 0.38][t] ?? 0.38, s.z-d*dx+c*dz);
@@ -1125,26 +1141,30 @@ function ensureShelf(line) {
   line.shelfItems = shelfOf(line.i).map(makeBag);
   layoutShelf(line);
 }
-function shelfQ(line) {
-  if(line.bagShelf.carried)return;
+function shelfQ(line, reserve=false) {
+  if(line.bagShelf.carried || reserve && !sk('reserve_stock'))return;
   ensureShelf(line);
   const c = session.carry, rec = shelfOf(line.i), room = BAG_SHELF.cap - rec.length;
   if (handHas(5) >= 0) {
     if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them on the chips shelf.`);
     let n = 0;
-    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5) {
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5 && (!reserve || c[i].r && !PRODUCT_RECIPES[c[i].r.id])) {
       const it = c.splice(i, 1)[0];
-      rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl, ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) }); line.shelfItems.push(it); n++;
+      rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl, ...(reserve ? {reserved:true} : {}), ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) }); line.shelfItems.push(it); n++;
     }
+    if (!n) return toast('Bring finished bags of chips to set aside for a carton.');
     layoutShelf(line); save();
+    if (reserve) return toast(`Set aside ${n} bag${n === 1 ? '' : 's'} for cartons.`);
     return toast(`Put ${n} bag${n > 1 ? 's' : ''} on the shelf (${rec.length}/${BAG_SHELF.cap}). They keep until you put them on the chips shelf to sell.`);
   }
-  if (!rec.length) return toast('The bag shelf is empty. Put finished bags here with Q to sell them later.');
+  if (!rec.some(b=>!!b.reserved===reserve)) return toast(reserve ? 'No bags set aside.' : 'No regular bags here. Tagged bags are set aside for cartons.');
   if (invFull()) return fullMsg();
   let n = 0;
-  while (rec.length && !invFull()) { rec.pop(); toHand(line.shelfItems.pop()); n++; }
+  for(let i=rec.length-1;i>=0&&!invFull();i--) if (!!rec[i].reserved===reserve) {
+    rec.splice(i,1);const [it]=line.shelfItems.splice(i,1); it.reserveTag?.removeFromParent(); delete it.reserveTag; toHand(it); n++;
+  }
   layoutShelf(line); save();
-  toast(`Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them on the chips shelf to sell them.`);
+  toast(reserve ? `Collected ${n} set-aside bag${n===1?'':'s'} for cartons.` : `Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them on the chips shelf to sell them.`);
 }
 
 // Otto 2026-12-16: var Q skulle lägga det man bär på stationen man står vid, [x, y, z] eller null.
@@ -1432,11 +1452,23 @@ export function baggingQ(s, part, quiet) {
     loadAimedSlot(s, it); layoutBench(s);
   }
 }
-export function shopQ(s, part) {
+export const restockOptions = () => [...new Set(session.carry.filter(it=>it.stage===5&&it.r).map(it=>it.r.id))];
+export function restockChoice() {
+  const rid=session.restockRecipe;
+  return sk('targeted_restock') && rid && restockOptions().includes(rid) ? rid : null;
+}
+export function stepRestock(step) {
+  if (!sk('targeted_restock')) return;
+  const ids=[null,...restockOptions()];
+  const i=ids.indexOf(restockChoice());
+  session.restockRecipe=ids[(i+step+ids.length)%ids.length];
+}
+export function shopQ(s, part, recipe=null) {
   if (part !== 'in' || s.line.stockTable.carried) return;
+  if (recipe !== null && (!sk('targeted_restock') || !restockOptions().includes(recipe))) return;
   const c = session.carry;
   let n = 0;
-  for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
+  for (let i = c.length - 1; i >= 0; i--) if (c[i].stage === 5 && (!recipe || c[i].r?.id===recipe) && addToCrate(s.line, c[i])) { c.splice(i, 1); n++; }
   if (n) toast(`Put ${n} on the chips shelf`);
   else toast(s.line.crate.length >= CRATE_SIZE ? 'The chips shelf is full.' : 'Bring sealed bags to stock the chips shelf.');
 }
@@ -1615,7 +1647,7 @@ export function inventoryTransferAt(s, part) {
   return null;
 }
 
-function qAction(s, mode, look, aim, slicePart, quiet) {
+function qAction(s, mode, look, aim, slicePart, quiet, saleRecipe=null) {
   const c = session.carry, pick = true, put = true;
   if (mode === 'station') look = null;
   if (look && look.jar) return lookJarQ(look); // en burk på kryddhyllan som man tittar på
@@ -1648,7 +1680,7 @@ function qAction(s, mode, look, aim, slicePart, quiet) {
   }
   if (aimedChecking(s)) return checkingQ(s, slicePart, quiet);
   if (aimedBagging(s)) return baggingQ(s, slicePart, quiet);
-  if (aimedShop(s)) return shopQ(s, slicePart);
+  if (aimedShop(s)) return shopQ(s, slicePart, saleRecipe);
   if (aimedFrying(s)) return fryingQ(s, slicePart, quiet);
   if (s?.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
   if (aimedBench(s)) return aimedBenchQ(s, slicePart, quiet);
@@ -4004,7 +4036,8 @@ export function act(type, a = {}) {
       toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
     }
     case 'q':
-      qAction(s, a.mode, a.look, a.aim, a.slicePart, a.quiet); break;
+      qAction(s, a.mode, a.look, a.aim, a.slicePart, a.quiet, a.saleRecipe); break;
+    case 'reserveBags': if (s?.bagShelf) return shelfQ(s.line,true); break;
     case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
     case 'step': if(s?.k===4){
       const n=seasonCompartments(s);
@@ -4035,9 +4068,17 @@ export function act(type, a = {}) {
       if (!wholesaleOpen()) return;
       const i = G.offers.findIndex((o) => o.id === a.id);
       const o = G.offers[i];
-      if (!o || o.expires <= G.time || G.deals.length >= WHOLESALE.maxAccepted ||
-        (o.buyerId && (!orderBuyerOpen(o.buyerId) || !orderBuyerLikes(o.buyerId, o.rid)))) return;
+      if (!activeOffer(o) || G.deals.length >= WHOLESALE.maxAccepted) return;
       G.deals.push(G.offers.splice(i, 1)[0]); save(); break;
+    }
+    case 'counterOffer': {
+      const o=G.offers.find(x=>x.id===a.id);
+      if (!sk('counteroffer') || !activeOffer(o)) return;
+      const terms=counterTerms(o);
+      if (!terms) return;
+      Object.assign(o,terms);save();
+      toast(`Revised terms from ${o.buyer}: delivery by day ${o.due}. Accept the offer to confirm it.`);
+      break;
     }
     case 'walkinTake': return lines[a.line] ? walkinTake(lines[a.line]) : null;
     case 'walkinReturn': if (lines[a.line]) walkinReturn(lines[a.line], a.bags); break;
@@ -4066,6 +4107,7 @@ export function act(type, a = {}) {
       toast(`${d.buyer} paid ${money(pay)} for ${d.n} carton${d.n > 1 ? 's' : ''}. Reputation ${G.rep}.` +
         (unlocked.length ? ` New buyer: ${unlocked.map(id => BUYERS[id].n).join(', ')}!` : ''));
       if (unlocked.length) G.nextOffer = Math.min(G.nextOffer, G.time);
+      gainXp('sell',SKILL.xpHand*d.n);
       save(); break;
     }
     case 'move': {

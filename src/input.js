@@ -4,7 +4,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl } from './logic.js';
+import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { stationCarryKey } from './station-move-view.js';
@@ -115,6 +115,10 @@ export function initInput() {
       if (step) cartonSkillControl(t.line, step < 0 ? 'inspect' : 'swap');
       if (e.code === 'Digit3' || e.code === 'PadRotateBench') cartonSkillControl(t.line,'order');
     }
+    if (!session.panel && !session.factoryEdit && step && !e.repeat) {
+      if (t?.bagShelf && step>0) act('reserveBags',{s:t});
+      if (st?.k===6 && session.sliceAim==='in') stepRestock(step);
+    }
     if (step && st?.d && !session.panel) {
       if(aimedChecking(st)&&session.sliceAim==='work'){
         const name=washNext(st,step<0?'1':'2');
@@ -152,7 +156,7 @@ export function initInput() {
         session.inventoryTransfer = total > 1 && (carried() - before) * (taking ? 1 : -1) === 1
           ? { s: t, part, taking, code: e.code, total, n: 1, elapsed: 0 } : null;
       } else if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
-      else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim });
+      else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
     }
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
     if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); } // ✕: interagera

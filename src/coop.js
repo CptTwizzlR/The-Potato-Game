@@ -23,18 +23,18 @@ import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, i
 import { toast } from './ui.js';
 import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
 import { aimedSeasoning, seasonControls } from './seasonfx.js';
-import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
+import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, sellingOfficeAction, sellingOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
 import { partOpen, researchById } from './skills.js';
 
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique']);
+const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
 const guestHeld = new Set(['work', 'service','pack']);
-const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique']);
+const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
-  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave']);
+  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
 const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
@@ -316,7 +316,7 @@ function toWire(type, a) {
       : {type,ref:stationRef(a.s),prior};
   }
   return { type, ref: stationRef(a.s, a.line), part: partOf(a.slicePart ?? session.sliceAim),
-    look: a.look ? coopItemId(a.look) : null, d: (a.step ?? a.d) === -1 ? -1 : 1 };
+    look: a.look ? coopItemId(a.look) : null, saleRecipe:type==='q'&&typeof a.saleRecipe==='string'?a.saleRecipe:null, d: (a.step ?? a.d) === -1 ? -1 : 1 };
 }
 function asGuest(g, p, f) {
   const previous = { pid: session.pid, carry: session.carry, pose: pose() };
@@ -392,7 +392,7 @@ function guestOfficeAction(g,a,p){
   const type=a.type, args=officeArgs(type,a.args);
   const lab=labAction(type);
   if(!args||!(lab?labReach(p):officeReach(p)))return fixtureNotice(g,lab?'Use the Seasoning Lab to do that.':'Use the office computer to do that.');
-  if(!validOfficeVersion(a.basis,lab?labVersion(G):officeVersion(G))){
+  if(!(sellingOfficeAction(type) ? a.basis===sellingOfficeVersion(G,args.id) : validOfficeVersion(a.basis,lab?labVersion(G):officeVersion(G)))){
     fixtureNotice(g,lab?'The lab stock or recipe changed. Review the current sample and try again.':'The factory account or deliveries changed. Review the current office screen and try again.');
     return;
   }
@@ -437,7 +437,9 @@ function guestAction(g, a, p, dt, now, office=false) {
     : canReach(p,s)&&s!==session.heldStation;
   if (a.ref !== null && !reach) return;
   if (s?.spiceRack && type !== 'q') return;
-  if (type === 'q') {
+  if (type==='reserveBags') {
+    if (s?.bagShelf) asGuest(g,p,()=>act(type,{s}));
+  } else if (type === 'q') {
     if (a.jar != null || (s?.spiceRack && a.look == null)) {
       const current=G.players[g.pid]?.jar || null;
       // Two presses before the next snapshot must not turn a pickup into a return.
@@ -468,7 +470,7 @@ function guestAction(g, a, p, dt, now, office=false) {
     // Samma potatis kan ha tagits av värden i ramen innan. Aldrig fall tillbaka till ett annat föremål.
     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
     if (a.look != null && (!look || Math.hypot(p.x - look.g.position.x, p.z - look.g.position.z) > 2.6)) return;
-    asGuest(g,p, () => act('q', { s, slicePart: partOf(a.part), look }));
+    asGuest(g,p, () => act('q', { s, slicePart: partOf(a.part), look, saleRecipe:typeof a.saleRecipe==='string'&&a.saleRecipe.length<=100?a.saleRecipe:null }));
   } else if(type==='washTechnique'){
     const it=s?.cur||s?.washAside;
     if(!aimedChecking(s)||a.part!=='work'||!it||a.washId!==coopItemId(it)||!washActorFree(s,g.pid))return;
@@ -542,7 +544,7 @@ function dispatch(type, a) {
     const atOffice=lab?session.panel===labTarget:type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
     const args=officeArgs(type,{...a,k:a.s?.line===lines[0]?a.s.k:undefined});
     if(!atOffice||!(lab?labReach(P):officeReach(P))||!args)return false;
-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):type==='pickParcels'?officeVersion(G):session.coopOfficeVersion}};
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):sellingOfficeAction(type)?sellingOfficeVersion(G,args.id):type==='pickParcels'?officeVersion(G):session.coopOfficeVersion}};
     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
     return true;
   }

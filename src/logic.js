@@ -12,7 +12,7 @@ import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, c
 import { roomBounds, customPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
 import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
 import { mountPrototypeBench, prototypeTarget } from './prototype-bench.js';
-import { pad } from './gamepad.js';
+import { pad, padLabel } from './gamepad.js';
 import { trayLayout, traySpot, stationPoint, stationArea, stationYaw } from './station-space.js';
 // Spelregler: bandet, stationerna, försäljning och alla handlingar (act).
 import * as THREE from 'three';
@@ -1906,7 +1906,7 @@ function deliver() {
   const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
   for (const o of due) if (PARCEL_KINDS.includes(o.kind)) {
     o.arrived = true;
-    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? 'L2' : 'Q'} at the computer.`);
+    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? padLabel('l2') : 'Q'} at the computer.`);
   }
   G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
   applyOrders(due.filter((o) => !o.arrived));

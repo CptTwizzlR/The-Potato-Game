@@ -9,6 +9,8 @@ Du börjar med att göra varje steg för hand, säljer chipsen och köper maskin
 ## Styrning
 WASD gå · Shift spring · mus titta · E arbeta/laga · F köp och uppgradera · V byt kamera · T dokumentärläge
 
+Xbox (standardmappning i webbläsaren): vänster spak gå, höger spak titta, LT plocka upp/lägg ned, RT arbeta (håll), A interagera/välj, B tillbaka, X hoppa, Y stationsinfo, styrkors upp byggläge, vänster/höger välj alternativ, LB rotera, LB/RB byt flik, Menu paus, View dokumentärläge, LS spring, RS byt kamera. DualSense och tangentbord behåller befintliga mappningar; knappetiketter växlar automatiskt när en kontroll används.
+
 ## Kom igång
 ```bash
 npm install

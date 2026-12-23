@@ -49,12 +49,12 @@
 </div>
 <p id="coopMenuNotice" class="dim" role="status" aria-live="polite"></p>
 </section>
-<div id="padHint" class="padonly"><b>D-pad</b> or left stick move · <i class="ps x">✕</i> select · <i class="ps o">○</i> back · <i class="ps cr">Options</i> start</div>
+<div id="padHint" class="padonly"><b>D-pad</b> or left stick move · <i class="ps x" data-pad-button="cross">✕</i> select · <i class="ps o" data-pad-button="circle">○</i> back · <i class="ps cr" data-pad-button="options">Options</i> start</div>
 <details class="ctrl"><summary>Controls</summary><ul>
 <li><b>WASD</b> walk, <b>Shift</b> run, <b>mouse</b> look (click the view, or drag)</li>
 <li><b>Hold E</b> work on what lies on the bench, or repair a machine · <b>Q</b> pick up and put down · <b>1</b> / <b>2</b> step back and forth between cuts, frying (regular / deep fried) or spice tubs at the slicer, fryer and seasoning station</li>
-<li><b>Controller</b> (PS5 DualSense): left stick walk, right stick look, <i class="ps r2">R2</i> work (hold), <i class="ps l2">L2</i> pick up and put down, D-pad ◀ ▶ step between cuts, frying or spice tubs, <i class="ps x">✕</i> use / computer, <i class="ps o">○</i> back, <i class="ps s">□</i> jump, <i class="ps t">△</i> info, hold <b>R1</b> + right stick swing the camera, <b>L3</b> run</li>
-<li><b>F</b> station info · the office computer runs the business · <b>V</b> switch camera · hold <b>C</b> and move the mouse (or hold <b>R1</b> + right stick) to swing the camera around you in third person · <b>T</b> documentary mode · <b>Space</b> jump</li>
+<li><b>Controller</b> (PS5 DualSense / Xbox): left stick walk, right stick look, <i class="ps r2" data-pad-button="r2">R2</i> work (hold), <i class="ps l2" data-pad-button="l2">L2</i> pick up and put down, D-pad ◀ ▶ step between cuts, frying or spice tubs, <i class="ps x" data-pad-button="cross">✕</i> use / computer, <i class="ps o" data-pad-button="circle">○</i> back, <i class="ps s" data-pad-button="square">□</i> jump, <i class="ps t" data-pad-button="triangle">△</i> info, hold <b data-pad-button="r1">R1</b> + right stick swing the camera, <b data-pad-button="l3">L3</b> run</li>
+<li><b>F</b> station info · the office computer runs the business · <b>V</b> switch camera · hold <b>C</b> and move the mouse (or hold <b data-pad-button="r1">R1</b> + right stick) to swing the camera around you in third person · <b>T</b> documentary mode · <b>Space</b> jump</li>
 </ul></details>
 </div></div>
 
@@ -73,7 +73,7 @@
 <div id="factoryBuild" class="hud box" hidden><b></b><span></span><small></small></div>
 <div id="stationCarry" class="hud box" hidden><b></b><span></span><small></small></div>
 <div id="layoutHold" class="hud box" hidden><span>Entering Build Mode…</span><div class="pb"><i></i></div></div>
-<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · <b>↑</b> Build Mode · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
+<div id="padKeys" class="hud"><i class="ps r2" data-pad-button="r2">R2</i> work (hold) · <i class="ps l2" data-pad-button="l2">L2</i> pick up / put down · <i class="ps x" data-pad-button="cross">✕</i> use / computer · <i class="ps o" data-pad-button="circle">○</i> back · <i class="ps s" data-pad-button="square">□</i> jump · <i class="ps t" data-pad-button="triangle">△</i> info · <b>↑</b> Build Mode · <i class="ps cr" data-pad-button="options">Options</i> pause · hold <b data-pad-button="r1">R1</b> + right stick swing camera · <i class="ps r3" data-pad-button="r3">R3</i> camera · <i class="ps cr" data-pad-button="create">Create</i> documentary · <b data-pad-button="l3">L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x" data-pad-button="cross">✕</i> select, <b data-pad-button="l1">L1</b>/<b data-pad-button="r1">R1</b> tabs</div>
 <div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · hold <b>B</b> for Build Mode · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span></div>
 <div id="cap" class="hud"><h2 id="capH"></h2><p id="capP"></p><p class="dim">Press T to go back</p></div>
 <div id="toast" class="hud"></div>

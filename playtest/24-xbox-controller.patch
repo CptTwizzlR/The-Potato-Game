@@ -1,0 +1,453 @@
+diff --git a/index.html b/index.html
+index d43a371..f411f43 100644
+--- a/index.html
++++ b/index.html
+@@ -17,12 +17,12 @@
+ <div id="slotPick"></div>
+ <div id="classPick"></div>
+ <button id="goBtn" class="wide start" disabled>Loading…</button>
+-<div id="padHint" class="padonly"><b>D-pad</b> or left stick move · <i class="ps x">✕</i> select · <i class="ps o">○</i> back · <i class="ps cr">Options</i> start</div>
++<div id="padHint" class="padonly"><b>D-pad</b> or left stick move · <i class="ps x" data-pad-button="cross">✕</i> select · <i class="ps o" data-pad-button="circle">○</i> back · <i class="ps cr" data-pad-button="options">Options</i> start</div>
+ <details class="ctrl"><summary>Controls</summary><ul>
+ <li><b>WASD</b> walk, <b>Shift</b> run, <b>mouse</b> look (click the view, or drag)</li>
+ <li><b>Hold E</b> work on what lies on the bench, or repair a machine · <b>Q</b> pick up and put down · <b>1</b> / <b>2</b> step back and forth between cuts, frying (regular / deep fried) or spice tubs at the slicer, fryer and seasoning station</li>
+-<li><b>Controller</b> (PS5 DualSense): left stick walk, right stick look, <i class="ps r2">R2</i> work (hold), <i class="ps l2">L2</i> pick up and put down, D-pad ◀ ▶ step between cuts, frying or spice tubs, <i class="ps x">✕</i> use / computer, <i class="ps o">○</i> back, <i class="ps s">□</i> jump, <i class="ps t">△</i> info, hold <b>R1</b> + right stick swing the camera, <b>L3</b> run</li>
+-<li><b>F</b> station info · the office computer runs the business · <b>V</b> switch camera · hold <b>C</b> and move the mouse (or hold <b>R1</b> + right stick) to swing the camera around you in third person · <b>T</b> documentary mode · <b>Space</b> jump</li>
++<li><b>Controller</b> (PS5 DualSense / Xbox): left stick walk, right stick look, <i class="ps r2" data-pad-button="r2">R2</i> work (hold), <i class="ps l2" data-pad-button="l2">L2</i> pick up and put down, D-pad ◀ ▶ step between cuts, frying or spice tubs, <i class="ps x" data-pad-button="cross">✕</i> use / computer, <i class="ps o" data-pad-button="circle">○</i> back, <i class="ps s" data-pad-button="square">□</i> jump, <i class="ps t" data-pad-button="triangle">△</i> info, hold <b data-pad-button="r1">R1</b> + right stick swing the camera, <b data-pad-button="l3">L3</b> run</li>
++<li><b>F</b> station info · the office computer runs the business · <b>V</b> switch camera · hold <b>C</b> and move the mouse (or hold <b data-pad-button="r1">R1</b> + right stick) to swing the camera around you in third person · <b>T</b> documentary mode · <b>Space</b> jump</li>
+ </ul></details>
+ <p class="dim">Progress is saved automatically in the selected slot in this browser.</p>
+ </div></div>
+@@ -42,7 +42,7 @@
+ <div id="factoryBuild" class="hud box" hidden><b></b><span></span><small></small></div>
+ <div id="stationCarry" class="hud box" hidden><b></b><span></span><small></small></div>
+ <div id="layoutHold" class="hud box" hidden><span>Entering Build Mode…</span><div class="pb"><i></i></div></div>
+-<div id="padKeys" class="hud"><i class="ps r2">R2</i> work (hold) · <i class="ps l2">L2</i> pick up / put down · <i class="ps x">✕</i> use / computer · <i class="ps o">○</i> back · <i class="ps s">□</i> jump · <i class="ps t">△</i> info · <b>↑</b> Build Mode · hold <b>R1</b> + right stick swing camera · <i class="ps r3">R3</i> camera · <i class="ps cr">Create</i> documentary · <b>L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x">✕</i> select, <b>L1</b>/<b>R1</b> tabs</div>
++<div id="padKeys" class="hud"><i class="ps r2" data-pad-button="r2">R2</i> work (hold) · <i class="ps l2" data-pad-button="l2">L2</i> pick up / put down · <i class="ps x" data-pad-button="cross">✕</i> use / computer · <i class="ps o" data-pad-button="circle">○</i> back · <i class="ps s" data-pad-button="square">□</i> jump · <i class="ps t" data-pad-button="triangle">△</i> info · <b>↑</b> Build Mode · <i class="ps cr" data-pad-button="options">Options</i> pause · hold <b data-pad-button="r1">R1</b> + right stick swing camera · <i class="ps r3" data-pad-button="r3">R3</i> camera · <i class="ps cr" data-pad-button="create">Create</i> documentary · <b data-pad-button="l3">L3</b> run · in menus: <b>D-pad</b> move, <i class="ps x" data-pad-button="cross">✕</i> select, <b data-pad-button="l1">L1</b>/<b data-pad-button="r1">R1</b> tabs</div>
+ <div id="keys" class="hud"><b>E</b> work · <b>Q</b> pick up / put down · <b>F</b> info · hold <b>B</b> for Build Mode · <b>V</b> camera: <span id="camName">first person</span> · <b>T</b> documentary · <span id="lockHint">click the view to use the mouse</span></div>
+ <div id="cap" class="hud"><h2 id="capH"></h2><p id="capP"></p><p class="dim">Press T to go back</p></div>
+ <div id="toast" class="hud"></div>
+diff --git a/src/controller-labels.js b/src/controller-labels.js
+new file mode 100644
+index 0000000..a5977d5
+--- /dev/null
++++ b/src/controller-labels.js
+@@ -0,0 +1,14 @@
++// Gamepad API använder samma standardpositioner för DualSense och Xbox.
++const xbox = { cross:'A', circle:'B', square:'X', triangle:'Y', l1:'LB', r1:'RB', l2:'LT', r2:'RT', create:'View', options:'Menu', l3:'LS', r3:'RS' };
++const dualsense = { cross:'✕', circle:'○', square:'□', triangle:'△', l1:'L1', r1:'R1', l2:'L2', r2:'R2', create:'Create', options:'Options', l3:'L3', r3:'R3' };
++const classes = { cross:'x',circle:'o',square:'s',triangle:'t',l1:'l1',r1:'r1',l2:'l2',r2:'r2',create:'cr',options:'cr',l3:'r3',r3:'r3' };
++export function controllerFamily(id = '') {
++  return /xbox|x-box|xinput|x-input|x360|045e|microsoft/i.test(id) ? 'xbox' : 'dualsense';
++}
++export const controllerLabel = (family, button) => (family==='xbox'?xbox:dualsense)[button] || button;
++export const controllerGlyph = (family, button) => `<i class="ps ${classes[button] || ''}" data-pad-button="${button}">${controllerLabel(family,button)}</i>`;
++// Triggers can report an analogue value before the browser sets pressed.
++export function standardButton(gp, index) {
++  const b=gp.buttons[index];
++  return !!(b && (b.pressed || ((index===6 || index===7) && b.value>=.5)));
++}
+diff --git a/src/factory-grid-editor.js b/src/factory-grid-editor.js
+index d34b645..03efe46 100644
+--- a/src/factory-grid-editor.js
++++ b/src/factory-grid-editor.js
+@@ -8,7 +8,7 @@ import * as THREE from 'three';
+ import { cam, scene, clamp, ctex } from './engine.js';
+ import { session } from './state.js';
+ import { P } from './player.js';
+-import { pad } from './gamepad.js';
++import { pad, padLabel } from './gamepad.js';
+ import { FACTORY_GRID as C, BELT_Y } from './config.js';
+ import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, runs } from './grid-belts.js';
+ import { act, armStationPorts, gridArmPickupProblem, gridArmPlan, gridArms, availableBeltTiles, gridBeltMoveBlock, gridBeltBlock, moveGridArmProblem } from './logic.js';
+@@ -61,7 +61,7 @@ function portRing(i, xyz) {
+ }
+ const hud=()=>document.getElementById('factoryBuild');
+ const text=(title,body,hint,error)=>{const h=hud();h.hidden=false;h.querySelector('b').textContent=title;h.querySelector('span').textContent=body;h.querySelector('small').textContent=hint;h.classList.toggle('bad',!!error);};
+-const cues=()=>pad.active?{q:'✕',finish:'R2',undo:'L1',cancel:'○'}:{q:'Q',finish:'E',undo:'Backspace',cancel:'Esc'};
++const cues=()=>pad.active?{q:padLabel('cross'),finish:padLabel('r2'),undo:padLabel('l1'),cancel:padLabel('circle')}:{q:'Q',finish:'E',undo:'Backspace',cancel:'Esc'};
+ const updateRouteView=(path,error)=>{
+   const key=path.map(tileKey).join(';')+'|'+!!error;
+   if(draft.viewKey===key)return;
+@@ -166,7 +166,7 @@ export function updateFactoryEditor(){
+   showBeltStock(availableBeltTiles());
+   if(!draft){
+     const arm=!session.heldStation&&aimedGridArm();
+-    if(arm)text(`Robot arm ${arm.id}`,arm.drop?'Programmed':'Not programmed',`${pad.active?'✕':'E'} ${arm.drop?'reprogram':'program'} · ${pad.active?'D-pad ↑':'hold B'} to move`);
++    if(arm)text(`Robot arm ${arm.id}`,arm.drop?'Programmed':'Not programmed',`${pad.active?padLabel('cross'):'E'} ${arm.drop?'reprogram':'program'} · ${pad.active?'D-pad ↑':'hold B'} to move`);
+     else hud().hidden=true;
+     return;
+   }
+@@ -318,7 +318,7 @@ export function editorKey(code,down){
+       draft.carry=draft.aimed;session.carriedGridArm=draft.carry.id;
+     }else if(!draft.block&&act('moveGridArm',{id:draft.carry.id,base:draft.cursor})){
+       session.carriedGridArm=null;draft.carry=null;
+-      beginBuildMode();toast(`Arm placed. Exit Build Mode to program it with ${pad.active?'✕':'E'}.`);
++      beginBuildMode();toast(`Arm placed. Exit Build Mode to program it with ${pad.active?padLabel('cross'):'E'}.`);
+     }
+     return true;
+   }
+diff --git a/src/gamepad.js b/src/gamepad.js
+index d01fd5a..0fd86ae 100644
+--- a/src/gamepad.js
++++ b/src/gamepad.js
+@@ -1,4 +1,4 @@
+-// Next 13: handkontroll via Gamepad API, i första hand PS5 DualSense (standardmappning).
++// Next 13: handkontroll via Gamepad API, PS5 DualSense och Xbox (standardmappning).
+ // Knapparna översätts till samma tangenthändelser som tangentbordet, så att spelet bara har en väg
+ // in (input.js och act()). Spakarna ger analog gång och kameravy. I menyer flyttar styrkorset fokus.
+ import { session, G } from './state.js';
+@@ -6,23 +6,41 @@ import { P, orbit } from './player.js';
+ import { lines } from './world.js';
+ import { clamp } from './engine.js';
+ import { PAD } from './config.js';
++import { controllerFamily, controllerLabel, controllerGlyph, standardButton } from './controller-labels.js';
+
+ // Standardmappning (W3C): 0 kryss, 1 cirkel, 2 fyrkant, 3 triangel, 4 L1, 5 R1, 6 L2, 7 R2,
+ // 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
+ const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
+ // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
+ // ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L2 plockar upp och lägger ned (som Q).
+-const GAME_KEYS = { up:'PadBelt', l1:'PadRotateBench', triangle:'KeyF', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
++const GAME_KEYS = { up:'PadBelt', l1:'PadRotateBench', triangle:'KeyF', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape', options: 'Escape' };
++
++export const pad = { active: false, mx: 0, mz: 0, run: false, index: null, family: 'dualsense' };
++const prev = [], heldKeys = new Map();
++let previousDevice = null;
++export const padLabel = button => controllerLabel(pad.family, button);
++export const padGlyph = button => controllerGlyph(pad.family, button);
++function activateFamily(gp) {
++  const family=controllerFamily(gp.id);
++  if(pad.family!==family) {
++    pad.family=family;document.body.classList.toggle('pad-xbox',family==='xbox');
++    for(const node of document.querySelectorAll('[data-pad-button]')) node.textContent=padLabel(node.dataset.padButton);
++  }
++}
++function releaseMapped(n) {
++  if(!heldKeys.has(n))return;
++  const code=heldKeys.get(n);heldKeys.delete(n);
++  if(![...heldKeys.values()].includes(code))key('keyup',code);
++}
++function releaseAll() { for(const n of [...heldKeys.keys()])releaseMapped(n); }
+
+-export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
+-const prev = [];
+ let focusEl = null, lastBroken = 0, lastSold = null;
+
+ const dz = (v) => (Math.abs(v) < PAD.deadzone ? 0 : (v - Math.sign(v) * PAD.deadzone) / (1 - PAD.deadzone));
+ const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
+
+ addEventListener('gamepadconnected', (e) => { pad.index = e.gamepad.index; });
+-addEventListener('gamepaddisconnected', (e) => { if (pad.index === e.gamepad.index) { pad.index = null; setActive(false); } });
++addEventListener('gamepaddisconnected', (e) => { if (pad.index === e.gamepad.index) { pad.index = null; previousDevice=null; releaseAll(); prev.fill(false); setActive(false); } });
+ // tangentbord eller mus tar tillbaka tangentikonerna
+ addEventListener('keydown', (e) => { if (e.isTrusted) setActive(false); });
+ addEventListener('mousemove', (e) => { if (e.isTrusted && (Math.abs(e.movementX) + Math.abs(e.movementY) > 4)) setActive(false); });
+@@ -52,7 +70,7 @@ function focusables() {
+   const root = menuRoot();
+   if (!root) return [];
+   // Otto 2026-12-16: även knappar man inte har råd med går att stega till (✕ gör inget på dem), så att man kan läsa allt
+-  return [...root.querySelectorAll('button, input, select, [data-a]')].filter((el) => el.offsetParent !== null);
++  return [...root.querySelectorAll('button, input, select, summary, a[href], [data-a]')].filter((el) => el.offsetParent !== null);
+ }
+ // panelerna ritas om med innerHTML, så fokus sparas som en signatur och letas upp igen
+ const sigOf = (el) => [el.id, el.dataset.a, el.dataset.t, el.dataset.v, el.dataset.l, el.dataset.k, el.dataset.c, el.textContent.trim().slice(0, 24)].join('|');
+@@ -103,7 +121,7 @@ function moveFocus(dx, dy) {
+ let stickDir = null, stickT = 0, buildMenuWasOpen = false, skipPaletteUp = false;
+ function stickNav(gp, dt, skipUp=false) {
+   const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
+-  const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
++  const bt = (i) => standardButton(gp,i);
+   const dp = (!skipUp && bt(B.up)) ? 'up' : bt(B.down) ? 'down' : bt(B.left) ? 'left' : bt(B.right) ? 'right' : null;
+   const dir = dp || (Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
+   if (dir !== stickDir) { stickDir = dir; stickT = PAD.repeatDelay; return dir; }
+@@ -130,20 +148,25 @@ function menuButtons(down, gp, dt, skipUp=false) {
+   if (pad.active && (!focusEl || !focusEl.isConnected || !focusables().includes(focusEl))) { const d = defaultFocus(); if (d) setFocus(d); }
+   if (down.up) moveFocus(0, -1);
+   if (down.down) moveFocus(0, 1);
+-  if (down.left) moveFocus(-1, 0);
+-  if (down.right) moveFocus(1, 0);
++  if ((down.left || down.right) && focusEl?.matches('input[type="range"]')) {
++    if(down.left)focusEl.stepDown();else focusEl.stepUp();
++    focusEl.dispatchEvent(new Event('input',{bubbles:true}));
++    focusEl.dispatchEvent(new Event('change',{bubbles:true}));
++  } else {
++    if (down.left) moveFocus(-1, 0);
++    if (down.right) moveFocus(1, 0);
++  }
+   if (down.cross) { if (!focusEl || !focusables().includes(focusEl)) moveFocus(0, 1); else if (!focusEl.disabled) focusEl.click(); }
+-  if (down.circle && session.panel) key('keydown', 'Escape');
+-  if (session.started && down.options && !session.panel) key('keydown', 'Escape'); // Options i spelet öppnar menyn
++  if ((down.circle || (down.options && session.panel==='menu') || (down.triangle && typeof session.panel==='object' && session.panel?.d)) && session.panel) { key('keydown','Escape'); key('keyup','Escape'); }
+   if (!session.started) {
+     // ◯ backar ett steg i startmenyn, Options startar direkt när Start-knappen syns
+-    if (down.circle) { const bk = document.querySelector('#slotPick .back'); if (bk) { bk.click(); setFocus(null); } }
++    if (down.circle) { const bk = document.querySelector('#slotPick .back, #slotPick a[href]') || [...document.querySelectorAll('#slotPick form button')].find(b=>b.textContent.trim()==='Cancel'); if (bk) { bk.click(); setFocus(null); } }
+     const go = document.getElementById('goBtn');
+     if (down.options && go && go.offsetParent && !go.disabled) go.click();
+   }
+   // L1/R1 byter flik på kontorsdatorn
+   if (down.l1 || down.r1) {
+-    const tabs = [...document.querySelectorAll('#pBody .tabs button')];
++    const tabs = [...document.querySelectorAll('#pBody .tabs.top button')];
+     const i = tabs.findIndex((t) => t.classList.contains('on'));
+     if (tabs.length) { const n = tabs[(i + (down.r1 ? 1 : tabs.length - 1)) % tabs.length]; n.click(); setFocus(null); }
+   }
+@@ -174,14 +197,16 @@ export function pollGamepad(dt) {
+   const gp = getPad();
+   pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
+   if (!gp) {
+-    if (prev[B.cross]) { key('keyup','PadX'); prev[B.cross]=false; }
+-    if (prev[B.l2]) { key('keyup', 'PadPick'); prev[B.l2] = false; }
++    releaseAll();prev.fill(false);previousDevice=null;setActive(false);
+     return;
+   }
+-  const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
++  const device = gp.index+'|'+gp.id;
++  if(previousDevice!==device){releaseAll();prev.fill(false);previousDevice=device;}
++  activateFamily(gp);
++  const bt = (i) => standardButton(gp,i);
+   const now = {}, down = {}, up = {};
+   for (const [n, i] of Object.entries(B)) {
+-    now[n] = bt(i); down[n] = now[n] && !prev[i]; up[n] = !now[n] && prev[i];
++    now[n] = !(n==='touch' && pad.family==='xbox') && bt(i); down[n] = now[n] && !prev[i]; up[n] = !now[n] && prev[i];
+   }
+   const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+   if (Object.values(now).some(Boolean) || lx || ly || rx || ry) setActive(true);
+@@ -192,14 +217,14 @@ export function pollGamepad(dt) {
+   buildMenuWasOpen=paletteOpen;
+   if (menuOpen()) {
+     // släpp hållen arbets- eller plockknapp om en meny öppnas mitt i
+-    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick' || code === 'PadX')) key('keyup', code);
++    releaseAll();
+     menuButtons(down, gp, dt, skipPaletteUp);
+   } else {
+     setFocus(null);
+     for (const [n, normalCode] of Object.entries(GAME_KEYS)) {
+       const code=session.heldStation && n==='triangle' ? 'PadOriginalBench' : normalCode;
+-      if (down[n]) key('keydown', code);
+-      if (up[n]) key('keyup', code);
++      if (down[n]) { heldKeys.set(n,code); key('keydown', code); }
++      if (up[n]) releaseMapped(n);
+     }
+     if (session.mode !== 'tour') {
+       pad.mx = lx; pad.mz = -ly;
+@@ -217,21 +242,20 @@ export function pollGamepad(dt) {
+       }
+     }
+   }
+-  for (const i of Object.values(B)) prev[i] = bt(i);
++  for (const [n,i] of Object.entries(B)) prev[i] = now[n];
+   if (session.started) watchEvents();
+ }
+
+-// Knappsymboler: DualSense när kontrollen används, annars tangenter.
+-const GLYPH = {
+-  E: '<i class="ps r2">R2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps l2">L2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
+-};
++// Samma symbolkälla för stationernas HUD, menyernas fotrader och byggläget.
++const promptButtons = { E:'r2', Q:'l2', F:'triangle', V:'r3', T:'create', Esc:'circle', R2:'r2', L2:'l2', L1:'l1', R1:'r1', R3:'r3', L3:'l3', RT:'r2', LT:'l2', LB:'l1', RB:'r1', RS:'r3', LS:'l3' };
+ export function glyphs(html) {
+   if (!pad.active || !html) return html;
+   return html
+-    .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
+-    .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
+-    .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>') // stegningen vid stationerna
++    .replace(/<b>E<\/b> use the office computer/g, `<b>${padGlyph('cross')}</b> use the office computer`)
++    .replace(/<b>([^<]*)<\/b>/g, (m,s)=>`<b>${s.replace(/\b(E|Q|F|V|T|Esc|R2|L2|L1|R1|R3|L3|RT|LT|LB|RB|RS|LS)\b/g,k=>padGlyph(promptButtons[k]))}</b>`)
++    .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>')
+     .replace(/<b>1<\/b> and <b>2<\/b>/g, '<i class="ps">◀</i> and <i class="ps">▶</i>')
+-    .replace(/\bF info\b/g, `${GLYPH.F} info`)
+-    .replace(/\bE or Esc closes\b/g, `${GLYPH.Esc} closes`);
++    .replace(/\bF info\b/g, `${padGlyph('triangle')} info`)
++    .replace(/\bE or Esc closes\b/g, `${padGlyph('circle')} closes`)
++    .replace(/\b(press|hold|tap|with) (Q|E|F)\b/gi, (m,verb,k)=>`${verb} ${padGlyph(promptButtons[k.toUpperCase()])}`);
+ }
+diff --git a/src/logic.js b/src/logic.js
+index 95a4794..c37f4cd 100644
+--- a/src/logic.js
++++ b/src/logic.js
+@@ -47,7 +47,7 @@ import { toast, showSkillProgress } from './ui.js';
+ import { PRODUCT_RECIPES, productOf, productOpen, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
+ import { P } from './player.js';
+ import { TRANSFER_ARMS } from './config.js';
+-import { pad } from './gamepad.js';
++import { pad, padLabel } from './gamepad.js';
+
+ export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
+ export const isAuto = (s) => s.data.tier > 0;
+@@ -1451,7 +1451,7 @@ function deliver() {
+   const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
+   for (const o of due) if (PARCEL_KINDS.includes(o.kind)) {
+     o.arrived = true;
+-    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? 'L2' : 'Q'} at the computer.`);
++    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? padLabel('l2') : 'Q'} at the computer.`);
+   }
+   G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
+   applyOrders(due.filter((o) => !o.arrived));
+diff --git a/src/station-move-view.js b/src/station-move-view.js
+index 6fb664a..1ce3ba1 100644
+--- a/src/station-move-view.js
++++ b/src/station-move-view.js
+@@ -6,7 +6,7 @@ import * as THREE from 'three';
+ import { scene, clamp } from './engine.js';
+ import { session } from './state.js';
+ import { P } from './player.js';
+-import { pad } from './gamepad.js';
++import { pad, padLabel } from './gamepad.js';
+ import { COL, clearFraction, fitStationCol, collide } from './collision.js';
+ import { act, stationMoveCheck } from './logic.js';
+ import { anchoredPosition, customPosition, currentPosition, defaultStationPosition, stationMoveBlock } from './station-layout.js';
+@@ -72,8 +72,8 @@ export function updateStationCarry() {
+   hud.hidden=false;hud.classList.toggle('bad',!!problem);
+   hud.querySelector('b').textContent=`Carrying ${s.d.name}`;
+   hud.querySelector('span').textContent=problem||'Ready to place';
+-  hud.querySelector('small').textContent=(pad.active?'✕ Place · L1 Rotate · ○ Cancel':'Q Place · R Rotate · Esc Cancel')
+-    +(customPosition(s)?(pad.active?' · △ Original spot':' · H Original spot'):'');
++  hud.querySelector('small').textContent=(pad.active?`${padLabel('cross')} Place · ${padLabel('l1')} Rotate · ${padLabel('circle')} Cancel`:'Q Place · R Rotate · Esc Cancel')
++    +(customPosition(s)?(pad.active?` · ${padLabel('triangle')} Original spot`:' · H Original spot'):'');
+ }
+ export function stationCarryKey(code) {
+   if (!held) return;
+diff --git a/src/style.css b/src/style.css
+index e0a4011..cfaeeb4 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -521,3 +521,6 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
+ .buildTools button:disabled small { color:inherit; }
+ .buildTools kbd { min-width:1.55em;text-align:center;border:1px solid currentColor;border-radius:4px;padding:1px 3px; }
+ .pad .buildTools kbd { display:none; }
++
++/* Xbox: A grön, B röd, X blå och Y gul. */
++body.pad-xbox .ps.x{color:#65df77}body.pad-xbox .ps.o{color:#ff6b6b}body.pad-xbox .ps.s{color:#76b5ff}body.pad-xbox .ps.t{color:#ffd75a}
+diff --git a/src/ui.js b/src/ui.js
+index 58008c0..1231874 100644
+--- a/src/ui.js
++++ b/src/ui.js
+@@ -20,7 +20,7 @@ import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoo
+ import { plots } from './farm.js';
+ import { P } from './player.js';
+ import { fryColor } from './items.js';
+-import { pad, glyphs } from './gamepad.js';
++import { pad, glyphs, padLabel, padGlyph } from './gamepad.js';
+ import { placePick, syncPick, showPrompt } from './pick.js';
+ import { cutItems } from './cutpick.js';
+ import { tubItems } from './spicepick.js';
+@@ -450,7 +450,7 @@ function tabFin() {
+     Object.entries(bills).filter(([, v]) => v).map(([k, v]) => `<tr><td>${CAT[k]}</td><td>${money(v)}</td></tr>`).join('') +
+     `<tr><td><b>Total</b></td><td>${money(billSum)}</td></tr></table>`;
+   if (canGoBankrupt()) h += `<h3 class="neg">Out of money</h3><p>You can't afford more potatoes and have nothing left to sell. You can keep going if money comes in, or declare bankruptcy and end the game.</p><button class="wide" data-a="bankrupt">Declare bankruptcy</button>`;
+-  return h + '<p class="dim">Saving and starting over are in the menu (Esc, or Options on the controller).</p>';
++  return h + '<p class="dim">Saving and starting over are in the menu (Esc, or Menu / Options on the controller).</p>';
+ }
+
+ // Handverktyg (Otto: före maskinerna i shoppen)
+@@ -557,7 +557,7 @@ function gridLogistics(){
+
+ // Factory: se och sköta fabriken. Köp sker under Ordering.
+ function tabFactory() {
+-  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>';
++  let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.') + '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>';
+   for (const l of lines) {
+     if (!l) continue;
+     const gl = G.lines[l.i];
+@@ -970,7 +970,7 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pcTab, G.flooring, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, ['factory','order'].includes(pcTab) ? [G.retiredBeltCargo?.length,freeBelts().map(b=>b.id),gridArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.flooring, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? researchSig() : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, ['factory','order'].includes(pcTab) ? [G.retiredBeltCargo?.length,freeBelts().map(b=>b.id),gridArms(),G.lines.map(l=>l.st.map(s=>s.position))] : 0, confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, G.lines.map(l => (l.shelf || []).map(x => x.rid))] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -987,7 +987,7 @@ function renderOffice() {
+   const title = TABS.find(([id]) => id === pcTab)[1];
+   const top = `<header class="pcHead"><div class="pcIdentity"><small>The Potato Game · Potatozon.com</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
+     `<div class="tabs top">${TABS.map(([id, n]) => `<button data-a="tab" data-t="${id}" class="${pcTab === id ? 'on' : ''}"${pcTab === id ? ' aria-current="page"' : ''}>${n}${id === 'rnd' && pts ? ` <i class="badge">${pts}</i>` : ''}${id === 'research' && researchReady() ? ' <i class="badge">!</i>' : ''}${id === 'sales' && wholesaleOpen() && G.offers.length ? ' <i class="badge">!</i>' : ''}${id === 'news' && newsLive() ? ` <i class="badge">${newsLive()}</i>` : ''}</button>`).join('')}</div>`;
+-  const foot = `${pad.active ? '<i class="ps o">○</i>' : 'E or Esc'} closes the computer`;
++  const foot = `${pad.active ? padGlyph('circle') : 'E or Esc'} closes the computer`;
+   let el = $('pBody').querySelector('.pcBody');
+   if (!el) {
+     $('pBody').innerHTML = '<div class="pcTop"></div><div class="pcBody"></div><p class="dim pcFoot"></p>';
+@@ -1033,7 +1033,7 @@ function renderOffice() {
+ // Stationspanelen visar bara information, köp sker på kontorsdatorn.
+ function renderStation(s) {
+   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
+-  const ns = JSON.stringify([s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
++  const ns = JSON.stringify([pad.active, pad.family, s.line.i, s.k, t, l, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+   if (ns === sig) return; sig = ns;
+   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
+   h += s.broken
+@@ -1055,8 +1055,8 @@ function renderStation(s) {
+   if (s.k === 3) h += `<p><b>Oil:</b> ${Math.round((s.data.oil || 0) * 100)} % worn, ${s.data.tier ? `chips at ${Math.round(oilQ(s.data.oil || 0) * 100)} % quality` : `green zone at ${Math.round(oilZone(s.data.oil || 0) * 100)} % of its size`}. Filtered ${s.data.filters || 0} of ${CONSUME.maxFilters} times.</p>`;
+   if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
+     `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
+-  if (s.k<6 && !t && !stationMoveBlock(s)) h += '<p class="dim">Open Build Mode with B (hold) or D-pad ↑. Use Q or ✕ to move this station.</p>';
+-  h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? '<i class="ps t">△</i> or <i class="ps o">○</i>' : 'F or Esc') + ' closes</p>';
++  if (s.k<6 && !t && !stationMoveBlock(s)) h += '<p class="dim">Open Build Mode with B (hold) or D-pad ↑. Use Q or A / ✕ to move this station.</p>';
++  h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? `${padGlyph('triangle')} or ${padGlyph('circle')}` : 'F or Esc') + ' closes</p>';
+   $('pBody').innerHTML = h;
+ }
+
+@@ -1070,11 +1070,11 @@ function renderMenu() {
+ }
+ function renderPrototype(){
+   const active=research().active;
+-  const a=JSON.stringify(['prototype',researchSig(),research().done,active?.id,G.money]);
++  const a=JSON.stringify(['prototype',pad.active,pad.family,researchSig(),research().done,active?.id,G.money]);
+   const body=$('pBody');
+   if(sig!==a){
+     sig=a;const y=body.querySelector('.pcBody')?.scrollTop||0;
+-    body.innerHTML=`<div class="pcTop"><h2>Prototype Bench</h2></div><div class="pcBody">${researchHTML(true)}</div><p class="dim pcFoot">E or Esc closes the bench</p>`;
++    body.innerHTML=`<div class="pcTop"><h2>Prototype Bench</h2></div><div class="pcBody">${researchHTML(true)}</div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes the bench</p>`;
+     body.querySelector('.pcBody').scrollTop=y;
+   }
+   updateResearchProgress(body.querySelector('.rsScreen'),active);
+@@ -1233,7 +1233,7 @@ function goal() {
+   const st = G.lines[0].st, machines = G.lines.reduce((a, l) => a + l.st.filter((s) => s.tier).length, 0);
+   if (canGoBankrupt()) return ['Out of money', 'Go to the office computer. You can declare bankruptcy under Finances if you want to end the game.'];
+   if (G.intro) {
+-    const q = pad.active ? 'L2' : 'Q', e = pad.active ? 'R2' : 'E', line = lines[0];
++    const q = pad.active ? padLabel('l2') : 'Q', e = pad.active ? padLabel('r2') : 'E', line = lines[0];
+     if (G.intro.firstBagMade === false && line) return ['Make your first bag of chips', firstBagHint(line,q,e)];
+     if (!G.intro.russetOrdered) return ['Order 10 Russet potatoes',
+       `Open the office computer ${PLACE.shopDivider ? 'beside the shop divider' : 'by the entrance'} with ${e}. In Ordering → Supplies, buy the pack of 10 Russet potatoes.`];
+@@ -1391,7 +1391,7 @@ function peelingPrompt(s, part) {
+   const meter = crank && !s.peelRescue ? rhythmBar(s) : '';
+   const pb = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+   const prompt = (add ? add + ' · ' + primary : primary + loaded) + queued + feed;
+-  return (pad.active ? prompt.replaceAll('<b>1</b>', '<b>D-pad ←</b>').replaceAll('<b>2</b>', '<b>D-pad →</b>').replaceAll('<b>Hold E</b>', '<b>Hold R2</b>').replaceAll('<b>hold E</b>', '<b>hold R2</b>').replaceAll('<b>Tap E</b>', '<b>Tap R2</b>').replaceAll('<b>Q</b>', '<b>L2</b>') : prompt) + meter + pb;
++  return (pad.active ? prompt.replaceAll('<b>1</b>', '<b>D-pad ←</b>').replaceAll('<b>2</b>', '<b>D-pad →</b>').replaceAll('<b>Hold E</b>', `<b>Hold ${padLabel('r2')}</b>`).replaceAll('<b>hold E</b>', `<b>hold ${padLabel('r2')}</b>`).replaceAll('<b>Tap E</b>', `<b>Tap ${padLabel('r2')}</b>`).replaceAll('<b>Q</b>', `<b>${padLabel('l2')}</b>`) : prompt) + meter + pb;
+ }
+
+ function seasoningAimPrompt(s, part) {
+@@ -1402,7 +1402,7 @@ function seasoningAimPrompt(s, part) {
+   const n = s.busy ? 1 + s.more.length : 0, batch = toolBatch(s);
+   const ready = seasonedReady(s), out = outCount(s);
+   const status = `<span class="dim">${multi ? `Compartment ${s.data.sel+1}/3` : 'Shaker'} · ${name} · ${tub.n}/${cap} servings</span>`;
+-  const use = pad.active ? 'R2' : 'E', grab = pad.active ? 'L2' : 'Q';
++  const use = pad.active ? padLabel('r2') : 'E', grab = pad.active ? padLabel('l2') : 'Q';
+   if (part === 'spiceDial') {
+     const next = s.data.tubs[(s.data.sel+1)%3];
+     return status + '<br>' + (s.prog ? 'Finish seasoning this batch first.'
+@@ -1764,8 +1764,9 @@ export function updateHUD(dt) {
+     :promptText();
+   const label = hint && stationLabel(session.target);
+   const pt = (label ? '<span class="stationLabel">' + label + '</span>' : '') + hint + (pad.active ? ' ' : ''); // byter även när man växlar mellan kontroll och tangentbord
+-  if (pt !== lastPrompt) {
+-    lastPrompt = pt;
++  const promptKey=pt+'|'+(pad.active?pad.family:'keyboard');
++  if (promptKey !== lastPrompt) {
++    lastPrompt = promptKey;
+     $('cross').classList.toggle('engaged', !!label);
+     showPrompt($('prompt'), pt.trim() ? glyphs(pt) : '');
+     const meter = $('prompt').querySelector('.pb > i');
+@@ -1779,7 +1780,7 @@ export function updateHUD(dt) {
+     }
+     placePick(); // väljaren följer instruktionsrutans överkant
+   }
+-  syncPick(pt.trim() ? pickData(session.target) : null, pad.active); // väljaren vid skär- och kryddstationen
++  syncPick(pt.trim() ? pickData(session.target) : null, pad.active ? pad.family : false); // väljaren vid skär- och kryddstationen
+   hudT += dt;
+   if (hudT < 0.2) return;
+   hudT = 0;

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { cam, scene, clamp } from './engine.js';
 import { session } from './state.js';
 import { P } from './player.js';
-import { pad } from './gamepad.js';
+import { pad, padLabel } from './gamepad.js';
 import { FACTORY_GRID as C, BELT_Y, money } from './config.js';
 import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, beltCostBase, runs } from './grid-belts.js';
 import { act, gridBeltBlock } from './logic.js';
@@ -54,11 +54,11 @@ export function renderBeltEditor(dt){
   if(sig!==draft.sig){
     draft.sig=sig;drawBeltFootprint(preview,path,runs,!!problem);
   }
-  const draw=pad.active?'✕':'Q',build=pad.active?'R2':'E';
+  const draw=pad.active?padLabel('cross'):'Q',build=pad.active?padLabel('r2'):'E';
   const step = !draft.path.length ? `1. Aim at IN, then press ${draw} to start.`
     : `2. Hold ${draw} and aim to draw. Release to keep that stretch.`;
   const total = `${path.length} tiles · ${money(beltCostBase(path))}`;
-  const hint=pad.active?`${build} build · L1 undo · ↑ menu · ○ exit`:`${build} build · Backspace undo · B menu · Esc exit`;
+  const hint=pad.active?`${build} build · ${padLabel('l1')} undo · ↑ menu · ${padLabel('circle')} exit`:`${build} build · Backspace undo · B menu · Esc exit`;
   h.hidden=false;h.textContent='Build Mode · Conveyors\n'+step+'\n'+(problem||total)+'\n'+hint;
 }
 function commit(){

@@ -1,4 +1,4 @@
-// Next 13: handkontroll via Gamepad API, i första hand PS5 DualSense (standardmappning).
+// Next 13: handkontroll via Gamepad API, PS5 DualSense och Xbox (standardmappning).
 // Knapparna översätts till samma tangenthändelser som tangentbordet, så att spelet bara har en väg
 // in (input.js och act()). Spakarna ger analog gång och kameravy. I menyer flyttar styrkorset fokus.
 import { session, G } from './state.js';
@@ -6,23 +6,41 @@ import { P, orbit } from './player.js';
 import { lines } from './world.js';
 import { clamp } from './engine.js';
 import { PAD } from './config.js';
+import { controllerFamily, controllerLabel, controllerGlyph, standardButton } from './controller-labels.js';
 
 // Standardmappning (W3C): 0 kryss, 1 cirkel, 2 fyrkant, 3 triangel, 4 L1, 5 R1, 6 L2, 7 R2,
 // 8 Create, 9 Options, 10 L3, 11 R3, 12–15 styrkors upp/ned/vänster/höger, 16 PS, 17 pekplatta.
 const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, create: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15, touch: 17 };
 // knapp → tangent i spelet (när ingen meny är öppen). Ottos layout: L2 plockar upp och lägger ned, R2 utför (håll),
 // ✕ interagerar (datorn, stationsinfo), ◯ backar, □ hoppar, R1 + höger spak svänger kameran, L2 plockar upp och lägger ned (som Q).
-const GAME_KEYS = { up:'PadBelt', l1:'PadRotateBench', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape' };
+const GAME_KEYS = { up:'PadBelt', l1:'PadRotateBench', r2: 'KeyE', l2: 'PadPick', cross: 'PadX', square: 'Space', triangle: 'KeyF', r3: 'KeyV', touch: 'KeyV', create: 'KeyT', circle: 'Escape', options: 'Escape' };
 
-export const pad = { active: false, mx: 0, mz: 0, run: false, index: null };
-const prev = [];
+export const pad = { active: false, mx: 0, mz: 0, run: false, index: null, family: 'dualsense' };
+const prev = [], heldKeys = new Map();
+let previousDevice = null;
+export const padLabel = button => controllerLabel(pad.family, button);
+export const padGlyph = button => controllerGlyph(pad.family, button);
+function activateFamily(gp) {
+  const family=controllerFamily(gp.id);
+  if(pad.family!==family) {
+    pad.family=family;document.body.classList.toggle('pad-xbox',family==='xbox');
+    for(const node of document.querySelectorAll('[data-pad-button]')) node.textContent=padLabel(node.dataset.padButton);
+  }
+}
+function releaseMapped(n) {
+  if(!heldKeys.has(n))return;
+  const code=heldKeys.get(n);heldKeys.delete(n);
+  if(![...heldKeys.values()].includes(code))key('keyup',code);
+}
+function releaseAll() { for(const n of [...heldKeys.keys()])releaseMapped(n); }
+
 let focusEl = null, lastBroken = 0, lastSold = null;
 
 const dz = (v) => (Math.abs(v) < PAD.deadzone ? 0 : (v - Math.sign(v) * PAD.deadzone) / (1 - PAD.deadzone));
 const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, key: code, bubbles: true }));
 
 addEventListener('gamepadconnected', (e) => { pad.index = e.gamepad.index; });
-addEventListener('gamepaddisconnected', (e) => { if (pad.index === e.gamepad.index) { pad.index = null; setActive(false); } });
+addEventListener('gamepaddisconnected', (e) => { if (pad.index === e.gamepad.index) { pad.index = null; previousDevice=null; releaseAll(); prev.fill(false); setActive(false); } });
 // tangentbord eller mus tar tillbaka tangentikonerna
 addEventListener('keydown', (e) => { if (e.isTrusted) setActive(false); });
 addEventListener('mousemove', (e) => { if (e.isTrusted && (Math.abs(e.movementX) + Math.abs(e.movementY) > 4)) setActive(false); });
@@ -52,7 +70,7 @@ function focusables() {
   const root = menuRoot();
   if (!root) return [];
   // Otto 2026-12-16: även knappar man inte har råd med går att stega till (✕ gör inget på dem), så att man kan läsa allt
-  return [...root.querySelectorAll('button, input, select, [data-a]')].filter((el) => el.offsetParent !== null);
+  return [...root.querySelectorAll('button, input, select, summary, a[href], [data-a]')].filter((el) => el.offsetParent !== null);
 }
 // panelerna ritas om med innerHTML, så fokus sparas som en signatur och letas upp igen
 const sigOf = (el) => [el.id, el.dataset.a, el.dataset.t, el.dataset.v, el.dataset.l, el.dataset.k, el.dataset.c, el.textContent.trim().slice(0, 24)].join('|');
@@ -103,7 +121,7 @@ function moveFocus(dx, dy) {
 let stickDir = null, stickT = 0;
 function stickNav(gp, dt) {
   const x = gp.axes[0] || 0, y = gp.axes[1] || 0;
-  const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const bt = (i) => standardButton(gp,i);
   const dp = bt(B.up) ? 'up' : bt(B.down) ? 'down' : bt(B.left) ? 'left' : bt(B.right) ? 'right' : null;
   const dir = dp || (Math.abs(x) < 0.55 && Math.abs(y) < 0.55 ? null : Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
   if (dir !== stickDir) { stickDir = dir; stickT = PAD.repeatDelay; return dir; }
@@ -130,20 +148,25 @@ function menuButtons(down, gp, dt) {
   if (pad.active && (!focusEl || !focusEl.isConnected || !focusables().includes(focusEl))) { const d = defaultFocus(); if (d) setFocus(d); }
   if (down.up) moveFocus(0, -1);
   if (down.down) moveFocus(0, 1);
-  if (down.left) moveFocus(-1, 0);
-  if (down.right) moveFocus(1, 0);
+  if ((down.left || down.right) && focusEl?.matches('input[type="range"]')) {
+    if(down.left)focusEl.stepDown();else focusEl.stepUp();
+    focusEl.dispatchEvent(new Event('input',{bubbles:true}));
+    focusEl.dispatchEvent(new Event('change',{bubbles:true}));
+  } else {
+    if (down.left) moveFocus(-1, 0);
+    if (down.right) moveFocus(1, 0);
+  }
   if (down.cross) { if (!focusEl || !focusables().includes(focusEl)) moveFocus(0, 1); else if (!focusEl.disabled) focusEl.click(); }
-  if (down.circle && session.panel) key('keydown', 'Escape');
-  if (session.started && down.options && !session.panel) key('keydown', 'Escape'); // Options i spelet öppnar menyn
+  if ((down.circle || (down.options && session.panel==='menu') || (down.triangle && typeof session.panel==='object' && session.panel?.d)) && session.panel) { key('keydown','Escape'); key('keyup','Escape'); }
   if (!session.started) {
     // ◯ backar ett steg i startmenyn, Options startar direkt när Start-knappen syns
-    if (down.circle) { const bk = document.querySelector('#slotPick .back'); if (bk) { bk.click(); setFocus(null); } }
+    if (down.circle) { const bk = document.querySelector('#slotPick .back, #slotPick a[href]') || [...document.querySelectorAll('#slotPick form button')].find(b=>b.textContent.trim()==='Cancel'); if (bk) { bk.click(); setFocus(null); } }
     const go = document.getElementById('goBtn');
     if (down.options && go && go.offsetParent && !go.disabled) go.click();
   }
   // L1/R1 byter flik på kontorsdatorn
   if (down.l1 || down.r1) {
-    const tabs = [...document.querySelectorAll('#pBody .tabs button')];
+    const tabs = [...document.querySelectorAll('#pBody .tabs.top button')];
     const i = tabs.findIndex((t) => t.classList.contains('on'));
     if (tabs.length) { const n = tabs[(i + (down.r1 ? 1 : tabs.length - 1)) % tabs.length]; n.click(); setFocus(null); }
   }
@@ -174,28 +197,30 @@ export function pollGamepad(dt) {
   const gp = getPad();
   pad.mx = pad.mz = 0; pad.run = false; orbit.pad = false;
   if (!gp) {
-    if (prev[B.cross]) { key('keyup','PadX'); prev[B.cross]=false; }
-    if (prev[B.l2]) { key('keyup', 'PadPick'); prev[B.l2] = false; }
+    releaseAll();prev.fill(false);previousDevice=null;setActive(false);
     return;
   }
-  const bt = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const device = gp.index+'|'+gp.id;
+  if(previousDevice!==device){releaseAll();prev.fill(false);previousDevice=device;}
+  activateFamily(gp);
+  const bt = (i) => standardButton(gp,i);
   const now = {}, down = {}, up = {};
   for (const [n, i] of Object.entries(B)) {
-    now[n] = bt(i); down[n] = now[n] && !prev[i]; up[n] = !now[n] && prev[i];
+    now[n] = !(n==='touch' && pad.family==='xbox') && bt(i); down[n] = now[n] && !prev[i]; up[n] = !now[n] && prev[i];
   }
   const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
   if (Object.values(now).some(Boolean) || lx || ly || rx || ry) setActive(true);
 
   if (menuOpen()) {
     // släpp hållen arbets- eller plockknapp om en meny öppnas mitt i
-    for (const [n, code] of Object.entries(GAME_KEYS)) if (prev[B[n]] && (code === 'KeyE' || code === 'PadPick' || code === 'PadX')) key('keyup', code);
+    releaseAll();
     menuButtons(down, gp, dt);
   } else {
     setFocus(null);
     for (const [n, normalCode] of Object.entries(GAME_KEYS)) {
       const code=session.heldStation&&n==='triangle'?'PadOriginalBench':normalCode;
-      if (down[n]) key('keydown', code);
-      if (up[n]) key('keyup', code);
+      if (down[n]) { heldKeys.set(n,code); key('keydown', code); }
+      if (up[n]) releaseMapped(n);
     }
     if (session.mode !== 'tour') {
       pad.mx = lx; pad.mz = -ly;
@@ -213,21 +238,20 @@ export function pollGamepad(dt) {
       }
     }
   }
-  for (const i of Object.values(B)) prev[i] = bt(i);
+  for (const [n,i] of Object.entries(B)) prev[i] = now[n];
   if (session.started) watchEvents();
 }
 
-// Knappsymboler: DualSense när kontrollen används, annars tangenter.
-const GLYPH = {
-  E: '<i class="ps r2">R2</i>', X: '<i class="ps x">✕</i>', J: '<i class="ps s">□</i>', Q: '<i class="ps l2">L2</i>', F: '<i class="ps t">△</i>', V: '<i class="ps r3">R3</i>', T: '<i class="ps cr">Create</i>', Esc: '<i class="ps o">○</i>',
-};
+// Samma symbolkälla för stationernas HUD, menyernas fotrader och byggläget.
+const promptButtons = { E:'r2', Q:'l2', F:'triangle', V:'r3', T:'create', Esc:'circle', R2:'r2', L2:'l2', L1:'l1', R1:'r1', R3:'r3', L3:'l3', RT:'r2', LT:'l2', LB:'l1', RB:'r1', RS:'r3', LS:'l3' };
 export function glyphs(html) {
   if (!pad.active || !html) return html;
   return html
-    .replace(/<b>E<\/b> use the office computer/g, `<b>${GLYPH.X}</b> use the office computer`)
-    .replace(/<b>([^<]*)<\/b>/g, (m, s) => `<b>${s.replace(/\b(E|Q|F|V|T)\b/g, (k) => GLYPH[k])}</b>`)
-    .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>') // stegningen vid stationerna
+    .replace(/<b>E<\/b> use the office computer/g, `<b>${padGlyph('cross')}</b> use the office computer`)
+    .replace(/<b>([^<]*)<\/b>/g, (m,s)=>`<b>${s.replace(/\b(E|Q|F|V|T|Esc|R2|L2|L1|R1|R3|L3|RT|LT|LB|RB|RS|LS)\b/g,k=>padGlyph(promptButtons[k]))}</b>`)
+    .replace(/<b>1<\/b> ◀ /g, '<i class="ps">◀</i> ').replace(/ ▶ <b>2<\/b>/g, ' <i class="ps">▶</i>')
     .replace(/<b>1<\/b> and <b>2<\/b>/g, '<i class="ps">◀</i> and <i class="ps">▶</i>')
-    .replace(/\bF info\b/g, `${GLYPH.F} info`)
-    .replace(/\bE or Esc closes\b/g, `${GLYPH.Esc} closes`);
+    .replace(/\bF info\b/g, `${padGlyph('triangle')} info`)
+    .replace(/\bE or Esc closes\b/g, `${padGlyph('circle')} closes`)
+    .replace(/\b(press|hold|tap|with) (Q|E|F)\b/gi, (m,verb,k)=>`${verb} ${padGlyph(promptButtons[k.toUpperCase()])}`);
 }

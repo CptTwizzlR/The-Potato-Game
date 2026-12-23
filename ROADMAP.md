@@ -562,3 +562,5 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-19: Startskjulet är 18×13,6 m. Station 1–3 står i ordning längs vänsterväggen och pekar mot gången, följda av fritering, kryddning och påsning längs bakväggen. Utbyggnaden lägger fortfarande till 8 m. Äldre 34×9-skjul behålls.
 - 2026-12-19: Handbänken för skärning flyttas ur hörnet. Bakre påsbänken får fri arbetsgång, kartongbordet sin egen yta och kassan flyttar till motsatt vägg med separat kunddörr. Skjulets mått är oförändrade.
 - 2026-12-19: Handbänkarna för kontroll, skalning och skärning flyttas in mot vänsterväggen. Arbetsordningen, hörnplatsen och övriga stationer behålls.
+
+- 2026-12-23: Xbox-kontroll: samma standardmappning som DualSense, egna knappsymboler i HUD och byggläge, Menu för paus och säkert knappsläpp vid frånkoppling. Även Admin Playtest.

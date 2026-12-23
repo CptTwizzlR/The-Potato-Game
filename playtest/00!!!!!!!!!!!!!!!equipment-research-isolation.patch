@@ -1,0 +1,406 @@
+diff --git b/src/config.js a/src/config.js
+index e6e878a..f12a11c 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -651,24 +651,19 @@ export const RESEARCH = [
+   { id:'extended_arm_reach', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:360, seconds:20, n:'Extended Arm Reach', d:'Expands the horizontal reach of every transfer arm from 9 to 12 grid tiles.' },
+   { id:'variety_sorting', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:320, seconds:20, n:'Variety Sorting', d:'Unlocks a sorting sensor upgrade for each transfer arm. A fitted sensor can filter potatoes by variety.' },
+   { id:'conveyor_belts', skill:'premises', lvl:0, tier:1, needsWorkshop:true, price:120, seconds:15, n:'Conveyor Belts', d:'Order conveyor tiles for $20 each, then unpack and lay them out in Build Mode.' },
+-  { id:'washing_tub', skill:'wash', lvl:2, price:5, seconds:15, equipment:true, n:'Washing Tub', d:'Unlocks the hand washing tub in Ordering → Equipment. A first upgrade for washing by hand.' },
+-  { id: 'rinse_trough', parent:'washing_tub', priorTool:'in', equipment:true, skill: 'wash', lvl: 4, price: 180, seconds: 15, eff: 'rinse_trough', v: 1, n: 'Rinse trough', d: 'Unlocks the larger Rinse trough upgrade in Ordering. A trained player can rinse two brushed potatoes together.' },
++  { id: 'rinse_trough', skill: 'wash', lvl: 4, price: 180, seconds: 15, eff: 'rinse_trough', v: 1, n: 'Rinse trough', d: 'Unlocks the larger Rinse trough upgrade in Ordering. A trained player can rinse two brushed potatoes together.' },
+   { id: 'watercycle', skill: 'wash', lvl: 5, price: 400, days: 2, eff: 'watercycle', v: 0.1, n: 'Water recycling', d: 'Clean and reuse the washing water: water costs almost nothing.' },
+-  { id: 'crank_peeler', equipment:true, skill: 'peel', lvl: 4, tier: 4, peelSkills: ['peelquickturn', 'peeltip'], price: 18, seconds: 15, n: 'Crank Peeler', d: 'Unlocks the Crank Peeler in Ordering → Equipment. Process up to three potatoes in one batch.' },
+-  { id: 'big_crank_peeler', equipment:true, skill: 'peel', lvl: 5, tier: 5, needsPeelingTool: true, price: 60, seconds: 15, n: 'Big Crank Peeler', d: 'Unlocks a larger crank drum for up to six potatoes in Ordering → Equipment.' },
++  { id: 'crank_peeler', skill: 'peel', lvl: 4, tier: 4, peelSkills: ['peelquickturn', 'peeltip'], price: 18, seconds: 15, n: 'Crank Peeler', d: 'Unlocks the Crank Peeler in Ordering → Equipment. Process up to three potatoes in one batch.' },
++  { id: 'big_crank_peeler', skill: 'peel', lvl: 5, tier: 5, needsPeelingTool: true, price: 60, seconds: 15, n: 'Big Crank Peeler', d: 'Unlocks a larger crank drum for up to six potatoes in Ordering → Equipment.' },
+   { id: 'compost', skill: 'peel', lvl: 6, price: 250, days: 2, eff: 'compost', v: 1, n: 'Peel compost', d: 'The peel becomes fertiliser for the field: every harvest gives 1 more potato.' },
+   { id: 'thin', skill: 'slice', lvl: 2, price: 40, days: 1, seconds: 15, part: ['cut', 'thin'], n: 'Thin cut', d: 'Thinner slices that sell for more.' },
+   { id: 'crinkle', skill: 'slice', lvl: 4, price: 80, days: 1, seconds: 15, part: ['cut', 'crinkle'], n: 'Crinkle cut', d: 'Ridged slices that hold more seasoning.' },
+-  { id:'lever_slicer', equipment:true, skill:'slice', lvl:0, needsSkills:['quickknife','evenslices'], price:45, seconds:15, n:'Lever Slicer', d:'Makes the two-potato hand tool available to order. Once delivered, it opens the hand-tool Skills branch.' },
+-  { id:'multi_blade_slicer', priorTool:'skiv', equipment:true, skill:'slice', lvl:7, parent:'lever_slicer', price:120, seconds:15, n:'Multi-blade Slicer', d:'Makes the five-potato hand tool available to order.' },
+-  { id:'batch_hopper', equipment:true, skill:'slice', lvl:5, needsWorkshop:true, price:120, seconds:15, n:'Batch Hopper', d:'Makes the New slicing machine available to order.' },
+-  { id:'twin_cutters', equipment:true, skill:'slice', lvl:8, parent:'batch_hopper', needsWorkshop:true, price:340, seconds:20, n:'Twin Cutters', d:'Makes the Industrial slicing machine available to order.' },
++  { id:'lever_slicer', skill:'slice', lvl:0, needsSkills:['quickknife','evenslices'], price:45, seconds:15, n:'Lever Slicer', d:'Makes the two-potato hand tool available to order. Once delivered, it opens the hand-tool Skills branch.' },
++  { id:'multi_blade_slicer', skill:'slice', lvl:7, parent:'lever_slicer', price:120, seconds:15, n:'Multi-blade Slicer', d:'Makes the five-potato hand tool available to order.' },
++  { id:'batch_hopper', skill:'slice', lvl:5, needsWorkshop:true, price:120, seconds:15, n:'Batch Hopper', d:'Makes the New slicing machine available to order.' },
++  { id:'twin_cutters', skill:'slice', lvl:8, parent:'batch_hopper', needsWorkshop:true, price:340, seconds:20, n:'Twin Cutters', d:'Makes the Industrial slicing machine available to order.' },
+   { id: 'fries', skill: 'slice', lvl: 10, hideBelow: true, price: 300, days: 2, eff: 'fries', n: 'Frozen fries', d: 'A new product: a line can cut, pre-fry and freeze fries for restaurants instead of making chips.' },
+-  { id:'double_fry_basket', skill:'fry', lvl:2, price:8, seconds:15, equipment:true, n:'Double Fry Basket', d:'Unlocks two linked baskets in Ordering → Equipment. Install them to practise multi-basket techniques.' },
+-  { id:'triple_fry_basket', skill:'fry', lvl:5, parent:'double_fry_basket', priorTool:'fry', price:20, seconds:15, equipment:true, n:'Triple Fry Basket', d:'Unlocks a larger three-basket assembly in Ordering → Equipment.' },
+   { id: 'kettle', skill: 'fry', lvl: 4, chipPotatoes: SHED_DEED.milestones[0], price: 150, days: 2, part: ['fry', 'kettle'], n: 'Deep frying', d: 'Longer in the oil (8 s by hand), extra crunchy and more expensive. Choose it at the fryer.' },
+-  { id:'batch_shaker', skill:'season', lvl:2, price:8, seconds:15, equipment:true, n:'Batch Shaker', d:'Unlocks a hand shaker that seasons three portions at once.' },
+-  { id:'carousel_shaker', skill:'season', lvl:5, parent:'batch_shaker', priorTool:'krydd', price:20, seconds:15, equipment:true, n:'Carousel Shaker', d:'Unlocks the three-compartment hand tool. Install it to use dial techniques such as Feel the Dial.' },
+   { id: 'seasoning_lab', skill: 'season', lvl: 1, tier: 1, price: 18, seconds: 15, n: 'Seasoning Lab', d: 'Unlocks the workbench for testing and saving your own seasoning blends.' },
+   { id: 'seasoning_ingredients', skill: 'season', lvl: 2, tier: 2, parent: 'seasoning_lab', price: 24, seconds: 15, n: 'Base Ingredients', d: 'Unlocks sour cream and onion for your first lab blend.' },
+   { id: 'f1', skill: 'season', lvl: 3, tier: 3, parent: 'seasoning_ingredients', price: 30, seconds: 15, part: ['flavor', 1], n: 'Sour Cream & Onion', d: 'Unlocks the combination for testing in the Seasoning Lab and for Double Season.' },
+@@ -679,14 +674,9 @@ export const RESEARCH = [
+   { id: 'f6', skill: 'season', lvl: 6, price: 140, days: 2, part: ['flavor', 6], n: 'Chili lime', d: 'A new flavour.' },
+   { id: 'f9', skill: 'season', lvl: 7, price: 120, days: 2, part: ['flavor', 9], n: 'Cheese', d: 'Cheese chips. The cheese index moves more than the others.' },
+   { id: 'f7', skill: 'season', lvl: 8, price: 300, days: 3, part: ['flavor', 7], n: 'Truffle', d: 'The most expensive flavour.' },
+-  { id:'heat_sealer', skill:'bag', lvl:2, price:10, seconds:15, equipment:true, n:'Scale and Heat Sealer', d:'Unlocks a bench tool that weighs and seals two bags per round.' },
+-  { id:'double_heat_sealer', skill:'bag', lvl:5, parent:'heat_sealer', priorTool:'pase', price:25, seconds:15, equipment:true, n:'Double Heat Sealer', d:'Unlocks the four-bag hand tool with two sealing jaws.' },
+-  { id:'carton_packer', skill:'bag', lvl:6, price:85, seconds:20, needsWorkshop:true, equipment:true, n:'Carton Packer', d:'Unlocks the automatic carton packer under Ordering → Equipment → Machines. Manual carton packing stays available.' },
+   { id: 'bag_holder', skill: 'bag', lvl: 5, price: 180, seconds: 15, n: 'Bag holder', d: 'Fit a second pouch clip to hand bagging benches. With Next Bag, open the next pouch while filling.' },
+   { id: 'maxi', skill: 'bag', lvl: 3, price: 120, days: 1, part: ['bag', 'maxi'], n: 'Maxi bags', d: 'Double portions in a bigger bag.' },
+   { id: 'wholesaleorders', skill: 'sell', lvl: 0, shopBags: WHOLESALE.shopBags, price: 0, seconds: 15, n: 'Wholesale Orders', d: 'Unlock carton orders from outside buyers under Sales → Orders.' },
+-  { id:'modern_machine_tools', skill:'premises', lvl:0, tier:2, needsWorkshop:true, equipment:true, price:120, seconds:15, n:'Modern Machine Tools', d:'Unlocks New machines across the workshop. The slicer has its own Batch Hopper project.' },
+-  { id:'industrial_line_design', skill:'premises', lvl:0, tier:3, parent:'modern_machine_tools', needsWorkshop:true, equipment:true, price:340, seconds:20, n:'Industrial Line Design', d:'Unlocks Industrial machines across the workshop. The slicer has its own Twin Cutters project.' },
+   { id: SHED_EXPANSION.research, skill: 'premises', lvl: 0, requiresBasket: true, price: 0, seconds: SHED_EXPANSION.researchSeconds, n: 'Shed extension', d: 'Unlock an in-place extension under Ordering → Equipment → Premises. The extra room fits a hand-fed used slicer.' },
+   { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
+   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
+@@ -736,7 +726,7 @@ export const STARTER_SHAKER_CAPACITY = 12;
+ export const manualStationLevel = (s) => s.data.tool ? 3 + (s.data.tool.lv || 0) : s.data.starterTool ? 2 : 1;
+ export const starterToolActive = (s) => !s.data.tier && !s.data.tool && s.data.starterTool === true;
+
+-// Specialiserade handverktyg har egna projekt men är inte krav för att köpa maskiner.
++// Next 21: handverktyg, ett steg mellan händerna och maskinen. Valfria, krävs inte för att köpa maskin.
+ // batch = varor på bänken samtidigt, time = tid per vara mot handarbete (0,5 = dubbelt så snabbt),
+ // q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
+ export const TOOLS = {
+diff --git b/src/equipment-research.js a/src/equipment-research.js
+deleted file mode 100644
+index 02a9adc..0000000
+--- b/src/equipment-research.js
++++ /dev/null
+@@ -1,14 +0,0 @@
+-const tools={
+-  in:['washing_tub','rinse_trough'],
+-  skal:['crank_peeler','big_crank_peeler'],
+-  skiv:['lever_slicer','multi_blade_slicer'],
+-  fry:['double_fry_basket','triple_fry_basket'],
+-  krydd:['batch_shaker','carousel_shaker'],
+-  pase:['heat_sealer','double_heat_sealer'],
+-};
+-const generalMachines={2:'modern_machine_tools',3:'industrial_line_design',4:'robotic_handling'};
+-const slicer={2:'batch_hopper',3:'twin_cutters'};
+-export const equipmentToolProject=(station,lv)=>Object.hasOwn(tools,station)?tools[station][lv]??null:null;
+-export const equipmentMachineProject=(station,tier)=>Number.isInteger(station)&&station>=0&&station<=6
+-  ? (station===2?slicer[tier]:null)??generalMachines[tier]??null:null;
+-export const equipmentToolStation=id=>Object.keys(tools).indexOf(id);
+diff --git b/src/logic.js a/src/logic.js
+index b0eb990..3d8d943 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -38,7 +38,7 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
+ import { emit, pm } from './particles.js';
+ import { leverPan } from './benchfx.js';
+ import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
+-import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
++import { peelingToolResearchBlock, washingToolResearchBlock } from './skills.js';
+ import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
+ import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
+ import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
+@@ -3242,6 +3242,16 @@ function work(s, dt) {
+ // Under de nya startuppdragen får spelaren inte köpa något som förbrukar
+ // potatisbudgeten eller pengarna man sparar till korgen.
+ // Handverktyg låses upp genom fabrikens forskning, inte genom ett extra kontantköp i Skills.
++export function cuttingToolBlock(s) {
++  if(s.k!==2)return '';
++  const id=s.data.tool?'multi_blade_slicer':'lever_slicer';
++  return hasResearch(id)?'':`Research ${researchById(id).n} first.`;
++}
++export function machineResearchBlock(k,tier){
++  const id=tier===ROBOTICS_TIER?'robotic_handling':k===2?({2:'batch_hopper',3:'twin_cutters'})[tier]:null;
++  if(!id||hasResearch(id))return '';
++  return tier===ROBOTICS_TIER?'Requires Prototype Bench research.':`Research ${researchById(id).n} first.`;
++}
+ export function machineSpaceBlock(k, tier) {
+   if (!PLACE.folded || (PLACE.opening && k === 2 && tier === 1)) return '';
+   return k === 2 && tier === 1 ? 'Extend the shed to fit a used slicer.' : 'Requires a Workshop.';
+@@ -3962,8 +3972,8 @@ export function act(type, a = {}) {
+       if (!s?.data) return;
+       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
+       if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
+-      const project=toolResearchRequirement(s);
+-      if (project) return toast(`Research ${project.n} first.`);
++      const block = washingToolResearchBlock(s) || peelingToolResearchBlock(s) || cuttingToolBlock(s);
++      if (block) return toast(block);
+       const c = price(T.price);
+       if (G.money < c) return;
+       spend('equipment', c);
+@@ -3983,10 +3993,8 @@ export function act(type, a = {}) {
+       if (gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k)))
+         return toast('Disconnect the grid arm before changing this machine.');
+       if (a.t === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1) return toast('Robotics requires the Industrial machine at this station.');
+-      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t);
++      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t) || machineResearchBlock(s.k,a.t);
+       if (block) return toast(block);
+-      const project=machineResearchRequirement(s.k,a.t);
+-      if(project)return toast(project.experimental?'Complete Robotic Handling at the Prototype Bench first.':`Research ${project.n} first.`);
+       const c = price(buyCost(s.k, a.t));
+       if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
+       spend('machines', c);
+@@ -4052,8 +4060,6 @@ export function act(type, a = {}) {
+     case 'crateMode': if (G.lines[a.line]) { G.lines[a.line].crateMode = a.mode; save(); } break;
+     case 'buyPacker': {
+       if (PLACE.folded) return toast('Requires a Workshop.');
+-      const project=packerResearchRequirement();
+-      if(project)return toast(`Research ${project.n} first.`);
+       const l = G.lines[a.line], c = price(CARTON.packerCost);
+       if (!l || l.packer || G.money < c) return;
+       spend('machines', c); l.packer = true; l.crateMode = 'pack';
+@@ -4286,7 +4292,7 @@ export function act(type, a = {}) {
+         save(); break;
+       }
+       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
+-      const next = r.id === GRID_BELT_RESEARCH ? ' Order conveyor tiles under Ordering → Equipment → Machines.' : r.id === 'robotic_handling' ? ' Order robot arms under Ordering → Equipment → Machines.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.equipment ? ' Find the new equipment under Ordering → Equipment.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Seasoning and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
++      const next = r.id === GRID_BELT_RESEARCH ? ' Order conveyor tiles under Ordering → Equipment → Machines.' : r.id === 'robotic_handling' ? ' Order robot arms under Ordering → Equipment → Machines.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Seasoning and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
+       toast(`Research done: ${r.n}!${next}`);
+       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.
+diff --git b/src/skills.js a/src/skills.js
+index 85676f2..b4b678d 100644
+--- b/src/skills.js
++++ a/src/skills.js
+@@ -1,6 +1,5 @@
+ // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
+ // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
+-import { equipmentToolProject, equipmentMachineProject, equipmentToolStation } from './equipment-research.js';
+ import { G, session } from './state.js';
+ import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH, FLAVORS } from './config.js';
+
+@@ -59,27 +58,20 @@ export const researchDurationLabel = (r) => r.seconds == null
+ export const research = () => G.research || { done: [], seen: [], active: null };
+ export const researchById = (id) => RESEARCH.find((r) => r.id === id);
+ export const hasResearch = (id) => research().done.includes(id);
+-// The shop and the authoritative purchase both consult this lookup. Installed
+-// and in-transit equipment is never modified by adding research requirements.
+-export function ownsEquipmentTool(id,lv=0) {
+-  const k=equipmentToolStation(id);
+-  return k>=0 && G.lines.some(line=>line?.st?.[k]?.tool&&(line.st[k].tool.lv||0)>=lv);
++// Använd en gemensam spärr i butikens kort och köphandlingen. Redan monterade verktyg påverkas inte.
++// Existing installed or in-flight troughs are never removed or re-locked.
++export function washingToolResearchBlock(s) {
++  return s?.d?.id === 'in' && s.data.tool && (s.data.tool.lv ?? 0) === 0 && !hasResearch('rinse_trough')
++    ? 'Complete Rinse trough under Research → Washing first.' : null;
+ }
+-export function toolResearchRequirement(s) {
+-  const id=s?.d?.id, tool=s?.data?.tool, lv=tool?(tool.lv||0)+1:0;
+-  const project=equipmentToolProject(id,lv);
+-  return project && !hasResearch(project) && !ownsEquipmentTool(id,lv) ? researchById(project) : null;
+-}
+-export function machineResearchRequirement(k,tier) {
+-  const id=equipmentMachineProject(k,tier);
+-  return id&&!hasResearch(id)?researchById(id):null;
++export function peelingToolResearchBlock(s) {
++  if (s?.d?.id !== 'skal') return null;
++  const tool = s.data.tool;
++  if (tool && tool.lv >= 1) return null;
++  if (!tool && !hasResearch('crank_peeler') && !ownsPeelingTool()) return 'Complete Crank Peeler under Research → Peeling.';
++  if (tool && !hasResearch('big_crank_peeler') && !G.lines.some(line => (line?.st?.[1]?.tool?.lv || 0) >= 1)) return 'Complete Big Crank Peeler under Research → Peeling.';
++  return null;
+ }
+-export const packerResearchRequirement=()=>hasResearch('carton_packer')?null:researchById('carton_packer');
+-export const equipmentResearchParent = r => r.parent || SLICING_RESEARCH[r.id]?.parent;
+-export const equipmentParentMet=(r,state=research())=>{
+-  const id=equipmentResearchParent(r);
+-  return !id || state.done.includes(id) || !!r.priorTool && ownsEquipmentTool(r.priorTool);
+-};
+ export function peelingResearchBlock(r) {
+   if (r.peelSkills && !factorySkillGate(r,r.peelSkills)) return 'Learn both Quick Turn and Tip Control in Skills.';
+   if (r.needsPeelingTool && !ownsPeelingTool()) return 'Install a Crank Peeler first.';
+@@ -110,14 +102,15 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
+ // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
+ export function researchNodeExposed(r, state = research()) {
+   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
+-  return equipmentParentMet(r,state) || savedResearch(r,state);
++  const parent = r.parent || SLICING_RESEARCH[r.id]?.parent;
++  return !parent || state.done.includes(parent) || savedResearch(r, state);
+ }
+ export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
+ export function researchKnownAt(r, state, atLevel) {
+   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
+   if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
+   if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
+-  if(r.needsWorkshop && !workshopResearch())return savedResearch(r,state);
++  if(r.needsWorkshop && (!workshopResearch() || r.skill!=='slice'))return savedResearch(r,state)||r.skill!=='slice'&&workshopResearch();
+   if (r.farmSite) return savedResearch(r, state) || (!!PLACE.shopDivider && researchNodeExposed(r, state)
+     && (r.farmSite === 'land' ? !!G.field?.land : !!G.field));
+   if (r.requiresBasket) return savedResearch(r, state) || (G.premises === 'starter' && G.equip.carry > 0);
+diff --git b/src/tree.js a/src/tree.js
+index 4321b2a..a933957 100644
+--- b/src/tree.js
++++ a/src/tree.js
+@@ -6,7 +6,7 @@
+ // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
+ import { G, session } from './state.js';
+ import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
+-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, equipmentParentMet, equipmentResearchParent, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
++import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
+ import { price, act } from './logic.js';
+ import { thumb } from './thumbs.js';
+
+@@ -127,21 +127,16 @@ const RESEARCH_HINT = {
+   vodka: 'What else could the harvest become?',
+ };
+ let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
+-let researchSelected = null, researchFromShop = false;
+-export const researchSig = () => [researchGroup, researchSelected, researchFromShop, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
++let researchSelected = null;
++export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
+ const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
+ export function researchGo(skill) {
+   if (!RESEARCH_GROUPS.includes(skill)) return;
+-  if (researchGroup !== skill) researchCloseDetails();
++  if (researchGroup !== skill) researchSelected = null;
+   researchGroup = skill;
+ }
+ export function researchStep(d) { researchGo(nextResearchGroup(researchGroup, d)); }
+-export function researchClick(id) { researchFromShop=false; researchSelected = id === researchSelected ? null : id; }
+-export function researchOpenEquipment(id) {
+-  const project=researchById(id);
+-  if(!project || project.experimental || !project.equipment)return;
+-  researchGo(project.skill); researchSelected=id; researchFromShop=true;
+-}
++export function researchClick(id) { researchSelected = id === researchSelected ? null : id; }
+ export function keepResearchGroupVisible(strip) {
+   const button = strip?.querySelector('[aria-pressed="true"]');
+   if (!button) return;
+@@ -149,7 +144,7 @@ export function keepResearchGroupVisible(strip) {
+   if (selected.left < slot.left) strip.scrollLeft += selected.left - slot.left - 3;
+   else if (selected.right > slot.right) strip.scrollLeft += selected.right - slot.right + 3;
+ }
+-export function researchCloseDetails() { researchSelected = null; researchFromShop=false; }
++export function researchCloseDetails() { researchSelected = null; }
+
+ function researchState(r, current) {
+   return hasResearch(r.id) ? 'done' : current === r.id ? 'active' : researchVisible(r) ? 'available' : 'locked';
+@@ -172,24 +167,16 @@ const researchArt = (key, className = '') => `<span class="rsArt ${className}">$
+
+ function researchNodeHTML(r, st, p, h) {
+   const sel = r.id === researchSelected, active = st === 'active';
+-  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.needsSkills ? 'Buy Slicing skills' : r.peelSkills ? 'Learn two skills' : r.needsPeelingTool ? 'Install a Crank Peeler' : r.needsWorkshop && !workshopResearch() ? 'Requires a Workshop' : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
++  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.needsSkills ? 'Buy Slicing skills' : r.peelSkills ? 'Learn two skills' : r.needsPeelingTool ? 'Install a Crank Peeler' : r.needsWorkshop && (r.skill!=='slice'||!workshopResearch()) ? 'Requires a Workshop' : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
+   const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
+   return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' && (!r.needsWorkshop||r.skill==='slice') ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
+ }
+ function researchDetailsHTML(r, st, current) {
+-  const parent=equipmentResearchParent(r);
+-  const fromShop=researchFromShop && r.equipment;
+-  const shopReq=r.needsWorkshop&&!workshopResearch()?'Requires a Workshop.':
+-    parent&&!equipmentParentMet(r)?`Complete ${esc(researchById(parent)?.n||'the previous project')} first.`:
+-    peelingResearchBlock(r) || (r.needsSkills?'Buy Quick Knife and Even Slices to reveal this project.':
+-      SKILLS[r.skill]?`Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`:'Complete the research requirements first.');
+-  const details = st === 'locked' && fromShop
+-    ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p><p class="rsRequirement">${shopReq}</p>${parent&&!equipmentParentMet(r)&&researchById(parent)?.equipment?`<button data-a="gearresearch" data-t="${parent}">View prerequisite</button>`:''}`
+-    : st !== 'locked'
++  const details = st !== 'locked'
+     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
+     : peelingResearchBlock(r) ? `<h4>???</h4><p class="rsRequirement">${peelingResearchBlock(r)}</p>`
+     : r.needsSkills ? '<h4>???</h4><p>Buy Quick Knife and Even Slices to reveal this project.</p>'
+-    : r.needsWorkshop && !workshopResearch() ? `<h4>${esc(r.n)}</h4><p>Requires a Workshop.</p>` : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` : `Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`}</p>`;
++    : r.needsWorkshop && (r.skill!=='slice'||!workshopResearch()) ? `<h4>${esc(r.n)}</h4><p>Requires a Workshop.</p>` : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` : `Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`}</p>`;
+   const cta = st === 'available' ? researchStart(r, current)
+     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
+     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';
+@@ -227,10 +214,10 @@ function experimentalLayout(projects,status){
+ }
+ function levelResearchLayout(projects, status) {
+   // Bara närmaste dolda nivå visas. Förgreningarna är läsvägar, inte köpkrav.
+-  const nextLevel = Math.min(...projects.filter((r) => !r.farmSite && researchNodeExposed(r) && status(r) === 'locked').map((r) => r.lvl));
++  const nextLevel = Math.min(...projects.filter((r) => !r.farmSite && status(r) === 'locked').map((r) => r.lvl));
+   const tiers = new Map();
+   for (const r of projects) {
+-    if (!researchNodeExposed(r) || (!r.farmSite && status(r) === 'locked' && r.lvl !== nextLevel)) continue;
++    if (r.farmSite ? !researchNodeExposed(r) : status(r) === 'locked' && r.lvl !== nextLevel) continue;
+     const tier = r.tier ?? r.lvl;
+     if (!tiers.has(tier)) tiers.set(tier, []);
+     tiers.get(tier).push(r);
+@@ -293,7 +280,7 @@ export function researchHTML(experimental=false) {
+   const projects=RESEARCH.filter(r=>r.skill===group && !!r.experimental===experimental && (!r.farmSite || PLACE.shopDivider || hasResearch(r.id)));
+   const status=r=>researchState(r,active?.id);
+   const g=experimental?experimentalLayout(projects,status):group==='slice'?slicingLayout(projects,status):levelResearchLayout(projects,status);
+-  const selected = (researchFromShop ? projects : g.nodes).find((r) => r.id === researchSelected);
++  const selected = g.nodes.find((r) => r.id === researchSelected);
+   const strip = experimental ? '' : `<div class="rsNav" role="group" aria-label="Research skills">
+     <button class="rsArrow" data-a="rsstep" data-v="-1" aria-label="Previous research skill">‹</button>
+     <div class="rsGroups">${RESEARCH_GROUPS.map((skill) => `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${researchGroupName(skill)}</button>`).join('')}</div>
+diff --git b/src/ui.js a/src/ui.js
+index fc8bddb..5a4972b 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -12,7 +12,7 @@ import { TRANSFER_ARMS } from './config.js';
+ // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
+ import { TRAY_CAP, CRATE_SIZE } from './config.js';
+ import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
+-import { starterShopStep, starterResupply, machineSpaceBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, washingHint, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
++import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, washingHint, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
+ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
+ import { G, session } from './state.js';
+ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
+@@ -33,8 +33,8 @@ import { fryItems } from './frypick.js';
+ import { bagMat } from './bags.js';
+ import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
+ import { PASE_STEPS, paseStep } from './benchfx.js';
+-import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchOpenEquipment, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
+-import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
++import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
++import { peelingToolResearchBlock, washingToolResearchBlock } from './skills.js';
+ import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
+ import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
+ import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
+@@ -107,7 +107,7 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
+ // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
+ const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
+ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
+-  'orderresearch','gearresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
++  'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
+   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
+   'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
+@@ -492,9 +492,8 @@ function tabFin() {
+ }
+
+ // Handverktyg (Otto: före maskinerna i shoppen)
+-const equipmentResearchLink=(r,label='')=>`<button data-a="gearresearch" data-t="${r.id}">${label?label+': ':''}Research ${r.n} →</button>`;
+ function toolShop() {
+-  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 use researched hand tools. Follow a Research link to see the requirement. Hand tools are not required to buy a machine.</p>';
++  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 add and upgrade hand tools. These upgrades are not required to buy a machine.</p>';
+   for (const l of lines) {
+     if (!l) continue;
+     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
+@@ -504,10 +503,10 @@ function toolShop() {
+       const next = level === 1 ? STARTER_TOOLS[s.d.id] : nextTool(s);
+       const pending = starterToolPending(s) || toolPending(s), T = next || current;
+       if (!T) return '';
+-      const unlock = level >= 2 && next ? toolResearchRequirement(s) : null;
++      const unlock = level >= 2 && next ? (washingToolResearchBlock(s) || peelingToolResearchBlock(s) || cuttingToolBlock(s)) : null;
+       let foot = '';
+       if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
+-      else if (unlock) foot = equipmentResearchLink(unlock);
++      else if (unlock) foot = `<span class="dim">${unlock}</span>`;
+       else if (next) {
+         const c = price(next.price), kind = level === 1 ? 'starterTool' : 'tool';
+         foot = `<button data-a="${kind}" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`;
+@@ -556,8 +555,8 @@ function lineShop() {
+         foot = TIERS.map((_,k)=>k).filter((k) => k > t).map((k) => {
+           const c = price(buyCost(s.k, k)), block = machineSpaceBlock(s.k, k);
+           if (block) return k === 1 && s.k === 2 ? `<small class="dim">${block}</small>` : '';
+-          const researchLock=machineResearchRequirement(s.k,k);
+-          if(researchLock)return k===4?'':equipmentResearchLink(researchLock,TIERS[k].n);
++          const researchLock=machineResearchBlock(s.k,k);
++          if(researchLock)return k===4?'':`<small class="dim">${TIERS[k].n}: ${researchLock}</small>`;
+           if (k === 4 && t < 3) return '<small class="dim">Robotics requires the Industrial machine at this station.</small>';
+           return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d} · breaks about 1 in ${Math.round(1 / TIERS[k].brk)} potatoes" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
+         }).join('');
+@@ -575,9 +574,9 @@ function lineShop() {
+       cards.push(card('m:salj:'+(tier||1),'Dispatch loader',tier?`${TIERS[tier].n} · matches the Bagging machine`:'Included with an automatic Bagging machine',
+         '<small class="dim">Loads outbound cartons. Counter sales and shipping from the office work as before.</small>'));
+     }
+-    const lp = G.lines[l.i].packer, pc = price(CARTON.packerCost), packerProject=packerResearchRequirement();
++    const lp = G.lines[l.i].packer, pc = price(CARTON.packerCost);
+     cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are on the chips shelf',
+-      lp ? owned() : packerProject?equipmentResearchLink(packerProject):`<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
++      lp ? owned() : `<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
+     h += shop(cards);
+   }
+   return h;
+@@ -1212,7 +1211,6 @@ export function initUI() {
+     if (a === 'startdeed') act('startShedDeed');
+     if (a === 'paydeed') act('payShedDeed', { amount: v, full: b.dataset.t === 'full' });
+     if (a === 'chipresearch') { pcTab = 'research'; researchGo('fry'); researchCloseDetails(); researchClick('kettle'); }
+-    if (a === 'gearresearch') { pcTab = 'research'; researchOpenEquipment(b.dataset.t); }
+     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
+     if (a === 'resume') { closePanel(); return; }
+     if (a === 'line') act('line');

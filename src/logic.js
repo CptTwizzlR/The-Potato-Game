@@ -38,7 +38,7 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
 import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
-import { peelingToolResearchBlock, washingToolResearchBlock } from './skills.js';
+import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
 import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
@@ -3242,16 +3242,6 @@ function work(s, dt) {
 // Under de nya startuppdragen får spelaren inte köpa något som förbrukar
 // potatisbudgeten eller pengarna man sparar till korgen.
 // Handverktyg låses upp genom fabrikens forskning, inte genom ett extra kontantköp i Skills.
-export function cuttingToolBlock(s) {
-  if(s.k!==2)return '';
-  const id=s.data.tool?'multi_blade_slicer':'lever_slicer';
-  return hasResearch(id)?'':`Research ${researchById(id).n} first.`;
-}
-export function machineResearchBlock(k,tier){
-  const id=tier===ROBOTICS_TIER?'robotic_handling':k===2?({2:'batch_hopper',3:'twin_cutters'})[tier]:null;
-  if(!id||hasResearch(id))return '';
-  return tier===ROBOTICS_TIER?'Requires Prototype Bench research.':`Research ${researchById(id).n} first.`;
-}
 export function machineSpaceBlock(k, tier) {
   if (!PLACE.folded || (PLACE.opening && k === 2 && tier === 1)) return '';
   return k === 2 && tier === 1 ? 'Extend the shed to fit a used slicer.' : 'Requires a Workshop.';
@@ -3972,8 +3962,8 @@ export function act(type, a = {}) {
       if (!s?.data) return;
       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
       if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
-      const block = washingToolResearchBlock(s) || peelingToolResearchBlock(s) || cuttingToolBlock(s);
-      if (block) return toast(block);
+      const project=toolResearchRequirement(s);
+      if (project) return toast(`Research ${project.n} first.`);
       const c = price(T.price);
       if (G.money < c) return;
       spend('equipment', c);
@@ -3993,8 +3983,10 @@ export function act(type, a = {}) {
       if (gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k)))
         return toast('Disconnect the grid arm before changing this machine.');
       if (a.t === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1) return toast('Robotics requires the Industrial machine at this station.');
-      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t) || machineResearchBlock(s.k,a.t);
+      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t);
       if (block) return toast(block);
+      const project=machineResearchRequirement(s.k,a.t);
+      if(project)return toast(project.experimental?'Complete Robotic Handling at the Prototype Bench first.':`Research ${project.n} first.`);
       const c = price(buyCost(s.k, a.t));
       if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
       spend('machines', c);
@@ -4060,6 +4052,8 @@ export function act(type, a = {}) {
     case 'crateMode': if (G.lines[a.line]) { G.lines[a.line].crateMode = a.mode; save(); } break;
     case 'buyPacker': {
       if (PLACE.folded) return toast('Requires a Workshop.');
+      const project=packerResearchRequirement();
+      if(project)return toast(`Research ${project.n} first.`);
       const l = G.lines[a.line], c = price(CARTON.packerCost);
       if (!l || l.packer || G.money < c) return;
       spend('machines', c); l.packer = true; l.crateMode = 'pack';
@@ -4292,7 +4286,7 @@ export function act(type, a = {}) {
         save(); break;
       }
       // Otto 2026-12-14: delarna används direkt. Ställ in linjen under Production och upptäck nya recept.
-      const next = r.id === GRID_BELT_RESEARCH ? ' Order conveyor tiles under Ordering → Equipment → Machines.' : r.id === 'robotic_handling' ? ' Order robot arms under Ordering → Equipment → Machines.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Seasoning and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
+      const next = r.id === GRID_BELT_RESEARCH ? ' Order conveyor tiles under Ordering → Equipment → Machines.' : r.id === 'robotic_handling' ? ' Order robot arms under Ordering → Equipment → Machines.' : r.farmSite ? ' Available under Ordering → Equipment → Farm.' : r.id === SHED_EXPANSION.research ? ' Extend the shed under Ordering → Equipment → Premises.' : r.equipment ? ' Find the new equipment under Ordering → Equipment.' : r.part ? (r.part[0] === 'flavor' ? ' Buy the seasoning under Ordering → Seasoning and refill the shaker: the chips get that flavour.' : ' Choose it at its station or under Production.')
         : r.eff === 'fries' || r.eff === 'vodka' ? ' Switch a line to it under Production.' : '';
       toast(`Research done: ${r.n}!${next}`);
       // En ny gren kan redan uppfylla nivåkravet när föregående projekt blir klart.

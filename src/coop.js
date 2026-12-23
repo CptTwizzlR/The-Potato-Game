@@ -6,7 +6,7 @@ import { activeSaveFactory, multiplayerSaveProblem } from './save-store.js';
 import * as THREE from 'three';
 import { scene, box, M, mat, cyl } from './engine.js';
 import { FACTORY_GRID, PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
-import { YARD } from './yard.js';
+import { YARD, recoverYardPosition } from './yard.js';
 import { yardContains } from './yard-layout.js';
 import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
@@ -36,7 +36,7 @@ const guestHeld = new Set(['work', 'service','pack']);
 const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
-  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
+  'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
 const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
@@ -236,8 +236,9 @@ function removeVisual(pid) {
   visuals.delete(pid);
 }
 
-function safePose(p) {
+function safePose(p,restoring=false) {
   if (!p || !finite(p.x, 100) || !finite(p.z, 100) || !finite(p.yaw, 100000) || !finite(p.jy, 3)) return null;
+  if(YARD && restoring)p={...p,...recoverYardPosition(p,.45)};
   if(YARD ? !yardContains(YARD,p.x,p.z,.25) : (p.x<ROOM_LEFT-1.5 || p.x>ROOM_RIGHT+1.5 || p.z<-PLACE.d/2-1.5 || p.z>PLACE.d/2+16))return null;
   const point = { x: p.x, z: p.z, yaw: p.yaw, jy: Math.max(0, Math.min(2, p.jy)) };
   collide(point, 0.4); return point;
@@ -598,7 +599,7 @@ function acceptGuest(m,fp,now){
     const useFirst=!seats.size && !(G.players.p2?.carry?.length || G.players.p2?.nodes?.length || Object.keys(G.players.p2?.xp||{}).length);
     const pid=prior || (useFirst?'p2':'p'+(Math.max(1,...Object.keys(G.players).filter(k=>/^p[0-9]+$/.test(k)).map(k=>Number(k.slice(1))))+1));
     act('coopRegisterGuest',{pid});
-    g={pid,id:null,seenAt:0,epoch:-1,paused:false,rx:freshRx(),pos:safePose(G.players[pid]?.at),
+    g={pid,id:null,seenAt:0,epoch:-1,paused:false,rx:freshRx(),pos:safePose(G.players[pid]?.at,true),
       carry:(G.players[pid]?.carry||[]).map(o=>{const it=itemFrom(o);it.g.visible=false;return it;}),
       edge:[],posing:null,lastInputAt:0,lastNotice:0};
     seats.set(fp,pid);guests.set(fp,g);
@@ -706,6 +707,8 @@ function receive(m,fp) {
   }
   if (m.kind === 'state' && m.snapshot?.players?.[guestPid] && Array.isArray(m.snapshot?.carry?.[guestPid]) && Number.isSafeInteger(m.n) && m.n > rxRevision) {
     peerPaused = false;
+    if (!begun) beginGame();
+    act('coopSync', { snapshot:m.snapshot });
     rxRevision = m.n; seenAt = snapshotAt = now; ghostPos = safePose(m.p);
     ghostCarry = m.snapshot?.carry?.p1?.[0] || null;
     const peers=Array.isArray(m.roster) ? m.roster.slice(0,MAX_PLAYERS-1) : [];
@@ -717,11 +720,9 @@ function receive(m,fp) {
       visible.add(other.pid);Object.assign(visual(other.pid),{pos:safePose(other.p),carry:other.c});
     }
     for(const pid of visuals.keys())if(!visible.has(pid))removeVisual(pid);
-    if (!begun) beginGame();
-    act('coopSync', { snapshot: m.snapshot });
     if(restoreGuestPosition){
       restoreGuestPosition=false;
-      const at=safePose(G.players[guestPid]?.at);
+      const at=safePose(G.players[guestPid]?.at,true);
       if(at)Object.assign(P,at,{pitch:G.players[guestPid].at.pitch||0});
     }
     setHealth();

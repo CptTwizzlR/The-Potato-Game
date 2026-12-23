@@ -79,6 +79,7 @@ function tick(now) {
   if(coopRole && document.hidden)return;
   flash += dt; emitT += dt; saveT += dt;
   if (session.started && coopCanSimulate()) advanceFactory(dt);
+  buildYard();
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();

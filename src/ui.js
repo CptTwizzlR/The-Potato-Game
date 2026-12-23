@@ -108,11 +108,11 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
 const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch',
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
-  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
+  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','seeds','fvar','newssub',
   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
   'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
-  'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+  'fixtool','floor','field','fexpand','fland','fshelter','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
 function lockUnavailableCoopOfficeControls(el){
   if(!session.coopRole)return;
   for(const button of el.querySelectorAll('button[data-a]')){

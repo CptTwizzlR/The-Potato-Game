@@ -10,7 +10,7 @@ const index=(n,length,start=0)=>Number.isInteger(n) && n>=start && n<length;
 const station=k=>index(k,6) ? {k} : null;
 const line0=(a,x)=>a.line===0 ? {line:0,...x} : null;
 const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
-const plain=['buyField','newsSub','startShedDeed','varieties'];
+const plain=['buyField','expandField','buyFarmLand','buyFieldShelter','newsSub','startShedDeed','varieties'];
 const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
 export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
@@ -22,7 +22,7 @@ export const officeVersion=g=>[
   Math.round(g.money*100),g.orders.length,g.orders.filter(o=>o.arrived).length,
   g.research?.active?.id||'',g.shedDeed?.remaining??null,
   JSON.stringify([savedSeasoningBlend(g)?.ratio??null,g.stock?.spice?.[10]||0,g.stock?.spice?.[11]||0]),
-  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v]),
+  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v,g.field?.plots?.length,!!g.field?.land,!!g.field?.shelter]),
 ];
 const sellingTypes=new Set(['acceptOffer','deliverDeal','counterOffer']);
 export const sellingOfficeAction=t=>sellingTypes.has(t);

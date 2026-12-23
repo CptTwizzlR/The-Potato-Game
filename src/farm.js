@@ -6,7 +6,7 @@ import { COL, addCollider } from './collision.js';
 import { G } from './state.js';
 import { FARM, FARM_SITE, PLACE } from './config.js';
 import { DOOR } from './world.js';
-import { YARD } from './yard.js';
+import { YARD, buildYard } from './yard.js';
 
 export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
 export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, baseX0: 0, fence: null, fenceCols: [], grass: null, shelter: null, planter: null, harvester: null };
@@ -90,6 +90,7 @@ function buildFieldShed() {
 
 // Bygg fältet om det är köpt. Kan anropas igen när fältet byggs ut.
 export function buildFarm() {
+  buildYard();
   if (!G.field) return;
   if (!FIELD.built) {
     FIELD.built = true;

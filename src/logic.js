@@ -28,6 +28,8 @@ import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePo
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
 import { buildFarm, plots } from './farm.js';
+import { YARD, recoverYardPosition } from './yard.js';
+import { yardContains } from './yard-layout.js';
 import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
 import { buildStorage, storeTargets, applyStoragePositions, storageMoveCheck, defaultStoragePosition, serialiseStoragePosition, storageName } from './storage.js';
 import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken, spiceRackLayout, applySpiceRackLayout } from './storeroom.js';
@@ -883,7 +885,7 @@ function dropNear(it, x, z, fromPlayer = false) {
       const t = clearFraction(P.x, P.z, dx, dz, 0.23);
       x = P.x + dx * t; z = P.z + dz * t;
     }
-    const free = (a, b) => !loose.some(o => Math.hypot(a - o.g.position.x, b - o.g.position.z) < 0.42)
+    const free = (a, b) => (!YARD||yardContains(YARD,a,b,-.22)) && !loose.some(o => Math.hypot(a - o.g.position.x, b - o.g.position.z) < 0.42)
       && COL.every(([x0, x1, z0, z1]) => a <= x0 - 0.21 || a >= x1 + 0.21 || b <= z0 - 0.21 || b >= z1 + 0.21);
     if (!free(x, z)) {
       search: for (let r = 0.43; r < 3; r += 0.43) for (let i = 0; i < 16; i++) {
@@ -1093,12 +1095,13 @@ export function restoreWorld() {
   if (restored) return;
   restored = true;
   const p = G.players[session.pid] || {}, here = !p.at || p.at.prem === G.premises;
-  if (p.at && here) Object.assign(P, oldShedPosition(p.at.x, p.at.z, 0.4), { yaw: p.at.yaw, pitch: p.at.pitch });
+  if (p.at && here) Object.assign(P, recoverYardPosition(oldShedPosition(p.at.x,p.at.z,.4),.45), { yaw: p.at.yaw, pitch: p.at.pitch });
   for (const o of p.carry || []) { const it = itemFrom(o); it.g.visible = false; session.carry.push(it); }
   (G.floor || []).forEach((o, i) => {
     const it = itemFrom(o);
     if (here) {
-      const { x, z } = oldShedPosition(o.x, o.z, 0.12);
+      const initial=oldShedPosition(o.x,o.z,.12), {x,z}=recoverYardPosition(initial,.22);
+      if(x!==initial.x||z!==initial.z){dropNear(it,x,z);return;}
       it.g.visible = true; it.g.position.set(x, 0.005, z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it);
     }
     else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången

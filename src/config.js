@@ -1,3 +1,4 @@
+import { RUMOUR } from './rumour-rules.js';
 import { currentSoloWorld } from './save-store.js';
 import { coopRole } from './coop-config.js';
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
@@ -646,6 +647,7 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
 // part = receptdel som låses upp, eff = en fördel (v = dess värde).
 export const PROTOTYPE_BENCH = { id:'prototype_bench' };
 export const RESEARCH = [
+  { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
   { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks transfer robot arms and Robotics-tier machine upgrades at stations with Industrial equipment.' },
   { id:'extended_arm_reach', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:360, seconds:20, n:'Extended Arm Reach', d:'Expands the horizontal reach of every transfer arm from 9 to 12 grid tiles.' },
@@ -692,7 +694,7 @@ export const RESEARCH = [
   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
   { id: FARM_SITE.landResearch, skill: 'farm', lvl: 0, farmSite: 'field', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Grass extension', d: 'Unlock the land purchase under Ordering → Equipment → Farm. Extend the fence to the left of the field without adding growing plots.' },
   { id: FARM_SITE.shedResearch, skill: 'farm', lvl: 0, tier: 1, parent: FARM_SITE.landResearch, farmSite: 'land', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Field shed', d: 'Unlock the small shed under Ordering → Equipment → Farm. Build it on the new grass.' },
-  { id: 'vodka', skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
+  { id: 'vodka', legacyVodka:true, skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },
 ];
 // Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng som får användas i vilket Skills-träd som helst, money = pengar,
 // price = receptet säljs för så mycket mer (1,1 = +10 %). every = en poäng per så många upptäckta recept.

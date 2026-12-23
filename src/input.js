@@ -1,9 +1,12 @@
+import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
+import { useBunkerLadder } from './bunker-world.js';
+import { G, save } from './state.js';
 import { aimedGridPort, aimedGridArm, beginBuildMode, beginGridArm, editorKey, endGridEditor } from './factory-grid-editor.js';
 // Tangentbord och mus.
 import { renderer } from './engine.js';
 import { session } from './state.js';
-import { openPanel, closePanel } from './ui.js';
-import { P, orbit, jump } from './player.js';
+import { openPanel, closePanel, advanceRumour } from './ui.js';
+import { P, orbit, jump, updateCamera } from './player.js';
 import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
@@ -69,11 +72,23 @@ export function initInput() {
     }
     if (session.mode === 'tour') return;
     const t = session.target;
+    if(!session.panel&&t?.bunker&&(e.code==='KeyE'||e.code==='PadX')){
+      if(bunkerBuilt(G)){
+        const wasInside=bunkerContains(G,P.x,P.z);
+        if(useBunkerLadder(t,P)){
+          updateCamera(1);
+          if(!wasInside)act('bunkerReveal');
+          save();
+        }
+      }else if(!t.exit&&G.rumour?.excavateAt==null)act('excavateBunker');
+      return;
+    }
     if((e.code==='KeyE'||e.code==='PadX')&&!session.panel){
       const arm=aimedGridArm();
       if(arm){beginGridArm(arm.id);return;}
     }
     if (e.code === 'KeyE') {
+      if(session.panel==='rumour'){advanceRumour();return;}
       if (session.panel) { closePanel(); return; }
       if (!t) return;
       if (t === 'office') openPanel('office');
@@ -105,7 +120,7 @@ export function initInput() {
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab ? t : null; // stationen man står vid, om någon
+    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
@@ -159,8 +174,8 @@ export function initInput() {
       else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
     }
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
-    if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); } // ✕: interagera
-    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); }
+    if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && !t.bunker) openPanel(t); } // ✕: interagera
+    if (e.code === 'KeyF') { if (session.panel) closePanel(); else if (t && !t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && !t.bunker) openPanel(t); }
     if (e.code === 'Escape') { if (session.panel) closePanel(); else if (session.started && !session.moving) openPanel('menu'); } // Esc: stäng eller öppna menyn
   });
   addEventListener('keyup', (e) => {

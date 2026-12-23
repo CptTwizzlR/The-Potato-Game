@@ -1,3 +1,4 @@
+import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms } from './selling-techniques.js';
 import { BAG_TECH, pourResult } from './bagging-techniques.js';
 import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag, restockChoice, restockOptions, offerStockCheck } from './logic.js';
@@ -17,7 +18,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
 import { G, session } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
-import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
+import { productOf, productOpen, productVisible, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
 import { binItems } from './potatobins.js';
@@ -90,12 +91,16 @@ export function openPanel(t) {
   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
   $('panel').classList.toggle('menu', t === 'menu');
+  $('panel').classList.toggle('rumour', t === 'rumour');
+  if(t==='rumour')rumourPage=0;
   if (session.locked && document.exitPointerLock) document.exitPointerLock();
   $('panel').style.display = 'block';
   renderPanel();
   if (t === 'office' && !thumbsReady()) setTimeout(() => makeThumbs(() => { sig = ''; renderPanel(); }), 50); // produktbilder till shoppen
 }
 export function closePanel() {
+  if(session.panel==='rumour'&&dialogueAvailable(G,session.pid))act('rumourRead');
+  $('panel').classList.remove('rumour');
   session.panel = null;
   $('panel').style.display = 'none';
 }
@@ -688,7 +693,7 @@ function tabProd() {
 }
 // Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
 function productSeg(l) {
-  return `<div class="seg"><span class="dim">Line ${l.i + 1} makes:</span>` + Object.entries(PRODUCTS).map(([id, P]) => {
+  return `<div class="seg"><span class="dim">Line ${l.i + 1} makes:</span>` + Object.entries(PRODUCTS).filter(([id])=>productVisible(id)).map(([id, P]) => {
     const on = productOf(l.i) === id, block = productBlock(id);
     return `<button data-a="product" data-l="${l.i}" data-t="${id}" class="${on ? 'on' : ''}" ${block && !on ? 'disabled' : ''} title="${block || P.d}">${P.n}${block && !on ? ' 🔒' : ''}</button>`;
   }).join('') + (lineBusy(l) ? ' <small class="dim">(empty the line to switch)</small>' : '') + '</div>';
@@ -696,7 +701,7 @@ function productSeg(l) {
 function productsSection() {
   let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
   for (const [id, P] of Object.entries(PRODUCTS)) {
-    if (id === 'chips') continue;
+    if (id === 'chips'||!productVisible(id)) continue;
     const node = researchById(P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
     const st = !rnd ? `<small class="lock">${research().seen.includes(node.id) || research().active ? `Research “${node.n}” first (office computer, Research)` : 'Nobody here knows how yet. Maybe one day…'}</small>`
       : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
@@ -1016,7 +1021,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1024,7 +1029,8 @@ function renderOffice() {
     return;
   }
   sig = ns;
-  const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin, calendar: tabCalendar }[pcTab]();
+  const body0 = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin, calendar: tabCalendar }[pcTab]();
+  const body=(pcTab==='research'&&surveyVisible(G)?rumourLetter():'')+body0;
   const pts = pointsLeft(me());
   // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
@@ -1169,9 +1175,49 @@ function renderSeasoningLab() {
     $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
   });
 }
+// Mötet är en riktig, flerstegs dialog i spelets befintliga panel.
+// Den betalda kunden står kvar en kort stund; uppdraget sparas även om spelaren stänger dialogen.
+let rumourPage=0, rumourShown=false, rumourNoteNotified=false;
+function rumourLines() {
+  const debt=G.shedDeed?.remaining;
+  const debtLine=debt===0?"I know about the ten million you used to owe the bank.":debt===undefined||debt===null
+    ?"I know about the ten-million-dollar debt attached to this factory."
+    : debt===G.shedDeed?.total?"I know about your ten-million-dollar debt to the bank.":`I know about the bank loan. Still ${money(debt)} to go, isn't it?`;
+  return [
+    {s:'Stranger',line:'Have you heard any rumors around here…?',button:'What rumors?'},
+    {s:'Stranger',line:debtLine+' Fancy making a little extra money?',button:'Yes.'},
+    {s:'Stranger',line:"Good. Keep this between us. I'll be in touch with more instructions. Would be a shame if the factory burned down.",button:'… All right.'}
+  ];
+}
+function renderRumour(){
+  const rows=rumourLines(),p=rows[Math.min(rumourPage,rows.length-1)];
+  const key='rumour:'+rumourPage;
+  if(sig===key)return;sig=key;
+  $('pBody').innerHTML=`<article class="rumourDialog"><div class="rumourKicker">A strange customer</div><h2>${p.s}</h2><p class="rumourSpeech">“${p.line}”</p><div class="rumourBottom"><small>${rumourPage+1} / ${rows.length}</small><button data-a="rumourNext">${p.button}</button></div></article>`;
+  $('pBody').querySelector('[data-a="rumourNext"]')?.focus({preventScroll:true});
+}
+export function advanceRumour(){
+  if(session.panel!=='rumour')return;
+  if(rumourPage+1>=rumourLines().length){closePanel();return;}
+  rumourPage++;sig='';renderRumour();
+}
+function rumourLetter(){
+  if(bunkerBuilt(G))return '<aside class="rumourLetter"><b>Private plans</b><p>The storage room beneath the field shed is ready. Go inside.</p></aside>';
+  return G.rumour?.stage==='surveyed' ? '<aside class="rumourLetter"><b>Private plans</b><p>The survey is complete. The little field shed is ready for excavation.</p></aside>'
+    : '<aside class="rumourLetter"><b>Unmarked envelope</b><p>“That little shed on your land will do. Prepare a storage space beneath it. Keep the entrance out of sight. I will tell you what comes next once the place is ready.”</p><small>New private project in Research → Premises: Underground Storage.</small></aside>';
+}
+function updateRumourUI(){
+  if(!rumourShown&&dialogueAvailable(G,session.pid)&&!session.panel&&!session.heldStation&&!session.factoryEdit&&session.mode!=='tour'){
+    rumourShown=true;openPanel('rumour');
+  }
+  if(!rumourNoteNotified&&G.rumour?.stage==='note'){
+    rumourNoteNotified=true;
+    toast('An unmarked envelope has been left at the office. Check Research.');
+  }
+}
 function renderPanel() {
   if (!session.panel) return;
-  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+  if (session.panel === 'rumour') renderRumour(); else if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 }
 
 export function initUI() {
@@ -1188,6 +1234,7 @@ export function initUI() {
     const b = e.target.closest('button');
     const s = session.panel;
     if (!b || !s) return;
+    if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
     const a = b.dataset.a, v = +b.dataset.v;
     if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
     if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
@@ -1654,6 +1701,12 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.bunker){
+    if(s.exit)return '<b>E</b> climb up to the field shed';
+    if(bunkerBuilt(G))return '<b>E</b> climb down';
+    if(Number.isFinite(G.rumour?.excavateAt))return `Excavation underway · ${Math.max(0,Math.ceil(G.rumour.excavateAt-G.time))} s`;
+    const c=price(BUNKER.price);return G.money<c?`Excavation · need ${money(c)}`:`<b>E</b> excavate · ${money(c)}`;
+  }
   if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
   if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
   const lk = session.look;
@@ -1912,6 +1965,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if (s === 'office') return 'Office';
+  if(s.bunker)return s.exit?'Ladder':'Field shed hatch';
   if(s.seasoningLab)return 'Seasoning Lab';
   if(s.prototypeBench)return 'Prototype Bench';
   if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
@@ -1922,6 +1976,7 @@ function stationLabel(s) {
 }
 
 export function updateHUD(dt) {
+  updateRumourUI();
   const port=aimedGridPort();
   const hint=session.factoryEdit||session.heldStation?'':port&&!session.look
     ? (port.side==='out'?'Belt pickup · <b>Q</b> collect':'Belt infeed · <b>Q</b> load'):promptText();

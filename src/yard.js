@@ -1,3 +1,4 @@
+import { bunkerContains } from './rumour-rules.js';
 // Spelbar gårdsplan – samma tomt för värd, gäst och Singleplayer.
 import * as THREE from 'three';
 import { scene, M, box, cyl, ctex } from './engine.js';
@@ -111,7 +112,7 @@ function buildBoundary(y){
 
 // En äldre sparning kan ha stått på mark som inte längre ingår i starttomten.
 export function recoverYardPosition(p,r=.45){
-  if(!YARD || yardContains(YARD,p.x,p.z,-r-.08))return p;
+  if(!YARD || yardContains(YARD,p.x,p.z,-r-.08)||bunkerContains(G,p.x,p.z,-r))return p;
   const q=nearestYardPoint(YARD,p.x,p.z,r+.25);collide(q,r);
   if(yardContains(YARD,q.x,q.z,-r))return q;
   return {x:YARD.left+7,z:YARD.hd+.9};

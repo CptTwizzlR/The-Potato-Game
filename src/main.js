@@ -1,3 +1,5 @@
+import { updateBunker } from './bunker-world.js';
+import { bunkerContains } from './rumour-rules.js';
 import { animateFryDrain, preciseFryer } from './fryerfx.js';
 import { lineRecipe, potStock } from './recipes.js';
 import { TRAY_CAP } from './config.js';
@@ -12,7 +14,7 @@ import { G, save, session } from './state.js';
 import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, showCartons, showParcels } from './world.js';
 import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
-import { buildFarm, updateFarmVisuals } from './farm.js';
+import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
 import { buildYard, YARD } from './yard.js';
 import { outdoorsAt } from './yard-layout.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
@@ -80,11 +82,12 @@ function tick(now) {
   flash += dt; emitT += dt; saveT += dt;
   if (session.started && coopCanSimulate()) advanceFactory(dt);
   buildYard();
+  updateBunker(FIELD.shelter,P);
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
   // ute på fältet tonar ljuset över till dagsljus
-  if(YARD){const outside=outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
+  if(YARD){const outside=!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
   else if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
 
   const blink = Math.sin(flash * 10) > 0;
@@ -165,6 +168,7 @@ function init() {
   buildStorage();
   buildSpiceRacks();
   buildFarm();
+  updateBunker(FIELD.shelter,P);
   G.lines.forEach((_, i) => buildLine(i));
   restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
   initInput();

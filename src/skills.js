@@ -1,3 +1,4 @@
+import { surveyVisible, oldVodkaBusiness } from './rumour-rules.js';
 // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
 // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
 import { equipmentToolProject, equipmentMachineProject, equipmentToolStation } from './equipment-research.js';
@@ -109,11 +110,15 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
 
 // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
 export function researchNodeExposed(r, state = research()) {
+  if(r.secretSurvey && !surveyVisible(G))return false;
+  if(r.legacyVodka && !oldVodkaBusiness(G))return false;
   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
   return equipmentParentMet(r,state) || savedResearch(r,state);
 }
 export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
 export function researchKnownAt(r, state, atLevel) {
+  if(r.secretSurvey)return surveyVisible(G);
+  if(r.legacyVodka && !oldVodkaBusiness(G))return false;
   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
   if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
   if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;

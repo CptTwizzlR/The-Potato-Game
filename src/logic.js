@@ -1,3 +1,5 @@
+import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
+import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms, wholesaleStock } from './selling-techniques.js';
 import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
 import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
@@ -5,7 +7,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
 import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
 import { safeRecipeName } from './coop-office.js';
-import { officeFurniture } from './office-space.js';
+import { officeFurniture, officeDistance } from './office-space.js';
 import { progressAtXp } from './skill-progression.js';
 import { FACTORY_GRID, GRID_BELT_RESEARCH, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
 import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
@@ -27,7 +29,7 @@ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation,
 import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
-import { buildFarm, plots } from './farm.js';
+import { FIELD, buildFarm, plots } from './farm.js';
 import { YARD, recoverYardPosition } from './yard.js';
 import { yardContains } from './yard-layout.js';
 import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
@@ -53,7 +55,7 @@ import { rawBuyMult, rawSellMult } from './rawindex.js';
 import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
 import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
 import { toast, showSkillProgress } from './ui.js';
-import { PRODUCT_RECIPES, productOf, productOpen, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
+import { PRODUCT_RECIPES, productOf, productOpen, productVisible, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
 import { P } from './player.js';
 
 export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
@@ -885,7 +887,7 @@ function dropNear(it, x, z, fromPlayer = false) {
       const t = clearFraction(P.x, P.z, dx, dz, 0.23);
       x = P.x + dx * t; z = P.z + dz * t;
     }
-    const free = (a, b) => (!YARD||yardContains(YARD,a,b,-.22)) && !loose.some(o => Math.hypot(a - o.g.position.x, b - o.g.position.z) < 0.42)
+    const free = (a, b) => (!YARD||yardContains(YARD,a,b,-.22)||bunkerContains(G,a,b,-.22)) && !loose.some(o => Math.hypot(a - o.g.position.x, b - o.g.position.z) < 0.42)
       && COL.every(([x0, x1, z0, z1]) => a <= x0 - 0.21 || a >= x1 + 0.21 || b <= z0 - 0.21 || b >= z1 + 0.21);
     if (!free(x, z)) {
       search: for (let r = 0.43; r < 3; r += 0.43) for (let i = 0; i < 16; i++) {
@@ -1788,6 +1790,8 @@ export function updateClock(dt) {
   G.time += dt;
   if (gameDay() > before) act('newDay');
   if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
+  if(noteDue(G))act('rumourNote');
+  if(bunkerBuildDue(G))act('bunkerExcavated');
   if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
@@ -2506,6 +2510,7 @@ function ringUp(s, dt) {
   if (s.prog < 1) return;
   s.prog = 0;
   const pay = payerSum(line), n = c.bags.length, prior = G.shopBagsSold;
+  const encounter=c.bags.some(({c:b})=>!PRODUCT_RECIPES[b.rid])?beginRumour(G,c,session.pid):null;
   for (const { c: b } of c.bags) {
     addSale(b.rid, 1, null, marketMult(b.rid));
     G.shopSales.recipes[b.rid] = (G.shopSales.recipes[b.rid] || 0) + 1;
@@ -2515,6 +2520,7 @@ function ringUp(s, dt) {
   while (G.qs.length > 30) G.qs.shift();
   c.paid = true;
   earn(pay); G.sold += n;
+  if(encounter){G.rumour=encounter;c.rumourEncounter=true;}
   gainXp('sell', SKILL.xpHand);
   if (line.reg) {
     line.reg.t=0; line.reg.saleValue=pay;
@@ -3618,7 +3624,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','rumour'];
 export function coopSnapshot() {
   return {
     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
@@ -4224,7 +4230,7 @@ export function act(type, a = {}) {
     }
     case 'product': { // Next 26: ställ om linjen till en annan produkt. Linjen måste vara tom.
       const l = G.lines[a.line], line = lines[a.line], p = a.t;
-      if (!l || !line || !PRODUCTS[p] || productOf(a.line) === p) return;
+      if (!l || !line || !PRODUCTS[p] || !productVisible(p) || productOf(a.line) === p) return;
       const block = productBlock(p);
       if (block) return toast(`${PRODUCTS[p].n}: ${block.toLowerCase()}`);
       if (lineBusy(line)) return toast(`Empty line ${a.line + 1} first: nothing may be left on the benches, tables, belt or in the tank.`);
@@ -4234,7 +4240,7 @@ export function act(type, a = {}) {
     }
     case 'license': { // Next 26: licens för en produkt, t.ex. bränneri för vodka
       const P = PRODUCTS[a.t], c = P && P.license ? price(P.license) : 0;
-      if (!c || (G.licenses || []).includes(a.t) || G.money < c) return;
+      if (!c || !productVisible(a.t) || (G.licenses || []).includes(a.t) || G.money < c) return;
       spend('licences', c); G.licenses = (G.licenses || []).concat(a.t);
       toast(`Bought a licence for ${P.n.toLowerCase()}. Pick it for a line under Production.`); save(); break;
     }
@@ -4252,9 +4258,36 @@ export function act(type, a = {}) {
       const p = me(); p.nodes = p.nodes || []; p.nodes.push(n.id);
       toast(`Unlocked ${n.n}: ${n.d}`); save(); break;
     }
+    case 'rumourRead': {
+      if(!dialogueAvailable(G,session.pid))return;
+      G.rumour.dialogueRead=true;save();break;
+    }
+    case 'rumourNote': {
+      if(!noteDue(G))return;
+      G.rumour.stage='note';save();break;
+    }
+    case 'excavateBunker': {
+      if(G.rumour?.stage!=='surveyed'||!G.field?.shelter||bunkerBuilt(G)||G.rumour.excavateAt!=null||!bunkerReach(hatchTarget,P))return;
+      const c=price(BUNKER.price);
+      if(G.money<c)return toast(`You need ${money(c)} to excavate this space.`);
+      spend('building',c);
+      G.rumour.excavateAt=G.time+BUNKER.buildSeconds;
+      toast('Underground construction has started.');save();break;
+    }
+    case 'bunkerExcavated': {
+      if(!bunkerBuildDue(G))return;
+      G.rumour.bunkerLevel=1;delete G.rumour.excavateAt;updateBunker(FIELD.shelter,P);
+      toast('The field shed is ready. Open its floor hatch.');save();break;
+    }
+    case 'bunkerReveal': {
+      if(!bunkerBuilt(G)||!bunkerContains(G,P.x,P.z)||G.rumour.revealed)return;
+      G.rumour.revealed=true;
+      toast('A new operation: Potato Vodka. More instructions will follow.');save();break;
+    }
     case 'startResearch': { // Next 29: ett Research-projekt i taget, kostar pengar och tar tid
       const r = researchById(a.id), R0 = research(), c = r ? price(r.price) : 0;
       if (!r || R0.done.includes(r.id) || R0.active || !researchVisible(r)) return;
+      if(r.secretSurvey && (session.panel!=='office'||officeDistance(P)>2.35||!surveyVisible(G)))return;
       if (r.id === GRID_BELT_RESEARCH && !logisticsWorkshop()) return toast('Requires a Workshop.');
       if (r.experimental && (!prototypeTarget || session.panel !== prototypeTarget ||
         Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz)>2.35))
@@ -4271,6 +4304,11 @@ export function act(type, a = {}) {
       const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
       if (!r || researchRemaining(R0.active) > 0) return;
       R0.done.push(r.id); R0.active = null;
+      if(r.secretSurvey&&surveyVisible(G)){
+        G.rumour.stage='surveyed';
+        toast('Underground Storage research complete. The field shed is ready for excavation.');
+        save();break;
+      }
       if (r.id === 'seasoning_lab') {
         if(hasResearch('f1'))G.seasoningLegacyBlend=true; // Gamla upplåsningar behåller butiksköpet.
         const lab = mountSeasoningLab();

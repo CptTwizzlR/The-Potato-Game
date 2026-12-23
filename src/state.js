@@ -1,3 +1,4 @@
+import { normalizeRumour } from './rumour-rules.js';
 import { savedSeasoningBlend, SEASONING_BLEND, stashSeasoning } from './seasoning-rules.js';
 import { floorLevel } from './config.js';
 import { legacyPointOffset } from './skill-progression.js';
@@ -25,6 +26,7 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
 export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
 export const fresh = () => ({
   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+  rumour: null, // hemligt uppdrag låses upp av en betalande kund
   time: 0, // spelade sekunder, ger dag och klocka
   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
   stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
@@ -72,6 +74,7 @@ function splitTree(s) {
 function load(s) {
   try {
     if (s && s.v === 4 && s.lines && s.lines.length) {
+      s.rumour = normalizeRumour(s.rumour);
       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
       s.premises = s.premises || 'shed';

@@ -516,3 +516,16 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 
 /* Xbox: A grön, B röd, X blå och Y gul. */
 body.pad-xbox .ps.x{color:#65df77}body.pad-xbox .ps.o{color:#ff6b6b}body.pad-xbox .ps.s{color:#76b5ff}body.pad-xbox .ps.t{color:#ffd75a}
+
+/* The Rumour. Samma färger som spelets skyltar, men dialogen är avsiktligt mörk och personlig. */
+#panel.rumour{width:min(650px,calc(100vw - 34px));left:50%;right:auto;top:auto;bottom:72px;transform:translateX(-50%);min-height:0;max-height:70vh;background:linear-gradient(145deg,#2c2922,#181b1a);border:1px solid #ac8550;box-shadow:0 12px 48px #000b;}
+.rumourDialog{padding:18px 22px 12px;color:#f4e3bf;}
+.rumourKicker{font-size:.76rem;letter-spacing:.13em;text-transform:uppercase;color:#bba16f;margin-bottom:12px;}
+.rumourDialog h2{color:#f5dbad;margin-bottom:12px;font-size:1.55rem;}
+.rumourSpeech{font-family:Georgia,serif;font-size:1.25rem;line-height:1.58;margin:12px 0 16px;min-height:2.4em;white-space:normal;}
+.rumourBottom{display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.rumourBottom small{color:#bba16f;}
+.rumourBottom button{padding:10px 24px;background:#d2ae6b;color:#1b201c;border-color:#e6c286;}
+.rumourLetter{padding:10px 13px;background:#eee1c6;border-left:4px solid #a87b41;color:#493b2c;margin:0 0 10px;border-radius:4px;}
+.rumourLetter p{margin:5px 0;font-size:.87rem;}
+.rumourLetter small{color:#766045;}

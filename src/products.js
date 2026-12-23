@@ -1,3 +1,4 @@
+import { oldVodkaBusiness } from './rumour-rules.js';
 // Next 26: fler produkter av potatisen (pommes frites, potatisvodka). Bara läsfunktioner;
 // G ändras via act() i logic.js. Varje linje gör en produkt, G.lines[i].product (saknas = chips).
 import { G } from './state.js';
@@ -17,10 +18,12 @@ export const itemProduct = (it) => (it && it.r && it.r.product) || 'chips';
 export const productOf = (li) => (G.lines[li] && G.lines[li].product) || 'chips';
 export const hasLicense = (p) => !PRODUCTS[p].license || (G.licenses || []).includes(p);
 // Är produkten upplåst? Pommes frites: Research. Vodka: Research och licens.
-export const productOpen = (p) => p === 'chips' || (hasEff(PRODUCTS[p].node) && hasLicense(p));
+export const productVisible = p=>p!=='vodka'||oldVodkaBusiness(G);
+export const productOpen = (p) => p === 'chips' || (productVisible(p) && (hasEff(PRODUCTS[p].node) && hasLicense(p)));
 // Varför produkten inte går att välja (null = går).
 export function productBlock(p) {
   if (p === 'chips') return null;
+  if(!productVisible(p))return 'Unavailable';
   if (!hasEff(PRODUCTS[p].node)) return 'Research it first (office computer, Research)';
   if (!hasLicense(p)) return 'Needs a licence';
   return null;

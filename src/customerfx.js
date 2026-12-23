@@ -10,10 +10,12 @@ const LOOKS = [
   { id: 'overshirt', top: 0x985e56, trim: 0x6a4440, pants: 0x484755, hair: 'bun', detail: 'jacket', h: 1.03, w: .96 },
   { id: 'sweater', top: 0x557c74, trim: 0x355d56, pants: 0x555043, hair: 'swept', detail: 'knit', h: .93, w: 1.03 },
 ];
+LOOKS.push({id:'stranger',top:0x343338,trim:0x211e22,pants:0x38373b,hair:'cap',hat:0x302a2b,detail:'scarf',boots:0x292624,h:1.04,w:1.00});
+export const STRANGER_APPEARANCE=Object.freeze([LOOKS.length-1,2,0,1.04]);
 const SKIN=[0xe9b58e,0xd19a73,0xbd845d,0x966142,0x754b36];
 const HAIR=[0x302319,0x50372b,0x8f5636,0xc3a26c,0x827a6d,0x241e1b];
 const randomIndex=a=>Math.floor(Math.random()*a.length);
-let next=Math.floor(Math.random()*LOOKS.length);
+let next=Math.floor(Math.random()*(LOOKS.length-1));
 const mats=new Map(), forms=new Map();
 
 function material(color) {
@@ -91,7 +93,7 @@ function duffle(g, l) {
 }
 
 function scarf(g, l) {
-  const wool=0xe6c894, muted=0xb08e58;
+  const wool=l.id==='stranger'?0x584c41:0xe6c894, muted=l.id==='stranger'?0x423930:0xb08e58;
   shape(g,ball,muted,0,1.457,-.005,.147,.062,.141);
   shape(g,ball,wool,0,1.473,-.01,.142,.046,.138);
   const tail=new THREE.Group();tail.position.set(-.089,1.36,-.148);tail.rotation.z=-.13;g.add(tail);
@@ -113,7 +115,7 @@ export function validCustomerAppearance(a) {
 }
 export function buildCustomer(appearance) {
   if(!validCustomerAppearance(appearance)){
-    const index=next++%LOOKS.length;
+    const index=next++%(LOOKS.length-1);
     appearance=[index,randomIndex(SKIN),randomIndex(HAIR),LOOKS[index].h*(.981+Math.random()*.038)];
   }
   const [dress, skinIndex, hairIndex, size]=appearance;

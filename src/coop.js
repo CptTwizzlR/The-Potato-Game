@@ -15,6 +15,7 @@ import { connectRoom } from './coop-transport.js';
 import { makeBackgroundHostClock } from './coop-host-clock.js';
 import { G, session, coopCheckpoint, mountedCoopCheckpoint } from './state.js';
 import { P } from './player.js';
+import { makeWorkerAvatar, destroyWorkerAvatar } from './worker-avatar.js';
 import { keys } from './input.js';
 import { lines, defaultFurniturePosition, furnitureMoveBlock, furnitureTargets } from './world.js';
 import { buildCanReach } from './build-hover.js';
@@ -192,6 +193,14 @@ function peerLifecycle(m) {
 }
 
 function makeGhost(v,pid) {
+  v.worker = G.players[pid]?.cls === 'worker';
+  if(v.worker){
+    const tones=[0x36435c,0x405e6e,0x645268,0x77583e,0x3e6663];
+    const g=makeWorkerAvatar({denim:tones[(Number(pid.slice(1))-1)%tones.length]||tones[0]});
+    v.legs=['LegL','LegR'].map(n=>g.getObjectByName(n));
+    v.arms=['ArmL','ArmR'].map(n=>g.getObjectByName(n));
+    scene.add(g);g.visible=false;return g;
+  }
   const tones=[0x506fa8,0x5ca785,0x8e659d,0xbc774e,0x3e9399];
   const g = new THREE.Group(), suit = M(tones[(Number(pid.slice(1))-1)%tones.length]), skin = M(0xd99e72);
   box(0.54, 0.63, 0.33, suit, 0, 1.15, 0, g);
@@ -206,6 +215,11 @@ function makeGhost(v,pid) {
 }
 function drawGhost(dt,pid,v) {
   if(!v.pos){if(v.ghost)v.ghost.visible=false;return;}
+  // Klassen kan anlända strax efter den första positionen i en snapshot.
+  if(v.ghost && v.worker !== (G.players[pid]?.cls === 'worker')){
+    clearCoopItem(v.item);v.item=null;v.sig='';
+    disposeGhost(v);v.ghost=null;
+  }
   const g = v.ghost ??= makeGhost(v,pid), t = 1 - Math.exp(-dt * 15), pos=v.pos;
   const oldX = g.position.x, oldZ = g.position.z;
   if (!g.visible) g.position.set(pos.x, pos.jy, pos.z);
@@ -225,14 +239,18 @@ function visual(pid) {
   if(!visuals.has(pid))visuals.set(pid,blankVisual());
   return visuals.get(pid);
 }
-function removeVisual(pid) {
-  const v=visuals.get(pid); if(!v)return;
-  clearCoopItem(v.item);
-  if(v.ghost){
-    v.ghost.parent?.remove(v.ghost);
+function disposeGhost(v) {
+  if(!v.ghost)return;
+  v.ghost.parent?.remove(v.ghost);
+  if(v.worker)destroyWorkerAvatar(v.ghost);
+  else{
     v.ghost.traverse(m=>m.geometry?.dispose());
     v.suit.dispose();v.skin.dispose();
   }
+}
+function removeVisual(pid) {
+  const v=visuals.get(pid); if(!v)return;
+  clearCoopItem(v.item);disposeGhost(v);
   visuals.delete(pid);
 }
 

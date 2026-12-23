@@ -18,6 +18,7 @@ import { isSeasonRefill } from './seasonfx.js';
 import { wovenBasket } from './inventoryfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
+import { makeWorkerAvatar, destroyWorkerAvatar } from './worker-avatar.js';
 import { plots, outdoorBounds } from './farm.js';
 import { YARD } from './yard.js';
 import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
@@ -74,27 +75,25 @@ const packs = [null, [0.34, 0.4, 0.16], [0.4, 0.52, 0.2], [0.46, 0.7, 0.26]].map
 // Next 7f: klassfigurerna från Blender (players.glb: Worker, Manager, Farmer med LegL/R, ArmL/R, Head).
 // Den procedurella gubben syns tills modellen har laddats och klassen är vald.
 const procParts = body.children.slice();
-let playersGltf = null, workshopWorker = null, skinCls = null, skin3d = null;
+let playersGltf = null, skinCls = null, skin3d = null;
 loadModel('players').then((g) => { playersGltf = g; }).catch((e) => console.warn('players.glb kunde inte laddas, behåller den enkla gubben', e));
-loadModel('worker_plan_b').then((g) => {
-  workshopWorker = g.scene.getObjectByName('Worker') || null;
-  if (workshopWorker && skinCls === 'worker') skinCls = null;
-}).catch(() => {}); // den tidigare Worker-modellen fungerar även om testmodellen saknas
 function applySkin(cls) {
   const name = cls.charAt(0).toUpperCase() + cls.slice(1);
-  const src = cls === 'worker' && workshopWorker ? workshopWorker : playersGltf?.scene.getObjectByName(name);
-  skinCls = cls;
-  if (!src) return;
-  const fig = prepare(src.clone(true)); fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0);
-  // Blender lägger till .001, .002 på dubblettnamn (ArmL001 osv.), så leden letas upp bland figurens egna barn
-  // lederna har userData.joint (LegL, ArmR …); namnen har suffix (ArmL001) eftersom Blender kräver unika namn
+  const src = cls === 'worker' ? null : playersGltf?.scene.getObjectByName(name);
+  if (cls !== 'worker' && !src) return;
+  const fig = cls === 'worker' ? makeWorkerAvatar() : prepare(src.clone(true));
+  fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0);
   const n = (k) => fig.children.find((c) => c.userData.joint === k) || fig.children.find((c) => new RegExp(`^${k}(\\d{3})?$`).test(c.name));
   if (!n('LegL') || !n('LegR') || !n('ArmL') || !n('ArmR')) return;
-  if (skin3d) body.remove(skin3d);
+  if (skin3d) {
+    body.remove(skin3d);
+    if (skinCls === 'worker') destroyWorkerAvatar(skin3d);
+  }
+  skinCls = cls;
   for (const c of procParts) c.visible = false;
   body.add(fig); skin3d = fig;
   legL = n('LegL'); legR = n('LegR'); armL = n('ArmL'); armR = n('ArmR');
-  setFirstPersonClothes(src === workshopWorker);
+  setFirstPersonClothes(cls === 'worker');
 }
 
 // ---------- förstaperson: händer och korg/låda syns nedtill i bild (Otto) ----------
@@ -102,7 +101,7 @@ function applySkin(cls) {
 const fpG = new THREE.Group(); scene.add(fpG);
 const fpArms = new THREE.Group(); fpG.add(fpArms);
 const defaultTrim = M(0xf6c418, { emissive: 0x6a5000 });
-const workerClothes = [M(0xd8bd8b, { roughness: .91 }), M(0x856548, { roughness: .91 }), M(0x474035, { roughness: .93 })];
+const workerClothes = [0xdac29a, 0xd3b587, 0x75452d].map(hex => M(new THREE.Color(hex).convertSRGBToLinear().lerp(new THREE.Color(hex),.14), {roughness:.88,metalness:0}));
 const setFirstPersonClothes = (workshop) => {
   const clothes = workshop ? workerClothes : [suit, defaultTrim, skin];
   for (const arm of fpArms.children) arm.children.forEach((piece, i) => { piece.material = clothes[i]; });
@@ -375,7 +374,7 @@ export function updatePlayer(dt) {
   }
 
   const cls = myClass();
-  if (cls && cls !== skinCls && (playersGltf || (cls === 'worker' && workshopWorker))) applySkin(cls);
+  if (cls && cls !== skinCls && (playersGltf || cls === 'worker')) applySkin(cls);
 
   // animation: gång och "stamp" när man arbetar
   P.walk += moving ? dt * sp * 2.2 : 0;

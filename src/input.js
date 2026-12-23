@@ -4,7 +4,7 @@ import { renderer } from './engine.js';
 import { session } from './state.js';
 import { openPanel, closePanel } from './ui.js';
 import { P, orbit, jump } from './player.js';
-import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext } from './logic.js';
+import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
 import { stationCarryKey } from './station-move-view.js';
@@ -38,7 +38,7 @@ export function updateBuildHold(dt) {
   }
 }
 
-let guestSeasoningPress=null;
+let guestSeasoningPress=null, bagPress=null;
 export function initInput() {
   addEventListener('keydown', (e) => {
     if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
@@ -99,6 +99,9 @@ export function initInput() {
         }else if(t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
       }
       else if (t.k === 2 && session.sliceAim === 'out') act('sliceRefine', { s: t, slicePart: 'out' });
+      else if (bagRoundAt(t) && t.bagRound && session.sliceAim === 'work') {
+        bagPress=t; act('bagTechnique',{s:t,part:'work',name:'hold'});
+      }
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
@@ -108,10 +111,16 @@ export function initInput() {
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
     // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
     const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;
+    if (!session.panel && t?.pack) {
+      if (step) cartonSkillControl(t.line, step < 0 ? 'inspect' : 'swap');
+      if (e.code === 'Digit3' || e.code === 'PadRotateBench') cartonSkillControl(t.line,'order');
+    }
     if (step && st?.d && !session.panel) {
       if(aimedChecking(st)&&session.sliceAim==='work'){
         const name=washNext(st,step<0?'1':'2');
         if(name&&!e.repeat)act('washTechnique',{s:st,name});
+      } else if (bagRoundAt(st) && ['work','out'].includes(session.sliceAim)) {
+        act('bagTechnique',{s:st,part:session.sliceAim,name:step<0?'one':'two'});
       } else if (aimedPeeling(st) && session.sliceAim === 'work') {
         act('peelTechnique', { s: st, step });
       } else if(timedSeasoning(st) && session.sliceAim==='out'){
@@ -152,6 +161,9 @@ export function initInput() {
   });
   addEventListener('keyup', (e) => {
     keys[e.code] = false;
+    if (e.code==='KeyE' && bagPress) {
+      const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
+    }
     if(e.code==='KeyE' && guestSeasoningPress){
       const s=guestSeasoningPress; guestSeasoningPress=null;
       act('seasoningDoseEnd',{s,slicePart:'work'});
@@ -161,6 +173,9 @@ export function initInput() {
     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
   });
   addEventListener('blur', () => {
+    if (bagPress) {
+      const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
+    }
     if(guestSeasoningPress){
       const s=guestSeasoningPress;guestSeasoningPress=null;
       act('seasoningDoseEnd',{s,slicePart:'work'});

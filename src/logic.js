@@ -1,4 +1,5 @@
 import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
+import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
 import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
@@ -585,7 +586,7 @@ function release(s, it) {
 // En påse som data (pris, kvalitet, recept). fl: påsens smak, för att kunna ritas om efter laddning.
 function bagRec(line, it) {
   const g = qualityPct(line.i, it.r, it.q); // Next 19: kvalitet i procent
-  return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g) * (it.trimmed ? 0.9 : 1)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl };
+  return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g) * (it.trimmed ? 0.9 : 1)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl, ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) };
 }
 function addToCrate(line, it) {
   if (line.crate.length >= CRATE_SIZE) return false;
@@ -653,6 +654,7 @@ export const cartonTotal = () => Object.values(G.cartons).reduce((a, c) => a + c
 // Packbordet (Otto 2026-12-16): påsarna läggs med Q direkt ned i kartongen, inte via säljhyllan.
 // Stegen: 1 = vik kartongen, 2–13 = påsarna (en per påse i kartongen), 14 = stäng flikarna, 15 = tejpa och klart.
 // Påsarna i den öppna kartongen ligger i line.box och sparas med linjen (G.benches).
+const cartonGrade = bags => bags.length ? gradeOf(cartonPercent(bags)) : null;
 const boxOf = (line) => line.box || (line.box = []);
 const packState = (line) => {
   const pk = line.pk || (line.pk = { step: 0, rid: null, acc: 0, done: 0 }), b = boxOf(line);
@@ -664,6 +666,58 @@ export const boxRecipe = (line) => (boxOf(line)[0] || {}).rid || null;
 export const packSteps = () => CARTON.size + 3;
 // Kan E göra något vid packbordet: vika en kartong, eller stänga och tejpa en full.
 export const packCanE = (line) => { const pk = packState(line); return !line.pack.carried && pk.done <= 0.45 && (pk.step === 0 || boxCount(line) >= CARTON.size); };
+const cartonSelection = new WeakMap();
+const cartonPick = line => {
+  if (!cartonSelection.has(line)) cartonSelection.set(line, {});
+  return cartonSelection.get(line);
+};
+const liveCartonOrders = () => G.deals.filter(d => gameDay() <= d.due);
+export function cartonSkillControl(line, cmd) {
+  const b = boxOf(line), pk = packState(line), pick = cartonPick(line);
+  if (!b.length || pk.step > CARTON.size + 1) return;
+  if (cmd === 'inspect' && sk('grade_check')) {
+    pick.index = Number.isInteger(pick.index) ? (pick.index + 1) % b.length : weakestBag(b);
+  } else if (cmd === 'swap' && sk('bag_swap') && Number.isInteger(pick.index)) {
+    const bag = b[pick.index];
+    if (bag) act('bagTechnique', { s:line.pack, name:'swap', index:pick.index, expected:bag.q });
+  } else if (cmd === 'order' && sk('order_match')) {
+    const orders = liveCartonOrders(), i = orders.findIndex(d => d.id === pick.order);
+    pick.order = orders[(i + 1) % orders.length]?.id;
+    if (!pick.order) toast('No accepted wholesale orders. Check Sales → Orders at the office.');
+  }
+}
+export const raisedCartonBag = line => sk('grade_check') && packState(line).step <= CARTON.size + 1
+  ? cartonPick(line).index : null;
+export function cartonSkillView(line) {
+  const b = boxOf(line), pk = line.pk, pick = cartonPick(line);
+  if (!b.length || (pk?.step || 0) > CARTON.size + 1) {
+    delete pick.index; delete pick.order;
+    return null;
+  }
+  const weak = weakestBag(b), selected = sk('grade_check') && Number.isInteger(pick.index) ? b[pick.index] : null;
+  const order = sk('order_match') ? liveCartonOrders().find(d=>d.id===pick.order) : null, grade = cartonGrade(b);
+  const target = order && (order.minG || 1);
+  return { check:!!sk('grade_check'), swap:!!sk('bag_swap'), orders:!!sk('order_match'), grade,
+    weakest:selected ? [weak,bagPercent(b[weak])] : null, selected:selected ? [pick.index,bagPercent(selected)] : null,
+    match:order ? { buyer:BUYERS[order.buyerId]?.n || 'Wholesale order', rid:order.rid, target, recipe:b[0].rid===order.rid,
+      ready:b.length===CARTON.size && b[0].rid===order.rid && grade>=target } : null,
+  };
+}
+function cartonSwap(line, {name,index,expected}) {
+  if (name!=='swap' || !sk('bag_swap') || line.pack.carried || !Number.isInteger(index)) return;
+  const pk = packState(line), b = boxOf(line), bag = b[index];
+  if (!bag || pk.step > CARTON.size + 1 || pk.done > .45) return;
+  if (expected !== bag.q) return toast('This bag changed. Inspect the carton again.');
+  const c = session.carry;
+  const at = c.findIndex(it=>it.stage===5 && it.r?.id===bag.rid && it.q!==bag.q);
+  // Två olika exemplar kan ha precis samma kvalitet och är fortfarande utbytbara.
+  const i = at < 0 ? c.findIndex(it=>it.stage===5 && it.r?.id===bag.rid) : at;
+  if (i<0) return toast('Carry another bag of exactly the same recipe to swap it in.');
+  const newBag = c[i];
+  c[i] = makeBag(bag); b[index] = bagRec(line,newBag);
+  scene.remove(newBag.g); save();
+  return toast(`Swapped bag ${index+1}. Estimated carton grade: ${cartonGrade(b)}.`);
+}
 function packStep(line) {
   const pk = packState(line), N = CARTON.size;
   if (!packCanE(line)) return;
@@ -673,7 +727,7 @@ function packStep(line) {
   pk.step = Math.max(pk.step, N + 1) + 1;
   if (pk.step === N + 2) emit(x, 1.1, z, pm.steam, 2, { s: 0.15, v: 0.3, vy: 0.5, life: 0.4, size: 0.05 }); // stängd
   if (pk.step >= N + 3) {
-    const bags = boxOf(line).splice(0);
+    const bags = boxOf(line).splice(0); cartonSelection.delete(line);
     pk.lastRid = bags[0].rid; pk.step = 0; pk.rid = null; pk.done = 0.9;
     storeCarton(bags);
     gainXp('bag', SKILL.xpPack);
@@ -689,7 +743,7 @@ function packQ(line) {
     if (!b.length) return toast(`Packing table: carry finished bags here and press Q to put them in a carton (${N} bags of one recipe).`);
     if (pk.step > N + 1) return;
     let n = 0;
-    while (b.length && !invFull()) { const r = b.pop(); const it = makeBag({ rid: r.rid, q: r.q, fl: r.fl }); toHand(it); n++; }
+    while (b.length && !invFull()) { const r = b.pop(); toHand(makeBag(r)); n++; }
     if (!n) return fullMsg();
     pk.step = b.length ? 1 + b.length : 1; if (!b.length) pk.rid = null;
     return toast(`Took ${n} bag${n > 1 ? 's' : ''} back out of the carton.`);
@@ -731,10 +785,10 @@ function packCarton(line) {
 // En färdig kartong in i lagret, med påsarnas snittkvalitet som nivå.
 function storeCarton(bags) {
   const rid = bags[0].rid, n = bags.length;
-  const q = bags.reduce((a, b) => a + b.q, 0), pct = bags.reduce((a, b) => a + (b.g || 10), 0);
+  const q = bags.reduce((a, b) => a + b.q, 0);
   const c = G.cartons[rid] || (G.cartons[rid] = { n: 0, q: 0, gs: {} });
   c.q = (c.q * c.n + q / n) / (c.n + 1); c.n++; // medelkvalitet för kartongerna
-  const g = gradeOf(Math.floor(pct / n)); c.gs = c.gs || {}; c.gs[g] = (c.gs[g] || 0) + 1; // kartongens nivå = påsarnas snitt
+  const g = cartonGrade(bags); c.gs = c.gs || {}; c.gs[g] = (c.gs[g] || 0) + 1; // kartongens nivå = påsarnas snitt
   // påsarna räknas som sålda först när grossisten betalar
   toast(`Packed a grade ${g} carton of ${recipeById(rid).n} (${cartonsOf(rid)} in storage). Sell cartons on the office computer: Sales → Orders or Export.`);
   save();
@@ -852,6 +906,7 @@ export function itemRec(it) {
   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
   if (session.coopRole) o.id = coopItemId(it);
   if (it.extraPortion) o.extra = 1;
+  if (it.stage === 5 && it.seal) o.seal = it.seal;
   if (it.secondPass) o.sp = 1;
   if (it.trimmed) o.trim = it.trimmed;
   if (it.sliceRecovered) o.sr = 1;
@@ -876,6 +931,7 @@ export function itemFrom(o) {
     coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
   }
   if (o.extra) it.extraPortion = true;
+  if (o.st === 5) it.seal = savedSeal(o.seal);
   if (o.sp) it.secondPass = true;
   if (o.trim) it.trimmed = o.trim;
   if (o.sr) it.sliceRecovered = true;
@@ -918,6 +974,10 @@ function lineRec(line) {
       const o = {};
       for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
       for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+      if (s.k === 5 && (s.bagPrimed || s.bagRound)) {
+        if (s.bagPrimed) o.bagPrimed = true;
+        if (s.bagRound) o.bagRound = {...s.bagRound, pid: null, holding: false, armed: true};
+      }
       if (s.k === 2) {
         if (s.sliceBeat) o.sbt = s.sliceBeat;
         if (s.nextSliceBoost) o.nsb = s.nextSliceBoost;
@@ -950,6 +1010,10 @@ function restoreLine(rec) {
     const mk = (r, key) => { const it = itemFrom(r); it.inside = !!INSIDE[key]; return it; };
     for (const key of BENCH_LISTS) if (o[key]) { if (!s[key]) s[key] = []; s[key].push(...o[key].map((r) => mk(r, key))); }
     for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
+    if (k === 5 && session.coopRole !== 'guest') {
+      s.bagPrimed = o.bagPrimed === true;
+      s.bagRound = s.busy ? restoreBagRound(o.bagRound) : null;
+    }
     if (k === 2) {
       s.sliceBeat = o.sbt || 0;
       s.nextSliceBoost = o.nsb || 0;
@@ -1043,7 +1107,7 @@ const fullMsg = () => toast(`You are carrying all you can (${carryCap()}). Buy a
 // Påsarna på hyllan sparas i G.lines[i].shelf som { rid, q, fl } och syns som påsar på hyllplanen.
 export const shelfOf = (li) => G.lines[li].shelf || (G.lines[li].shelf = []);
 function makeBag(rec) {
-  const it = { g: new THREE.Group(), x: 0, inside: false, q: rec.q, fl: rec.fl, r: recipeById(rec.rid), ok: true, bad: false };
+  const it = { g: new THREE.Group(), x: 0, inside: false, q: rec.q, fl: rec.fl, r: recipeById(rec.rid), ok: true, bad: false, seal: savedSeal(rec.seal), trimmed:rec.trimmed };
   scene.add(it.g); setStage(it, 5);
   return it;
 }
@@ -1070,7 +1134,7 @@ function shelfQ(line) {
     let n = 0;
     for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5) {
       const it = c.splice(i, 1)[0];
-      rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl }); line.shelfItems.push(it); n++;
+      rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl, ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) }); line.shelfItems.push(it); n++;
     }
     layoutShelf(line); save();
     return toast(`Put ${n} bag${n > 1 ? 's' : ''} on the shelf (${rec.length}/${BAG_SHELF.cap}). They keep until you put them on the chips shelf to sell.`);
@@ -1163,7 +1227,7 @@ function stageAimedInput(s, it) {
   if (it.stage <= 1) { it.r = itemRecipe(s.line.i, it.r && it.r.variety); it.fl = it.r.flavor; }
 }
 function loadAimedSlot(s, it) {
-  if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
+  if (!s.busy) { s.busy = it; s.t = 0; s.prog = s.bagPrimed ? .2 : 0; s.bagPrimed = false; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
 }
 // Kontrollvåg, påsbord och kassa: skilda arbets- och läggytor utan att ändra innehåll eller tider.
 export const aimedChecking = (s) => !!s && s.k === 0 && s.d.id === 'in' && manualStation(s);
@@ -1174,7 +1238,7 @@ export function checkingAreas(s) {
 }
 export function baggingAreas(s) {
   return [
-    stationArea(s, 'work', crankTool(s)
+    stationArea(s, 'work', crankTool(s) && !s.bagRound
       ? { x: -0.4, y: 0.963, z: 1.045, w: 0.59, d: 0.51 }
       : { x: -0.30, y: BAG_TRAY.y + .012, z: BAG_TRAY.z, w: .78, d: .46 }),
     aimSurface(s, 'out'),
@@ -1223,6 +1287,125 @@ export function checkingQ(s, part, quiet) {
   layoutBack(s); save();
   if (!direct && !quiet) toast('Potato queued. Aim at the wash station and hold E to brush.');
 }
+const bagResearched = () => hasResearch('bag_holder');
+// Den redan ärvda formen håller vikmönstret stabilt vid sparning, utan en ny slump varje bildruta.
+export const creasedBag = it => (it?.shape | 0) % 5 === 3;
+export const bagRoundAt = s => s?.d?.id === 'pase' && aimedBagging(s) && productOf(s.line.i) === 'chips' && !s.carried && !hasBelt(s.line);
+export const bagActorFree = (s, pid = session.pid) => !s?.bagRound?.pid || s.bagRound.pid === pid;
+function restoreBagRound(r) {
+  if (!r || !['fill','preparing','seam'].includes(r.phase) || !Number.isFinite(r.travel)) return null;
+  const travel = Math.max(0, Math.min(BAG_TECH.travelMax, r.travel));
+  const result = pourResult(travel);
+  const poured = r.phase === 'seam';
+  return { phase:r.phase, travel, angle:r.angle === 'steep' ? 'steep' : 'gentle',
+    amount:poured ? r.automatic ? 1 : r.recovered ? result.amount + result.spill : result.amount : 0,
+    spill:poured && !r.recovered && !r.automatic ? result.spill : 0,
+    recovered:!!r.recovered, flat:!!r.flat, automatic:!!r.automatic,
+    queued:!!r.queued, pid:null, armed:true, holding:false };
+}
+export function releaseBagPlayer(s, pid) {
+  const b = s?.bagRound;
+  if (!b || b.pid !== pid) return;
+  b.pid = null; b.holding = false; b.armed = true;
+}
+function startBagRound(s, automatic) {
+  if (!s.busy || s.more.length || s.prog > .2 || outCount(s) >= outCap(s)) return;
+  s.bagRound = { phase:automatic ? 'preparing' : 'fill', pid:session.pid, travel:0, amount:0, spill:0,
+    angle:'gentle', automatic, holding:false, armed:true };
+  s.prog = automatic ? s.prog : .2;
+  layoutBench(s); save();
+}
+function finishBagPour(s) {
+  const b = s.bagRound;
+  b.holding = false;
+  if (b.travel < .02) return;
+  Object.assign(b, pourResult(b.travel), { phase:'seam', armed:true });
+  s.prog = .74;
+  save();
+}
+function workBagRound(s, dt) {
+  const b = s.bagRound;
+  if (!bagActorFree(s) || !s.busy || outCount(s) >= outCap(s)) return;
+  if (!b.holding || b.phase === 'seam' && !b.armed) return;
+  b.pid ||= session.pid;
+  P.stamp ||= .25; s.wt = .12;
+  if (b.phase === 'fill') {
+    b.travel = Math.min(BAG_TECH.travelMax, b.travel + dt * (b.angle === 'steep' ? 1.65 : 1) / BAG_TECH.pourSeconds);
+    s.prog = .2 + .47 * pourResult(b.travel).amount;
+    return;
+  }
+  if (b.phase === 'preparing') {
+    s.prog = Math.min(.74, s.prog + dt * .64);
+    if (s.prog >= .74) { b.phase = 'seam'; b.amount = 1; b.armed = false; b.holding = false; save(); }
+    return;
+  }
+  s.prog = Math.min(1, s.prog + dt * .26 / BAG_TECH.sealSeconds);
+  if (s.prog < 1) return;
+  const it = s.busy, weak = !b.flat && (creasedBag(it) || b.travel > BAG_TECH.stopMax);
+  it.q *= fillFactor(b.amount) * sealFactor(weak);
+  it.seal = { weak, short:weak && b.travel > BAG_TECH.stopMax, checked:false, redone:false };
+  if (finish(s)) {
+    s.bagPrimed = !!b.queued && bagResearched();
+    s.bagRound = null; save();
+  }
+}
+// 1 och 2 följer arbetsmomentet; trigger/vanliga E-anrop arbetar på samma station.
+function bagTechnique(s, a) {
+  if (s?.pack) return cartonSwap(s.line, a);
+  if (!bagRoundAt(s)) return;
+  const part = a.part ?? session.sliceAim, name = a.name, b = s.bagRound;
+  if (part === 'out') {
+    const it = s.ready;
+    if (!it || name !== 'one' && name !== 'two') return;
+    if (!sk('seal_check')) return;
+    if (name === 'one') {
+      if (it.seal) { it.seal.checked = true; save(); }
+      return toast(it.seal?.weak ? it.seal.short ? 'Weak seal, and the seam is too short. It needs a fresh pouch.' : 'Weak seal: the seam has a gap.' : 'Seal check: intact.');
+    }
+    if (!sk('reseal') || !it.seal?.weak || !it.seal.checked || it.seal.redone) return;
+    const replaced = it.seal.short;
+    it.q /= sealFactor(true); // återställ bara den kvalitetsförlust som den svaga fogen gav
+    it.seal = { weak:false, short:false, checked:true, redone:true };
+    save();
+    return toast(replaced ? 'Chips transferred into a fresh pouch from the bagging bench and resealed.' : 'Bag resealed.');
+  }
+  if (part !== 'work' || !bagActorFree(s)) return;
+  if (!b) {
+    if (name === 'one' && sk('steady_pour')) startBagRound(s, false);
+    if (name === 'two' && sk('flat_fold')) startBagRound(s, true);
+    return;
+  }
+  if (name === 'one' && b.phase === 'fill' && !b.pid && !sk('steady_pour')) {
+    s.bagRound = null; s.prog = 0; save();
+    return toast('Reset to normal bagging. The portion is back on the tray.');
+  }
+  if (name === 'hold') {
+    // Efter ett släpp får äldre hållpaket aldrig starta förseglingen av misstag.
+    if (b.phase !== 'fill' || sk('steady_pour')) { b.pid = session.pid; b.holding = true; }
+    return;
+  }
+  if (name === 'release') {
+    if (b.phase === 'fill' && b.holding) finishBagPour(s);
+    b.holding = false;
+    if (b.phase === 'seam') b.armed = true;
+    return;
+  }
+  if (b.phase === 'fill' && name === 'one' && sk('steady_pour')) {
+    b.pid = session.pid; b.angle = b.angle === 'gentle' ? 'steep' : 'gentle'; return;
+  }
+  if (['fill','preparing'].includes(b.phase) && name === 'two' && sk('next_bag') && bagResearched() && !b.queued) {
+    b.pid = session.pid; b.queued = true; save(); return toast('The next empty pouch is ready in the holder.');
+  }
+  if (b.phase !== 'seam' || s.prog > .74) return;
+  if (name === 'one' && b.spill > 0 && sk('tray_recovery')) {
+    b.pid = session.pid; b.amount += b.spill; b.spill = 0; b.recovered = true; save();
+    return toast('Returned the spilled chips from the steel tray.');
+  }
+  if (name === 'two' && sk('flat_fold') && !b.flat) {
+    b.pid = session.pid; b.flat = true; save();
+    return toast('Crease flattened. The pouch is ready to seal.');
+  }
+}
 export function baggingQ(s, part, quiet) {
   if (part === 'out') {
     if (!s.ready) return toast('There are no sealed bags to collect yet.');
@@ -1240,6 +1423,7 @@ export function baggingQ(s, part, quiet) {
     return;
   }
   if (part === 'work') {
+    if (s.bagRound) return toast('Finish sealing this bag before loading more chips.');
     if (!canLoadBench(s)) return toast(inCap(s) ? 'The bagging station is loaded. Aim at the IN tray to queue more.' : 'Finish the loaded portions first.');
     const it = takeFor(s);
     if (!it) return toast('Bring a portion of seasoned chips.');
@@ -2155,8 +2339,14 @@ function finish(s, manualQ, batchIndex = 0) {
     setStage(it, k);
   }
   it.inside = false;
+  if (k === 5 && !s.bagRound && bagRoundAt(s) && G.intro?.firstBagMade !== false &&
+      !sk('tightseal') && creasedBag(it)) {
+    // Den vanliga fogen kan också bli svag. Första tutorialpåsen och äldre Tight Seal lämnas orörda.
+    it.q *= sealFactor(true);
+    it.seal = {weak:true, short:false, checked:false, redone:false};
+  }
   if (!auto) it.q *= it.seasoningRec && k===4 ? seasoningQ(it.seasoningRec) * (sk(HAND_Q[k]) || 1) : sk(HAND_Q[k]) || 1; // Next 29: Clean peel, Even slices, Even coating, Tight seal
-  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand,k===4?s.seasoningRound?.pid:undefined);
+  gainXp(stationSkill(s), auto ? SKILL.xpMachine : SKILL.xpHand,k===4?s.seasoningRound?.pid:k===5?s.bagRound?.pid||undefined:undefined);
   if (bench) {
     if (s.ready) s.rdy.push(it); else s.ready = it;
     if (aimedSlicing(s)) layoutSlicerOutputs(s);
@@ -2382,9 +2572,9 @@ export function updateLine(line, dt) {
     if (session.heldStation === s) continue;
     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
     let moved = false;
-    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.seasoningRound && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
+    while (s.pin.length && !s.pin[0].armFlight && (!s.busy || (s.prog === 0 && !s.seasoningRound && !s.bagRound && !s.frying && !(s.t > 0) && 1 + s.more.length < toolBatch(s)))) {
       const it = s.pin.shift();
-      if (!s.busy) { s.busy = it; s.t = 0; s.prog = 0; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
+      if (!s.busy) { s.busy = it; s.t = 0; s.prog = s.bagPrimed ? .2 : 0; s.bagPrimed = false; if (aimedPeeling(s)) resetPeeling(s); } else s.more.push(it);
       moved = true;
     }
     if (moved) layoutBench(s);
@@ -2982,6 +3172,7 @@ function work(s, dt) {
     if (s.prog >= 1) { finishBatch(s, true); save(); }
     return;
   }
+  if (s.bagRound && aimedBagging(s)) { workBagRound(s, dt); return; }
   if (crankTool(s)) return; // handverktyg: man trycker E i takt (crank), att hålla in gör inget // fylla på krydda eller sköta oljan
   P.stamp = P.stamp || 0.25;
   const [bx, , bz] = stationPoint(s, 0, 0, 1.05);
@@ -3365,6 +3556,7 @@ function seasoningPose(s){
 }
 const stationPose = (s) => ({
   ...(aimedChecking(s)?{ washing:s.washPid&&performance.now()<s.washUntil?s.washPid:null }:{}),
+  ...(aimedBagging(s) ? { bagging: s.bagRound, bagPrimed:!!s.bagPrimed } : {}),
   ...(aimedSeasoning(s)?{seasoning:seasoningPose(s),seasonModes:[!!s.seasonTwoPass,!!s.seasonBlendWanted]}:{}),
   items: stationItems(s).map(poseItem), wt: s.wt || 0,
   // Bara visuellt/läsbart på gästen. Spelreglerna körs av värden.
@@ -3411,6 +3603,7 @@ export function coopSnapshot() {
     plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode, packer:!!G.lines[0].packer,
     payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
     shelf: shelfOf(0), shelfAisle: lines[0].bagShelf.aisle,
+    pack: lines[0].pk ? {step:lines[0].pk.step,rid:lines[0].pk.rid,done:lines[0].pk.done,lastRid:lines[0].pk.lastRid} : null,
     data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
     players: {p1: G.players.p1}, carry: { p1: session.carry.map(itemRec) },
     floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
@@ -3479,7 +3672,7 @@ function applyCoopSnapshot(b) {
     for (const it of line.shelfItems || []) clearCoopItem(it);
     line.shelfItems = null; ensureShelf(line);
   }
-  const stationContents = b.line.st.map(({ t, prog, frying, peelMask, peelRescue, peelRescueQuality, ...o }) => o);
+  const stationContents = b.line.st.map(({ t, prog, frying, peelMask, peelRescue, peelRescueQuality, bagPrimed, bagRound, ...o }) => o);
   if (changed('bench', [stationContents, b.line.crate, b.line.box])) {
     for (const s of line.st) {
       for (const key of BENCH_LISTS) for (const it of s[key]?.splice(0) || []) clearCoopItem(it);
@@ -3489,11 +3682,16 @@ function applyCoopSnapshot(b) {
     line.crate.length = 0;
     restoreLine({ ...b.line, st: stationContents, belt: [] }, []);
   }
+  if (b.pack) Object.assign(packState(line), b.pack);
   coopStationPoses = b.stationPoses;
   b.line.st.forEach((o, k) => {
     const s = line.st[k]; if(k!==6)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
     if(k===0){s.washPid=b.stationPoses?.[k]?.washing||null;s.washUntil=performance.now()+400;}
     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
+    if (aimedBagging(s)) {
+      s.bagRound = b.stationPoses?.[k]?.bagging ?? null;
+      s.bagPrimed = !!b.stationPoses?.[k]?.bagPrimed;
+    }
     if (aimedSeasoning(s)) {
       const pour = b.stationPoses?.[k]?.pour;
       [s.svc, s.svcFlavor, s.svcTub] = Array.isArray(pour) ? pour : [0, null, null];
@@ -3711,6 +3909,7 @@ export function act(type, a = {}) {
       if(a.mode==='blend'&&seasoningPartner(s)>=0)s.seasonBlendWanted=!s.seasonBlendWanted;
       break;
     }
+    case 'bagTechnique': return bagTechnique(s, a);
     case 'fryTechnique': return fryTechniqueAction(s,a.name,a.setting,a.enabled);
     case 'crank': crank(s, a.now); break;
     case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;

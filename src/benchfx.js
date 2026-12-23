@@ -1,5 +1,5 @@
 import { setStage } from "./items.js";
-import { fryTechniqueView } from './logic.js';
+import { fryTechniqueView, raisedCartonBag } from './logic.js';
 import { starterToolActive } from './config.js';
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
@@ -7,7 +7,7 @@ import { stationLabel } from './workbench.js';
 import { PEEL } from './peeling-techniques.js';
 import { cutProgress, peelProgress, peelRemainder, POTATO } from './potato.js';
 import { CHECK_SCALE, BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
-import { buildBagging, animateBagging } from './baggingfx.js';
+import { buildBagging, animateBagging, animateBagHolder } from './baggingfx.js';
 export { PASE_STEPS, paseStep } from './baggingfx.js';
 // Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
 // Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
@@ -337,7 +337,8 @@ export function animateTools(s, dt) {
       }
     }
   }
-  const has = !!(s.data.tool && !s.data.tier); // köpt handverktyg på bänken
+  if (s.tool?.kind==='pase') animateBagHolder(s);
+  const has = !!(s.data.tool && !s.data.tier && !s.bagRound); // köpt handverktyg på bänken
   const peelFocus = s.peelerModels && !G.lines[s.line.i].belt;
   const peeler = peelFocus && s.peelerModels[s.data.tool?.lv ? 1 : 0];
   if (s.peelerModels) {
@@ -643,12 +644,13 @@ export function animatePack(line, dt) {
     if (side) V.fl[k].rotation.z = V.a[k]; else V.fl[k].rotation.x = V.a[k];
   }
   const nb = Math.max(0, Math.min(N, st - 1));
+  const inspected = raisedCartonBag(line);
   V.bags.forEach((m, i) => {
     if (i >= nb) { m.visible=false; m.userData.wait=0; m.position.y=m.userData.y+.35; return; }
     if (i >= V.shownBags) { m.userData.wait=(i-V.shownBags)*.075; m.position.y=m.userData.y+.35; }
     m.userData.wait-=dt;
     m.visible=m.userData.wait<=0;
-    if(m.visible) m.position.y+=(m.userData.y-m.position.y)*ease(dt,16);
+    if(m.visible) m.position.y+=(m.userData.y+(i===inspected && !closed ? .072 : 0)-m.position.y)*ease(dt,16);
   });
   V.shownBags=nb;
   // tejpen och att kartongen glider bort till stapeln

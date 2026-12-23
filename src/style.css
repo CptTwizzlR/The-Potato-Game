@@ -507,3 +507,9 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .seasonTiming .seasonBand{position:absolute;top:0;bottom:0;background:#72ae68}
 .seasonTiming .seasonBand.hit{background:#e8c460}
 .seasonTiming .seasonMarker{position:absolute;top:0;bottom:0;width:3px;background:#fff3dc;box-shadow:0 0 3px #201d16;transform:translateX(-1px)}
+
+/* Vågindikator för handpåsen: markören glider från vänster till höger. */
+.bagTiming{position:relative;height:7px;background:#1a2221;border-radius:4px;margin:6px 1px 3px;overflow:visible}
+.bagTiming span,.bagTiming i{position:absolute;height:100%;display:block}
+.bagTiming span{background:#527f5f;border-radius:2px}
+.bagTiming i{width:3px;top:-2px;height:11px;transform:translateX(-50%);border-radius:2px}

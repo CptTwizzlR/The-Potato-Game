@@ -14,6 +14,7 @@ import { recipeById } from './recipes.js';
 import { toast } from './ui.js';
 import { furnitureCustomPosition } from './furniture.js';
 import { customerPath, customerSegmentClear, displayCustomerPoint, shopThreshold } from './shop-customer-path.js';
+import { YARD } from './yard.js';
 
 // Platser i förhållande till (CRATE_X, linjens z). Otto 2026-12-16: kunden går först till chipshyllan och plockar
 // påsar, sedan till disken där spelaren tar betalt vid kassaapparaten. De äldre lokalerna använder lastporten.
@@ -41,7 +42,7 @@ const salePosition = (line, [dx, dz]) => {
   const [x, , z] = shopPoint(line, dx, 0, dz);
   return { x, z };
 };
-const entrance = (line) => PLACE.salesWall ? { x: doorLane(), z: PLACE.d / 2 + (PLACE.salesWall.pathDepth ?? 5.85) - 0.45 } : world(line, SPAWN);
+const entrance = (line) => PLACE.salesWall ? { x: doorLane(), z: YARD?.customerZ ?? (PLACE.d / 2 + (PLACE.salesWall.pathDepth ?? 5.85) - 0.45) } : world(line, SPAWN);
 // En båge in till hyllan och en egen väg ut. Håll hörnet vid dörrposten fritt.
 const threshold=shopThreshold;
 function follow(c, dt) {
@@ -177,7 +178,7 @@ export function updateCustomers(line, dt) {
       const sp=custom?displayCustomerPoint(line.shopDisplay):salePosition(line,SHELF_AT);
       const door=PLACE.salesWall&&!c.entered?threshold():null;
       if (door) {
-        c.path ??= [[door.x, PLACE.d / 2 + 0.88], [door.x, door.z]];
+        c.path ??= [...(YARD&&c.z>PLACE.d/2+1.65?[[doorLane(),PLACE.d/2+1.65]]:[]),[door.x, PLACE.d / 2 + 0.88], [door.x, door.z]];
         c.entered = follow(c, dt);
       } else {
         const reached=!line.shopDisplay.carried && (custom?walkCustomerRoute(c,sp,dt):walk(c,sp.x,sp.z+(PLACE.salesWall ? .21 : 0),dt));

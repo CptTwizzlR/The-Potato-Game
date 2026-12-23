@@ -13,8 +13,10 @@ import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, showCartons, showParcels } from './world.js';
 import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
 import { buildFarm, updateFarmVisuals } from './farm.js';
+import { buildYard, YARD } from './yard.js';
+import { outdoorsAt } from './yard-layout.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
-import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets } from './storeroom.js';
+import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets, inAnnex } from './storeroom.js';
 import { setStage } from './items.js';
 import { emit, updateParticles, pm } from './particles.js';
 import { animateHatch, animatePotato, syncChipDispatch } from './machines.js';
@@ -81,7 +83,8 @@ function tick(now) {
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
   // ute på fältet tonar ljuset över till dagsljus
-  if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
+  if(YARD){const outside=outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
+  else if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
 
   const blink = Math.sin(flash * 10) > 0;
   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
@@ -156,6 +159,7 @@ function tick(now) {
 
 function init() {
   buildPremises();
+  buildYard();
   initAnnexLight(); // Next 24: förrådsrummet (om det finns) och dess lampa
   buildStorage();
   buildSpiceRacks();

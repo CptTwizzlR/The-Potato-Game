@@ -256,9 +256,9 @@ export function buildAnnex() {
   // krockrutor: gaveln får en dörröppning, rummet får väggar
   const i = COL.indexOf(b.side < 0 ? WEST_WALL.col : RIGHT_WALL.col); if (i >= 0) COL.splice(i, 1);
   if (b.side < 0) {
-    COL.push([b.near - 0.075, gx + 0.075, -hd() - 5, dz0 + 0.06], [b.near - 0.075, gx + 0.075, dz1 - 0.06, hd() + 0.3]);
+    COL.push([b.near - 0.075, gx + 0.075, -hd() - .3, dz0 + 0.06], [b.near - 0.075, gx + 0.075, dz1 - 0.06, hd() + 0.3]);
     COL.push([b.near - doorW + 0.1, b.near, dz0 + 0.02, dz0 + 0.08]);
-    COL.push([b.x0 - 5, b.x0, b.z0 - 5, b.z1 + 5], [b.x0 - 5, gx, b.z0 - 5, b.z0], [b.x0 - 5, gx, b.z1, b.z1 + 5]);
+    COL.push([b.x0-.3,b.x0,b.z0-.3,b.z1+.3],[b.x0-.3,gx,b.z0-.3,b.z0],[b.x0-.3,gx,b.z1,b.z1+.3]);
   } else {
     COL.push([gx, b.near, -hd() - 5, dz0], [gx, b.near, dz1, hd() + 5]);
     COL.push([b.x1, b.x1 + 5, b.z0 - 5, b.z1 + 5], [gx, b.x1 + 5, b.z0 - 5, b.z0], [gx, b.x1 + 5, b.z1, b.z1 + 5]);

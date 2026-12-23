@@ -19,7 +19,7 @@ import { buildCanReach } from './build-hover.js';
 import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
 import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
 import { collide } from './collision.js';
-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf, timedSeasoning, abortSeasoningRound, fryingAreas, fryManualActorFree, releaseFryPlayer } from './logic.js';
+import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf, timedSeasoning, abortSeasoningRound, fryingAreas, fryManualActorFree, releaseFryPlayer, aimedChecking, checkingAreas, washActorFree } from './logic.js';
 import { toast } from './ui.js';
 import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
 import { aimedSeasoning, seasonControls } from './seasonfx.js';
@@ -27,11 +27,11 @@ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeV
 import { partOpen, researchById } from './skills.js';
 
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
+const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
 const guestHeld = new Set(['work', 'service']);
-const guestPress = new Set([...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
+const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave']);
@@ -294,6 +294,8 @@ function guestFryTechnique(g,a,p,s){
 function toWire(type, a) {
   if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
   if(type==='unlockNode')return {type,id:a.id};
+  if(type==='washTechnique')return {type,ref:stationRef(a.s),part:partOf(session.sliceAim),name:a.name,
+    washId:a.s?.cur||a.s?.washAside ? coopItemId(a.s.cur||a.s.washAside) : null};
   if(type==='fryTechnique')return fryTechniqueIntent(type,a);
   if(type==='coopPickFixture')return {type,ref:fixtureRef(a.s)};
   if(fixtureMoves.has(type)){
@@ -460,6 +462,14 @@ function guestAction(g, a, p, dt, now, office=false) {
     const look = a.look == null ? null : loose.find(it => coopItemId(it) === a.look);
     if (a.look != null && (!look || Math.hypot(p.x - look.g.position.x, p.z - look.g.position.z) > 2.6)) return;
     asGuest(g,p, () => act('q', { s, slicePart: partOf(a.part), look }));
+  } else if(type==='washTechnique'){
+    const it=s?.cur||s?.washAside;
+    if(!aimedChecking(s)||a.part!=='work'||!it||a.washId!==coopItemId(it)||!washActorFree(s,g.pid))return;
+    if(!['turn','angle','spot','batch','accept','reject','defer','recall'].includes(a.name))return;
+    const {xyz:[x,,z]}=checkingAreas(s).find(area=>area.part==='work');
+    const dx=x-p.x,dz=z-p.z,dist=Math.hypot(dx,dz);
+    if(dist>2.65||(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)<dist*.15)return;
+    if(asGuest(g,p,()=>act('washTechnique',{s,name:a.name}))&&performance.now()-sendAt>=65)snapshot();
   } else if(type==='fryTechnique'){
     if(guestFryTechnique(g,a,p,s)&&performance.now()-sendAt>=110)snapshot();
   } else if (type === 'work' && s && !s.store && !s.pack && !s.bagShelf && (!aimedBench(s) || aimedWork(partOf(a.part)))) {
@@ -499,7 +509,7 @@ function dispatch(type, a) {
   if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
   if (coopRole === 'host') {
     if (type === 'work' || type === 'service') {
-      if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)) return false;
+      if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)||!washActorFree(a.s)) return false;
       if(a.s?.seasoningRound && a.s.seasoningRound.pid!==session.pid)return false;
       hostClaim = a.s;
     }
@@ -714,7 +724,7 @@ export function tickCoop(dt, now, visible=true) {
       for(const {p,a,at,fixture,office} of g.edge.splice(0))if(now-at<(fixture||office?2200:QUEUED_MS))guestAction(g,a,p,dt,now,office);
       if(g.posing?.a && now-g.posing.at<HELD_MS){
         const a=g.posing.a, s=resolve(a.ref), claim=stationClaims.get(s);
-        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) && fryManualActorFree(s,g.pid) &&
+        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) && fryManualActorFree(s,g.pid) && washActorFree(s,g.pid) &&
             (a.type !== 'service' || liveShaker(g,s))){
           stationClaims.set(s,g.pid);guestAction(g,a,g.posing.p,dt,now);
         }
@@ -726,7 +736,7 @@ export function tickCoop(dt, now, visible=true) {
       }
       for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
     }
-    const timingActive=lines[0].st.some(s=>s.seasoningRound && s.seasoningRound.pid!=='p1');
+    const timingActive=lines[0].st.some(s=>(s.seasoningRound && s.seasoningRound.pid!=='p1')||(s.k===0&&s.washPid&&!washActorFree(s,'__idle')));
     if(now-sendAt>=(timingActive?125:330)&&online.length)snapshot();
   }
   hostClaim = null;

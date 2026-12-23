@@ -45,6 +45,25 @@ export function fryQuality(t, ideal = FRY_IDEAL, zone = FRY_ZONE) {
   const d = Math.abs(t - ideal);
   return d <= zone ? 1 + 0.04 * (1 - d / zone) : clamp(1 - (d - zone) / 2.5, 0.1, 1);
 }
+const dirtGeo=new THREE.SphereGeometry(1,6,4);
+const dirtMat=M(0x513018,{roughness:.98}), looseMat=M(0x705038,{roughness:1}), damageMat=M(0x47452f,{roughness:1});
+function addSoil(it,m){
+  const w=it.wash;
+  const pos=m.geometry.attributes.position, norm=m.geometry.attributes.normal;
+  const flecks=(count,weight,material,base,under=false)=>{
+    for(let i=0;i<Math.ceil(count*weight);i++){
+      const n=(base+i*73+(it.shape||0)*17)%pos.count;
+      if(under&&pos.getY(n)>.065)continue;
+      const patch=new THREE.Mesh(dirtGeo,material), r=(.008+(i%3)*.002)*(base===57?.57:1);
+      patch.position.set(pos.getX(n),pos.getY(n),pos.getZ(n));
+      const normal=new THREE.Vector3(norm.getX(n),norm.getY(n),norm.getZ(n)).normalize();
+      patch.position.addScaledVector(normal,.002);patch.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal);
+      patch.scale.set(r,r*.72,r*.26);it.g.add(patch);
+    }
+  };
+  if(w){flecks(9,w.clumps,dirtMat,47);flecks(19,w.loose,looseMat,57);flecks(22,w.underside,dirtMat,220,true);}
+  if(it.bad)flecks(2,1,damageMat,260);
+}
 export function setStage(it, st) {
   it.stage = st;
   const g = it.g;
@@ -55,6 +74,7 @@ export function setStage(it, st) {
     const m = new THREE.Mesh(potato(it.shape).whole, st ? flesh : skinFor(it.r?.variety));
     m.castShadow = m.receiveShadow = true;
     g.add(m);
+    if(st===0)addSoil(it,m);
   } else if (st < 5) {
     // Samma snittytor genom fritering och kryddning.
     if (!it.mat) { it.mat = M(st>=3 ? 0xe2a646 : 0xf0dca0, { roughness: 0.32, metalness: 0.02 }); it.mat.color.convertSRGBToLinear(); }

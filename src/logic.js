@@ -1,3 +1,4 @@
+import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
 import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
@@ -35,7 +36,7 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
 import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
-import { peelingToolResearchBlock } from './skills.js';
+import { peelingToolResearchBlock, washingToolResearchBlock } from './skills.js';
 import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
@@ -857,6 +858,8 @@ export function itemRec(it) {
   if (it.sliceBoost) o.sb = it.sliceBoost;
   if (it.stage === 4 && it.seasoningRec) o.seasoningRec = it.seasoningRec;
   if(it.stage===3 && it.fryResult) o.fr=[it.fryResult.t,it.fryResult.ideal,it.fryResult.base,!!it.fryResult.used];
+  if (it.stage === 0 && it.wash) o.wash = washRecord(it.wash);
+  if (it.stage === 0 && it.firstWash) o.fw = 1;
   if (it.bad) o.bad = 1;
   if (it.ok) o.ok = 1;
   if (it.stage === 0 && it.stockDay) o.sd = it.stockDay;
@@ -882,6 +885,7 @@ export function itemFrom(o) {
   if(o.st===3&&Array.isArray(o.fr)&&o.fr.length===4&&o.fr.slice(0,3).every(n=>Number.isFinite(n)&&n>=0&&n<=60)){
     it.fryResult={t:o.fr[0],ideal:o.fr[1],base:o.fr[2],used:o.fr[3]===true};
   }
+  if (o.st===0) { it.wash=readWash(o.wash); it.firstWash=!!o.fw; }
   if (o.sd) it.stockDay = o.sd;
   if (o.w) it.w = o.w;
   if (o.c !== undefined) {
@@ -906,7 +910,7 @@ beforeSave.push(() => {
 // Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
 // bandet (med läge) och påsarna på säljbordet. Det som är inne i en maskin ligger i busy och sparas där, inte på bandet.
 const BENCH_LISTS = ['back', 'insp', 'pin', 'inQ', 'out', 'cutReserve', 'more', 'rdy'];
-const BENCH_ONE = ['busy', 'ready', 'cur'];
+const BENCH_ONE = ['busy', 'ready', 'cur', 'washAside', 'washPartner'];
 function lineRec(line) {
   return {
     i: line.i,
@@ -936,7 +940,7 @@ function lineRec(line) {
     box: boxOf(line).map((c) => ({ ...c })), // påsarna i den öppna kartongen på packbordet
   };
 }
-const INSIDE = { back: true, insp: true, pin: true, more: true, busy: true, cur: true };
+const INSIDE = { back: true, insp: true, pin: true, more: true, busy: true, cur: true, washAside: true, washPartner: true };
 function restoreLine(rec) {
   const line = lines[rec.i];
   if (!line) return;
@@ -964,6 +968,7 @@ function restoreLine(rec) {
     }
     if (s.busy && isAuto(s)) for (const it of [s.busy, ...s.more]) it.g.visible = false; // inne i maskinen
     if (s.cur) { s.cur.g.visible = true; s.cur.g.rotation.y = stationYaw(s); s.cur.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z)); } // på vågen
+    if (k===0) layoutWashExtras(s);
     layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
     if (!(s.busy && isAuto(s))) layoutBench(s); else if (s.ready) { const b = s.busy; s.busy = null; layoutBench(s); s.busy = b; }
   });
@@ -1189,9 +1194,17 @@ export function checkingQ(s, part, quiet) {
     if (invFull()) return fullMsg();
     const got = [];
     const it = s.insp.shift(); it.inside = false; toHand(it); got.push(it);
-    layoutInsp(s); if (!quiet) return toast(`Took ${got.length} checked ${got.length > 1 ? 'potatoes' : 'potato'}: ${pctList(got)}`);
+    layoutInsp(s); save(); if (!quiet) return toast(`Took ${got.length} checked ${got.length > 1 ? 'potatoes' : 'potato'}: ${pctList(got)}`);
   }
   if (!['in', 'queue', 'work'].includes(part)) return;
+  if (part === 'work' && !washActorFree(s)) return;
+  if (part === 'work' && s.cur && !session.carry.some(unchecked)) {
+    if (invFull()) return fullMsg();
+    const it=s.cur;
+    s.cur=null; s.prog=0;
+    if(s.washPartner){s.back.unshift(s.washPartner);s.washPartner=null;layoutBack(s);}
+    s.washPid=null; toHand(it); save(); return;
+  }
   const direct = part === 'work' && !s.cur && !s.back.length;
   const room = Math.max(0, inCap(s) - s.back.length);
   const c = session.carry;
@@ -1207,8 +1220,8 @@ export function checkingQ(s, part, quiet) {
     n++;
   }
   if (!n) return toast('Bring unchecked potatoes from storage to the inspection table.');
-  layoutBack(s);
-  if (!direct && !quiet) toast(`Put ${n} unchecked ${n > 1 ? 'potatoes' : 'potato'} in. Hold E at the scale to check them.`);
+  layoutBack(s); save();
+  if (!direct && !quiet) toast('Potato queued. Aim at the wash station and hold E to brush.');
 }
 export function baggingQ(s, part, quiet) {
   if (part === 'out') {
@@ -1374,7 +1387,7 @@ function storePotato(s, quiet) {
   if (i < 0) return toast('Only whole, unpeeled potatoes can go back into storage.');
   if (!returnRoom(s.k)) return toast(binRoom(G, s.k) ? 'The remaining space is reserved for deliveries.' : 'This container is full.');
   const it = c.splice(i, 1)[0], v = it.r?.variety || 'russet';
-  binItems(G, s.k).unshift({ v, q: it.q, ok: !!it.ok, bad: !!it.bad, sh: it.shape, day: it.stockDay === gameDay() ? undefined : it.stockDay });
+  binItems(G, s.k).unshift({ v, q: it.q, ok: !!it.ok, bad: !!it.bad, sh: it.shape, wash:washRecord(it.wash), fw:it.firstWash||undefined, day: it.stockDay === gameDay() ? undefined : it.stockDay });
   if (it.stockDay === gameDay()) G.today.used = Math.max(0, (G.today.used || 0) - 1);
   syncPotatoTotals(G);
   scene.remove(it.g);
@@ -1894,11 +1907,11 @@ function newPotato(line, v = planOf(line.i).variety, guaranteedGood = false, k) 
   syncPotatoTotals(G);
   // En redan hanterad potatis behåller kvalitet, skal och resultat från vågen.
   const rolled = stock.q !== undefined;
-  const bad = rolled ? stock.bad : !guaranteedGood && Math.random() < INSPECT.bad;
+  const bad = !guaranteedGood && (rolled ? !!stock.bad : Math.random() < INSPECT.bad);
   const q = rolled ? stock.q : stock.base * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD) * (bad ? INSPECT.badQ : 1);
   const r = itemRecipe(line.i, v);
   const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q, fl: r.flavor, r, bad,
-    ok: !!stock.ok, shape: stock.sh ?? stockShape(potStock(v)), stockDay: stock.day || gameDay() };
+    ok: !!stock.ok, wash:readWash(stock.wash) || (!stock.ok ? startWash() : null), firstWash:guaranteedGood||!!stock.fw, shape: stock.sh ?? stockShape(potStock(v)), stockDay: stock.day || gameDay() };
   if (!stock.day || stock.day === gameDay()) G.today.used = (G.today.used || 0) + 1;
   scene.add(it.g); setStage(it, 0);
   return it;
@@ -1908,6 +1921,8 @@ function spawnPotato(line, hand) {
   const it = newPotato(line);
   if (!it) return false;
   if (hand) { toHand(it); return true; }
+  // Existing automatic intake still runs its own wash and does not inherit manual soil penalties.
+  it.wash = null; setStage(it,0);
   return release(line.st[0], it);
 }
 
@@ -2119,6 +2134,7 @@ function finish(s, manualQ, batchIndex = 0) {
   const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
   if (!bench && s.out.length >= TRAY_CAP && !cutTrayExchange(s)) return false;
   if (bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
+  if(k===1 && !it.ok && it.wash)it.q*=washQuality(it.wash);
   if (k === 3 && itemProduct(it) === 'vodka') { // Next 26: jäst mos, ingen olja
     if (auto) it.q *= TIERS[s.data.tier].q;
     setStage(it, 3);
@@ -2549,7 +2565,7 @@ export const toolFixCost = (s) => price(Math.max(2, Math.round(toolDef(s).price 
 const starterTime = (s) => starterToolActive(s) ? STARTER_TOOLS[s.d.id]?.time ?? 1 : 1;
 export const starterToolPending = (s) => G.orders.find((o) => o.kind === 'starterTool' && o.line === s.line.i && o.k === s.k);
 export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
-const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
+const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.washAside ? 1 : 0) + (st.washPartner ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
 function wearTool(s, n) {
   const t = toolOf(s);
   if (!t || !n) return;
@@ -2729,49 +2745,124 @@ function finishBatch(s, held = false) {
   else s.full = false;
   layoutBench(s);
 }
-// ---------- kontrollstationen (första bordet) ----------
-// Håll E: en potatis i taget läggs på vågen, vägs och kontrolleras. Dåliga kastas i hinken bredvid,
-// bra läggs på brickan med lite bättre kvalitet. Q tar de kontrollerade, eller en okontrollerad ur lagret.
+// ---------- Washing & Inspection ----------
+export const washActorFree=(s,pid=session.pid)=>!aimedChecking(s)||!s.washPid||s.washPid===pid||performance.now()>=s.washUntil;
+const claimWash=(s)=>{s.washPid=session.pid;s.washUntil=performance.now()+800;};
+const batchWashTool=(s)=>!s.data.tier&&(toolOf(s)?.lv??0)>=1;
+const washedPartner=(s)=>s.back.findIndex(it=>it.wash?.clumps===0&&!it.wash.checked&&!it.armFlight);
+export function washNext(s,key) {
+  if (!aimedChecking(s) || !washActorFree(s)) return;
+  if (!s.cur) return key==='2'&&s.washAside ? 'recall' : undefined;
+  const w=s.cur.wash; if(!w)return;
+  const phase=washPhase(w);
+  if (phase==='check') {
+    if(key==='1'&&(!s.washPartner||s.washPartner.wash.checked))return 'accept';
+    if(key==='2'&&!s.cur.firstWash&&(!s.washPartner||s.washPartner.wash.checked))return 'reject';
+    if(key==='e'&&(!s.washPartner||s.washPartner.wash.checked)&&sk('wash_recheck')&&!w.second&&!s.washAside&&(s.cur.bad||soil(w)>.01))return 'defer';
+  } else if (phase==='brush') {
+    if(key==='1'&&sk('wash_turn')&&w.clumps<1&&!w.side)return 'turn';
+    if(key==='2'&&sk('wash_spot')&&w.clumps<1)return 'spot';
+  } else {
+    if(key==='1'&&sk('wash_angle')&&!w.angle)return 'angle';
+    if(key==='2'&&sk('wash_batch')&&batchWashTool(s)&&!s.washPartner&&washedPartner(s)>=0)return 'batch';
+  }
+}
+export function washingHint(s) {
+  if(!washActorFree(s))return 'Another player is working here.';
+  const tags={turn:'turn while brushing',spot:'spot-brush',angle:'rinse underside',batch:'batch rinse',accept:'accept',reject:'reject',defer:'set aside for a second look',recall:'recheck the potato set aside'};
+  const cur=s.cur, w=cur?.wash, p=washPhase(w);
+  const keys=['1','2','e'].map(key=>{
+    const a=washNext(s,key);
+    return a ? ` · <b>${key.toUpperCase()}</b> ${tags[a]}`:'';
+  }).join('');
+  if(!cur)return (s.back.length ? '<b>Hold E</b> brush the next potato':'<b>Q</b> load an unchecked potato')+keys;
+  const cue=s.washPartner&&!s.washPartner.wash.checked&&p==='check'?'<b>Hold E</b> finish rinsing the second potato' : p!=='check' ? (p==='brush'?'<b>Hold E</b> brush off the clumps':'<b>Hold E</b> rinse off loose dirt')
+    : sk('wash_tell') ? (cur.bad?'Damage confirmed':'No damage')+(soil(w)>.015?' · dirt remains':' · clean')
+    : cur.bad || soil(w)>.12 ? 'A suspicious mark remains' : 'Looks ready to check';
+  return cue+keys+(s.washPartner?' · 2 in trough':'')+' · <b>Q</b> pick up';
+}
 export function layoutInsp(s) {
   s.insp.forEach((it, i) => {
     it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
     it.g.position.set(...traySpot(s, 'out', i));
   });
 }
+function layoutWashExtras(s) {
+  for (const [it,x,z] of [[s.washAside,.39,.85],[s.washPartner,.13,.82]]) if(it){
+    it.g.visible=true; it.g.rotation.set(0,stationYaw(s),0);
+    it.g.position.set(...stationPoint(s,x,1.055,z));
+  }
+}
 function startInspection(s, it) {
-  it.inside = true; it.w = it.w || Math.round(140 + Math.random() * 160); // gram, visas på vågen
+  it.wash ||= startWash();
+  it.inside = true; it.w = it.w || Math.round(140 + Math.random() * 160);
   it.g.visible = true; it.g.rotation.set(0, stationYaw(s), 0);
   it.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z));
   s.cur = it; s.prog = 0;
 }
-function inspect(s, dt) {
-  if (s.insp.length >= outCap(s)) { if (!s.full) { s.full = true; toast('The tray is full. Take the checked potatoes with Q.'); } return; }
-  s.full = false;
-  if (!s.cur) {
-    if (s.back[0]?.armFlight) return;
-    const back = s.back.length ? s.back.shift() : null; // först de som lagts tillbaka
-    if (back) layoutBack(s);
-    const it = back;
-    if (!it) { if (!s.emptyWarned) { s.emptyWarned = true; toast('Put potatoes on the bench first. Fetch them from the storage by the wall.'); } return; }
-    s.emptyWarned = false;
-    startInspection(s, it);
-  }
-  s.wt = 0.12;
-  s.prog = Math.min(1, s.prog + (dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1)) / (INSPECT.hold * starterTime(s))); // Double basket: två i taget
-  if (s.prog < 1) return;
-  const it = s.cur;
-  s.cur = null; s.prog = 0; s.done++;
-  gainXp('wash', SKILL.xpHand);
-  G.checked = (G.checked || 0) + 1; // räknas för nya potatissorter (VARIETY_UNLOCK)
-  if (it.bad) {
-    G.stock.rejects = (G.stock.rejects || 0) + 1; // sparas, kan bli djurfoder senare
-    s.toss.push({ it, t: 0 });
-    toast(`Sorted out a ${['rotten', 'green', 'damaged'][Math.floor(Math.random() * 3)]} potato`);
+function decideWash(s, accept) {
+  const it=s.cur;
+  if (!it || (accept && s.insp.length>=outCap(s)) || (!accept && it.firstWash)) return false;
+  s.cur=null; s.prog=0; s.done++;
+  gainXp('wash',SKILL.xpHand); G.checked=(G.checked||0)+1;
+  if (!accept) {
+    G.stock.rejects=(G.stock.rejects||0)+1;
+    s.toss.push({it,t:0});
+    toast(it.bad ? 'Rejected a damaged potato.' : 'Potato discarded.');
   } else {
-    it.q *= INSPECT.bonus * toolQ(s) * (sk('sharpeye') || 1); it.ok = true; // Sharp eye // tvättbaljan ger lite extra
-    if (toolOf(s)) wearTool(s, 1);
+    it.q *= INSPECT.bonus * toolQ(s) * (sk('sharpeye') || 1) * washQuality(it.wash);
+    it.ok=true;
+    if(toolOf(s))wearTool(s,1);
     s.insp.push(it); layoutInsp(s);
   }
+  if(s.washPartner){const next=s.washPartner;s.washPartner=null;startInspection(s,next);}
+  s.washPid=null; save(); return true;
+}
+function washTechnique(s,name) {
+  const key=['turn','angle','accept'].includes(name)?'1':name==='defer'?'e':'2';
+  if(washNext(s,key)!==name)return false;
+  const it=s.cur, w=it?.wash; claimWash(s);
+  if(name==='accept'||name==='reject')return decideWash(s,name==='accept');
+  if(name==='turn')w.side=1;
+  if(name==='spot')brush(w,Math.min(.26,w.clumps),true);
+  if(name==='angle'){w.angle=true;if(s.washPartner)s.washPartner.wash.angle=true;}
+  if(name==='batch'){
+    [s.washPartner]=s.back.splice(washedPartner(s),1);
+    if(w.angle)s.washPartner.wash.angle=true;
+    layoutBack(s);
+  }
+  if(name==='defer'){
+    s.washAside=it; s.cur=null; s.prog=0;
+    if(s.washPartner){startInspection(s,s.washPartner);s.washPartner=null;}
+    s.washPid=null;
+  }
+  if(name==='recall'){
+    const next=s.washAside; s.washAside=null;
+    next.wash.second=true; next.wash.checked=false;
+    // The fresh look includes a final angled rinse to expose the suspect mark.
+    next.wash.angle=true; startInspection(s,next);
+  }
+  layoutWashExtras(s);save();return true;
+}
+function inspect(s, dt) {
+  if(!washActorFree(s))return;
+  if (!s.cur) {
+    if (s.back[0]?.armFlight) return;
+    if (!s.back.length) return;
+    startInspection(s,s.back.shift());layoutBack(s);
+  }
+  const w=s.cur.wash ||= startWash(), phase=washPhase(w);
+  if(phase==='check' && (!s.washPartner || s.washPartner.wash.checked))return;
+  claimWash(s);s.wt=.12;
+  const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * starterTime(s));
+  if(phase==='brush')brush(w,step*.86);
+  else {
+    if(!w.checked)rinse(w,step*.95,!!sk('wash_angle')||w.second);
+    if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95,!!sk('wash_angle'));
+  }
+  s.prog = w.checked ? 1 : phase==='brush'? .5*(1-w.clumps) : .5+.5*(1-Math.min(1,w.loose+.6*(w.angle?w.underside:0)));
+  if(w.checked&&s.cur.firstWash && !s.cur.bad && starterShopStep()==='sell')decideWash(s,true);
+  else if(w.checked && phase!=='check')save();
 }
 
 // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.
@@ -2956,7 +3047,7 @@ export function starterResupply(step) {
   const viable=it=>!!it&&!it.bad&&itemProduct(it)==='chips';
   return ![...session.carry,...loose].some(viable) && !lines.some(l=>l.crate.length||l.payer
     || l.cust?.list.some(c=>!c.paid&&c.bags.length)||shelfOf(l.i).length||l.items.length
-    || l.st.some(s=>[s.cur,s.busy,s.ready,...s.insp,...s.back,...s.pin,...s.rdy,...s.inQ,...s.out].some(viable)));
+    || l.st.some(s=>[s.cur,s.washAside,s.washPartner,s.busy,s.ready,...s.insp,...s.back,...s.pin,...s.rdy,...s.inQ,...s.out].some(viable)));
 }
 const STARTER_LOCKED_PURCHASES = new Set([
   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
@@ -3254,6 +3345,7 @@ const hasManualLayout = (line) => line.st.some(customPosition);
 function applyManualStationLayout(s, colliders=true) {
   placeStation(s);
   if(colliders)fitStationCol(s);
+  if(s.k===0)layoutWashExtras(s);
   if(s.cur){
     s.cur.g.position.set(...stationPoint(s,CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z));
     s.cur.g.rotation.y=stationYaw(s);
@@ -3272,6 +3364,7 @@ function seasoningPose(s){
     width:r.width,hits:r.hits,taps:r.taps,rate:r.rate,held:r.edgeHeld||r.held,doses:r.doses}:null;
 }
 const stationPose = (s) => ({
+  ...(aimedChecking(s)?{ washing:s.washPid&&performance.now()<s.washUntil?s.washPid:null }:{}),
   ...(aimedSeasoning(s)?{seasoning:seasoningPose(s),seasonModes:[!!s.seasonTwoPass,!!s.seasonBlendWanted]}:{}),
   items: stationItems(s).map(poseItem), wt: s.wt || 0,
   // Bara visuellt/läsbart på gästen. Spelreglerna körs av värden.
@@ -3399,6 +3492,7 @@ function applyCoopSnapshot(b) {
   coopStationPoses = b.stationPoses;
   b.line.st.forEach((o, k) => {
     const s = line.st[k]; if(k!==6)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+    if(k===0){s.washPid=b.stationPoses?.[k]?.washing||null;s.washUntil=performance.now()+400;}
     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
     if (aimedSeasoning(s)) {
       const pour = b.stationPoses?.[k]?.pour;
@@ -3620,6 +3714,7 @@ export function act(type, a = {}) {
     case 'fryTechnique': return fryTechniqueAction(s,a.name,a.setting,a.enabled);
     case 'crank': crank(s, a.now); break;
     case 'peelWorkStart': if (aimedPeeling(s) && !crankTool(s) && s.peelMask) s.peelAwait = false; break;
+    case 'washTechnique': return washTechnique(s,a.name);
     case 'peelTechnique': peelTechnique(s, a.step); break;
     case 'sliceRefine': refineSlices(s, a.slicePart); break;
     case 'buySurf': { // Otto: större IN- och OUT-ytor vid stationerna
@@ -3644,7 +3739,7 @@ export function act(type, a = {}) {
       if (!s?.data) return;
       const T = nextTool(s), t = s.data.tool; // första verktyget eller nästa, bättre variant
       if (!T || manualStationLevel(s) < 2 || toolPending(s)) return;
-      const block = peelingToolResearchBlock(s) || cuttingToolBlock(s);
+      const block = washingToolResearchBlock(s) || peelingToolResearchBlock(s) || cuttingToolBlock(s);
       if (block) return toast(block);
       const c = price(T.price);
       if (G.money < c) return;

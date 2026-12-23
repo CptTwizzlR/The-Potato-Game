@@ -9,7 +9,7 @@ import { TRANSFER_ARMS } from './config.js';
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
-import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
+import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, washingHint, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
@@ -31,7 +31,7 @@ import { bagMat } from './bags.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
 import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
-import { peelingToolResearchBlock } from './skills.js';
+import { peelingToolResearchBlock, washingToolResearchBlock } from './skills.js';
 import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
@@ -499,7 +499,7 @@ function toolShop() {
       const next = level === 1 ? STARTER_TOOLS[s.d.id] : nextTool(s);
       const pending = starterToolPending(s) || toolPending(s), T = next || current;
       if (!T) return '';
-      const unlock = level >= 2 && next ? (peelingToolResearchBlock(s) || cuttingToolBlock(s)) : null;
+      const unlock = level >= 2 && next ? (washingToolResearchBlock(s) || peelingToolResearchBlock(s) || cuttingToolBlock(s)) : null;
       let foot = '';
       if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
       else if (unlock) foot = `<span class="dim">${unlock}</span>`;
@@ -1310,7 +1310,7 @@ function firstBagHint(l, q, e) {
   }
   const check = l.st[0];
   if (check.insp.length) return `1. Checking: aim at the OUT tray and press ${q} to collect the checked potato.`;
-  if (check.cur || check.back.length) return `1. Checking: aim at the scale and hold ${e} to check the potato.`;
+  if (check.cur || check.back.length) return `1. Washing: aim at the scale and hold ${e} to brush and rinse the potato.`;
   if (held(0)) return `1. Checking: aim at the scale and press ${q} to put down the potato.`;
   if (loose.some((it) => it.stage === 0)) return `Pick up the potato from the floor with ${q}.`;
   return potTotal() > 0
@@ -1554,9 +1554,11 @@ export function checkingAimPrompt(s, part) {
     return `${hint} <span class="dim">(${inN}/${inMax})</span>`;
   }
   if (out >= cap) return 'OUT is full. Aim at it and press <b>Q</b> to collect checked potatoes.';
-  const plus = raw && inN < inMax ? ' <span class="dim">·</span> <b>Q</b> add one' : '';
-  if (s.cur || inN) return `<b>Hold E</b> check and sort potatoes <span class="dim">(${inN + (s.cur ? 1 : 0)} waiting)</span>${plus}${toolWear(s)}${pb}`;
-  if (raw) return '<b>Q</b> put one potato on the scale, then <b>hold E</b> to check it';
+  if(s.cur || inN || s.washAside) {
+    const hint=washingHint(s);
+    return (pad.active?hint.replaceAll('<b>1</b>','<b>D-pad ←</b>').replaceAll('<b>2</b>','<b>D-pad →</b>').replaceAll('<b>E</b>','<b>R2</b>').replaceAll('<b>Hold E</b>','<b>Hold R2</b>').replaceAll('<b>Q</b>','<b>L2</b>'):hint)+toolWear(s)+pb;
+  }
+  if (raw) return pad.active?'<b>L2</b> load one potato, then <b>hold R2</b> to brush and rinse':'<b>Q</b> load one potato, then <b>hold E</b> to brush and rinse';
   return `Scale · Bring unchecked potatoes from storage <span class="dim">(${potTotal()} available)</span>`;
 }
 export function baggingAimPrompt(s, part) {

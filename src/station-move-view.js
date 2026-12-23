@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { scene, clamp } from './engine.js';
 import { session } from './state.js';
 import { P } from './player.js';
-import { pad } from './gamepad.js';
+import { pad, padLabel } from './gamepad.js';
 import { COL, clearFraction, fitStationCol, collide } from './collision.js';
 import { act, furnitureMoveCheck, stationMoveCheck, loose } from './logic.js';
 import { anchoredPosition, customPosition, currentPosition, defaultStationPosition, stationMoveBlock } from './station-layout.js';
@@ -103,8 +103,8 @@ export function updateStationCarry() {
   hud.hidden=false;hud.classList.toggle('bad',!!problem);
   hud.querySelector('b').textContent=`Carrying ${fixture?s.name:storage?storageName(s):s.d.name}`;
   hud.querySelector('span').textContent=problem||'Ready to place';
-  hud.querySelector('small').textContent=(pad.active?'✕ Place · L1 Rotate · ○ Cancel':'Q Place · R Rotate · Esc Cancel')
-     +((fixture?furnitureCustomPosition(s):storage?storageCustomPosition(s.k):customPosition(s))?(pad.active?' · △ Original spot':' · H Original spot'):'');
+  hud.querySelector('small').textContent=(pad.active?`${padLabel('cross')} Place · ${padLabel('l1')} Rotate · ${padLabel('circle')} Cancel`:'Q Place · R Rotate · Esc Cancel')
+     +((fixture?furnitureCustomPosition(s):storage?storageCustomPosition(s.k):customPosition(s))?(pad.active?` · ${padLabel('triangle')} Original spot`:' · H Original spot'):'');
 }
 export function stationCarryKey(code) {
   if (!held) return;

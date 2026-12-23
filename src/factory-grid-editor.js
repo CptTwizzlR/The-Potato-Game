@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { cam, scene, clamp, ctex } from './engine.js';
 import { session } from './state.js';
 import { P } from './player.js';
-import { pad } from './gamepad.js';
+import { pad, padLabel } from './gamepad.js';
 import { FACTORY_GRID as C, BELT_Y } from './config.js';
 import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, runs } from './grid-belts.js';
 import { act, armStationPorts, gridArmPickupProblem, gridArmPlan, gridArms, availableBeltTiles, gridBeltMoveBlock, gridBeltBlock, moveGridArmProblem } from './logic.js';
@@ -69,7 +69,7 @@ function portRing(i, xyz) {
 }
 const hud=()=>document.getElementById('factoryBuild');
 const text=(title,body,hint,error)=>{const h=hud();h.hidden=false;h.querySelector('b').textContent=title;h.querySelector('span').textContent=body;h.querySelector('small').textContent=hint;h.classList.toggle('bad',!!error);};
-const cues=()=>pad.active?{q:'✕',finish:'R2',undo:'L1',cancel:'○'}:{q:'Q',finish:'E',undo:'Backspace',cancel:'Esc'};
+const cues=()=>pad.active?{q:padLabel('cross'),finish:padLabel('r2'),undo:padLabel('l1'),cancel:padLabel('circle')}:{q:'Q',finish:'E',undo:'Backspace',cancel:'Esc'};
 const updateRouteView=(path,error)=>{
   const key=path.map(tileKey).join(';')+'|'+!!error;
   if(draft.viewKey===key)return;
@@ -182,7 +182,7 @@ export function updateFactoryEditor(){
   showBeltStock(availableBeltTiles());
   if(!draft){
     const arm=!session.heldStation&&aimedGridArm();
-    if(arm)text(`Robot arm ${arm.id}`,arm.drop?'Programmed':'Not programmed',`${pad.active?'✕':'E'} ${arm.drop?'reprogram':'program'} · ${pad.active?'D-pad ↑':'hold B'} to move`);
+    if(arm)text(`Robot arm ${arm.id}`,arm.drop?'Programmed':'Not programmed',`${pad.active?padLabel('cross'):'E'} ${arm.drop?'reprogram':'program'} · ${pad.active?'D-pad ↑':'hold B'} to move`);
     else hud().hidden=true;
     return;
   }
@@ -334,7 +334,7 @@ export function editorKey(code,down){
       draft.carry=draft.aimed;session.carriedGridArm=draft.carry.id;
     }else if(!draft.block&&act('moveGridArm',{id:draft.carry.id,base:draft.cursor})){
       session.carriedGridArm=null;draft.carry=null;
-      beginBuildMode();toast(`Arm placed. Exit Build Mode to program it with ${pad.active?'✕':'E'}.`);
+      beginBuildMode();toast(`Arm placed. Exit Build Mode to program it with ${pad.active?padLabel('cross'):'E'}.`);
     }
     return true;
   }

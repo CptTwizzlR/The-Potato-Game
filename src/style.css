@@ -513,3 +513,6 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
 .bagTiming span,.bagTiming i{position:absolute;height:100%;display:block}
 .bagTiming span{background:#527f5f;border-radius:2px}
 .bagTiming i{width:3px;top:-2px;height:11px;transform:translateX(-50%);border-radius:2px}
+
+/* Xbox: A grön, B röd, X blå och Y gul. */
+body.pad-xbox .ps.x{color:#65df77}body.pad-xbox .ps.o{color:#ff6b6b}body.pad-xbox .ps.s{color:#76b5ff}body.pad-xbox .ps.t{color:#ffd75a}

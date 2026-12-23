@@ -169,7 +169,7 @@ index c06cd08..cfae4e1 100644
      if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
      if (e.code === 'PadX' && !session.panel && t) { if (t === 'office') openPanel('office'); else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf) openPanel(t); } // ✕: interagera
 diff --git b/src/logic.js a/src/logic.js
-index 12a9865..0422d7c 100644
+index 3d8d943..0422d7c 100644
 --- b/src/logic.js
 +++ a/src/logic.js
 @@ -1,4 +1,3 @@
@@ -211,7 +211,7 @@ index 12a9865..0422d7c 100644
      const dx=-.65+(j%6)*.26, dz=-.1+Math.floor(j/6)*.18;
      it.g.visible = !s.carried; it.g.rotation.set(0, Math.PI+s.yaw, 0);
      it.g.position.set(s.x+c*dx+d*dz, [0.94, 0.38][t] ?? 0.38, s.z-d*dx+c*dz);
-@@ -1141,30 +1125,26 @@ function ensureShelf(line) {
+@@ -1141,32 +1125,26 @@ function ensureShelf(line) {
    line.shelfItems = shelfOf(line.i).map(makeBag);
    layoutShelf(line);
  }
@@ -240,7 +240,9 @@ index 12a9865..0422d7c 100644
    if (invFull()) return fullMsg();
    let n = 0;
 -  for(let i=rec.length-1;i>=0&&!invFull();i--) if (!!rec[i].reserved===reserve) {
--    rec.splice(i,1);const [it]=line.shelfItems.splice(i,1); it.reserveTag?.removeFromParent(); delete it.reserveTag; toHand(it); n++;
+-    const it=line.shelfItems[i];
+-    if(it.reserveTag){it.g.remove(it.reserveTag);delete it.reserveTag;}
+-    rec.splice(i,1);line.shelfItems.splice(i,1);toHand(it);n++;
 -  }
 +  while (rec.length && !invFull()) { rec.pop(); toHand(line.shelfItems.pop()); n++; }
    layoutShelf(line); save();
@@ -249,7 +251,7 @@ index 12a9865..0422d7c 100644
  }
 
  // Otto 2026-12-16: var Q skulle lägga det man bär på stationen man står vid, [x, y, z] eller null.
-@@ -1452,23 +1432,11 @@ export function baggingQ(s, part, quiet) {
+@@ -1454,23 +1432,11 @@ export function baggingQ(s, part, quiet) {
      loadAimedSlot(s, it); layoutBench(s);
    }
  }
@@ -275,7 +277,7 @@ index 12a9865..0422d7c 100644
    if (n) toast(`Put ${n} on the chips shelf`);
    else toast(s.line.crate.length >= CRATE_SIZE ? 'The chips shelf is full.' : 'Bring sealed bags to stock the chips shelf.');
  }
-@@ -1647,7 +1615,7 @@ export function inventoryTransferAt(s, part) {
+@@ -1649,7 +1615,7 @@ export function inventoryTransferAt(s, part) {
    return null;
  }
 
@@ -284,7 +286,7 @@ index 12a9865..0422d7c 100644
    const c = session.carry, pick = true, put = true;
    if (mode === 'station') look = null;
    if (look && look.jar) return lookJarQ(look); // en burk på kryddhyllan som man tittar på
-@@ -1680,7 +1648,7 @@ function qAction(s, mode, look, aim, slicePart, quiet, saleRecipe=null) {
+@@ -1682,7 +1648,7 @@ function qAction(s, mode, look, aim, slicePart, quiet, saleRecipe=null) {
    }
    if (aimedChecking(s)) return checkingQ(s, slicePart, quiet);
    if (aimedBagging(s)) return baggingQ(s, slicePart, quiet);
@@ -293,7 +295,7 @@ index 12a9865..0422d7c 100644
    if (aimedFrying(s)) return fryingQ(s, slicePart, quiet);
    if (s?.pack) return packQ(s.line); // packbordet: påsarna direkt i kartongen
    if (aimedBench(s)) return aimedBenchQ(s, slicePart, quiet);
-@@ -4036,8 +4004,7 @@ export function act(type, a = {}) {
+@@ -4038,8 +4004,7 @@ export function act(type, a = {}) {
        toast(`Ordered ${it === 'spice' ? `${CONSUME.spicePack} servings of ${FLAVORS[f].n}` : it === 'oil' ? 'a can of frying oil' : 'an oil filter'}`); save(); break;
      }
      case 'q':
@@ -303,7 +305,7 @@ index 12a9865..0422d7c 100644
      case 'pick': pickTub(s, a.i); break; // Otto 2026-12-15: välj kryddkar med 1/2/3
      case 'step': if(s?.k===4){
        const n=seasonCompartments(s);
-@@ -4068,18 +4035,10 @@ export function act(type, a = {}) {
+@@ -4070,18 +4035,10 @@ export function act(type, a = {}) {
        if (!wholesaleOpen()) return;
        const i = G.offers.findIndex((o) => o.id === a.id);
        const o = G.offers[i];
@@ -324,7 +326,7 @@ index 12a9865..0422d7c 100644
      case 'walkinTake': return lines[a.line] ? walkinTake(lines[a.line]) : null;
      case 'walkinReturn': if (lines[a.line]) walkinReturn(lines[a.line], a.bags); break;
      case 'sellLoose': { // överskottskartonger till lokala köpare, sämsta nivån först
-@@ -4107,7 +4066,6 @@ export function act(type, a = {}) {
+@@ -4109,7 +4066,6 @@ export function act(type, a = {}) {
        toast(`${d.buyer} paid ${money(pay)} for ${d.n} carton${d.n > 1 ? 's' : ''}. Reputation ${G.rep}.` +
          (unlocked.length ? ` New buyer: ${unlocked.map(id => BUYERS[id].n).join(', ')}!` : ''));
        if (unlocked.length) G.nextOffer = Math.min(G.nextOffer, G.time);

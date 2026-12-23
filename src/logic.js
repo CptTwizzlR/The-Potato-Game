@@ -1161,7 +1161,9 @@ function shelfQ(line, reserve=false) {
   if (invFull()) return fullMsg();
   let n = 0;
   for(let i=rec.length-1;i>=0&&!invFull();i--) if (!!rec[i].reserved===reserve) {
-    rec.splice(i,1);const [it]=line.shelfItems.splice(i,1); it.reserveTag?.removeFromParent(); delete it.reserveTag; toHand(it); n++;
+    const it=line.shelfItems[i];
+    if(it.reserveTag){it.g.remove(it.reserveTag);delete it.reserveTag;}
+    rec.splice(i,1);line.shelfItems.splice(i,1);toHand(it);n++;
   }
   layoutShelf(line); save();
   toast(reserve ? `Collected ${n} set-aside bag${n===1?'':'s'} for cartons.` : `Took ${n} bag${n > 1 ? 's' : ''} from the shelf. Put them on the chips shelf to sell them.`);

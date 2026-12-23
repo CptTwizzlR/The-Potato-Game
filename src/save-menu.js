@@ -1,5 +1,5 @@
 import { coopAvailable, soloLink } from './coop-config.js';
-import { createSaveFactory, listSaveFactories, renameSaveFactory, factoryHref, saveFactoryAutosaves, restoreFactoryAutosave } from './save-store.js';
+import { createSaveFactory, listSaveFactories, renameSaveFactory, deleteSaveFactory, factoryHref, saveFactoryAutosaves, restoreFactoryAutosave } from './save-store.js';
 import { savedJoinCode } from './coop-discovery.js';
 
 const make=(tag,text,klass)=>{
@@ -76,6 +76,7 @@ export function mountSaveMenu(root){
       if(problem)card.append(make('p',problem,'dim'));
       const details=make('div',null,'save-details');
       details.append(button('Rename',()=>renderForm(entry),'save-subtle'));
+      details.append(button('Delete save',()=>renderDelete(entry),'save-subtle save-delete'));
       const code=entry.room?savedJoinCode(entry.room):null;
       if(code){
         const copyBtn=button('Copy code',()=>copy(code,copyState),'save-subtle');
@@ -107,6 +108,31 @@ export function mountSaveMenu(root){
         if(Number.isFinite(d.getTime()))card.append(make('p',`Saved ${date.format(d)}`,'dim save-date'));
       }
     }
+  }
+  function renderDelete(entry){
+    show();
+    const card=make('section',null,'save-delete-confirm');
+    const heading=make('h3','Delete this factory?');
+    const question=make('p');
+    question.append(make('strong',entry.name),document.createTextNode(' will be permanently deleted, including its autosaves and multiplayer progress. This cannot be undone.'));
+    const actions=make('div',null,'save-actions');
+    const cancel=button('Cancel',()=>{selected=entry.id;render(true);},'on');
+    const confirm=button('Permanently delete',async()=>{
+      cancel.disabled=confirm.disabled=fresh.disabled=true;
+      const result=await deleteSaveFactory(entry);
+      fresh.disabled=false;
+      if(result==='deleted'){
+        selected=null;render(true);if(!entries.length)fresh.focus();show('Factory deleted.');
+      }else{
+        selected=entry.id;render(true);
+        show(result==='busy'?'Close this factory in all other tabs before deleting it.':
+          result==='changed'?'This factory changed. Review it and confirm deletion again.':
+          result==='cleanup_failed'?'The factory was removed from the list, but browser storage could not remove all its data.':
+          'Could not delete this factory. Check browser storage and try again.');
+      }
+    },'save-danger');
+    actions.append(cancel,confirm);card.append(heading,question,actions);list.replaceChildren(card);
+    cancel.focus();
   }
   function renderForm(entry=null){
     show();

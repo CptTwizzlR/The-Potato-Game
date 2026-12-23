@@ -568,3 +568,5 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-23: Låsta uppgraderingar i Ordering visar en passiv låsstatus. Forskning och dess dolda noder upptäcks via Research, inte genom produktlänkar.
 
 - 2026-12-23: Startskjulet och utbyggnaden har en sammanhängande gångbar tomt, grusgång från tomtgränsen till butiken och separat arbetsyta. Potatisfältet förblir ett frivilligt köp med oförändrade odlingsvärden.
+
+- 2026-12-23: En sparning kan raderas från Your factories efter separat bekräftelse. Bara vald fabrik, dess autosparningar och tillhörande kod tas bort; aktivt skrivlås stoppar radering.

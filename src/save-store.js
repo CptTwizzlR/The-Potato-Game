@@ -3,6 +3,7 @@ import { coopRole, coopRoom, isGameplayRoom, ownerKeyPattern, randomHex } from '
 // The world, host identity and mapped player seats share ONE atomic storage item.
 // Historical keys are untouched backups. Once edited, both modes use the same canonical record.
 const META = 'potato-factory-catalog-v1:';
+const DELETED = META + 'deleted:';
 const NEW = 'potato-factory-world-v1:';
 const CANON = 'potato-factory-canonical-v1:';
 const OLD_COOP = 'potato-coop-world-v1:';
@@ -33,9 +34,15 @@ function keys(id) {
 }
 const readRaw = entry => localStorage.getItem(entry.key) ?? (entry.legacy ? localStorage.getItem(entry.legacy) : null);
 const readAuto = entry => localStorage.getItem(entry.key + '-auto') ?? (entry.legacy ? localStorage.getItem(entry.legacy + '-auto') : null);
+// En liten spärr hindrar gamla flikar och bokmärken från att återuppliva en raderad fabrik.
+const deleted = id => present(localStorage.getItem(DELETED + id));
+function roomDeleted(room) {
+  return ['save-'+room,'coop-'+room,...Array.from({length:LEGACY_MAX},(_,i)=>legacyId(i+1))]
+    .some(id=>parse(localStorage.getItem(DELETED+id))?.room===room);
+}
 function info(id, { allowBlank = false } = {}) {
   const k = keys(id);
-  if (!k) return null;
+  if (!k || deleted(id)) return null;
   const raw = readRaw(k);
   const meta = parse(localStorage.getItem(META + id));
   const auto = present(readAuto(k));
@@ -70,7 +77,7 @@ function validSeats(seats, world) {
   return new Set(Object.values(seats)).size === Object.keys(seats).length;
 }
 function findRoom(room) {
-  if (!isGameplayRoom(room)) return null;
+  if (!isGameplayRoom(room) || roomDeleted(room)) return null;
   const named = info('save-' + room);
   if (named) return named;
   for (let n = 1; n <= LEGACY_MAX; n++) if (localStorage.getItem(META + 'room:' + legacyId(n)) === room)
@@ -134,7 +141,7 @@ export function createSaveFactory(name) {
     // Entropic IDs, not user-entered names, are storage keys and room identifiers.
     for (let i = 0; i < 4; i++) {
       const room = randomHex(24), id = 'save-' + room;
-      if (!isGameplayRoom(room) || info(id) || (present(info('coop-' + room, { allowBlank:true })?.raw ?? null))) continue;
+      if (!isGameplayRoom(room) || deleted(id) || roomDeleted(room) || info(id) || (present(info('coop-' + room, { allowBlank:true })?.raw ?? null))) continue;
       localStorage.setItem(META + id, JSON.stringify({ name, at: Date.now(), mode: 'solo' }));
       return shape(info(id));
     }
@@ -222,6 +229,47 @@ async function acquire(id, prior = undefined) {
     return off;
   } catch (e) { release(); throw e; }
 }
+// Radera endast den valda fabrikens egna nycklar, också äldre säkerhetskopior.
+// Samma skrivlås som vid spel förhindrar att en pågående fabrik skrivs tillbaka.
+export async function deleteSaveFactory(entry) {
+  const id=entry?.id;
+  let off,roomOff;
+  if(coopRole || !keys(id) || held.has(id))return 'unavailable';
+  try {
+    off=await lockNow('potato-factory-writer-v1:'+id);
+    if(!off)return 'busy';
+    let e=info(id);
+    if(!e)return 'unavailable';
+    if(e.room){
+      roomOff=await lockNow('potato-coop-host-v1:'+e.room);
+      if(!roomOff)return 'busy';
+      e=info(id);
+      if(!e)return 'unavailable';
+    }
+    const current=shape(e);
+    if(current.name!==entry.name || current.updatedAt!==entry.updatedAt || current.room!==entry.room || current.hasSave!==entry.hasSave || current.hasAutosaves!==entry.hasAutosaves)
+      return 'changed';
+    // Andra gamla sparposter kan i sällsynta fall dela ett rums-ID. Rör aldrig deras kod.
+    const exclusiveRoom=e.room&&!listSaveFactories().some(other=>other.id!==id&&other.room===e.room);
+    const remove=new Set([e.key,e.key+'-auto',META+id,META+'room:'+id]);
+    if(e.legacy){remove.add(e.legacy);remove.add(e.legacy+'-auto');}
+    if(exclusiveRoom){
+      remove.add('potato-coop-saved-code-v1:'+e.room);
+      if(localStorage.getItem('potato-coop-last-factory-v1')===e.room)remove.add('potato-coop-last-factory-v1');
+    }
+    // Registrera borttagningen innan någon sparfil tas bort. Om lagringen inte
+    // tillåter det avbryts hela operationen utan att skriva över sparningar.
+    localStorage.setItem(DELETED+id,JSON.stringify({room:exclusiveRoom?e.room:null}));
+    let cleaned=true;
+    for(const k of remove){
+      try{localStorage.removeItem(k);if(present(localStorage.getItem(k)))cleaned=false;}
+      catch{cleaned=false;}
+    }
+    return cleaned?'deleted':'cleanup_failed';
+  }catch{return 'unavailable';}
+  finally{roomOff?.();off?.();}
+}
+
 export async function acquireSoloFactory() {
   if (mountedUnreadable || coopRole || !mounted) throw Error('This factory could not be opened safely.');
   if (mounted.raw && checkpointEntry(mounted)?.world.bankrupt) throw Error('This factory went bankrupt.');
@@ -260,7 +308,7 @@ export async function factoryHref(entryOrId, mode) {
           e = info(e.id, { allowBlank: true });
           if (!e.room) {
             let room;
-            do { room = randomHex(24); } while (!isGameplayRoom(room) || info('save-' + room) || present(info('coop-' + room,{allowBlank:true})?.raw ?? null));
+            do { room = randomHex(24); } while (!isGameplayRoom(room) || roomDeleted(room) || deleted('save-'+room) || info('save-' + room) || present(info('coop-' + room,{allowBlank:true})?.raw ?? null));
             localStorage.setItem(META + 'room:' + e.id, room);
             e = info(e.id, { allowBlank: true });
           }

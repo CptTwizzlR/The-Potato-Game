@@ -6,6 +6,8 @@ import { activeSaveFactory, multiplayerSaveProblem } from './save-store.js';
 import * as THREE from 'three';
 import { scene, box, M, mat, cyl } from './engine.js';
 import { FACTORY_GRID, PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
+import { YARD } from './yard.js';
+import { yardContains } from './yard-layout.js';
 import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
 import { openRoomCode, savedJoinCode } from './coop-discovery.js';
@@ -236,8 +238,7 @@ function removeVisual(pid) {
 
 function safePose(p) {
   if (!p || !finite(p.x, 100) || !finite(p.z, 100) || !finite(p.yaw, 100000) || !finite(p.jy, 3)) return null;
-  if (p.x < ROOM_LEFT - 1.5 || p.x > ROOM_RIGHT + 1.5 ||
-      p.z < -PLACE.d / 2 - 1.5 || p.z > PLACE.d / 2 + 16) return null;
+  if(YARD ? !yardContains(YARD,p.x,p.z,.25) : (p.x<ROOM_LEFT-1.5 || p.x>ROOM_RIGHT+1.5 || p.z<-PLACE.d/2-1.5 || p.z>PLACE.d/2+16))return null;
   const point = { x: p.x, z: p.z, yaw: p.yaw, jy: Math.max(0, Math.min(2, p.jy)) };
   collide(point, 0.4); return point;
 }

@@ -19,6 +19,8 @@ import { wovenBasket } from './inventoryfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
+import { YARD } from './yard.js';
+import { outdoorsAt } from './yard-layout.js';
 import { storeTargets, storageAimScore } from './storage.js';
 import { closePanel } from './ui.js';
 import { pad } from './gamepad.js';
@@ -524,16 +526,16 @@ export function updateCamera(dt) {
     if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
     const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
     const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
-    const ob = outdoorBounds(), out = ob && P.z > PLACE.d / 2; // ute på fältet gäller fältets gränser och ingen takhöjd
+    const ob=YARD||outdoorBounds(), out=YARD ? outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z) : ob&&P.z>PLACE.d/2; // ute på fältet gäller fältets gränser och ingen takhöjd
     // när kameran svängs mot en vägg kortas avståndet i stället för att kameran trycks in i väggen
     const ab = inAnnex(P.x, P.z) ? annexBox() : null; // Next 24: i förrådsrummet gäller rummets väggar
-    const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > PLACE.d / 2 + 0.5 && z < ob.z1 - 0.4
+    const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > (YARD ? ob.z0+.4 : PLACE.d/2+.5) && z < ob.z1 - 0.4 && (!YARD || outdoorsAt(YARD,x,z))
       : ab ? x > ab.x0 + 0.4 && x < ab.x1 - 0.4 && z > ab.z0 + 0.4 && z < ab.z1 - 0.4
       : x > ROOM_LEFT + 0.4 && x < ROOM_RIGHT - 0.4 && z > -PLACE.d / 2 + 0.4 && z < PLACE.d / 2 - 0.4);
     let dd = d;
     if (Math.abs(orbit.yaw) > 0.05) while (dd > 1.6 && !inside(P.x - dx * dd, P.z - dz * dd)) dd -= 0.2;
     tmp.set(P.x - dx * dd, 2.4 - dy * dd, P.z - dz * dd);
-    if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, PLACE.d / 2 + 0.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
+    if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, YARD ? ob.z0+.4 : PLACE.d/2+.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
     else if (ab) { tmp.x = clamp(tmp.x, ab.x0 + 0.4, ab.x1 - 0.4); tmp.z = clamp(tmp.z, ab.z0 + 0.4, ab.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 3.8); }
     else { tmp.x = clamp(tmp.x, ROOM_LEFT + 0.4, ROOM_RIGHT - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
     // Lämna plats för lampskärmar och takbjälkar.

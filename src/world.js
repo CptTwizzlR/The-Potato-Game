@@ -260,24 +260,13 @@ export function buildPremises() {
     for (const x of [lo, hi]) box(frame, head, 0.40, trim, x, head / 2, hd + 0.15);
     box(2 * doorHalf + frame * (P.shopDivider ? 2 : 1), frame, 0.40, trim, doorX, head, hd + 0.15);
     // En bred tröskel som i den gamla öppningen, med köstråket kvar i mitten bakom kassan.
-    const porchDepth = P.shopDivider ? P.salesWall.pathDepth : 4.35;
+    const porchDepth = 4.35;
     if (P.shopDivider) {
       const deck = M(0x7d654c, { roughness: 0.95, metalness: 0 });
       box(2 * doorHalf + frame, 0.06, 1.65, deck, doorX, -0.013, hd + 0.825);
-      const { laneX, exitX } = P.salesWall;
-      const pathCenter = (laneX + exitX) / 2, length = porchDepth - 1.65;
-      box(exitX - laneX + 1.22, 0.07, length, deck, pathCenter, -0.018, hd + (porchDepth + 1.65) / 2);
       const entrance = new THREE.Group(); entrance.name = 'Plan B · Customer entrance'; scene.add(entrance);
       const edge = M(0xa98259, { roughness: 0.85 });
       box(2 * doorHalf - 0.20, 0.025, 0.56, edge, doorX, 0.007, hd + 0.06, entrance);
-      // En kort, tunn gångmarkering länkar verandan till fria sidan om kassan.
-      const stripe = M(0xe4c18b, { roughness: 0.95 });
-      box(0.035, 0.004, length, edge, pathCenter, 0.019, hd + (porchDepth + 1.65) / 2, entrance);
-      for (const [x, dir] of [[laneX, -1], [exitX, 1]]) {
-        for (const offset of [2.05, porchDepth - 0.45]) {
-          for (const side of [-1, 1]) box(0.28, 0.005, 0.055, stripe, x + side * 0.10, 0.02, hd + offset, entrance).rotation.y = side * dir * 0.74;
-        }
-      }
       const lampX = hi + 0.31, lampZ = hd + 0.53, lampY = head - 0.43;
       box(0.15, 0.29, 0.055, mat.dark, lampX, lampY + 0.19, hd + 0.32, entrance);
       box(0.055, 0.055, 0.21, mat.dark, lampX, lampY + 0.27, lampZ - 0.10, entrance);
@@ -299,11 +288,24 @@ export function buildPremises() {
     const gm = new THREE.Mesh(new THREE.ShapeGeometry(gable), M(st === 'wood' ? 0x7c5030 : st === 'metal' ? 0x52657a : 0xb9bcb8, { roughness: 0.95, side: THREE.DoubleSide }));
     gm.rotation.y = Math.PI / 2; gm.position.set(x, P.wallH, 0); scene.add(gm);
   }
-  WEST_WALL.col = [left - 5, left, -hd - 5, P.annexWall === 'west' ? hd + 0.3 : hd + 5]; COL.push(WEST_WALL.col);
-  RIGHT_WALL.col = [right, right + 5, -hd - 5, hd + 5]; COL.push(RIGHT_WALL.col); // högra gaveln får en dörr till förrådet (Next 24)
-  addCollider(left - 5, right + 5, -hd - 5, -hd);
-  addCollider(left - 5, dx - 1, hd, hd + 0.3); addCollider(dx + 1, right + 5, hd, hd + 0.3);
-  DOOR.x = dx; DOOR.z = hd; DOOR.col = [dx - 1, dx + 1, hd, hd + 0.3]; COL.push(DOOR.col); // dörren är stängd tills fältet köps
+  // I starttomten följer krockrutorna själva ytterväggen så att man kan gå runt huset.
+  if(P.shopDivider){
+    WEST_WALL.col=[left-.3,left,-hd-.3,hd+.3];COL.push(WEST_WALL.col);
+    RIGHT_WALL.col=[right,right+.3,-hd-.3,hd+.3];COL.push(RIGHT_WALL.col);
+    addCollider(left-.3,right+.3,-hd-.3,-hd);
+    const lo=P.salesWall.doorX-P.salesWall.doorHalf,hi=P.salesWall.doorX+P.salesWall.doorHalf;
+    addCollider(left-.3,dx-1,hd,hd+.3);
+    addCollider(dx+1,lo+.18,hd,hd+.3);
+    addCollider(hi-.18,right+.3,hd,hd+.3);
+    addCollider(dx-1.15,dx-1+.04,hd-2,hd,3);
+    DOOR.x=dx;DOOR.z=hd;DOOR.col=null;
+  } else {
+    WEST_WALL.col = [left - 5, left, -hd - 5, P.annexWall === 'west' ? hd + 0.3 : hd + 5]; COL.push(WEST_WALL.col);
+    RIGHT_WALL.col = [right, right + 5, -hd - 5, hd + 5]; COL.push(RIGHT_WALL.col);
+    addCollider(left - 5, right + 5, -hd - 5, -hd);
+    addCollider(left - 5, dx - 1, hd, hd + 0.3); addCollider(dx + 1, right + 5, hd, hd + 0.3);
+    DOOR.x = dx; DOOR.z = hd; DOOR.col = [dx - 1, dx + 1, hd, hd + 0.3]; COL.push(DOOR.col);
+  }
 
   // sadeltak med takstolar (kastar inga skuggor så att solen lyser in)
   const slope = Math.hypot(roofRun, P.roofH - P.wallH), ang = Math.atan2(P.roofH - P.wallH, roofRun);
@@ -456,6 +458,7 @@ export function buildPremises() {
   DOOR.mesh = new THREE.Group(); DOOR.mesh.position.set(dx - 1, 0, hd); scene.add(DOOR.mesh); // gångjärn i vänsterkanten
   box(2, 3, 0.06, M(0x3a2616, { roughness: 1 }), 1, 1.5, 0, DOOR.mesh);
   box(0.12, 0.12, 0.12, mat.yel, 1.7, 1.5, -0.1, DOOR.mesh);
+  if (P.shopDivider) DOOR.mesh.rotation.y = Math.PI / 2;
   if (P.opening) {
     const { x, half, top } = P.opening;
     // De gamla bärande stolparna och överstycket blir kvar. Resten är samma, obrutna golv.

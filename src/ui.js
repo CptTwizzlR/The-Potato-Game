@@ -109,7 +109,8 @@ const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], [
 const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
-  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack']);
+  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
+  'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
   'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
 function lockUnavailableCoopOfficeControls(el){

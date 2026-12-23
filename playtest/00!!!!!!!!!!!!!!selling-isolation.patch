@@ -395,7 +395,7 @@ index a933957..1356493 100644
    }
    const n = SKILL_NODES.find((x) => x.id === sel);
 diff --git b/src/ui.js a/src/ui.js
-index 97d2457..1f198f9 100644
+index 5a4972b..1f198f9 100644
 --- b/src/ui.js
 +++ a/src/ui.js
 @@ -1,6 +1,5 @@
@@ -406,7 +406,17 @@ index 97d2457..1f198f9 100644
  import { SEASONING, SEASONING_BLEND, seasoningAmount, savedSeasoningBlend } from './seasoning-rules.js';
  import { linkToSaveList } from './save-menu.js';
  import { officeVersion, validOfficeVersion } from './coop-office.js';
-@@ -725,17 +724,6 @@ function recipesSection() {
+@@ -109,8 +108,7 @@ const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], [
+ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
+   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
+-  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
+-  'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
++  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack']);
+ const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
+   'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+ function lockUnavailableCoopOfficeControls(el){
+@@ -726,17 +724,6 @@ function recipesSection() {
  // Tid kvar till slutet av leveransdagen.
  const dueLeft = (d) => d.due * DAY_LENGTH - G.time;
  const timeLeft = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min` : `${t} s`; };
@@ -424,7 +434,7 @@ index 97d2457..1f198f9 100644
  function ordersSection() {
    const open = wholesaleOpen(), unlocked = G.shopBagsSold >= WHOLESALE.shopBags;
    const n = Math.min(G.shopBagsSold, WHOLESALE.shopBags);
-@@ -764,7 +752,9 @@ function ordersSection() {
+@@ -765,7 +752,9 @@ function ordersSection() {
        `<button data-a="deliverdeal" data-t="${d.id}" class="${ready ? 'go' : ''}" ${ready ? '' : 'disabled'}>Deliver</button></div>`;
    }).join('') : '<p class="dim">No accepted orders. Accept an offer below.</p>');
    if (!open) return h; // accepterade ordrar går att leverera även i äldre sparningar
@@ -435,7 +445,7 @@ index 97d2457..1f198f9 100644
    return h + '<p class="dim">Carry 12 bags of one recipe to the packing table next to the sales counter and put them straight in a carton with <b>Q</b>, then hold <b>E</b> to close and tape it.</p>';
  }
 
-@@ -1015,7 +1005,7 @@ const SCROLL_QUIET = 350;
+@@ -1016,7 +1005,7 @@ const SCROLL_QUIET = 350;
  function renderOffice() {
    const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
    const active = pcTab === 'research' ? research().active : null;
@@ -444,7 +454,7 @@ index 97d2457..1f198f9 100644
      lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
    // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
    if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
-@@ -1219,9 +1209,6 @@ export function initUI() {
+@@ -1220,9 +1209,6 @@ export function initUI() {
      if (a === 'var') buyVar = b.dataset.t;
      if (a === 'savenow') { toast(save() ? 'Factory saved.' : 'Could not save. Check browser storage.'); }
      if (a === 'slots') { if(save()) location.assign(linkToSaveList()); else toast('Could not save. Your factory is still open.'); return; }
@@ -454,7 +464,7 @@ index 97d2457..1f198f9 100644
      if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
      if (a === 'deliverdeal') act('deliverDeal', { id: +b.dataset.t });
      if (a === 'sellloose') act('sellLoose', { rid: b.dataset.t, n: +b.dataset.n });
-@@ -1641,12 +1628,10 @@ export function baggingAimPrompt(s, part) {
+@@ -1642,12 +1628,10 @@ export function baggingAimPrompt(s, part) {
  export function shopAimPrompt(s, part) {
    const n = s.line.crate.length, nb = payerBags(s.line);
    if (part === 'in') {
@@ -471,7 +481,7 @@ index 97d2457..1f198f9 100644
    }
    return nb ? `<b>Hold E</b> ring up ${nb} ${nb === 1 ? 'bag' : 'bags'} for ${money(payerSum(s.line))}<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`
      : 'Register · No customer waiting to pay';
-@@ -1746,12 +1731,9 @@ function stationPrompt(s) {
+@@ -1747,12 +1731,9 @@ function stationPrompt(s) {
      return `<b>Hold E</b> harvest ${FARM.yield} ${VARIETIES[d.v].n} potatoes${pb}`;
    }
    if (s.bagShelf) { // lasthyllan (Otto)

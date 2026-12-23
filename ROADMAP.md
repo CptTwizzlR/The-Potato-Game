@@ -564,3 +564,5 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-19: Handbänkarna för kontroll, skalning och skärning flyttas in mot vänsterväggen. Arbetsordningen, hörnplatsen och övriga stationer behålls.
 
 - 2026-12-23: Xbox-kontroll: samma standardmappning som DualSense, egna knappsymboler i HUD och byggläge, Menu för paus och säkert knappsläpp vid frånkoppling. Även Admin Playtest.
+
+- 2026-12-23: Låsta uppgraderingar i Ordering visar en passiv låsstatus. Forskning och dess dolda noder upptäcks via Research, inte genom produktlänkar.

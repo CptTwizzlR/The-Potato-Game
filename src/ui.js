@@ -33,7 +33,7 @@ import { fryItems } from './frypick.js';
 import { bagMat } from './bags.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
-import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchOpenEquipment, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
+import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
 import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
 import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
@@ -106,8 +106,8 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 // Kontorsdatorn: all management sker här, flik för flik.
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
-const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
-  'orderresearch','gearresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch',
+  'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
   'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
@@ -492,9 +492,9 @@ function tabFin() {
 }
 
 // Handverktyg (Otto: före maskinerna i shoppen)
-const equipmentResearchLink=(r,label='')=>`<button data-a="gearresearch" data-t="${r.id}">${label?label+': ':''}Research ${r.n} →</button>`;
+const researchRequired=(label='')=>`<span class="lock">${label ? label + ': ' : ''}Research required</span>`;
 function toolShop() {
-  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 use researched hand tools. Follow a Research link to see the requirement. Hand tools are not required to buy a machine.</p>';
+  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 use researched hand tools. Research new equipment before ordering it. Hand tools are not required to buy a machine.</p>';
   for (const l of lines) {
     if (!l) continue;
     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
@@ -507,7 +507,7 @@ function toolShop() {
       const unlock = level >= 2 && next ? toolResearchRequirement(s) : null;
       let foot = '';
       if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
-      else if (unlock) foot = equipmentResearchLink(unlock);
+      else if (unlock) foot = researchRequired();
       else if (next) {
         const c = price(next.price), kind = level === 1 ? 'starterTool' : 'tool';
         foot = `<button data-a="${kind}" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`;
@@ -557,7 +557,7 @@ function lineShop() {
           const c = price(buyCost(s.k, k)), block = machineSpaceBlock(s.k, k);
           if (block) return k === 1 && s.k === 2 ? `<small class="dim">${block}</small>` : '';
           const researchLock=machineResearchRequirement(s.k,k);
-          if(researchLock)return k===4?'':equipmentResearchLink(researchLock,TIERS[k].n);
+          if(researchLock)return k===4?'':researchRequired(TIERS[k].n);
           if (k === 4 && t < 3) return '<small class="dim">Robotics requires the Industrial machine at this station.</small>';
           return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d} · breaks about 1 in ${Math.round(1 / TIERS[k].brk)} potatoes" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
         }).join('');
@@ -577,7 +577,7 @@ function lineShop() {
     }
     const lp = G.lines[l.i].packer, pc = price(CARTON.packerCost), packerProject=packerResearchRequirement();
     cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are on the chips shelf',
-      lp ? owned() : packerProject?equipmentResearchLink(packerProject):`<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
+      lp ? owned() : packerProject?researchRequired():`<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
     h += shop(cards);
   }
   return h;
@@ -622,7 +622,7 @@ function premisesBox() {
   if (G.premises === SHED_EXPANSION.from) {
     const c = price(nx.price), block = extensionBlock();
     const action = block
-      ? '<button data-a="extensionresearch">View in Research</button>'
+      ? researchRequired()
       : `<button data-a="move" ${G.money < c ? 'disabled' : ''}>Extend shed · ${money(c)}</button>`;
     return h + shop([card('prem:1', 'Extend the shed', nx.d1, action, 'In-place expansion', block)]);
   }
@@ -782,13 +782,12 @@ function farmBuy() {
   if (f.plots.length < FARM.plots + FARM.expandPlots) cards.push(card('fexpand', 'Bigger field', `${FARM.expandPlots} more plots`, `<button data-a="fexpand" ${G.money < price(FARM.expandPrice) ? 'disabled' : ''}>🛒 ${money(price(FARM.expandPrice))}</button>`));
   if (PLACE.shopDivider) {
     const land = price(FARM_SITE.landPrice), shed = price(FARM_SITE.shedPrice);
-    const farmResearch = (id) => `<button data-a="farmresearch" data-t="${id}">Requires research →</button>`;
     cards.push(card('farmLand', 'Grass extension', 'Add fenced grass to the left of the field. No additional growing plots.', f.land ? owned() :
-      !hasResearch(FARM_SITE.landResearch) ? farmResearch(FARM_SITE.landResearch) :
+      !hasResearch(FARM_SITE.landResearch) ? researchRequired() :
       `<button data-a="fland" ${G.money < land ? 'disabled' : ''}>Buy land · ${money(land)}</button>`, 'Farming', '', f.land ? 'own' : ''));
     cards.push(card('farmShelter', 'Field shed', 'A small, empty shelter on the new grass. No storage or production upgrades.', f.shelter ? owned() :
       !f.land ? '<span class="lock">Requires grass extension</span>' :
-      !hasResearch(FARM_SITE.shedResearch) ? farmResearch(FARM_SITE.shedResearch) :
+      !hasResearch(FARM_SITE.shedResearch) ? researchRequired() :
         `<button data-a="fshelter" ${G.money < shed ? 'disabled' : ''}>Build shed · ${money(shed)}</button>`, 'Farming', '', f.shelter ? 'own' : ''));
   }
   for (const [m, n, d] of [['planter', 'Planter', 'Plants empty plots by itself'], ['harvester', 'Harvester', 'Harvests ripe plots and puts the potatoes in storage']]) {
@@ -1207,12 +1206,9 @@ export function initUI() {
       sub[b.dataset.k] = b.dataset.t;
       if (b.dataset.k === 'order') sub.workshop = 'all';
     }
-    if (a === 'extensionresearch') { pcTab = 'research'; researchGo('premises'); researchCloseDetails(); researchClick(SHED_EXPANSION.research); }
-    if (a === 'farmresearch') { pcTab = 'research'; researchGo('farm'); researchCloseDetails(); researchClick(b.dataset.t); }
     if (a === 'startdeed') act('startShedDeed');
     if (a === 'paydeed') act('payShedDeed', { amount: v, full: b.dataset.t === 'full' });
     if (a === 'chipresearch') { pcTab = 'research'; researchGo('fry'); researchCloseDetails(); researchClick('kettle'); }
-    if (a === 'gearresearch') { pcTab = 'research'; researchOpenEquipment(b.dataset.t); }
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');

@@ -6,7 +6,7 @@
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
 import { G, session } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, equipmentParentMet, equipmentResearchParent, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
+import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
 import { price, act } from './logic.js';
 import { thumb } from './thumbs.js';
 
@@ -127,8 +127,8 @@ const RESEARCH_HINT = {
   vodka: 'What else could the harvest become?',
 };
 let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
-let researchSelected = null, researchFromShop = false;
-export const researchSig = () => [researchGroup, researchSelected, researchFromShop, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
+let researchSelected = null;
+export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
 const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
 export function researchGo(skill) {
   if (!RESEARCH_GROUPS.includes(skill)) return;
@@ -136,12 +136,7 @@ export function researchGo(skill) {
   researchGroup = skill;
 }
 export function researchStep(d) { researchGo(nextResearchGroup(researchGroup, d)); }
-export function researchClick(id) { researchFromShop=false; researchSelected = id === researchSelected ? null : id; }
-export function researchOpenEquipment(id) {
-  const project=researchById(id);
-  if(!project || project.experimental || !project.equipment)return;
-  researchGo(project.skill); researchSelected=id; researchFromShop=true;
-}
+export function researchClick(id) { researchSelected = id === researchSelected ? null : id; }
 export function keepResearchGroupVisible(strip) {
   const button = strip?.querySelector('[aria-pressed="true"]');
   if (!button) return;
@@ -149,7 +144,7 @@ export function keepResearchGroupVisible(strip) {
   if (selected.left < slot.left) strip.scrollLeft += selected.left - slot.left - 3;
   else if (selected.right > slot.right) strip.scrollLeft += selected.right - slot.right + 3;
 }
-export function researchCloseDetails() { researchSelected = null; researchFromShop=false; }
+export function researchCloseDetails() { researchSelected = null; }
 
 function researchState(r, current) {
   return hasResearch(r.id) ? 'done' : current === r.id ? 'active' : researchVisible(r) ? 'available' : 'locked';
@@ -177,15 +172,7 @@ function researchNodeHTML(r, st, p, h) {
   return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' && (!r.needsWorkshop||r.skill==='slice') ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
 }
 function researchDetailsHTML(r, st, current) {
-  const parent=equipmentResearchParent(r);
-  const fromShop=researchFromShop && r.equipment;
-  const shopReq=r.needsWorkshop&&!workshopResearch()?'Requires a Workshop.':
-    parent&&!equipmentParentMet(r)?`Complete ${esc(researchById(parent)?.n||'the previous project')} first.`:
-    peelingResearchBlock(r) || (r.needsSkills?'Buy Quick Knife and Even Slices to reveal this project.':
-      SKILLS[r.skill]?`Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`:'Complete the research requirements first.');
-  const details = st === 'locked' && fromShop
-    ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p><p class="rsRequirement">${shopReq}</p>${parent&&!equipmentParentMet(r)&&researchById(parent)?.equipment?`<button data-a="gearresearch" data-t="${parent}">View prerequisite</button>`:''}`
-    : st !== 'locked'
+  const details = st !== 'locked'
     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
     : peelingResearchBlock(r) ? `<h4>???</h4><p class="rsRequirement">${peelingResearchBlock(r)}</p>`
     : r.needsSkills ? '<h4>???</h4><p>Buy Quick Knife and Even Slices to reveal this project.</p>'
@@ -293,7 +280,7 @@ export function researchHTML(experimental=false) {
   const projects=RESEARCH.filter(r=>r.skill===group && !!r.experimental===experimental && (!r.farmSite || PLACE.shopDivider || hasResearch(r.id)));
   const status=r=>researchState(r,active?.id);
   const g=experimental?experimentalLayout(projects,status):group==='slice'?slicingLayout(projects,status):levelResearchLayout(projects,status);
-  const selected = (researchFromShop ? projects : g.nodes).find((r) => r.id === researchSelected);
+  const selected = g.nodes.find((r) => r.id === researchSelected);
   const strip = experimental ? '' : `<div class="rsNav" role="group" aria-label="Research skills">
     <button class="rsArrow" data-a="rsstep" data-v="-1" aria-label="Previous research skill">‹</button>
     <div class="rsGroups">${RESEARCH_GROUPS.map((skill) => `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${researchGroupName(skill)}</button>`).join('')}</div>

@@ -6,7 +6,7 @@
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
 import { G, session } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
-import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
+import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, equipmentParentMet, equipmentResearchParent, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
 import { price, act } from './logic.js';
 import { thumb } from './thumbs.js';
 
@@ -127,16 +127,21 @@ const RESEARCH_HINT = {
   vodka: 'What else could the harvest become?',
 };
 let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
-let researchSelected = null;
-export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
+let researchSelected = null, researchFromShop = false;
+export const researchSig = () => [researchGroup, researchSelected, researchFromShop, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? G.equip.carry : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
 const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
 export function researchGo(skill) {
   if (!RESEARCH_GROUPS.includes(skill)) return;
-  if (researchGroup !== skill) researchSelected = null;
+  if (researchGroup !== skill) researchCloseDetails();
   researchGroup = skill;
 }
 export function researchStep(d) { researchGo(nextResearchGroup(researchGroup, d)); }
-export function researchClick(id) { researchSelected = id === researchSelected ? null : id; }
+export function researchClick(id) { researchFromShop=false; researchSelected = id === researchSelected ? null : id; }
+export function researchOpenEquipment(id) {
+  const project=researchById(id);
+  if(!project || project.experimental || !project.equipment)return;
+  researchGo(project.skill); researchSelected=id; researchFromShop=true;
+}
 export function keepResearchGroupVisible(strip) {
   const button = strip?.querySelector('[aria-pressed="true"]');
   if (!button) return;
@@ -144,7 +149,7 @@ export function keepResearchGroupVisible(strip) {
   if (selected.left < slot.left) strip.scrollLeft += selected.left - slot.left - 3;
   else if (selected.right > slot.right) strip.scrollLeft += selected.right - slot.right + 3;
 }
-export function researchCloseDetails() { researchSelected = null; }
+export function researchCloseDetails() { researchSelected = null; researchFromShop=false; }
 
 function researchState(r, current) {
   return hasResearch(r.id) ? 'done' : current === r.id ? 'active' : researchVisible(r) ? 'available' : 'locked';
@@ -167,16 +172,24 @@ const researchArt = (key, className = '') => `<span class="rsArt ${className}">$
 
 function researchNodeHTML(r, st, p, h) {
   const sel = r.id === researchSelected, active = st === 'active';
-  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.needsSkills ? 'Buy Slicing skills' : r.peelSkills ? 'Learn two skills' : r.needsPeelingTool ? 'Install a Crank Peeler' : r.needsWorkshop && (r.skill!=='slice'||!workshopResearch()) ? 'Requires a Workshop' : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
+  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.needsSkills ? 'Buy Slicing skills' : r.peelSkills ? 'Learn two skills' : r.needsPeelingTool ? 'Install a Crank Peeler' : r.needsWorkshop && !workshopResearch() ? 'Requires a Workshop' : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
   const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
   return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' && (!r.needsWorkshop||r.skill==='slice') ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
 }
 function researchDetailsHTML(r, st, current) {
-  const details = st !== 'locked'
+  const parent=equipmentResearchParent(r);
+  const fromShop=researchFromShop && r.equipment;
+  const shopReq=r.needsWorkshop&&!workshopResearch()?'Requires a Workshop.':
+    parent&&!equipmentParentMet(r)?`Complete ${esc(researchById(parent)?.n||'the previous project')} first.`:
+    peelingResearchBlock(r) || (r.needsSkills?'Buy Quick Knife and Even Slices to reveal this project.':
+      SKILLS[r.skill]?`Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`:'Complete the research requirements first.');
+  const details = st === 'locked' && fromShop
+    ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p><p class="rsRequirement">${shopReq}</p>${parent&&!equipmentParentMet(r)&&researchById(parent)?.equipment?`<button data-a="gearresearch" data-t="${parent}">View prerequisite</button>`:''}`
+    : st !== 'locked'
     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
     : peelingResearchBlock(r) ? `<h4>???</h4><p class="rsRequirement">${peelingResearchBlock(r)}</p>`
     : r.needsSkills ? '<h4>???</h4><p>Buy Quick Knife and Even Slices to reveal this project.</p>'
-    : r.needsWorkshop && (r.skill!=='slice'||!workshopResearch()) ? `<h4>${esc(r.n)}</h4><p>Requires a Workshop.</p>` : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` : `Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`}</p>`;
+    : r.needsWorkshop && !workshopResearch() ? `<h4>${esc(r.n)}</h4><p>Requires a Workshop.</p>` : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` : `Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`}</p>`;
   const cta = st === 'available' ? researchStart(r, current)
     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';
@@ -214,10 +227,10 @@ function experimentalLayout(projects,status){
 }
 function levelResearchLayout(projects, status) {
   // Bara närmaste dolda nivå visas. Förgreningarna är läsvägar, inte köpkrav.
-  const nextLevel = Math.min(...projects.filter((r) => !r.farmSite && status(r) === 'locked').map((r) => r.lvl));
+  const nextLevel = Math.min(...projects.filter((r) => !r.farmSite && researchNodeExposed(r) && status(r) === 'locked').map((r) => r.lvl));
   const tiers = new Map();
   for (const r of projects) {
-    if (r.farmSite ? !researchNodeExposed(r) : status(r) === 'locked' && r.lvl !== nextLevel) continue;
+    if (!researchNodeExposed(r) || (!r.farmSite && status(r) === 'locked' && r.lvl !== nextLevel)) continue;
     const tier = r.tier ?? r.lvl;
     if (!tiers.has(tier)) tiers.set(tier, []);
     tiers.get(tier).push(r);
@@ -280,7 +293,7 @@ export function researchHTML(experimental=false) {
   const projects=RESEARCH.filter(r=>r.skill===group && !!r.experimental===experimental && (!r.farmSite || PLACE.shopDivider || hasResearch(r.id)));
   const status=r=>researchState(r,active?.id);
   const g=experimental?experimentalLayout(projects,status):group==='slice'?slicingLayout(projects,status):levelResearchLayout(projects,status);
-  const selected = g.nodes.find((r) => r.id === researchSelected);
+  const selected = (researchFromShop ? projects : g.nodes).find((r) => r.id === researchSelected);
   const strip = experimental ? '' : `<div class="rsNav" role="group" aria-label="Research skills">
     <button class="rsArrow" data-a="rsstep" data-v="-1" aria-label="Previous research skill">‹</button>
     <div class="rsGroups">${RESEARCH_GROUPS.map((skill) => `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${researchGroupName(skill)}</button>`).join('')}</div>

@@ -12,7 +12,7 @@ import { TRANSFER_ARMS } from './config.js';
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
 import { calendarDate, calendarShort, calendarLong, calendarClock, calendarISO, calendarMonth } from './calendar.js';
-import { starterShopStep, starterResupply, machineSpaceBlock, machineResearchBlock, cuttingToolBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, washingHint, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
+import { starterShopStep, starterResupply, machineSpaceBlock, extensionBlock, aimedPeeling, aimedFrying, aimedSlicing, aimedChecking, washingHint, aimedBagging, aimedShop, peeledReady, seasonedReady, timedSeasoning, seasoningOut, seasoningChoice, seasoningDialHop } from './logic.js';
 import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } from './seasonfx.js';
 import { G, session } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
@@ -33,8 +33,8 @@ import { fryItems } from './frypick.js';
 import { bagMat } from './bags.js';
 import { thumb, makeThumbs, thumbsReady } from './thumbs.js';
 import { PASE_STEPS, paseStep } from './benchfx.js';
-import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
-import { peelingToolResearchBlock, washingToolResearchBlock } from './skills.js';
+import { skillsHTML, skillsSig, skillClick, skillStep, skillGo, researchHTML, updateResearchProgress, researchReady, researchClick, researchGo, researchOpenEquipment, researchStep, keepResearchGroupVisible, researchCloseDetails, researchSig, initTree } from './tree.js';
+import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
 import { SKILL_OF_STATION, pointsLeft, me, partOpen, hasEff, hasResearch, sk, researchById, research } from './skills.js';
 import { SKILLS, SKILL, MARKET, DEMAND, VARIETY_UNLOCK } from './config.js';
 import { demandOf, marketMult, rateOf, soldToday, historyOf, stockKey, clearDays } from './market.js';
@@ -107,7 +107,7 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 // Potatozon.com (Otto 2026-12-13): flikarna efter genomgången. Köp av allt ligger under Ordering.
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
 const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
-  'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+  'orderresearch','gearresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
   'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
@@ -492,8 +492,9 @@ function tabFin() {
 }
 
 // Handverktyg (Otto: före maskinerna i shoppen)
+const equipmentResearchLink=(r,label='')=>`<button data-a="gearresearch" data-t="${r.id}">${label?label+': ':''}Research ${r.n} →</button>`;
 function toolShop() {
-  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 add and upgrade hand tools. These upgrades are not required to buy a machine.</p>';
+  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 use researched hand tools. Follow a Research link to see the requirement. Hand tools are not required to buy a machine.</p>';
   for (const l of lines) {
     if (!l) continue;
     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
@@ -503,10 +504,10 @@ function toolShop() {
       const next = level === 1 ? STARTER_TOOLS[s.d.id] : nextTool(s);
       const pending = starterToolPending(s) || toolPending(s), T = next || current;
       if (!T) return '';
-      const unlock = level >= 2 && next ? (washingToolResearchBlock(s) || peelingToolResearchBlock(s) || cuttingToolBlock(s)) : null;
+      const unlock = level >= 2 && next ? toolResearchRequirement(s) : null;
       let foot = '';
       if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
-      else if (unlock) foot = `<span class="dim">${unlock}</span>`;
+      else if (unlock) foot = equipmentResearchLink(unlock);
       else if (next) {
         const c = price(next.price), kind = level === 1 ? 'starterTool' : 'tool';
         foot = `<button data-a="${kind}" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`;
@@ -555,8 +556,8 @@ function lineShop() {
         foot = TIERS.map((_,k)=>k).filter((k) => k > t).map((k) => {
           const c = price(buyCost(s.k, k)), block = machineSpaceBlock(s.k, k);
           if (block) return k === 1 && s.k === 2 ? `<small class="dim">${block}</small>` : '';
-          const researchLock=machineResearchBlock(s.k,k);
-          if(researchLock)return k===4?'':`<small class="dim">${TIERS[k].n}: ${researchLock}</small>`;
+          const researchLock=machineResearchRequirement(s.k,k);
+          if(researchLock)return k===4?'':equipmentResearchLink(researchLock,TIERS[k].n);
           if (k === 4 && t < 3) return '<small class="dim">Robotics requires the Industrial machine at this station.</small>';
           return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d} · breaks about 1 in ${Math.round(1 / TIERS[k].brk)} potatoes" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
         }).join('');
@@ -574,9 +575,9 @@ function lineShop() {
       cards.push(card('m:salj:'+(tier||1),'Dispatch loader',tier?`${TIERS[tier].n} · matches the Bagging machine`:'Included with an automatic Bagging machine',
         '<small class="dim">Loads outbound cartons. Counter sales and shipping from the office work as before.</small>'));
     }
-    const lp = G.lines[l.i].packer, pc = price(CARTON.packerCost);
+    const lp = G.lines[l.i].packer, pc = price(CARTON.packerCost), packerProject=packerResearchRequirement();
     cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are on the chips shelf',
-      lp ? owned() : `<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
+      lp ? owned() : packerProject?equipmentResearchLink(packerProject):`<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
     h += shop(cards);
   }
   return h;
@@ -1211,6 +1212,7 @@ export function initUI() {
     if (a === 'startdeed') act('startShedDeed');
     if (a === 'paydeed') act('payShedDeed', { amount: v, full: b.dataset.t === 'full' });
     if (a === 'chipresearch') { pcTab = 'research'; researchGo('fry'); researchCloseDetails(); researchClick('kettle'); }
+    if (a === 'gearresearch') { pcTab = 'research'; researchOpenEquipment(b.dataset.t); }
     if (a === 'orderresearch') { pcTab = 'research'; researchGo('sell'); researchCloseDetails(); researchClick('wholesaleorders'); }
     if (a === 'resume') { closePanel(); return; }
     if (a === 'line') act('line');

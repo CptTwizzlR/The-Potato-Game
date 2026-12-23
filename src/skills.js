@@ -1,5 +1,6 @@
 // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
 // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
+import { equipmentToolProject, equipmentMachineProject, equipmentToolStation } from './equipment-research.js';
 import { G, session } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, RESEARCH, BASE_PARTS, PLACE, PROTOTYPE_BENCH, FLAVORS } from './config.js';
 
@@ -58,20 +59,27 @@ export const researchDurationLabel = (r) => r.seconds == null
 export const research = () => G.research || { done: [], seen: [], active: null };
 export const researchById = (id) => RESEARCH.find((r) => r.id === id);
 export const hasResearch = (id) => research().done.includes(id);
-// Använd en gemensam spärr i butikens kort och köphandlingen. Redan monterade verktyg påverkas inte.
-// Existing installed or in-flight troughs are never removed or re-locked.
-export function washingToolResearchBlock(s) {
-  return s?.d?.id === 'in' && s.data.tool && (s.data.tool.lv ?? 0) === 0 && !hasResearch('rinse_trough')
-    ? 'Complete Rinse trough under Research → Washing first.' : null;
+// The shop and the authoritative purchase both consult this lookup. Installed
+// and in-transit equipment is never modified by adding research requirements.
+export function ownsEquipmentTool(id,lv=0) {
+  const k=equipmentToolStation(id);
+  return k>=0 && G.lines.some(line=>line?.st?.[k]?.tool&&(line.st[k].tool.lv||0)>=lv);
 }
-export function peelingToolResearchBlock(s) {
-  if (s?.d?.id !== 'skal') return null;
-  const tool = s.data.tool;
-  if (tool && tool.lv >= 1) return null;
-  if (!tool && !hasResearch('crank_peeler') && !ownsPeelingTool()) return 'Complete Crank Peeler under Research → Peeling.';
-  if (tool && !hasResearch('big_crank_peeler') && !G.lines.some(line => (line?.st?.[1]?.tool?.lv || 0) >= 1)) return 'Complete Big Crank Peeler under Research → Peeling.';
-  return null;
+export function toolResearchRequirement(s) {
+  const id=s?.d?.id, tool=s?.data?.tool, lv=tool?(tool.lv||0)+1:0;
+  const project=equipmentToolProject(id,lv);
+  return project && !hasResearch(project) && !ownsEquipmentTool(id,lv) ? researchById(project) : null;
 }
+export function machineResearchRequirement(k,tier) {
+  const id=equipmentMachineProject(k,tier);
+  return id&&!hasResearch(id)?researchById(id):null;
+}
+export const packerResearchRequirement=()=>hasResearch('carton_packer')?null:researchById('carton_packer');
+export const equipmentResearchParent = r => r.parent || SLICING_RESEARCH[r.id]?.parent;
+export const equipmentParentMet=(r,state=research())=>{
+  const id=equipmentResearchParent(r);
+  return !id || state.done.includes(id) || !!r.priorTool && ownsEquipmentTool(r.priorTool);
+};
 export function peelingResearchBlock(r) {
   if (r.peelSkills && !factorySkillGate(r,r.peelSkills)) return 'Learn both Quick Turn and Tip Control in Skills.';
   if (r.needsPeelingTool && !ownsPeelingTool()) return 'Install a Crank Peeler first.';
@@ -102,15 +110,14 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
 // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
 export function researchNodeExposed(r, state = research()) {
   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
-  const parent = r.parent || SLICING_RESEARCH[r.id]?.parent;
-  return !parent || state.done.includes(parent) || savedResearch(r, state);
+  return equipmentParentMet(r,state) || savedResearch(r,state);
 }
 export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
 export function researchKnownAt(r, state, atLevel) {
   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
   if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
   if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
-  if(r.needsWorkshop && (!workshopResearch() || r.skill!=='slice'))return savedResearch(r,state)||r.skill!=='slice'&&workshopResearch();
+  if(r.needsWorkshop && !workshopResearch())return savedResearch(r,state);
   if (r.farmSite) return savedResearch(r, state) || (!!PLACE.shopDivider && researchNodeExposed(r, state)
     && (r.farmSite === 'land' ? !!G.field?.land : !!G.field));
   if (r.requiresBasket) return savedResearch(r, state) || (G.premises === 'starter' && G.equip.carry > 0);

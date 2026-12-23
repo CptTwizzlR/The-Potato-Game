@@ -76,10 +76,18 @@ const packs = [null, [0.34, 0.4, 0.16], [0.4, 0.52, 0.2], [0.46, 0.7, 0.26]].map
 const procParts = body.children.slice();
 let playersGltf = null, workshopWorker = null, skinCls = null, skin3d = null;
 loadModel('players').then((g) => { playersGltf = g; }).catch((e) => console.warn('players.glb kunde inte laddas, behåller den enkla gubben', e));
-loadModel('worker_plan_b').then((g) => {
+loadModel('worker').then((g) => {
+  // Låt en del av den bakade färgen synas även i skuggan under fabrikstaket.
+  g.scene.traverse((part) => {
+    if (!part.isMesh) return;
+    part.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.32;');
+    };
+  });
   workshopWorker = g.scene.getObjectByName('Worker') || null;
   if (workshopWorker && skinCls === 'worker') skinCls = null;
-}).catch(() => {}); // den tidigare Worker-modellen fungerar även om testmodellen saknas
+}).catch(() => {}); // den tidigare Worker-modellen fungerar även om modellen saknas
 function applySkin(cls) {
   const name = cls.charAt(0).toUpperCase() + cls.slice(1);
   const src = cls === 'worker' && workshopWorker ? workshopWorker : playersGltf?.scene.getObjectByName(name);
@@ -102,7 +110,7 @@ function applySkin(cls) {
 const fpG = new THREE.Group(); scene.add(fpG);
 const fpArms = new THREE.Group(); fpG.add(fpArms);
 const defaultTrim = M(0xf6c418, { emissive: 0x6a5000 });
-const workerClothes = [M(0xd8bd8b, { roughness: .91 }), M(0x856548, { roughness: .91 }), M(0x474035, { roughness: .93 })];
+const workerClothes = [M(0xefb579, { roughness: .91 }), M(0x693015, { roughness: .91 }), M(0x85451f, { roughness: .93 })];
 const setFirstPersonClothes = (workshop) => {
   const clothes = workshop ? workerClothes : [suit, defaultTrim, skin];
   for (const arm of fpArms.children) arm.children.forEach((piece, i) => { piece.material = clothes[i]; });
@@ -392,7 +400,11 @@ export function updatePlayer(dt) {
   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
   const c = session.carry, lv = G.equip.carry;
   if (PLACE.shopDivider) {
-    const grip = c.length ? [0.42, 0.16, 0.055][lv] : 0;
+    // De breda arbetshandskarna ska vila på utsidan av korgen och lådan.
+    const worker = skinCls === 'worker' && workshopWorker;
+    const grip = !c.length ? 0 : worker
+      ? [c[0].stage === 5 ? 0.29 : 0.38, -0.085, -0.041][lv]
+      : [0.42, 0.16, 0.055][lv];
     armL.rotation.z = grip; armR.rotation.z = -grip;
     if (c.length) armL.rotation.x = armR.rotation.x = [0.98, 0.90, 0.87][lv];
   } else if (c.length || session.heldStation) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)

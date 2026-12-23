@@ -1326,8 +1326,7 @@ function finishBagPour(s) {
 function workBagRound(s, dt) {
   const b = s.bagRound;
   if (!bagActorFree(s) || !s.busy || outCount(s) >= outCap(s)) return;
-  if (b.phase === 'fill' && !b.holding) return;
-  if (b.phase === 'seam' && !b.armed) return;
+  if (!b.holding || b.phase === 'seam' && !b.armed) return;
   b.pid ||= session.pid;
   P.stamp ||= .25; s.wt = .12;
   if (b.phase === 'fill') {
@@ -1337,7 +1336,7 @@ function workBagRound(s, dt) {
   }
   if (b.phase === 'preparing') {
     s.prog = Math.min(.74, s.prog + dt * .64);
-    if (s.prog >= .74) { b.phase = 'seam'; b.amount = 1; b.armed = false; save(); }
+    if (s.prog >= .74) { b.phase = 'seam'; b.amount = 1; b.armed = false; b.holding = false; save(); }
     return;
   }
   s.prog = Math.min(1, s.prog + dt * .26 / BAG_TECH.sealSeconds);
@@ -1380,9 +1379,14 @@ function bagTechnique(s, a) {
     s.bagRound = null; s.prog = 0; save();
     return toast('Reset to normal bagging. The portion is back on the tray.');
   }
-  if (name === 'hold' && b.phase === 'fill' && sk('steady_pour')) { b.pid = session.pid; b.holding = true; return; }
+  if (name === 'hold') {
+    // Efter ett släpp får äldre hållpaket aldrig starta förseglingen av misstag.
+    if (b.phase !== 'fill' || sk('steady_pour')) { b.pid = session.pid; b.holding = true; }
+    return;
+  }
   if (name === 'release') {
     if (b.phase === 'fill' && b.holding) finishBagPour(s);
+    b.holding = false;
     if (b.phase === 'seam') b.armed = true;
     return;
   }

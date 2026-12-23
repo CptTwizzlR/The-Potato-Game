@@ -653,7 +653,7 @@ function receiveGuest(m,fp,now){
     if(coopOfficeActions.has(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,office:true});
   }else if(m.kind==='fixture'){
     if(fixtureAction(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,fixture:true});
-  }else if(guestPress.has(m.a?.type)&&(m.a.type==='seasoningDoseEnd'||now-g.lastInputAt>30)&&g.edge.length<8){
+  }else if(guestPress.has(m.a?.type)&&(m.a.type==='seasoningDoseEnd'||(m.a.type==='bagTechnique'&&m.a.name==='release')||now-g.lastInputAt>30)&&g.edge.length<8){
     g.edge.push({p,a:m.a,at:now});g.lastInputAt=now;
   }
 }

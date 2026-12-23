@@ -19,7 +19,7 @@ import { buildCanReach } from './build-hover.js';
 import { defaultStationPosition, stationMoveBlock } from './station-layout.js';
 import { defaultStoragePosition, storageAimScore, storageMoveBlock, storeTargets } from './storage.js';
 import { collide } from './collision.js';
-import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf, timedSeasoning, abortSeasoningRound, fryingAreas, fryManualActorFree, releaseFryPlayer, aimedChecking, checkingAreas, washActorFree } from './logic.js';
+import { act, loose, coopSnapshot, coopItemId, aimedWork, aimedBench, itemRec, itemFrom, clearCoopItem, aimedPeeling, spiceOf, stopShakerRefill, jarOf, timedSeasoning, abortSeasoningRound, fryingAreas, fryManualActorFree, releaseFryPlayer, aimedChecking, checkingAreas, washActorFree, bagRoundAt, bagActorFree, releaseBagPlayer } from './logic.js';
 import { toast } from './ui.js';
 import { rackTargets, jarSpots, updateSpiceRacks, spiceRackReach } from './storeroom.js';
 import { aimedSeasoning, seasonControls } from './seasonfx.js';
@@ -27,11 +27,11 @@ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeV
 import { partOpen, researchById } from './skills.js';
 
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique']);
+const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
-const guestHeld = new Set(['work', 'service']);
-const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique']);
+const guestHeld = new Set(['work', 'service','pack']);
+const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave']);
@@ -85,7 +85,7 @@ function guestActive() {
     && performance.now() - snapshotAt < STALE_MS;
 }
 let hostPoseDuringGuest=null, fixtureSend=Promise.resolve(), officeSend=Promise.resolve(), officeRemote=null;
-let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null, seasoningSend=Promise.resolve();
+let wantsWork, sentPose=null, sentWork = '', remoteAct = false, hostClaim = null, seasoningSend=Promise.resolve(), baggingSend=Promise.resolve();
 let ghostPos, ghostCarry=null;
 const blankVisual = () => ({ghost:null, pos:null, carry:null, phase:0, arms:null, legs:null, item:null, sig:''});
 function drawGhostItem(v,g) {
@@ -291,7 +291,14 @@ function guestFryTechnique(g,a,p,s){
     return asGuest(g,p,()=>act('fryTechnique',{s,name,setting:a.setting,enabled:a.enabled}));
   }finally{Object.assign(session,previous);}
 }
+const bagNames = new Set(['hold','release','one','two','swap']);
+function baggingIntent(a) {
+  if (!bagNames.has(a.name)) return null;
+  return {type:'bagTechnique',ref:stationRef(a.s),part:a.name==='swap'?'work':partOf(a.part),name:a.name,
+    ...(a.name==='swap'?{index:a.index,expected:a.expected}:{})};
+}
 function toWire(type, a) {
+  if(type==='bagTechnique')return baggingIntent(a);
   if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
   if(type==='unlockNode')return {type,id:a.id};
   if(type==='washTechnique')return {type,ref:stationRef(a.s),part:partOf(session.sliceAim),name:a.name,
@@ -470,10 +477,19 @@ function guestAction(g, a, p, dt, now, office=false) {
     const dx=x-p.x,dz=z-p.z,dist=Math.hypot(dx,dz);
     if(dist>2.65||(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)<dist*.15)return;
     if(asGuest(g,p,()=>act('washTechnique',{s,name:a.name}))&&performance.now()-sendAt>=65)snapshot();
+  } else if(type==='bagTechnique'){
+    const {name,part,index,expected}=a;
+    if(!bagNames.has(name))return;
+    if(name==='swap' ? s!==lines[0].pack || !Number.isInteger(index) || index<0 || index>=12 ||
+        typeof expected !== 'number' || !Number.isFinite(expected)
+      : !bagRoundAt(s) || s!==lines[0].st[5] ||
+        !['work','out'].includes(part) || (part==='out' && !['one','two'].includes(name)))return;
+    asGuest(g,p,()=>act('bagTechnique',{s,name,part,index,expected}));
+    if(performance.now()-sendAt>=65)snapshot();
   } else if(type==='fryTechnique'){
     if(guestFryTechnique(g,a,p,s)&&performance.now()-sendAt>=110)snapshot();
   } else if (type === 'work' && s && !s.store && !s.pack && !s.bagShelf && (!aimedBench(s) || aimedWork(partOf(a.part)))) {
-    if (hostClaim !== s && !s.svcPid && !timedSeasoning(s) && fryManualActorFree(s,g.pid)) asGuest(g,p, () => act('work', { s, dt }));
+    if (hostClaim !== s && !s.svcPid && !timedSeasoning(s) && fryManualActorFree(s,g.pid) && bagActorFree(s,g.pid)) asGuest(g,p, () => act('work', { s, dt }));
   } else if(seasoningActions.has(type) && timedSeasoning(s) && hostClaim!==s){
     const part=partOf(a.part), mode=a.mode;
     if(type==='seasoningRescue' ? part!=='out'||!['taste','pinch','blend'].includes(mode)
@@ -495,8 +511,8 @@ function guestAction(g, a, p, dt, now, office=false) {
     // Keep an in-progress pour on the selected compartment.
     if (s.svcPid) return;
     asGuest(g,p, () => act('step', { s, d: a.d === -1 ? -1 : 1, part:partOf(a.part), remote:true }));
-  } else if (type === 'packStep' && s?.pack) {
-    asGuest(g,p, () => act('packStep', { line: s.line }));
+  } else if ((type === 'packStep' || type === 'pack') && s?.pack) {
+    asGuest(g,p, () => act(type, { line: s.line, dt }));
   }
 }
 function dispatch(type, a) {
@@ -509,7 +525,7 @@ function dispatch(type, a) {
   if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
   if (coopRole === 'host') {
     if (type === 'work' || type === 'service') {
-      if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)||!washActorFree(a.s)) return false;
+      if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)||!washActorFree(a.s)||!bagActorFree(a.s)) return false;
       if(a.s?.seasoningRound && a.s.seasoningRound.pid!==session.pid)return false;
       hostClaim = a.s;
     }
@@ -536,6 +552,13 @@ function dispatch(type, a) {
     // Lyft och placering måste nå värden i den ordningen även om signeringen tar olika lång tid.
     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
     return true;
+  }
+  if(type==='bagTechnique'){
+    const aWire=baggingIntent(a);
+    if(!aWire)return false;
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:aWire};
+    baggingSend=baggingSend.catch(()=>{}).then(()=>send('input',packet));
+    return false;
   }
   if(seasoningActions.has(type)){
     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
@@ -717,6 +740,12 @@ export function tickCoop(dt, now, visible=true) {
       const guest=online.find(g=>g.pid===op);
       if(!guest||guest.paused||!guest.pos||!canReach(guest.pos,s))abortSeasoningRound(s,op);
     }
+    const bag=lines[0].st[5], bagPid=bag.bagRound?.pid;
+    if (bagPid==='p1' && !canReach(P,bag)) releaseBagPlayer(bag,bagPid);
+    if(bagPid && bagPid!=='p1'){
+      const player=online.find(g=>g.pid===bagPid);
+      if(!player||player.paused||!player.pos||!canReach(player.pos,bag)) releaseBagPlayer(bag,bagPid);
+    }
     for(const s of lines[0].st) if(s.svcPid && s.svcPid !== 'p1' &&
         (!coopCanSimulate() || !liveShaker(online.find(g=>g.pid===s.svcPid),s))) stopShakerRefill(s,s.svcPid);
     if(begun&&coopCanSimulate())for(const g of online){
@@ -724,7 +753,7 @@ export function tickCoop(dt, now, visible=true) {
       for(const {p,a,at,fixture,office} of g.edge.splice(0))if(now-at<(fixture||office?2200:QUEUED_MS))guestAction(g,a,p,dt,now,office);
       if(g.posing?.a && now-g.posing.at<HELD_MS){
         const a=g.posing.a, s=resolve(a.ref), claim=stationClaims.get(s);
-        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) && fryManualActorFree(s,g.pid) && washActorFree(s,g.pid) &&
+        if(s && !claim && canReach(g.posing.p,s) && (!s.svcPid || s.svcPid===g.pid) && fryManualActorFree(s,g.pid) && washActorFree(s,g.pid) && bagActorFree(s,g.pid) &&
             (a.type !== 'service' || liveShaker(g,s))){
           stationClaims.set(s,g.pid);guestAction(g,a,g.posing.p,dt,now);
         }
@@ -736,7 +765,7 @@ export function tickCoop(dt, now, visible=true) {
       }
       for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
     }
-    const timingActive=lines[0].st.some(s=>(s.seasoningRound && s.seasoningRound.pid!=='p1')||(s.k===0&&s.washPid&&!washActorFree(s,'__idle')));
+    const timingActive=lines[0].st.some(s=>(s.seasoningRound && s.seasoningRound.pid!=='p1')||(s.k===0&&s.washPid&&!washActorFree(s,'__idle'))||!!s.bagRound);
     if(now-sendAt>=(timingActive?125:330)&&online.length)snapshot();
   }
   hostClaim = null;

@@ -103,7 +103,7 @@ export function benchSpot(s, i = 0) {
   if (s.d.id === 'skal' && !s.data.tier && !G.lines[s.line.i].belt) return s.data.tool ? peelerInputSlot(s, i) : peelerBoard(s);
   const b = BENCH_POS[s.d.id] || [0, 0.92];
   if (aimedSeasoning(s)) return seasonSlot(s, i);
-  const ts = s.data.tool && !s.data.tier ? toolSlot(s.d.id, i, s.data.tool.lv) : null;
+  const ts = s.data.tool && !s.data.tier && !s.bagRound ? toolSlot(s.d.id, i, s.data.tool.lv) : null;
   return ts ? stationPoint(s, ...ts) : stationPoint(s, b[0] + i * 0.16, b[1], s.d.id === 'fry' ? 1.0 : 1.05);
 }
 export function placeOnBench(it, s, i = 0) {

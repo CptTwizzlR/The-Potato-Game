@@ -1,3 +1,5 @@
+import { hasResearch } from './skills.js';
+import { pourResult } from './bagging-techniques.js';
 // Påsningen följer stationens arbetsmätare, även när spelaren släpper E mitt i ett moment.
 import * as THREE from 'three';
 import { M, box, ctex } from './engine.js';
@@ -77,7 +79,13 @@ export function buildBagging(s,p,drawScale) {
   box(.26,.023,.030,olive,0,0,0,upper);
   box(.233,.006,.019,heat,0,-.013,0,upper);
   box(.047,.036,.10,olive,.105,0,.056,lower);
-  s.tool={stockPrint,kind:'pase',g,bag,P,scoop,tongs,upper,lower,tex,drawScale,p:-1,it:null,weight:0};
+  const holder = new THREE.Group(); holder.position.set(.49, .96, .91); p.add(holder);
+  box(.19,.012,.17,steel,0,0,0,holder);
+  box(.016,.145,.024,olive,-.082,.071,0,holder);
+  box(.016,.145,.024,olive,.082,.071,0,holder);
+  const nextPouch = new THREE.Group(); holder.add(nextPouch);
+  const NP = pouch(nextPouch); shapePouch(NP, .188, .171, .72, 0);
+  s.tool={stockPrint,kind:'pase',g,bag,P,scoop,tongs,upper,lower,tex,holder,nextPouch,drawScale,p:-1,it:null,weight:0};
   animateBagging(s,s.tool);
 }
 
@@ -115,10 +123,18 @@ function transferChips(it,T,fill,max) {
   }
 }
 
+export function animateBagHolder(s) {
+  const T=s.tool;
+  T.holder.visible=hasResearch('bag_holder') && !s.data.tier;
+  T.nextPouch.visible=!!(s.bagPrimed || s.bagRound?.queued);
+}
 export function animateBagging(s,T) {
   T.scoopRest ??= [BAG_TRAY.x-.020,.954,1.33];
-  const it=s.busy, p=it ? s.prog : 0;
-  if (it===T.it && p===T.p) return;
+  const it=s.busy, p=it ? s.prog : 0, round=s.bagRound;
+  const spill=round?.phase==='seam' ? round.spill : round?.phase==='fill' ? pourResult(round.travel).spill : 0;
+  const liveFill=round?.phase==='seam' ? round.amount : round?.phase==='fill' ? pourResult(round.travel).amount : null;
+  if (it===T.it && p===T.p && spill===T.spill && liveFill===T.liveFill && round?.flat===T.flat) return;
+  Object.assign(T,{spill,liveFill,flat:round?.flat});
   if (T.it && T.it!==it) {
     resetChips(T.it);
     T.it.g.children.forEach(m=>{ if(m.userData.chip) m.visible=true; });
@@ -130,7 +146,7 @@ export function animateBagging(s,T) {
   }
   T.it=it; T.p=p;
   const max=BAG.h*(it?.r?.bag==='maxi' ? .85/.74 : 1);
-  const open=soft(p,.018,.20), fill=THREE.MathUtils.clamp((p-.20)/(fillEnd-.20),0,1);
+  const open=soft(p,.018,.20), fill=liveFill ?? THREE.MathUtils.clamp((p-.20)/(fillEnd-.20),0,1);
   const shut=soft(p,sealAt,.88), press=soft(p,.87,.94), release=soft(p,.965,1);
   T.bag.visible=!!it && p>.006;
   if(T.bag.visible) {
@@ -139,13 +155,26 @@ export function animateBagging(s,T) {
     T.bag.rotation.x=lerp(-Math.PI/2,0,open)+.04*Math.sin(Math.PI*fill);
     const w=it.r?.bag==='maxi' ? .237 : .207;
     shapePouch(T.P,max,w,open*(1-shut),fill);
-    T.P.seam.visible=press>.77;
+    T.P.seam.visible=press>.77 || round?.phase==='seam';
+    T.P.seam.rotation.z=round?.phase==='seam' && !round.flat ? -.18 : 0;
     T.P.seam.position.y=max-.006; T.P.seam.scale.x=w/.207;
   }
   const hasFill=it && p>=.20 && p<fillEnd;
   if (hasFill) scoopPose(T,(fill*2)%1,max);
   else { T.scoop.position.set(...T.scoopRest); T.scoop.rotation.z=0; }
-  if (it) transferChips(it,T,fill,max);
+  if (it) {
+    transferChips(it,T,fill,max);
+    if(spill>0){
+      const onTray=Math.max(1,Math.round(spill*10)); let shown=0;
+      for(const m of it.g.children){
+        if(!m.userData.chip || shown>=onTray) continue;
+        m.visible=true; m.position.copy(m.userData.base);
+        m.position.x += .13 + .028*shown;
+        m.position.y=.008; m.position.z-=.12;
+        m.rotation.set(Math.PI/2,0,shown*.55); shown++;
+      }
+    }
+  }
   const lift=soft(p,.79,.875);
   T.tongs.position.set(lerp(BAG.x+.047,BAG.x,lift),lerp(.944,BAG.y+max,lift)+release*.035,lerp(1.30,BAG.z,lift));
   T.lower.position.y=-.018*(1-press);

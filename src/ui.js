@@ -1,3 +1,5 @@
+import { BAG_TECH, pourResult } from './bagging-techniques.js';
+import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag } from './logic.js';
 import { SEASONING, SEASONING_BLEND, seasoningAmount, savedSeasoningBlend } from './seasoning-rules.js';
 import { linkToSaveList } from './save-menu.js';
 import { officeVersion, validOfficeVersion } from './coop-office.js';
@@ -1561,12 +1563,44 @@ export function checkingAimPrompt(s, part) {
   if (raw) return pad.active?'<b>L2</b> load one potato, then <b>hold R2</b> to brush and rinse':'<b>Q</b> load one potato, then <b>hold E</b> to brush and rinse';
   return `Scale · Bring unchecked potatoes from storage <span class="dim">(${potTotal()} available)</span>`;
 }
+const bagHTML = text => String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function bagTechniquePrompt(s) {
+  if (!bagRoundAt(s)) return '';
+  const b = s.bagRound, n = s.busy && !s.more.length && s.prog <= .2;
+  const one = pad.active ? '◀' : '1', two = pad.active ? '▶' : '2';
+  if (!b) return n ? (sk('steady_pour') ? ` · <b>${one}</b> Steady Pour` : '') +
+    (sk('flat_fold') ? ` · <b>${two}</b> prepare seam` : '') : '';
+  if (!bagActorFree(s)) return 'Bagging · another player is working here';
+  const queued = b.queued ? ' · Next pouch ready' : sk('next_bag') && hasResearch('bag_holder') ? ` · <b>${two}</b> queue next pouch` : '';
+  if (b.phase === 'fill') {
+    if (!b.pid && !sk('steady_pour')) return `<b>${one}</b> return the chips to the tray and use normal bagging`;
+    const { stopMin, stopMax, travelMax } = BAG_TECH, fill = pourResult(b.travel);
+    const good = b.travel >= stopMin && b.travel <= stopMax, grams = s.busy?.r?.bag === 'maxi' ? 300 : 150;
+    return `<b>Hold E</b> to pour, release in the green <span class="dim">(${Math.round(fill.amount*grams)}/${grams} g)</span> · <b>${one}</b> angle: ${b.angle}${queued}` +
+      `<div class="bagTiming" aria-label="Pour toward the green target">
+        <span style="left:${100*stopMin/travelMax}%;width:${100*(stopMax-stopMin)/travelMax}%"></span>
+        <i style="left:${100*b.travel/travelMax}%;background:${good?'#80e1a1':b.travel>stopMax?'#f48366':'#f8e394'}"></i>
+      </div>`;
+  }
+  if (b.phase === 'preparing') return `<b>Hold E</b> to fill and expose the seam${queued}`;
+  if (!b.armed) return `Release <b>E</b> to inspect the seam before sealing`;
+  const crease = !b.flat && (creasedBag(s.busy) || b.travel > BAG_TECH.stopMax);
+  return `<b>Hold E</b> to seal · ${!crease ? '<span class="ok">flat seam</span>' : '<span class="dim">crease in seam</span>'}` +
+    (b.spill > 0 ? ` · ${sk('tray_recovery') && s.prog <= .74 ? `<b>${one}</b> recover` : 'Spill:'} ${Math.round(b.spill*(s.busy?.r?.bag==='maxi'?300:150))} g on tray` : '') +
+    (sk('flat_fold') && crease && s.prog <= .74 ? ` · <b>${two}</b> straighten fold` : '');
+}
 export function baggingAimPrompt(s, part) {
   const out = outCount(s), cap = outCap(s), c = session.carry;
   const match = c.filter((it) => fitsStation(it, s)), fit = match.length;
-  if (part === 'out') return out
-    ? carried() < carryCap() ? `<b>Q</b> collect sealed bags <span class="dim">(OUT ${out}/${cap})</span>` : `Hands full <span class="dim">(OUT ${out}/${cap})</span>`
-    : 'OUT · Sealed bags go here';
+  if (part === 'out') {
+    if (!out) return 'OUT · Sealed bags go here';
+    const seal=s.ready?.seal, one=pad.active?'◀':'1', two=pad.active?'▶':'2';
+    const check = bagRoundAt(s) && sk('seal_check') ?
+      (seal?.checked ? (seal.weak ? ' · <span class="bad">weak seal</span>' : ' · <span class="ok">seal intact</span>') : ` · <b>${one}</b> check first bag`) +
+      (seal?.checked && seal.weak && sk('reseal') ? ` · <b>${two}</b> ${seal.short?'rebag and reseal':'reseal'}` : '') : '';
+    return (carried() < carryCap() ? `<b>Q</b> collect sealed bags` : 'Hands full') +
+      ` <span class="dim">(OUT ${out}/${cap})</span>` + check;
+  }
   if (part === 'in') {
     const n = s.pin.length, max = inCap(s);
     if (!max) return 'No IN tray installed. Aim at the packing station instead.';
@@ -1577,17 +1611,19 @@ export function baggingAimPrompt(s, part) {
   if (out >= cap) return 'OUT is full. Aim at it and press <b>Q</b> to collect sealed bags.';
   const size = s.busy ? (s.busy.r?.bag === 'maxi' ? 'Maxi' : 'Regular') : '';
   const pb = `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`;
+  const tech = bagTechniquePrompt(s);
+  if (s.bagRound && tech) return tech + pb;
   const plus = fit && !s.prog && n < b ? ' <span class="dim">·</span> <b>Q</b> add one portion' : '';
   if (crankTool(s) && n) {
     const idle = performance.now() / 1000 - (s.lastCrank || -9) > 1.5, r = s.rhy;
     const timing = idle || !r ? '' : r.hit ? ' <span class="ok">hit!</span>' : r.early ? ' <span class="bad">too early</span>' : ' <span class="bad">too late</span>';
-    return `<b>Tap E</b> in the green to seal <span class="dim">(${n}/${b} loaded)</span>${timing}${plus}${toolWear(s)}${rhythmBar(s)}${pb}`;
+    return `<b>Tap E</b> in the green to seal <span class="dim">(${n}/${b} loaded)</span>${timing}${plus}${tech}${toolWear(s)}${rhythmBar(s)}${pb}`;
   }
   if (n) {
     const i = paseStep(s.prog);
-    return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(${size} · step ${i + 1}/${PASE_STEPS.length})</span>${pb}`;
+    return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(${size} · step ${i + 1}/${PASE_STEPS.length})</span>${tech}${pb}`;
   }
-  return fit ? '<b>Q</b> load one portion of seasoned chips' : 'Bagging · Bring seasoned chips and load a portion with <b>Q</b>';
+  return (fit ? '<b>Q</b> load one portion of seasoned chips' : 'Bagging · Bring seasoned chips and load a portion with <b>Q</b>') + (s.bagPrimed ? ' · Open pouch ready' : '');
 }
 export function shopAimPrompt(s, part) {
   const n = s.line.crate.length, nb = payerBags(s.line);
@@ -1702,11 +1738,17 @@ function stationPrompt(s) {
   if (s.pack) { // Otto 2026-12-16: påsarna läggs med Q direkt i kartongen
     const N = CARTON.size, n = boxCount(s.line), rid = boxRecipe(s.line), pk = s.line.pk || { step: 0 }, st = pk.step || 0;
     const bags = session.carry.filter((it) => it.stage === 5).length;
+    const check = cartonSkillView(s.line), one = pad.active ? '◀' : '1', two = pad.active ? '▶' : '2', three = pad.active ? 'L1' : '3';
+    const extra = check ? (check.check ? `<br><b>${one}</b> ${check.selected?'next bag':'inspect weakest bag'}` : '') +
+      (check.selected ? ` · Selected #${check.selected[0]+1}: ${check.selected[1]}% · Weakest #${check.weakest[0]+1}: ${check.weakest[1]}% · Grade ${check.grade}` : '') +
+      (check.selected && check.swap && bags ? ` · <b>${two}</b> swap bag` : '') +
+      (check.orders ? `<br><b>${three}</b> ${check.match?'next order':'check wholesale order'}` : '') +
+      (check.match ? ` · ${bagHTML(check.match.buyer)} · ${bagHTML(recipeById(check.match.rid).n)} · min. grade ${check.match.target} · ${!check.match.recipe?'wrong recipe':n < N?`${n}/${N}, estimated grade ${check.grade}`:check.match.ready?'matches':`grade ${check.grade} too low`}` : '') : '';
     const sellNote = `<br><span class="dim">Packed cartons: ${cartonTotal()} in storage · sell them on the office computer (Sales → Orders or Export)</span>`;
     const pb = `<div class="pb"><i style="width:${Math.round((st / packSteps()) * 100)}%"></i></div>`;
     if (pk.done > .45 && pk.lastRid) return `<b>Ready to ship</b> · ${recipeById(pk.lastRid).n}${sellNote}`;
-    if (n >= N) return `<b>Hold E</b> to ${st <= N + 1 ? 'close and tape the carton' : 'finish taping'} <span class="dim">(${recipeById(rid).n} · ${N}/${N} bags)</span>${sellNote}${pb}`;
-    if (n) return `${bags ? '<b>Q</b> put bags in the carton' : '<b>Q</b> take the bags back out'} <span class="dim">(${recipeById(rid).n}, ${n}/${N} bags · one recipe per carton)</span>${sellNote}${pb}`;
+    if (n >= N) return `<b>Hold E</b> to ${st <= N + 1 ? 'close and tape the carton' : 'finish taping'} <span class="dim">(${recipeById(rid).n} · ${N}/${N} bags)</span>${extra}${sellNote}${pb}`;
+    if (n) return `${bags ? '<b>Q</b> put bags in the carton' : '<b>Q</b> take the bags back out'} <span class="dim">(${recipeById(rid).n}, ${n}/${N} bags · one recipe per carton)</span>${extra}${sellNote}${pb}`;
     if (bags) return `<b>Q</b> put bags straight in a carton <span class="dim">(${N} bags of one recipe)</span>${sellNote}`;
     return (st ? 'Packing table: the carton is folded. ' : '<b>Hold or tap E</b> fold a carton · ') + `Carry finished bags here and press <b>Q</b> to put them in <span class="dim">(${N} bags of one recipe)</span>${sellNote}`;
   }

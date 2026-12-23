@@ -495,7 +495,7 @@ export function updatePlayer(dt) {
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
     else if (isAuto(target)) { if (target.broken) { if (!P.stamp) P.stamp = 0.25; act('repair', { s: target, dt }); } else act('service', { s: target, dt }); }
-    else if (!(session.coopRole==='guest' && timedSeasoning(target)) && !(crankTool(target) && canWork(target))) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
+    else if (!(session.coopRole==='guest' && timedSeasoning(target)) && !(crankTool(target) && canWork(target) && !target.bagRound)) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
   }
   const pnl = session.panel;
   if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();

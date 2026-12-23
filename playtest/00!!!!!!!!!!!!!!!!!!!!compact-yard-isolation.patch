@@ -1,0 +1,416 @@
+diff --git b/src/coop-office.js a/src/coop-office.js
+index e48aba9..317f38b 100644
+--- b/src/coop-office.js
++++ a/src/coop-office.js
+@@ -10,7 +10,7 @@ const index=(n,length,start=0)=>Number.isInteger(n) && n>=start && n<length;
+ const station=k=>index(k,6) ? {k} : null;
+ const line0=(a,x)=>a.line===0 ? {line:0,...x} : null;
+ const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
+-const plain=['buyField','expandField','buyFarmLand','buyFieldShelter','newsSub','startShedDeed','varieties'];
++const plain=['buyField','newsSub','startShedDeed','varieties'];
+ const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
+ export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
+   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
+@@ -22,7 +22,7 @@ export const officeVersion=g=>[
+   Math.round(g.money*100),g.orders.length,g.orders.filter(o=>o.arrived).length,
+   g.research?.active?.id||'',g.shedDeed?.remaining??null,
+   JSON.stringify([savedSeasoningBlend(g)?.ratio??null,g.stock?.spice?.[10]||0,g.stock?.spice?.[11]||0]),
+-  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v,g.field?.plots?.length,!!g.field?.land,!!g.field?.shelter]),
++  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v]),
+ ];
+ const sellingTypes=new Set(['acceptOffer','deliverDeal','counterOffer']);
+ export const sellingOfficeAction=t=>sellingTypes.has(t);
+diff --git b/src/coop.js a/src/coop.js
+index 0840ea9..3ea1bfe 100644
+--- b/src/coop.js
++++ a/src/coop.js
+@@ -6,7 +6,7 @@ import { activeSaveFactory, multiplayerSaveProblem } from './save-store.js';
+ import * as THREE from 'three';
+ import { scene, box, M, mat, cyl } from './engine.js';
+ import { FACTORY_GRID, PLACE, ROOM_LEFT, ROOM_RIGHT } from './config.js';
+-import { YARD, recoverYardPosition } from './yard.js';
++import { YARD } from './yard.js';
+ import { yardContains } from './yard-layout.js';
+ import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
+ import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
+@@ -36,7 +36,7 @@ const guestHeld = new Set(['work', 'service','pack']);
+ const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags']);
+ const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
+   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
+-  'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
++  'farm','farmAuto','buyField','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
+ const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
+ const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
+ const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
+@@ -236,9 +236,8 @@ function removeVisual(pid) {
+   visuals.delete(pid);
+ }
+
+-function safePose(p,restoring=false) {
++function safePose(p) {
+   if (!p || !finite(p.x, 100) || !finite(p.z, 100) || !finite(p.yaw, 100000) || !finite(p.jy, 3)) return null;
+-  if(YARD && restoring)p={...p,...recoverYardPosition(p,.45)};
+   if(YARD ? !yardContains(YARD,p.x,p.z,.25) : (p.x<ROOM_LEFT-1.5 || p.x>ROOM_RIGHT+1.5 || p.z<-PLACE.d/2-1.5 || p.z>PLACE.d/2+16))return null;
+   const point = { x: p.x, z: p.z, yaw: p.yaw, jy: Math.max(0, Math.min(2, p.jy)) };
+   collide(point, 0.4); return point;
+@@ -599,7 +598,7 @@ function acceptGuest(m,fp,now){
+     const useFirst=!seats.size && !(G.players.p2?.carry?.length || G.players.p2?.nodes?.length || Object.keys(G.players.p2?.xp||{}).length);
+     const pid=prior || (useFirst?'p2':'p'+(Math.max(1,...Object.keys(G.players).filter(k=>/^p[0-9]+$/.test(k)).map(k=>Number(k.slice(1))))+1));
+     act('coopRegisterGuest',{pid});
+-    g={pid,id:null,seenAt:0,epoch:-1,paused:false,rx:freshRx(),pos:safePose(G.players[pid]?.at,true),
++    g={pid,id:null,seenAt:0,epoch:-1,paused:false,rx:freshRx(),pos:safePose(G.players[pid]?.at),
+       carry:(G.players[pid]?.carry||[]).map(o=>{const it=itemFrom(o);it.g.visible=false;return it;}),
+       edge:[],posing:null,lastInputAt:0,lastNotice:0};
+     seats.set(fp,pid);guests.set(fp,g);
+@@ -707,8 +706,6 @@ function receive(m,fp) {
+   }
+   if (m.kind === 'state' && m.snapshot?.players?.[guestPid] && Array.isArray(m.snapshot?.carry?.[guestPid]) && Number.isSafeInteger(m.n) && m.n > rxRevision) {
+     peerPaused = false;
+-    if (!begun) beginGame();
+-    act('coopSync', { snapshot:m.snapshot });
+     rxRevision = m.n; seenAt = snapshotAt = now; ghostPos = safePose(m.p);
+     ghostCarry = m.snapshot?.carry?.p1?.[0] || null;
+     const peers=Array.isArray(m.roster) ? m.roster.slice(0,MAX_PLAYERS-1) : [];
+@@ -720,9 +717,11 @@ function receive(m,fp) {
+       visible.add(other.pid);Object.assign(visual(other.pid),{pos:safePose(other.p),carry:other.c});
+     }
+     for(const pid of visuals.keys())if(!visible.has(pid))removeVisual(pid);
++    if (!begun) beginGame();
++    act('coopSync', { snapshot: m.snapshot });
+     if(restoreGuestPosition){
+       restoreGuestPosition=false;
+-      const at=safePose(G.players[guestPid]?.at,true);
++      const at=safePose(G.players[guestPid]?.at);
+       if(at)Object.assign(P,at,{pitch:G.players[guestPid].at.pitch||0});
+     }
+     setHealth();
+diff --git b/src/farm.js a/src/farm.js
+index 4dc4c85..60bcd00 100644
+--- b/src/farm.js
++++ a/src/farm.js
+@@ -6,7 +6,7 @@ import { COL, addCollider } from './collision.js';
+ import { G } from './state.js';
+ import { FARM, FARM_SITE, PLACE } from './config.js';
+ import { DOOR } from './world.js';
+-import { YARD, buildYard } from './yard.js';
++import { YARD } from './yard.js';
+
+ export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
+ export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, baseX0: 0, fence: null, fenceCols: [], grass: null, shelter: null, planter: null, harvester: null };
+@@ -90,7 +90,6 @@ function buildFieldShed() {
+
+ // Bygg fältet om det är köpt. Kan anropas igen när fältet byggs ut.
+ export function buildFarm() {
+-  buildYard();
+   if (!G.field) return;
+   if (!FIELD.built) {
+     FIELD.built = true;
+diff --git b/src/logic.js a/src/logic.js
+index 7fda1c4..c33663c 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -28,8 +28,6 @@ import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePo
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { buildFarm, plots } from './farm.js';
+-import { YARD, recoverYardPosition } from './yard.js';
+-import { yardContains } from './yard-layout.js';
+ import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
+ import { buildStorage, storeTargets, applyStoragePositions, storageMoveCheck, defaultStoragePosition, serialiseStoragePosition, storageName } from './storage.js';
+ import { buildSpiceRacks, buildAnnex, annexBox, markJarTaken, spiceRackLayout, applySpiceRackLayout } from './storeroom.js';
+@@ -885,7 +883,7 @@ function dropNear(it, x, z, fromPlayer = false) {
+       const t = clearFraction(P.x, P.z, dx, dz, 0.23);
+       x = P.x + dx * t; z = P.z + dz * t;
+     }
+-    const free = (a, b) => (!YARD||yardContains(YARD,a,b,-.22)) && !loose.some(o => Math.hypot(a - o.g.position.x, b - o.g.position.z) < 0.42)
++    const free = (a, b) => !loose.some(o => Math.hypot(a - o.g.position.x, b - o.g.position.z) < 0.42)
+       && COL.every(([x0, x1, z0, z1]) => a <= x0 - 0.21 || a >= x1 + 0.21 || b <= z0 - 0.21 || b >= z1 + 0.21);
+     if (!free(x, z)) {
+       search: for (let r = 0.43; r < 3; r += 0.43) for (let i = 0; i < 16; i++) {
+@@ -1095,13 +1093,12 @@ export function restoreWorld() {
+   if (restored) return;
+   restored = true;
+   const p = G.players[session.pid] || {}, here = !p.at || p.at.prem === G.premises;
+-  if (p.at && here) Object.assign(P, recoverYardPosition(oldShedPosition(p.at.x,p.at.z,.4),.45), { yaw: p.at.yaw, pitch: p.at.pitch });
++  if (p.at && here) Object.assign(P, oldShedPosition(p.at.x, p.at.z, 0.4), { yaw: p.at.yaw, pitch: p.at.pitch });
+   for (const o of p.carry || []) { const it = itemFrom(o); it.g.visible = false; session.carry.push(it); }
+   (G.floor || []).forEach((o, i) => {
+     const it = itemFrom(o);
+     if (here) {
+-      const initial=oldShedPosition(o.x,o.z,.12), {x,z}=recoverYardPosition(initial,.22);
+-      if(x!==initial.x||z!==initial.z){dropNear(it,x,z);return;}
++      const { x, z } = oldShedPosition(o.x, o.z, 0.12);
+       it.g.visible = true; it.g.position.set(x, 0.005, z); it.g.rotation.set(0, o.ry || 0, 0); loose.push(it);
+     }
+     else dropNear(it, PLACE.start.x + (i % 4) * 0.3 - 0.45, PLACE.start.z - 1 - Math.floor(i / 4) * 0.3); // ny lokal: vid ingången
+diff --git b/src/main.js a/src/main.js
+index 3d51029..5ebb6e4 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -79,7 +79,6 @@ function tick(now) {
+   if(coopRole && document.hidden)return;
+   flash += dt; emitT += dt; saveT += dt;
+   if (session.started && coopCanSimulate()) advanceFactory(dt);
+-  buildYard();
+   updateFarmVisuals(growth);
+   updateWeather(dt); // Next 18
+   updateStorage(); updateSpiceRacks();
+diff --git b/src/player.js a/src/player.js
+index f97b988..1a782a1 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -20,7 +20,7 @@ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceR
+ import { loadModel, prepare } from './models.js';
+ import { plots, outdoorBounds } from './farm.js';
+ import { YARD } from './yard.js';
+-import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
++import { outdoorsAt } from './yard-layout.js';
+ import { storeTargets, storageAimScore } from './storage.js';
+ import { closePanel } from './ui.js';
+ import { pad } from './gamepad.js';
+@@ -529,7 +529,7 @@ export function updateCamera(dt) {
+     const ob=YARD||outdoorBounds(), out=YARD ? outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z) : ob&&P.z>PLACE.d/2; // ute på fältet gäller fältets gränser och ingen takhöjd
+     // när kameran svängs mot en vägg kortas avståndet i stället för att kameran trycks in i väggen
+     const ab = inAnnex(P.x, P.z) ? annexBox() : null; // Next 24: i förrådsrummet gäller rummets väggar
+-    const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > (YARD ? ob.z0+.4 : PLACE.d/2+.5) && z < ob.z1 - 0.4 && (!YARD || (outdoorsAt(YARD,x,z)&&yardContains(YARD,x,z,-.4)))
++    const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > (YARD ? ob.z0+.4 : PLACE.d/2+.5) && z < ob.z1 - 0.4 && (!YARD || outdoorsAt(YARD,x,z))
+       : ab ? x > ab.x0 + 0.4 && x < ab.x1 - 0.4 && z > ab.z0 + 0.4 && z < ab.z1 - 0.4
+       : x > ROOM_LEFT + 0.4 && x < ROOM_RIGHT - 0.4 && z > -PLACE.d / 2 + 0.4 && z < PLACE.d / 2 - 0.4);
+     let dd = d;
+@@ -538,7 +538,6 @@ export function updateCamera(dt) {
+     if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, YARD ? ob.z0+.4 : PLACE.d/2+.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
+     else if (ab) { tmp.x = clamp(tmp.x, ab.x0 + 0.4, ab.x1 - 0.4); tmp.z = clamp(tmp.z, ab.z0 + 0.4, ab.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 3.8); }
+     else { tmp.x = clamp(tmp.x, ROOM_LEFT + 0.4, ROOM_RIGHT - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
+-    if(out&&YARD&&!yardContains(YARD,tmp.x,tmp.z,-.4)){const p=nearestYardPoint(YARD,tmp.x,tmp.z,.4);tmp.x=p.x;tmp.z=p.z;}
+     // Lämna plats för lampskärmar och takbjälkar.
+     if (PLACE.shopDivider && !out) tmp.y = Math.min(tmp.y, 3.70);
+     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
+diff --git b/src/ui.js a/src/ui.js
+index 8852e02..7615d64 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -108,11 +108,11 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
+ const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
+ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch',
+   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+-  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','seeds','fvar','newssub',
++  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
+   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
+   'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
+ const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
+-  'fixtool','floor','field','fexpand','fland','fshelter','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
++  'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+ function lockUnavailableCoopOfficeControls(el){
+   if(!session.coopRole)return;
+   for(const button of el.querySelectorAll('button[data-a]')){
+diff --git b/src/yard-layout.js a/src/yard-layout.js
+index bfda8cf..1395824 100644
+--- b/src/yard-layout.js
++++ a/src/yard-layout.js
+@@ -1,64 +1,20 @@
+-// Plan B: en kompakt gårdsplan. Nya markbitar läggs till när de köps, inte i förväg.
+-export function yardLayout(place,{field=false,land=false,annex=false,annexWidth=10,landWidth=8}={}) {
++// Tomtens koordinater beror bara på lokalen, inte på spelarens sparning.
++export function yardLayout(place) {
+   if (!place.shopDivider) return null;
+   const left=place.x0 ?? -place.w/2, right=left+place.w, hd=place.d/2;
+-  const lane=place.salesWall.laneX ?? place.salesWall.doorX, exit=place.salesWall.exitX ?? lane;
+-  const pathX=(lane+exit)/2,pathWidth=Math.abs(exit-lane)+1.8;
+-  const base={x0:left-2.5,x1:right+4,z0:-hd-2.5,z1:hd+8.0};
+-  // Behåll fältets 16 × 15 m från ritningen, med ett separat kundstråk intill.
+-  const fx1=pathX-pathWidth/2-1.6;
+-  const plot={x0:fx1-16,x1:fx1,z0:hd+1.8,z1:hd+16.8};
+-  const rects=[base];
+-  if(field)rects.push({x0:plot.x0-.8-(land?landWidth:0),x1:plot.x1+.8,z0:plot.z0-.8,z1:plot.z1+.8});
+-  if(annex)rects.push({x0:left-annexWidth-2.55,x1:left+.5,z0:-hd-2.5,z1:hd+1.2});
+-  const x0=Math.min(...rects.map(r=>r.x0)),x1=Math.max(...rects.map(r=>r.x1));
+-  const z0=Math.min(...rects.map(r=>r.z0)),z1=Math.max(...rects.map(r=>r.z1));
+-  return {left,right,hd,x0,x1,z0,z1,base,rects,pathX,pathWidth,
+-    customerZ:base.z1+.4,field:plot,work:{x:right+2.10,z:0,w:2.9,d:6.5}};
++  const door=left+7, lane=place.salesWall.laneX ?? place.salesWall.doorX;
++  const exit=place.salesWall.exitX ?? lane;
++  return {
++    left,right,hd,x0:left-22,x1:right+10,z0:-hd-8,z1:hd+20.5,
++    pathX:(lane+exit)/2,pathWidth:Math.abs(exit-lane)+1.8,
++    customerZ:hd+20.9,
++    field:{x0:door-17.5,x1:door-1.5,z0:hd+3,z1:hd+18},
++    work:{x:right+4.75,z:0,w:7.5,d:12},
++  };
+ }
+ export function outdoorsAt(y,x,z) {
+   return !!y && (x<y.left || x>y.right || Math.abs(z)>y.hd);
+ }
+ export function yardContains(y,x,z,margin=0) {
+-  return !!y && y.rects.some(r=>x>=r.x0-margin && x<=r.x1+margin && z>=r.z0-margin && z<=r.z1+margin);
+-}
+-const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+-// Välj närmaste användbara plats på den ägda tomten för äldre sparningar.
+-export function nearestYardPoint(y,x,z,margin=.45) {
+-  if(!y)return {x,z};
+-  let best=null,dist=Infinity;
+-  for(const r of y.rects){
+-    const p={x:clamp(x,r.x0+margin,r.x1-margin),z:clamp(z,r.z0+margin,r.z1-margin)};
+-    const d=Math.hypot(p.x-x,p.z-z);if(d<dist){best=p;dist=d;}
+-  }
+-  return best;
+-}
+-// Kantlinjer från föreningen av markrektanglar: inga staket mellan redan ägda delar.
+-export function yardBoundary(y) {
+-  const xs=[...new Set(y.rects.flatMap(r=>[r.x0,r.x1]))].sort((a,b)=>a-b);
+-  const zs=[...new Set(y.rects.flatMap(r=>[r.z0,r.z1]))].sort((a,b)=>a-b);
+-  const cells=xs.slice(0,-1).map((x,i)=>zs.slice(0,-1).map((z,j)=>yardContains(y,(x+xs[i+1])/2,(z+zs[j+1])/2)));
+-  const segments=[];
+-  for(let i=0;i<xs.length-1;i++)for(let j=0;j<zs.length-1;j++){
+-    if(!cells[i][j])continue;
+-    if(!cells[i-1]?.[j])segments.push([xs[i],zs[j],xs[i],zs[j+1]]);
+-    if(!cells[i+1]?.[j])segments.push([xs[i+1],zs[j],xs[i+1],zs[j+1]]);
+-    if(!cells[i][j-1])segments.push([xs[i],zs[j],xs[i+1],zs[j]]);
+-    if(!cells[i][j+1])segments.push([xs[i],zs[j+1],xs[i+1],zs[j+1]]);
+-  }
+-  // Slå samman kollineära linjer så att långa staket får jämn stolpindelning.
+-  const grouped=new Map();
+-  for(const [x,z,X,Z] of segments){
+-    const vertical=x===X,key=vertical?'x'+x:'z'+z;
+-    const runs=grouped.get(key)||[];runs.push(vertical?[z,Z]:[x,X]);grouped.set(key,runs);
+-  }
+-  const out=[];
+-  for(const [key,runs] of grouped){
+-    const c=Number(key.slice(1)),v=key[0]==='x';
+-    runs.sort((a,b)=>a[0]-b[0]);let [a,b]=runs[0];
+-    const emit=()=>out.push(v?[c,a,c,b]:[a,c,b,c]);
+-    for(const [l,r] of runs.slice(1)){if(Math.abs(l-b)<1e-8)b=r;else{emit();a=l;b=r;}}
+-    emit();
+-  }
+-  return out;
++  return !!y && x>=y.x0-margin && x<=y.x1+margin && z>=y.z0-margin && z<=y.z1+margin;
+ }
+diff --git b/src/yard.js a/src/yard.js
+index edf4f5c..45dcf43 100644
+--- b/src/yard.js
++++ a/src/yard.js
+@@ -1,12 +1,11 @@
+ // Spelbar gårdsplan – samma tomt för värd, gäst och Singleplayer.
+ import * as THREE from 'three';
+ import { scene, M, box, cyl, ctex } from './engine.js';
+-import { COL, collide } from './collision.js';
+-import { PLACE, ANNEX, FARM_SITE } from './config.js';
+-import { G } from './state.js';
+-import { yardLayout, yardBoundary, yardContains, nearestYardPoint } from './yard-layout.js';
+-export let YARD = yardLayout(PLACE);
+-let built=false, boundaryGroup=null, boundaryColliders=[], signState='';
++import { addCollider } from './collision.js';
++import { PLACE } from './config.js';
++import { yardLayout } from './yard-layout.js';
++export const YARD = yardLayout(PLACE);
++let built=false;
+ function groundMaterial(colors,tileSize,w,d) {
+   let seed=1329;
+   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+@@ -27,25 +26,18 @@ function ground(group,x0,x1,z0,z1,colors,y,name,tile=3) {
+   g.name=name;g.rotation.x=-Math.PI/2;g.position.set((x0+x1)/2,y,(z0+z1)/2);
+   g.receiveShadow=true;group.add(g);return g;
+ }
+-const meadow=['#68864a','#819954','#56763f','#759049','#9b9e62'];
+-const gravel=['#b5a080','#d0bfa1','#8f826f','#bca98b','#e2ccb0'];
+ export function buildYard() {
+-  if(!YARD)return;
+-  const sig=[!!G.field,!!G.field?.land,!!G.annex].join(':');
+-  if(sig===signState)return;
+-  signState=sig;
+-  YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+-  if(!built){built=true;buildScenery(YARD);}
+-  buildBoundary(YARD);
+-}
+-function buildScenery(y){
+-  const group=new THREE.Group();group.name='Starter yard';scene.add(group);
++  if(!YARD||built)return;
++  built=true;
++  const y=YARD,group=new THREE.Group();group.name='Starter yard';scene.add(group);
+   scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);
+-  const max=yardLayout(PLACE,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+-  ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4);
++  const meadow=['#68864a','#819954','#56763f','#759049','#9b9e62'];
++  const gravel=['#b5a080','#d0bfa1','#8f826f','#bca98b','#e2ccb0'];
++  ground(group,y.x0-32,y.x1+32,y.z0-35,y.z1+28,meadow,-.09,'Rolling meadow',4);
++  ground(group,y.x0,y.x1,y.z0,y.z1,meadow,-.035,'Grass yard',3);
+   const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
+-  ground(group,a,b,y.hd+1.35,y.base.z1+2.6,gravel,-.012,'Customer gravel path',2);
+-  ground(group,a,y.base.x1+14,y.base.z1+1.2,y.base.z1+4.0,gravel,-.020,'Country road',4);
++  ground(group,a,b,y.hd+1.35,y.z1+2.6,gravel,-.012,'Customer gravel path',2);
++  ground(group,y.x0-13,y.x1+13,y.z1+1.2,y.z1+5.6,gravel,-.020,'Country road',4);
+   const w=y.work;
+   ground(group,w.x-w.w/2,w.x+w.w/2,w.z-w.d/2,w.z+w.d/2,gravel,-.012,'Work yard gravel',2);
+   ground(group,b-.12,y.right+2.35,y.hd+.75,y.hd+2.35,gravel,-.010,'Service path',2);
+@@ -59,32 +51,6 @@ function buildScenery(y){
+   });
+   const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.95,.49),new THREE.MeshBasicMaterial({map:plaque}));
+   sign.rotation.y=Math.PI/2;sign.position.set(y.right+.32,2.1,1.3);group.add(sign);
+-  // Låga växtlighetsgrupper utanför gränsen ger djup utan att bli hinder i gården.
+-  const trunk=M(0x6e5137,{roughness:1}),leaf=[M(0x506f36,{roughness:1}),M(0x76944e,{roughness:1}),M(0x90a45c,{roughness:1})];
+-  for(let i=0;i<14;i++){
+-    const side=i%3, x=side===0?max.x0-3.5-(i%2)*2:side===1?max.x1+3+(i%2)*2:max.x0+4+i*(max.x1-max.x0)/14;
+-    const z=side===2?max.z0-4: max.z0+3+i*(max.z1-max.z0)/14;
+-    const h=2.9+(i%5)*.57,tx=x+Math.sin(i*9.17)*1.3;let tz=z+Math.cos(i*5.7)*1.5;
+-    if(tx>a-2&&tz>y.base.z1-.8&&tz<y.base.z1+6)tz=y.base.z1+6.6;
+-    const tree=new THREE.Group();tree.position.set(tx,0,tz);group.add(tree);
+-    cyl(.12,.22,h,trunk,0,h/2,0,tree,8);
+-    for(let j=0;j<3;j++){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),leaf[(i+j)%3]);m.position.set((j-1)*.52,h+.15+(j%2)*.7,(j%2)*.4);m.scale.set(1.35,1.50,1.3);m.castShadow=true;tree.add(m);}
+-  }
+-}
+-
+-
+-// Uppdatera bara gränsen när mark köps. Kunderna behåller sin gång från entrén.
+-function buildBoundary(y){
+-  for(const col of boundaryColliders){const i=COL.indexOf(col);if(i>=0)COL.splice(i,1);}
+-  boundaryColliders=[];
+-  if(boundaryGroup){
+-    const materials=new Set();boundaryGroup.traverse(o=>{o.geometry?.dispose();if(o.material)materials.add(o.material);});
+-    for(const m of materials){m.map?.dispose();m.dispose();}
+-    scene.remove(boundaryGroup);
+-  }
+-  const group=boundaryGroup=new THREE.Group();group.name='Owned yard boundary';scene.add(group);
+-  // Den ägda ytan markeras av staketet. En gemensam gräsyta undviker z-fighting i överlappande markbitar.
+-  const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
+   // En rustik tomtgräns, med öppning mot kundernas väg. Spelaren stannar på sin tomt.
+   const wood=M(0x9b7850,{roughness:.96,metalness:0});
+   const planks=[],posts=[];
+@@ -93,26 +59,23 @@ function buildBoundary(y){
+     for(let i=0;i<=n;i++)posts.push([x0+(x1-x0)*i/n,.54,z0+(z1-z0)*i/n,0,.14,1.08,.14]);
+     for(const h of [.35,.76])planks.push([(x0+x1)/2,h,(z0+z1)/2,rot,len,.11,.08]);
+   }
+-  for(const [x,z,X,Z] of yardBoundary(y)){
+-    const gate=z===Z&&Math.abs(z-y.base.z1)<1e-6&&X>a-.18&&x<b+.18;
+-    if(gate){if(x<a-.18)fence(x,z,a-.18,z);if(X>b+.18)fence(b+.18,z,X,z);}
+-    else fence(x,z,X,Z);
+-    const col=[Math.min(x,X)-.08,Math.max(x,X)+.08,Math.min(z,Z)-.08,Math.max(z,Z)+.08];
+-    col.height=1.1;COL.push(col);boundaryColliders.push(col);
+-  }
++  fence(y.x0,y.z0,y.x1,y.z0);fence(y.x0,y.z0,y.x0,y.z1);fence(y.x1,y.z0,y.x1,y.z1);
++  fence(y.x0,y.z1,a-.18,y.z1);fence(b+.18,y.z1,y.x1,y.z1);
+   const instance=(shapes,mat,name)=>{
+     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,shapes.length),o=new THREE.Object3D();
+     shapes.forEach(([x,h,z,ry,sx,sy,sz],i)=>{o.position.set(x,h,z);o.rotation.set(0,ry,0);o.scale.set(sx,sy,sz);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);});
+     mesh.name=name;mesh.receiveShadow=mesh.castShadow=true;group.add(mesh);
+   };
+   instance(posts,wood,'Boundary fence posts');instance(planks,wood,'Boundary fence rails');
+-
+-}
+-
+-// En äldre sparning kan ha stått på mark som inte längre ingår i starttomten.
+-export function recoverYardPosition(p,r=.45){
+-  if(!YARD || yardContains(YARD,p.x,p.z,-r-.08))return p;
+-  const q=nearestYardPoint(YARD,p.x,p.z,r+.25);collide(q,r);
+-  if(yardContains(YARD,q.x,q.z,-r))return q;
+-  return {x:YARD.left+7,z:YARD.hd+.9};
++  for(const z of [y.z0,y.z1])addCollider(y.x0-1,y.x1+1,z-.08,z+.08,1.1);
++  for(const x of [y.x0,y.x1])addCollider(x-.08,x+.08,y.z0-1,y.z1+1,1.1);
++  // Låga växtlighetsgrupper utanför gränsen ger djup utan att bli hinder i gården.
++  const trunk=M(0x6e5137,{roughness:1}),leaf=[M(0x506f36,{roughness:1}),M(0x76944e,{roughness:1}),M(0x90a45c,{roughness:1})];
++  for(let i=0;i<14;i++){
++    const side=i%3, x=side===0?y.x0-3.5-(i%2)*2:side===1?y.x1+4+(i%2)*2:y.x0+4+i*(y.x1-y.x0)/14;
++    const z=side===2?y.z0-4: y.z0+3+i*(y.z1-y.z0)/14;
++    const h=2.9+(i%5)*.57; const tree=new THREE.Group();tree.position.set(x+Math.sin(i*9.17)*1.3,0,z+Math.cos(i*5.7)*1.5);group.add(tree);
++    cyl(.12,.22,h,trunk,0,h/2,0,tree,8);
++    for(let j=0;j<3;j++){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),leaf[(i+j)%3]);m.position.set((j-1)*.52,h+.15+(j%2)*.7,(j%2)*.4);m.scale.set(1.35,1.50,1.3);m.castShadow=true;tree.add(m);}
++  }
+ }

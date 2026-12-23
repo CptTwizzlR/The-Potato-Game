@@ -20,7 +20,7 @@ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceR
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { YARD } from './yard.js';
-import { outdoorsAt } from './yard-layout.js';
+import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
 import { storeTargets, storageAimScore } from './storage.js';
 import { closePanel } from './ui.js';
 import { pad } from './gamepad.js';
@@ -529,7 +529,7 @@ export function updateCamera(dt) {
     const ob=YARD||outdoorBounds(), out=YARD ? outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z) : ob&&P.z>PLACE.d/2; // ute på fältet gäller fältets gränser och ingen takhöjd
     // när kameran svängs mot en vägg kortas avståndet i stället för att kameran trycks in i väggen
     const ab = inAnnex(P.x, P.z) ? annexBox() : null; // Next 24: i förrådsrummet gäller rummets väggar
-    const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > (YARD ? ob.z0+.4 : PLACE.d/2+.5) && z < ob.z1 - 0.4 && (!YARD || outdoorsAt(YARD,x,z))
+    const inside = (x, z) => (out ? x > ob.x0 + 0.4 && x < ob.x1 - 0.4 && z > (YARD ? ob.z0+.4 : PLACE.d/2+.5) && z < ob.z1 - 0.4 && (!YARD || (outdoorsAt(YARD,x,z)&&yardContains(YARD,x,z,-.4)))
       : ab ? x > ab.x0 + 0.4 && x < ab.x1 - 0.4 && z > ab.z0 + 0.4 && z < ab.z1 - 0.4
       : x > ROOM_LEFT + 0.4 && x < ROOM_RIGHT - 0.4 && z > -PLACE.d / 2 + 0.4 && z < PLACE.d / 2 - 0.4);
     let dd = d;
@@ -538,6 +538,7 @@ export function updateCamera(dt) {
     if (out) { tmp.x = clamp(tmp.x, ob.x0 + 0.4, ob.x1 - 0.4); tmp.z = clamp(tmp.z, YARD ? ob.z0+.4 : PLACE.d/2+.5, ob.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 6); }
     else if (ab) { tmp.x = clamp(tmp.x, ab.x0 + 0.4, ab.x1 - 0.4); tmp.z = clamp(tmp.z, ab.z0 + 0.4, ab.z1 - 0.4); tmp.y = clamp(tmp.y, 0.4, 3.8); }
     else { tmp.x = clamp(tmp.x, ROOM_LEFT + 0.4, ROOM_RIGHT - 0.4); tmp.z = clamp(tmp.z, -PLACE.d / 2 + 0.4, PLACE.d / 2 - 0.4); tmp.y = clamp(tmp.y, 0.4, PLACE.wallH - 0.2); }
+    if(out&&YARD&&!yardContains(YARD,tmp.x,tmp.z,-.4)){const p=nearestYardPoint(YARD,tmp.x,tmp.z,.4);tmp.x=p.x;tmp.z=p.z;}
     // Lämna plats för lampskärmar och takbjälkar.
     if (PLACE.shopDivider && !out) tmp.y = Math.min(tmp.y, 3.70);
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));

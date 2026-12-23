@@ -24,9 +24,9 @@ const ROOT = { x: W / 2 - V.w / 2, y: 6 };
 function treeOf(s, ghost) {
   const nodes = SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n));
   const wash = s === 'wash', bag = s === 'bag', peel = s === 'peel', season = s === 'season', fry = s === 'fry', slicing = s === 'slice' || peel || season || fry || wash || bag, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
-  const hgt = slicing ? top + 3 * gap + V.h + 12 : H;
+  const hgt = slicing ? top + 3 * gap + V.h + 12 : s === 'sell' ? H + 32 : H;
   const root = slicing ? { x: (w - V.w) / 2, y: 6 } : ROOT;
-  const xy = !slicing ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
+  const xy = s === 'sell' ? n=>{ const p=pos(n);return {...p,y:p.y+32}; } : !slicing ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
   let svg = `<svg class="tlines" width="${w}" height="${hgt}">`;
   for (const n of nodes) {
     const a = n.par ? xy(SKILL_NODES.find((x) => x.id === n.par)) : root, b = xy(n);
@@ -41,6 +41,9 @@ function treeOf(s, ghost) {
     : `<button class="tn ${cls}${sel === id ? ' sel' : ''}" data-a="tnode" data-t="${id}" style="left:${p.x}px;top:${p.y}px;width:${V.w}px;height:${V.h}px"><b>${b}</b><small>${small}</small></button>`;
   const li = levelInfo(s);
   let h = box('root', root, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
+  if (s === 'sell') {
+    h += ['Shop','Wholesale'].map((label,br)=>`<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}</div>`).join('');
+  }
   if (slicing) {
     const hasTools = nodes.some((n) => n.br === 2);
     h += (wash ? ['Brush Technique','Rinse Technique','Inspection'] : bag ? ['Filling','Sealing','Cartons'] : fry ? ['Basket Technique','Timing','Oil Care'] : season ? ['Rescue the Batch','Tool Technique','Blend Flavours'] : [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools']).map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools && !season && !fry && !wash && !bag ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
@@ -55,7 +58,7 @@ function treeOf(s, ghost) {
 function infoHTML(s) {
   const li = levelInfo(s);
   if (!sel || sel === 'root') {
-    return `<h4>${SKILLS[s].n}</h4><p class="dim">${SKILLS[s].d}. Doing the work gives experience. Every level makes it ${Math.round(SKILL.speed * 100)} % faster and adds progress to your player level.${s === 'sell' && li.lvl ? ` Sales +${Math.min(SKILL.sellCap * 100, li.lvl * SKILL.sellBonus * 100)} %.` : ''}</p>` +
+    return `<h4>${SKILLS[s].n}</h4><p class="dim">${SKILLS[s].d}. ${s === 'sell' ? 'Serving customers and delivering wholesale orders earns Selling experience. Shop skills help you handle stock; Wholesale skills help you plan orders.' : `Doing the work gives experience. Every level makes it ${Math.round(SKILL.speed * 100)} % faster and adds progress to your player level.`}</p>` +
       '<p class="dim">Click a box to see what it does, click it again to unlock it. New boxes show up as you get better.</p>';
   }
   const n = SKILL_NODES.find((x) => x.id === sel);

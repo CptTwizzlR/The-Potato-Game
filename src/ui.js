@@ -1,5 +1,6 @@
+import { counterTerms } from './selling-techniques.js';
 import { BAG_TECH, pourResult } from './bagging-techniques.js';
-import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag } from './logic.js';
+import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag, restockChoice, restockOptions, offerStockCheck } from './logic.js';
 import { SEASONING, SEASONING_BLEND, seasoningAmount, savedSeasoningBlend } from './seasoning-rules.js';
 import { linkToSaveList } from './save-menu.js';
 import { officeVersion, validOfficeVersion } from './coop-office.js';
@@ -108,7 +109,8 @@ const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], [
 const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','extensionresearch','farmresearch','chipresearch',
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','seeds','fvar','newssub',
-  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack']);
+  'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
+  'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
   'fixtool','floor','field','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
 function lockUnavailableCoopOfficeControls(el){
@@ -724,6 +726,17 @@ function recipesSection() {
 // Tid kvar till slutet av leveransdagen.
 const dueLeft = (d) => d.due * DAY_LENGTH - G.time;
 const timeLeft = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min` : `${t} s`; };
+let checkedOffer=null, draftCounter=null;
+function offersCard(o) {
+  const inspected=checkedOffer===o.id && sk('order_check') ? offerStockCheck(o):null;
+  const terms=sk('counteroffer')?counterTerms(o):null;
+  const info=inspected? `<small class="dim">Stock check: ${inspected.ready} of ${o.n} ready after existing orders · ${inspected.missing ? `${inspected.missing} more needed` : 'enough to deliver'} · ${timeLeft(dueLeft(o))} to deliver</small>`:'';
+  const counter=terms?(draftCounter===o.id
+    ? `<small class="dim">Proposed: day ${terms.due} · ${money(terms.ppc)} per carton</small><button data-a="confirmcounter" data-t="${o.id}">Send counteroffer</button> <button data-a="draftcounter" data-t="${o.id}">Cancel</button>`
+    : `<button data-a="draftcounter" data-t="${o.id}">Counteroffer</button>`):'';
+  return `<tr><td><b>${o.buyer}</b> wants ${o.n} carton${o.n>1?'s':''} of ${bagHTML(recipeById(o.rid).n)}<small class="dim">Grade ${o.minG||1}+ · ${money(o.ppc)} base per carton · deliver by day ${o.due}${o.countered?' · Revised offer':''}</small>${info}</td>`+
+    `<td><button data-a="accept" data-t="${o.id}" ${G.deals.length>=WHOLESALE.maxAccepted?'disabled':''}>Accept</button> ${sk('order_check')?`<button data-a="checkoffer" data-t="${o.id}">${inspected?'Hide check':'Check stock'}</button> `:''}${counter}</td></tr>`;
+}
 function ordersSection() {
   const open = wholesaleOpen(), unlocked = G.shopBagsSold >= WHOLESALE.shopBags;
   const n = Math.min(G.shopBagsSold, WHOLESALE.shopBags);
@@ -752,9 +765,7 @@ function ordersSection() {
       `<button data-a="deliverdeal" data-t="${d.id}" class="${ready ? 'go' : ''}" ${ready ? '' : 'disabled'}>Deliver</button></div>`;
   }).join('') : '<p class="dim">No accepted orders. Accept an offer below.</p>');
   if (!open) return h; // accepterade ordrar går att leverera även i äldre sparningar
-  h += '<h3>Offers</h3>' + (G.offers.length ? '<table class="fin parts">' + G.offers.map((o) =>
-    `<tr><td><b>${o.buyer}</b> wants ${o.n} carton${o.n > 1 ? 's' : ''} of ${recipeById(o.rid).n}<small class="dim">Grade ${o.minG || 1}+ · ${money(o.ppc)} base per carton · deliver by day ${o.due}</small></td>` +
-    `<td><button data-a="accept" data-t="${o.id}" ${G.deals.length >= WHOLESALE.maxAccepted ? 'disabled' : ''}>Accept</button></td></tr>`).join('') + '</table>' : '<p class="dim">No offers right now. New ones arrive every few minutes.</p>');
+  h += '<h3>Offers</h3>' + (G.offers.length ? '<table class="fin parts">' + G.offers.map(offersCard).join('') + '</table>' : '<p class="dim">No offers right now. New ones arrive every few minutes.</p>');
   return h + '<p class="dim">Carry 12 bags of one recipe to the packing table next to the sales counter and put them straight in a carton with <b>Q</b>, then hold <b>E</b> to close and tape it.</p>';
 }
 
@@ -1005,7 +1016,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pcTab, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pcTab, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1209,6 +1220,9 @@ export function initUI() {
     if (a === 'var') buyVar = b.dataset.t;
     if (a === 'savenow') { toast(save() ? 'Factory saved.' : 'Could not save. Check browser storage.'); }
     if (a === 'slots') { if(save()) location.assign(linkToSaveList()); else toast('Could not save. Your factory is still open.'); return; }
+    if (a === 'checkoffer') checkedOffer=checkedOffer===+b.dataset.t?null:+b.dataset.t;
+    if (a === 'draftcounter') draftCounter=draftCounter===+b.dataset.t?null:+b.dataset.t;
+    if (a === 'confirmcounter') { act('counterOffer',{id:+b.dataset.t}); draftCounter=null; }
     if (a === 'accept') act('acceptOffer', { id: +b.dataset.t });
     if (a === 'deliverdeal') act('deliverDeal', { id: +b.dataset.t });
     if (a === 'sellloose') act('sellLoose', { rid: b.dataset.t, n: +b.dataset.n });
@@ -1628,10 +1642,12 @@ export function baggingAimPrompt(s, part) {
 export function shopAimPrompt(s, part) {
   const n = s.line.crate.length, nb = payerBags(s.line);
   if (part === 'in') {
-    const count = Math.min(CRATE_SIZE - n, session.carry.filter((it) => it.stage === 5).length);
-    return n >= CRATE_SIZE ? 'The chips shelf is full' : count
-      ? `<b>Q</b> stock ${count} sealed ${count === 1 ? 'bag' : 'bags'} <span class="dim">(${n}/${CRATE_SIZE})</span>`
-      : `Chips shelf · Bring sealed bags <span class="dim">(${n}/${CRATE_SIZE})</span>`;
+    const rid=restockChoice(), options=restockOptions();
+    const count = Math.min(CRATE_SIZE - n, session.carry.filter((it) => it.stage === 5 && (!rid||it.r?.id===rid)).length);
+    const filter=sk('targeted_restock')&&options.length?`<br><b>${pad.active?'◀ / ▶':'1 / 2'}</b> restock: ${rid?bagHTML(recipeById(rid).n):'all carried flavours'}`:'';
+    return (n >= CRATE_SIZE ? 'The chips shelf is full' : count
+      ? `<b>${pad.active?'L2':'Q'}</b> stock ${count} sealed ${count === 1 ? 'bag' : 'bags'} <span class="dim">(${n}/${CRATE_SIZE})</span>`
+      : `Chips shelf · Bring sealed bags <span class="dim">(${n}/${CRATE_SIZE})</span>`)+filter;
   }
   return nb ? `<b>Hold E</b> ring up ${nb} ${nb === 1 ? 'bag' : 'bags'} for ${money(payerSum(s.line))}<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>`
     : 'Register · No customer waiting to pay';
@@ -1731,9 +1747,12 @@ function stationPrompt(s) {
     return `<b>Hold E</b> harvest ${FARM.yield} ${VARIETIES[d.v].n} potatoes${pb}`;
   }
   if (s.bagShelf) { // lasthyllan (Otto)
-    const n = (G.lines[s.line.i].shelf || []).length, bags = session.carry.filter((it) => it.stage === 5).length;
-    if (bags) return n >= BAG_SHELF.cap ? `The bag shelf is full <span class="dim">(${n}/${BAG_SHELF.cap})</span>` : `<b>Q</b> put ${Math.min(bags, BAG_SHELF.cap - n)} bag${bags > 1 ? 's' : ''} on the shelf <span class="dim">(${n}/${BAG_SHELF.cap}) · sell them later from the sales counter</span>`;
-    return n ? `<b>Q</b> take bags from the shelf <span class="dim">(${n} here) · put them on the chips shelf to sell</span>` : 'Bag shelf: put finished bags here with Q to wait with selling.';
+    const shelf=G.lines[s.line.i].shelf||[], n=shelf.length, reserved=shelf.filter(b=>b.reserved).length;
+    const bags=session.carry.filter(it=>it.stage===5), chips=bags.some(it=>it.r&&!PRODUCT_RECIPES[it.r.id]), q=pad.active?'L2':'Q';
+    const extra=(reserved?`<br><span class="dim">${reserved} set aside for cartons (gold tags)</span>`:'')+
+      (sk('reserve_stock')&&(chips&&n<BAG_SHELF.cap||reserved&&!bags.length)?`<br><b>${pad.active?'▶':'2'}</b> ${bags.length?'set chip bags aside for cartons':'collect the set-aside bags'}`:'');
+    if (bags.length) return (n>=BAG_SHELF.cap?`The bag shelf is full <span class="dim">(${n}/${BAG_SHELF.cap})</span>`:`<b>${q}</b> put ${Math.min(bags.length,BAG_SHELF.cap-n)} on the shelf <span class="dim">(${n}/${BAG_SHELF.cap})</span>`)+extra;
+    return (n>reserved?`<b>${q}</b> take regular bags <span class="dim">(${n-reserved} here)</span>`:`Bag shelf · <b>${q}</b> store finished bags here`)+extra;
   }
   if (s.pack) { // Otto 2026-12-16: påsarna läggs med Q direkt i kartongen
     const N = CARTON.size, n = boxCount(s.line), rid = boxRecipe(s.line), pk = s.line.pk || { step: 0 }, st = pk.step || 0;

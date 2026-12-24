@@ -78,15 +78,33 @@ const packs = [null, [0.34, 0.4, 0.16], [0.4, 0.52, 0.2], [0.46, 0.7, 0.26]].map
 // Next 7f: klassfigurerna från Blender (players.glb: Worker, Manager, Farmer med LegL/R, ArmL/R, Head).
 // Den procedurella gubben syns tills modellen har laddats och klassen är vald.
 const procParts = body.children.slice();
-let playersGltf = null, workshopWorker = null, skinCls = null, skin3d = null;
+let playersGltf = null, skinCls = null, skin3d = null;
+const classModels = new Map(), requestedModels = new Set();
 loadModel('players').then((g) => { playersGltf = g; }).catch((e) => console.warn('players.glb kunde inte laddas, behåller den enkla gubben', e));
-loadModel('worker_plan_b').then((g) => {
-  workshopWorker = g.scene.getObjectByName('Worker') || null;
-  if (workshopWorker && skinCls === 'worker') skinCls = null;
-}).catch(() => {}); // den tidigare Worker-modellen fungerar även om testmodellen saknas
+// Ladda bara den valda klassens detaljmodell. Den tidigare figuren finns kvar som reserv.
+async function requestSkin(cls) {
+  requestedModels.add(cls);
+  try {
+    const g = await loadModel(cls);
+    const model = g.scene.getObjectByName(cls.charAt(0).toUpperCase() + cls.slice(1));
+    if (!model || !['LegL','LegR','ArmL','ArmR'].every(id => model.children.some(c => c.userData.joint === id))) return;
+    // Låt en del av den bakade färgen synas även i skuggan under fabrikstaket.
+    g.scene.traverse((part) => {
+      if (!part.isMesh) return;
+      part.material.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.32;');
+      };
+    });
+    classModels.set(cls, model);
+    if (skinCls === cls) skinCls = null;
+  } catch (e) {
+    console.warn('Använder reservmodellen för ' + cls, e);
+  }
+}
 function applySkin(cls) {
   const name = cls.charAt(0).toUpperCase() + cls.slice(1);
-  const src = cls === 'worker' && workshopWorker ? workshopWorker : playersGltf?.scene.getObjectByName(name);
+  const src = classModels.get(cls) || playersGltf?.scene.getObjectByName(name);
   skinCls = cls;
   if (!src) return;
   const fig = prepare(src.clone(true)); fig.position.set(0, 0, 0); fig.rotation.set(0, 0, 0);
@@ -98,7 +116,7 @@ function applySkin(cls) {
   for (const c of procParts) c.visible = false;
   body.add(fig); skin3d = fig;
   legL = n('LegL'); legR = n('LegR'); armL = n('ArmL'); armR = n('ArmR');
-  setFirstPersonClothes(src === workshopWorker);
+  setFirstPersonClothes(classModels.has(cls) ? cls : null);
 }
 
 // ---------- förstaperson: händer och korg/låda syns nedtill i bild (Otto) ----------
@@ -106,9 +124,14 @@ function applySkin(cls) {
 const fpG = new THREE.Group(); scene.add(fpG);
 const fpArms = new THREE.Group(); fpG.add(fpArms);
 const defaultTrim = M(0xf6c418, { emissive: 0x6a5000 });
-const workerClothes = [M(0xd8bd8b, { roughness: .91 }), M(0x856548, { roughness: .91 }), M(0x474035, { roughness: .93 })];
-const setFirstPersonClothes = (workshop) => {
-  const clothes = workshop ? workerClothes : [suit, defaultTrim, skin];
+const workerClothes = [M(0xefb579, { roughness: .91 }), M(0x693015, { roughness: .91 }), M(0x85451f, { roughness: .93 })];
+const firstPersonClothes = {
+  worker: workerClothes,
+  manager: [0xe3eaec, 0x492327, 0xcd7950].map(c => M(c, { roughness: .91 })),
+  farmer: [0xb54624, 0x87431b, 0xb26a2a].map(c => M(c, { roughness: .91 })),
+};
+const setFirstPersonClothes = (cls) => {
+  const clothes = firstPersonClothes[cls] || [suit, defaultTrim, skin];
   for (const arm of fpArms.children) arm.children.forEach((piece, i) => { piece.material = clothes[i]; });
 };
 const FP_HOLD = { x: 0.3, y: -0.3, z: -0.85 }; // korgens mitt framför kameran, nere till höger så att prompten inte skymmer
@@ -379,7 +402,8 @@ export function updatePlayer(dt) {
   }
 
   const cls = myClass();
-  if (cls && cls !== skinCls && (playersGltf || (cls === 'worker' && workshopWorker))) applySkin(cls);
+  if (cls && !requestedModels.has(cls)) requestSkin(cls);
+  if (cls && cls !== skinCls && (playersGltf || classModels.has(cls))) applySkin(cls);
 
   // animation: gång och "stamp" när man arbetar
   P.walk += moving ? dt * sp * 2.2 : 0;
@@ -396,7 +420,11 @@ export function updatePlayer(dt) {
   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
   const c = session.carry, lv = G.equip.carry;
   if (PLACE.shopDivider) {
-    const grip = c.length ? [0.42, 0.16, 0.055][lv] : 0;
+    // De breda arbetshandskarna ska vila på utsidan av korgen och lådan.
+    const detailed = classModels.has(skinCls);
+    const grip = !c.length ? 0 : detailed
+      ? [c[0].stage === 5 ? 0.29 : 0.38, -0.085, -0.041][lv]
+      : [0.42, 0.16, 0.055][lv];
     armL.rotation.z = grip; armR.rotation.z = -grip;
     if (c.length) armL.rotation.x = armR.rotation.x = [0.98, 0.90, 0.87][lv];
   } else if (c.length || session.heldStation) { armL.rotation.x = armR.rotation.x = 1.1; } // armarna framåt (kroppens framsida är -z)

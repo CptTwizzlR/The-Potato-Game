@@ -838,7 +838,7 @@ index 0b9a0a4..3d51029 100644
    restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
    initInput();
 diff --git b/src/player.js a/src/player.js
-index 55abecf..f97b988 100644
+index 29c701c..0acc865 100644
 --- b/src/player.js
 +++ a/src/player.js
 @@ -1,7 +1,3 @@
@@ -849,7 +849,7 @@ index 55abecf..f97b988 100644
  import { labTarget } from './seasoning-lab.js';
  import { officeDistance } from './office-space.js';
  import { FLOORING, floorLevel } from './config.js';
-@@ -453,11 +449,7 @@ export function updatePlayer(dt) {
+@@ -481,11 +477,7 @@ export function updatePlayer(dt) {
    for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
    if (slicePick) target = slicePick.s;
    if (spiceAim && (!slicePick || spiceAim.along<=slicePick.d+.15)) target = spiceAim.target;
@@ -861,7 +861,7 @@ index 55abecf..f97b988 100644
    const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
    if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
    session.place = place; session.target = target;
-@@ -476,7 +468,7 @@ export function updatePlayer(dt) {
+@@ -504,7 +496,7 @@ export function updatePlayer(dt) {
    else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
    updateInventoryTransfer(dt, target, lk, can && session.started);
    const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
@@ -870,7 +870,7 @@ index 55abecf..f97b988 100644
      ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
    sliceOutline.visible = sliceFocus || sackFocus;
    const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
-@@ -499,7 +491,7 @@ export function updatePlayer(dt) {
+@@ -527,7 +519,7 @@ export function updatePlayer(dt) {
  
    // håll in E: laga en trasig maskin eller gör handarbete
    if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
@@ -879,7 +879,7 @@ index 55abecf..f97b988 100644
    else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
    else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
    else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
-@@ -534,18 +526,6 @@ export function updateCamera(dt) {
+@@ -562,18 +554,6 @@ export function updateCamera(dt) {
      if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
      const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
      const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);

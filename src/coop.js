@@ -30,15 +30,15 @@ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeV
 import { partOpen, researchById } from './skills.js';
 
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal']);
+const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
 const guestHeld = new Set(['work', 'service','pack']);
-const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal']);
+const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated', 'buyFloor', 'farmAuto', 'varieties']);
+const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish', 'buyFloor', 'farmAuto', 'varieties']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
 const SPICE_HELD_MS = 510;
@@ -303,6 +303,7 @@ function baggingIntent(a) {
 function toWire(type, a) {
   if(type==='bagTechnique')return baggingIntent(a);
   if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
+  if(['cellarTransfer','cellarStart'].includes(type))return {type,i:a.i,part:a.part};
   if(['rumourRead','excavateBunker','bunkerReveal'].includes(type))return {type,ref:null};
   if(type==='unlockNode')return {type,id:a.id};
   if(type==='washTechnique')return {type,ref:stationRef(a.s),part:partOf(session.sliceAim),name:a.name,
@@ -421,6 +422,7 @@ function guestAction(g, a, p, dt, now, office=false) {
   if(office)return guestOfficeAction(g,a,p);
   const type=a.type;
   if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
+  if(['cellarTransfer','cellarStart'].includes(type)){asGuest(g,p,()=>act(type,{i:a.i,part:a.part}));checkpoint();snapshot();return;}
   if(['rumourRead','excavateBunker','bunkerReveal'].includes(type)){asGuest(g,p,()=>act(type,{}));checkpoint();snapshot();return;}
   if(type==='unlockNode'){
     if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;

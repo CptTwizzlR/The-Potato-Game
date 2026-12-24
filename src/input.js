@@ -72,6 +72,16 @@ export function initInput() {
     }
     if (session.mode === 'tour') return;
     const t = session.target;
+    if(!session.panel&&t?.cellar){
+      if(e.code==='KeyE'||e.code==='PadX'){if(t.part==='work')act('cellarStart',{i:t.i});return;}
+      if(e.code==='KeyQ'||e.code==='PadPick'){
+        if(!session.look){
+          if(t.part!=='work')act('cellarTransfer',{i:t.i,part:t.part});
+          return;
+        }
+      }
+      if(e.code==='KeyF')return;
+    }
     if(!session.panel&&t?.bunker&&(e.code==='KeyE'||e.code==='PadX')){
       if(bunkerBuilt(G)){
         const wasInside=bunkerContains(G,P.x,P.z);
@@ -120,7 +130,7 @@ export function initInput() {
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker ? t : null; // stationen man står vid, om någon
+    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen

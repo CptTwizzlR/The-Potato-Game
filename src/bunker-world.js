@@ -5,6 +5,7 @@ import { scene, box, cyl, M, mat, ctex } from './engine.js';
 import { addCollider } from './collision.js';
 import { G } from './state.js';
 import { FARM_SITE } from './config.js';
+import { mountCellarStations } from './cellar-world.js';
 import { BUNKER, bunkerBuilt, bunkerContains } from './rumour-rules.js';
 
 let hatchGroup=null,bunkerGroup=null,hatchSig='',roomLabel=null,revealedSign=false;
@@ -64,18 +65,8 @@ function makeRoom(){
   for(let y=.30;y<H;y+=.31)box(.78,.072,.10,wood,lx,y,lz,g);
   box(.92,.10,.95,wood,lx,H-.02,lz-.18,g);
   label('EXIT',.9,.25,lx,H-.47,lz-.06,g);
-  // Den utplacerade utrustningen tillhör nästa produktionsetapp. Lämna golvet fritt att möblera.
-  const noteX=-W/2+.75;
-  box(1.3,.09,.7,wood,noteX,.98,-D/2+.88,g);
-  for(const a of [-1,1])for(const b of [-1,1])box(.08,.98,.08,wood,noteX+a*.56,.49,-D/2+.88+b*.29,g);
-  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,W/4.5/2,2.15,-D/2+.22,g);
-  const crateX=W/2-1.2,crateZ=-D/2+.62;
-  for(let b=0;b<2;b++){
-    const cx=crateX-b*.91;
-    box(.76,.55,.72,wood,cx,.27,crateZ,g);
-    for(const sy of [.12,.42])box(.79,.07,.07,beam,cx,sy,crateZ+.37,g);
-    addCollider(x+cx-.38,x+cx+.38,z+crateZ-.36,z+crateZ+.36,.60);
-  }
+  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,0,2.85,-D/2+.22,g);
+  mountCellarStations(g,x,z);
   for(const xx of [-W/3,0,W/3]){
     box(.04,.40,.04,iron,xx,H-.50,-D/2+.60,g);
     cyl(.15,.23,.09,iron,xx,H-.75,-D/2+.60,g,16);
@@ -87,7 +78,6 @@ function makeRoom(){
   addCollider(BUNKER.x1-edge/2,BUNKER.x1+edge/2,BUNKER.z0-edge,BUNKER.z1+edge,H);
   addCollider(BUNKER.x0-edge,BUNKER.x1+edge,BUNKER.z0-edge/2,BUNKER.z0+edge/2,H);
   addCollider(BUNKER.x0-edge,BUNKER.x1+edge,BUNKER.z1-edge/2,BUNKER.z1+edge/2,H);
-  addCollider(x+noteX-.65,x+noteX+.65,z-D/2+.53,z-D/2+1.23,1.05);
   return g;
 }
 export function updateBunker(shelter,p){
@@ -115,7 +105,7 @@ export function updateBunker(shelter,p){
   }
   if(bunkerBuilt(G)&&!bunkerGroup)bunkerGroup=makeRoom();
   if(bunkerGroup&&G.rumour.revealed&&!revealedSign){revealedSign=true;roomLabel.parent.remove(roomLabel);roomLabel.geometry.dispose();roomLabel.material.map.dispose();roomLabel.material.dispose();
-    roomLabel=label('POTATO VODKA',2.25,.47,(BUNKER.x1-BUNKER.x0)/9,2.15,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
+    roomLabel=label('POTATO VODKA',2.25,.47,0,2.85,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
   if(bunkerGroup)bunkerGroup.visible=bunkerContains(G,p.x,p.z,.7);
 }
 export function bunkerReach(t,p){

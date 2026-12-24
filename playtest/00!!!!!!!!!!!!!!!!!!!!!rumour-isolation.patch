@@ -1,9 +1,9 @@
 diff --git b/src/bunker-world.js a/src/bunker-world.js
 deleted file mode 100644
-index da83580..0000000
+index a9156bc..0000000
 --- b/src/bunker-world.js
 +++ /dev/null
-@@ -1,142 +0,0 @@
+@@ -1,132 +0,0 @@
 -// Källaren ligger i en separat, sluten del av samma 3D-scen. Luckan är den
 -// enda åtkomsten från tomten; gemensamma koordinater används även i co-op.
 -import * as THREE from 'three';
@@ -11,6 +11,7 @@ index da83580..0000000
 -import { addCollider } from './collision.js';
 -import { G } from './state.js';
 -import { FARM_SITE } from './config.js';
+-import { mountCellarStations } from './cellar-world.js';
 -import { BUNKER, bunkerBuilt, bunkerContains } from './rumour-rules.js';
 -
 -let hatchGroup=null,bunkerGroup=null,hatchSig='',roomLabel=null,revealedSign=false;
@@ -70,18 +71,8 @@ index da83580..0000000
 -  for(let y=.30;y<H;y+=.31)box(.78,.072,.10,wood,lx,y,lz,g);
 -  box(.92,.10,.95,wood,lx,H-.02,lz-.18,g);
 -  label('EXIT',.9,.25,lx,H-.47,lz-.06,g);
--  // Den utplacerade utrustningen tillhör nästa produktionsetapp. Lämna golvet fritt att möblera.
--  const noteX=-W/2+.75;
--  box(1.3,.09,.7,wood,noteX,.98,-D/2+.88,g);
--  for(const a of [-1,1])for(const b of [-1,1])box(.08,.98,.08,wood,noteX+a*.56,.49,-D/2+.88+b*.29,g);
--  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,W/4.5/2,2.15,-D/2+.22,g);
--  const crateX=W/2-1.2,crateZ=-D/2+.62;
--  for(let b=0;b<2;b++){
--    const cx=crateX-b*.91;
--    box(.76,.55,.72,wood,cx,.27,crateZ,g);
--    for(const sy of [.12,.42])box(.79,.07,.07,beam,cx,sy,crateZ+.37,g);
--    addCollider(x+cx-.38,x+cx+.38,z+crateZ-.36,z+crateZ+.36,.60);
--  }
+-  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,0,2.85,-D/2+.22,g);
+-  mountCellarStations(g,x,z);
 -  for(const xx of [-W/3,0,W/3]){
 -    box(.04,.40,.04,iron,xx,H-.50,-D/2+.60,g);
 -    cyl(.15,.23,.09,iron,xx,H-.75,-D/2+.60,g,16);
@@ -93,7 +84,6 @@ index da83580..0000000
 -  addCollider(BUNKER.x1-edge/2,BUNKER.x1+edge/2,BUNKER.z0-edge,BUNKER.z1+edge,H);
 -  addCollider(BUNKER.x0-edge,BUNKER.x1+edge,BUNKER.z0-edge/2,BUNKER.z0+edge/2,H);
 -  addCollider(BUNKER.x0-edge,BUNKER.x1+edge,BUNKER.z1-edge/2,BUNKER.z1+edge/2,H);
--  addCollider(x+noteX-.65,x+noteX+.65,z-D/2+.53,z-D/2+1.23,1.05);
 -  return g;
 -}
 -export function updateBunker(shelter,p){
@@ -121,7 +111,7 @@ index da83580..0000000
 -  }
 -  if(bunkerBuilt(G)&&!bunkerGroup)bunkerGroup=makeRoom();
 -  if(bunkerGroup&&G.rumour.revealed&&!revealedSign){revealedSign=true;roomLabel.parent.remove(roomLabel);roomLabel.geometry.dispose();roomLabel.material.map.dispose();roomLabel.material.dispose();
--    roomLabel=label('POTATO VODKA',2.25,.47,(BUNKER.x1-BUNKER.x0)/9,2.15,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
+-    roomLabel=label('POTATO VODKA',2.25,.47,0,2.85,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
 -  if(bunkerGroup)bunkerGroup.visible=bunkerContains(G,p.x,p.z,.7);
 -}
 -export function bunkerReach(t,p){
@@ -145,6 +135,164 @@ index da83580..0000000
 -    Object.assign(p,{x:ladderTarget.x-.6,z:ladderTarget.z-1.04,yaw:Math.PI/2,pitch:0,jy:0,vy:0});
 -  }
 -  return true;
+-}
+diff --git b/src/cellar-rules.js a/src/cellar-rules.js
+deleted file mode 100644
+index 4901832..0000000
+--- b/src/cellar-rules.js
++++ /dev/null
+@@ -1,53 +0,0 @@
+-// Abstrakt spelproduktion, inte verkliga tillverkningsinstruktioner.
+-// Varje station äger en enda vara i IN, WORK eller OUT. Samma vara går vidare.
+-import { bunkerContains } from './rumour-rules.js';
+-export const CELLAR_STATIONS=Object.freeze([
+-  {name:'Cook & Mash',x:75.8,z:-2.75,seconds:4},
+-  {name:'Conversion Tank',x:78.0,z:-2.75,seconds:6},
+-  {name:'Fermentation Vat',x:80.2,z:-2.75,seconds:12},
+-  {name:'Distillation Station',x:82.4,z:-2.75,seconds:7},
+-  {name:'Bottling Bench',x:84.6,z:-2.75,seconds:4}
+-].map(Object.freeze));
+-// Stegen är spelmarkörer som håller gamla linjer och den nya grenen separata.
+-export const CELLAR_MATERIALS=['potato','mash bucket','prepared batch','fermented batch','clear batch','vodka bottle'];
+-export const CELLAR_STAGES=[0,2,2,3,4,5];
+-export const cellarActive=g=>!!g.rumour?.revealed&&g.rumour.bunkerLevel>=1;
+-export const emptyCellar=()=>CELLAR_STATIONS.map(()=>null);
+-export const cellarRec=(g,i)=>g.cellar?.[i]||null;
+-export function cellarAccepts(i,it){
+-  return Number.isInteger(i)&&i>=0&&i<CELLAR_STATIONS.length&&!!it&&
+-    (i===0? !it.cellarStep&&(it.stage===0||it.stage===1) : it.cellarStep===i&&it.stage===CELLAR_STAGES[i]);
+-}
+-export function cellarPoint(i,part){
+-  const s=CELLAR_STATIONS[i];if(!s||!['in','work','out'].includes(part))return null;
+-  return [s.x+(part==='in'?-.65:part==='out'?.65:0),1.04,s.z+.39];
+-}
+-export function cellarTarget(g,p){
+-  if(!cellarActive(g)||!p||!bunkerContains(g,p.x,p.z,.01))return null;
+-  let best=null,score=Infinity;
+-  for(let i=0;i<CELLAR_STATIONS.length;i++)for(const part of ['in','work','out']){
+-    const [x,y,z]=cellarPoint(i,part),dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+-    if(d>2.25||d<.12)continue;
+-    const ahead=-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz;
+-    if(ahead<.12)continue;
+-    const miss=Math.abs(Math.cos(p.yaw)*dx-Math.sin(p.yaw)*dz);
+-    if(miss>Math.min(.48,ahead*.43))continue;
+-    const rank=miss+d*.045;if(rank<score){score=rank;best={cellar:true,i,part,x,y,z,sx:x,sz:z};}
+-  }
+-  return best;
+-}
+-export function cellarReach(g,p,i,part){
+-  const hit=cellarTarget(g,p);return !!hit&&hit.i===i&&hit.part===part;
+-}
+-export const cellarDue=(g,i)=>cellarRec(g,i)?.phase==='work'&&Number.isFinite(cellarRec(g,i).until)&&g.time>=cellarRec(g,i).until;
+-export function normalizeCellar(g){
+-  if(!cellarActive(g)||!Array.isArray(g.cellar))return emptyCellar();
+-  return CELLAR_STATIONS.map((s,i)=>{
+-    const o=g.cellar[i],v=o?.item;
+-    if(!v||!['in','work','out'].includes(o.phase)||!Number.isFinite(v.q)||v.q<0||v.q>2)return null;
+-    const n=o.phase==='out'?i+1:i;
+-    if(n===0?(![0,1].includes(v.st)||v.cellarStep):v.cellarStep!==n||v.st!==CELLAR_STAGES[n]||v.rid!=='vodka')return null;
+-    if(o.phase==='work'&&!Number.isFinite(o.until))return {phase:'in',item:v};
+-    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until}:{})};
+-  });
+-}
+diff --git b/src/cellar-world.js a/src/cellar-world.js
+deleted file mode 100644
+index 63fda2c..0000000
+--- b/src/cellar-world.js
++++ /dev/null
+@@ -1,93 +0,0 @@
+-// Fem enkla, handbyggda arbetsplatser för Level 1. Modellerna använder
+-// samma gula markörer som resten av spelet och visar faktiskt sparade varor.
+-import * as THREE from 'three';
+-import { box,cyl,M,ctex } from './engine.js';
+-import { G } from './state.js';
+-import { addCollider } from './collision.js';
+-import { setStage } from './items.js';
+-import { PRODUCT_RECIPES } from './products.js';
+-import { CELLAR_STATIONS,cellarRec,cellarPoint,cellarActive } from './cellar-rules.js';
+-import { makeAimPulse,animateAimPulse } from './aim-pulse.js';
+-const views=[];
+-const metal=M(0x68777a,{roughness:.65,metalness:.45});
+-const brass=M(0x987044,{roughness:.55,metalness:.4});
+-const timber=M(0x735033,{roughness:.9});
+-const dark=M(0x342c28,{roughness:.9});
+-const amber=M(0xcc9538,{roughness:.65,metalness:.18});
+-const indicator=M(0xe4b745,{roughness:.6});
+-function sign(g,text,x,y,z,w=1.6){
+-  const t=ctex(512,128,(c,W,H)=>{c.fillStyle='#4b3427';c.fillRect(0,0,W,H);c.strokeStyle='#c19a60';c.lineWidth=7;c.strokeRect(7,7,W-14,H-14);c.fillStyle='#f7dfb0';c.font='700 54px "Barlow Condensed",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(text,W/2,H/2,W-34);});
+-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w/4),new THREE.MeshBasicMaterial({map:t}));m.position.set(x,y,z);g.add(m);
+-}
+-function surface(g,x){
+-  box(.52,.04,.47,metal,x,.99,.38,g);
+-  for(const s of [-1,1]){box(.52,.055,.025,brass,x,1.015,.38+s*.23,g);box(.025,.055,.47,brass,x+s*.25,1.015,.38,g);}
+-  const r=new THREE.Mesh(new THREE.RingGeometry(.105,.12,32),new THREE.MeshBasicMaterial({color:0xe8c359,transparent:true,opacity:.8,side:THREE.DoubleSide}));r.rotation.x=-Math.PI/2;r.position.set(x,1.035,.39);g.add(r);
+-}
+-export function mountCellarStations(parent,ox,oz){
+-  for(let i=0;i<CELLAR_STATIONS.length;i++){
+-    const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);parent.add(g);
+-    box(1.94,.09,1.16,timber,0,.91,0,g);
+-    for(const x of [-.84,.84])for(const z of [-.45,.45])box(.13,.9,.13,timber,x,.45,z,g);
+-    box(1.73,.12,.12,dark,0,.35,-.42,g);
+-    surface(g,-.65);surface(g,.65);
+-    sign(g,'IN',-.65,1.12,-.06,.43);sign(g,'OUT',.65,1.12,-.06,.43);
+-    sign(g,s.name,0,2.18,-.42,1.86);
+-    // De fem siluetterna skiljer sig tydligt utan verkliga maskinmått eller inställningar.
+-    if(i===0){
+-      cyl(.32,.23,.43,dark,0,1.15,-.20,g,16);
+-      cyl(.30,.30,.055,metal,0,1.40,-.20,g,16);
+-      cyl(.34,.34,.055,brass,0,1.43,-.20,g,16);
+-      box(.12,.22,.11,metal,-.37,1.23,-.20,g);box(.12,.22,.11,metal,.37,1.23,-.20,g);
+-      const handle=box(.055,.54,.055,timber,.09,1.66,-.20,g);handle.rotation.z=-.42;
+-    }else if(i===1){
+-      cyl(.29,.30,.82,metal,0,1.37,-.20,g,20);
+-      for(const y of [1.01,1.72])cyl(.32,.32,.055,brass,0,y,-.20,g,20);
+-      box(.23,.18,.08,dark,0,1.48,.08,g);box(.16,.10,.018,indicator,0,1.48,.128,g);
+-    }else if(i===2){
+-      cyl(.34,.30,.85,timber,0,1.38,-.20,g,20);
+-      for(const y of [1.04,1.35,1.77])cyl(.352,.352,.055,metal,0,y,-.20,g,20);
+-      cyl(.35,.35,.08,dark,0,1.83,-.20,g,20);box(.21,.055,.08,brass,0,1.90,-.20,g);
+-    }else if(i===3){
+-      cyl(.30,.33,.62,brass,-.12,1.31,-.23,g,20);
+-      cyl(.18,.28,.22,brass,-.12,1.72,-.23,g,20);
+-      // Stiliserad apparat med panel och separat, sluten behållare.
+-      cyl(.17,.17,.63,metal,.29,1.27,-.23,g,16);
+-      box(.22,.25,.07,dark,-.12,1.32,.08,g);box(.14,.08,.018,indicator,-.12,1.36,.121,g);
+-    }else{
+-      box(.5,.12,.44,metal,0,1.04,-.20,g);box(.11,.83,.11,dark,-.20,1.43,-.31,g);
+-      box(.44,.12,.12,metal,0,1.84,-.31,g);box(.09,.30,.09,brass,.16,1.64,-.31,g);
+-      for(const x of [-.2,.06,.32])cyl(.045,.055,.24,amber,x,1.12,-.46,g,10);
+-    }
+-    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.041,10,7),new THREE.MeshBasicMaterial({color:0x756b50}));lamp.position.set(.89,1.25,.25);g.add(lamp);
+-    const pulse=makeAimPulse(7,true);pulse.group.visible=false;g.add(pulse.group);
+-    const xyz=cellarPoint(i,'work');pulse.group.position.set(xyz[0]-s.x,xyz[1]+.014,xyz[2]-s.z);
+-    const cargo=new THREE.Group();g.add(cargo);
+-    views[i]={g,cargo,pulse,lamp,sig:''};
+-    addCollider(s.x-.97,s.x+.97,s.z-.58,s.z+.58,.99);
+-  }
+-  updateCellarStations(null);
+-}
+-export function updateCellarStations(target){
+-  if(!views.length)return;
+-  for(let i=0;i<views.length;i++){
+-    const v=views[i],o=cellarRec(G,i),sig=JSON.stringify(o);
+-    v.g.visible=cellarActive(G);
+-    if(sig!==v.sig){
+-      v.sig=sig;v.cargo.clear();
+-      if(o){
+-        const rec=o.item,it={g:new THREE.Group(),shape:rec.sh||0,q:rec.q,r:rec.cellarStep?PRODUCT_RECIPES.vodka:undefined,cellarStep:rec.cellarStep};
+-        setStage(it,rec.st);it.g.scale.setScalar(rec.st<2?1.5:1.55);
+-        const part=o.phase==='out'?'out':o.phase==='in'?'in':'work';
+-        it.g.position.set(part==='in'?-.65:part==='out'?.65:0,1.05,.39);v.cargo.add(it.g);
+-      }
+-    }
+-    v.lamp.material.color.setHex(o?.phase==='work'?0xf0af32:o?.phase==='out'?0x71d68c:0x756b50);
+-    v.pulse.group.visible=!!(target?.cellar&&target.i===i);
+-    if(v.pulse.group.visible){
+-      const [x,y,z]=cellarPoint(i,target.part),s=CELLAR_STATIONS[i];
+-      v.pulse.group.position.set(x-s.x,y+.018,z-s.z);animateAimPulse(v.pulse,performance.now()/1000);
+-    }
+-    if(o?.phase==='work'&&v.cargo.children[0])v.cargo.children[0].rotation.y=Math.sin(G.time*3)*.10;
+-  }
 -}
 diff --git b/src/config.js a/src/config.js
 index f260be2..e6e878a 100644
@@ -173,7 +321,7 @@ index f260be2..e6e878a 100644
  // Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng som får användas i vilket Skills-träd som helst, money = pengar,
  // price = receptet säljs för så mycket mer (1,1 = +10 %). every = en poäng per så många upptäckta recept.
 diff --git b/src/coop.js a/src/coop.js
-index 13f7a22..0840ea9 100644
+index 640c7d8..0840ea9 100644
 --- b/src/coop.js
 +++ a/src/coop.js
 @@ -1,4 +1,3 @@
@@ -183,19 +331,19 @@ index 13f7a22..0840ea9 100644
  import { linkToSaveList } from './save-menu.js';
 @@ -30,15 +29,15 @@ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeV
  import { partOpen, researchById } from './skills.js';
-
+ 
  const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
--const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal']);
+-const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 +const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags']);
  const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
  const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
  const guestHeld = new Set(['work', 'service','pack']);
--const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal']);
+-const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 +const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags']);
  const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
    'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
    'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
--const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated', 'buyFloor', 'farmAuto', 'varieties']);
+-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish', 'buyFloor', 'farmAuto', 'varieties']);
 +const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
  const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
  const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
@@ -209,18 +357,20 @@ index 13f7a22..0840ea9 100644
    const point = { x: p.x, z: p.z, yaw: p.yaw, jy: Math.max(0, Math.min(2, p.jy)) };
    collide(point, 0.4); return point;
  }
-@@ -303,7 +302,6 @@ function baggingIntent(a) {
+@@ -303,8 +302,6 @@ function baggingIntent(a) {
  function toWire(type, a) {
    if(type==='bagTechnique')return baggingIntent(a);
    if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
+-  if(['cellarTransfer','cellarStart'].includes(type))return {type,i:a.i,part:a.part};
 -  if(['rumourRead','excavateBunker','bunkerReveal'].includes(type))return {type,ref:null};
    if(type==='unlockNode')return {type,id:a.id};
    if(type==='washTechnique')return {type,ref:stationRef(a.s),part:partOf(session.sliceAim),name:a.name,
      washId:a.s?.cur||a.s?.washAside ? coopItemId(a.s.cur||a.s.washAside) : null};
-@@ -421,7 +419,6 @@ function guestAction(g, a, p, dt, now, office=false) {
+@@ -422,8 +419,6 @@ function guestAction(g, a, p, dt, now, office=false) {
    if(office)return guestOfficeAction(g,a,p);
    const type=a.type;
    if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
+-  if(['cellarTransfer','cellarStart'].includes(type)){asGuest(g,p,()=>act(type,{i:a.i,part:a.part}));checkpoint();snapshot();return;}
 -  if(['rumourRead','excavateBunker','bunkerReveal'].includes(type)){asGuest(g,p,()=>act(type,{}));checkpoint();snapshot();return;}
    if(type==='unlockNode'){
      if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;
@@ -241,11 +391,11 @@ index b155613..dd8834a 100644
 -let next=Math.floor(Math.random()*(LOOKS.length-1));
 +let next=Math.floor(Math.random()*LOOKS.length);
  const mats=new Map(), forms=new Map();
-
+ 
  function material(color) {
 @@ -93,7 +91,7 @@ function duffle(g, l) {
  }
-
+ 
  function scarf(g, l) {
 -  const wool=l.id==='stranger'?0x584c41:0xe6c894, muted=l.id==='stranger'?0x423930:0xb08e58;
 +  const wool=0xe6c894, muted=0xb08e58;
@@ -289,7 +439,7 @@ index 40489ae..2420ca4 100644
 -  state(line).list.push({ ...f, mystery, id:visualEpoch+'-'+(++nextCustomerId), x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
 +  state(line).list.push({ ...f, id:visualEpoch+'-'+(++nextCustomerId), x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
  }
-
+ 
  // Gå mot (tx, tz). Ger true när kunden är framme.
 @@ -211,7 +209,7 @@ export function updateCustomers(line, dt) {
            if (session.target !== line.st[6]) toast(`A customer is waiting at the register with ${c.bags.length} bag${c.bags.length > 1 ? 's' : ''}`);
@@ -328,7 +478,7 @@ index 6a799ff..2758658 100644
    return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
  }
 diff --git b/src/input.js a/src/input.js
-index 35c9b7e..c06cd08 100644
+index b9feafc..c06cd08 100644
 --- b/src/input.js
 +++ a/src/input.js
 @@ -1,12 +1,9 @@
@@ -346,10 +496,20 @@ index 35c9b7e..c06cd08 100644
  import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
  import { productOf } from './products.js';
  import { knownParts } from './recipes.js';
-@@ -72,23 +69,11 @@ export function initInput() {
+@@ -72,33 +69,11 @@ export function initInput() {
      }
      if (session.mode === 'tour') return;
      const t = session.target;
+-    if(!session.panel&&t?.cellar){
+-      if(e.code==='KeyE'||e.code==='PadX'){if(t.part==='work')act('cellarStart',{i:t.i});return;}
+-      if(e.code==='KeyQ'||e.code==='PadPick'){
+-        if(!session.look){
+-          if(t.part!=='work')act('cellarTransfer',{i:t.i,part:t.part});
+-          return;
+-        }
+-      }
+-      if(e.code==='KeyF')return;
+-    }
 -    if(!session.panel&&t?.bunker&&(e.code==='KeyE'||e.code==='PadX')){
 -      if(bunkerBuilt(G)){
 -        const wasInside=bunkerContains(G,P.x,P.z);
@@ -370,16 +530,16 @@ index 35c9b7e..c06cd08 100644
        if (session.panel) { closePanel(); return; }
        if (!t) return;
        if (t === 'office') openPanel('office');
-@@ -120,7 +105,7 @@ export function initInput() {
+@@ -130,7 +105,7 @@ export function initInput() {
        else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
        else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
      }
--    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker ? t : null; // stationen man står vid, om någon
+-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar ? t : null; // stationen man står vid, om någon
 +    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab ? t : null; // stationen man står vid, om någon
      // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
      const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
      // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
-@@ -174,8 +159,8 @@ export function initInput() {
+@@ -184,8 +159,8 @@ export function initInput() {
        else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
      }
      if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
@@ -391,16 +551,17 @@ index 35c9b7e..c06cd08 100644
    });
    addEventListener('keyup', (e) => {
 diff --git b/src/logic.js a/src/logic.js
-index 4a0241f..7fda1c4 100644
+index 4a5896f..7fda1c4 100644
 --- b/src/logic.js
 +++ a/src/logic.js
-@@ -1,5 +1,3 @@
+@@ -1,6 +1,3 @@
+-import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,cellarAccepts,cellarReach,cellarDue,emptyCellar} from './cellar-rules.js';
 -import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
 -import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
  import { counterTerms, wholesaleStock } from './selling-techniques.js';
  import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
  import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
-@@ -7,7 +5,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
+@@ -8,7 +5,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
  import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
  import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
  import { safeRecipeName } from './coop-office.js';
@@ -409,7 +570,7 @@ index 4a0241f..7fda1c4 100644
  import { progressAtXp } from './skill-progression.js';
  import { FACTORY_GRID, GRID_BELT_RESEARCH, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
  import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
-@@ -29,7 +27,7 @@ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation,
+@@ -30,7 +27,7 @@ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation,
  import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
  import { setTier } from './machines.js';
  import { clearFraction, COL, fitStationCol } from './collision.js';
@@ -418,16 +579,33 @@ index 4a0241f..7fda1c4 100644
  import { YARD, recoverYardPosition } from './yard.js';
  import { yardContains } from './yard-layout.js';
  import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
-@@ -55,7 +53,7 @@ import { rawBuyMult, rawSellMult } from './rawindex.js';
+@@ -56,7 +53,7 @@ import { rawBuyMult, rawSellMult } from './rawindex.js';
  import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
  import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
  import { toast, showSkillProgress } from './ui.js';
 -import { PRODUCT_RECIPES, productOf, productOpen, productVisible, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
 +import { PRODUCT_RECIPES, productOf, productOpen, productBlock, stationDef, stageName, itemProduct, fermentTime } from './products.js';
  import { P } from './player.js';
-
+ 
  export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
-@@ -887,7 +885,7 @@ function dropNear(it, x, z, fromPlayer = false) {
+@@ -595,7 +592,6 @@ function bagRec(line, it) {
+   return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g) * (it.trimmed ? 0.9 : 1)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl, ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) };
+ }
+ function addToCrate(line, it) {
+-  if(it.cellarStep)return false;
+   if (line.crate.length >= CRATE_SIZE) return false;
+   const k = line.crate.length;
+   line.crate.push(bagRec(line, it));
+@@ -842,7 +838,7 @@ function updateWholesale() {
+ export const STAGE_NAMES = ['potato', 'peeled potato', 'slices', 'fried chips', 'seasoned chips', 'bag of chips'];
+ export const loose = []; // föremål som ligger fritt på golvet
+ // Next 26: varor efter steg 1 hör till sin produkt. li = linjen man lägger på (potatis passar alla linjer).
+-const fitsLine = (it, li) => !it.cellarStep && (li === undefined || it.stage <= 1 || itemProduct(it) === productOf(li));
++const fitsLine = (it, li) => li === undefined || it.stage <= 1 || itemProduct(it) === productOf(li);
+ const handHas = (stage, li) => session.carry.findIndex((it) => it.stage === stage && fitsLine(it, li));
+ // Otto 2026-12-15: chips som kom ut osaltade (tom trumma) kan läggas tillbaka i kryddstationen och kryddas igen.
+ export const reseason = (it, s) => s.k === 4 && it.stage === 4 && it.fl === UNSALTED && !(it.r && it.r.product) && productOf(s.line.i) === 'chips';
+@@ -889,7 +885,7 @@ function dropNear(it, x, z, fromPlayer = false) {
        const t = clearFraction(P.x, P.z, dx, dz, 0.23);
        x = P.x + dx * t; z = P.z + dz * t;
      }
@@ -436,16 +614,60 @@ index 4a0241f..7fda1c4 100644
        && COL.every(([x0, x1, z0, z1]) => a <= x0 - 0.21 || a >= x1 + 0.21 || b <= z0 - 0.21 || b >= z1 + 0.21);
      if (!free(x, z)) {
        search: for (let r = 0.43; r < 3; r += 0.43) for (let i = 0; i < 16; i++) {
-@@ -1790,8 +1788,6 @@ export function updateClock(dt) {
+@@ -917,7 +913,6 @@ export const coopItemId = (it) => {
+ export function itemRec(it) {
+   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
+   if (session.coopRole) o.id = coopItemId(it);
+-  if (it.cellarStep) o.cellarStep=it.cellarStep;
+   if (it.extraPortion) o.extra = 1;
+   if (it.stage === 5 && it.seal) o.seal = it.seal;
+   if (it.secondPass) o.sp = 1;
+@@ -943,7 +938,6 @@ export function itemFrom(o) {
+   if (session.coopRole && Number.isSafeInteger(o.id) && o.id > 0) {
+     coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
+   }
+-  if (Number.isInteger(o.cellarStep)&&o.cellarStep>=1&&o.cellarStep<=5&&o.rid==='vodka'&&o.st===CELLAR_STAGES[o.cellarStep])it.cellarStep=o.cellarStep;
+   if (o.extra) it.extraPortion = true;
+   if (o.st === 5) it.seal = savedSeal(o.seal);
+   if (o.sp) it.secondPass = true;
+@@ -1157,7 +1151,7 @@ function shelfQ(line, reserve=false) {
+   if (handHas(5) >= 0) {
+     if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them on the chips shelf.`);
+     let n = 0;
+-    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5 && !c[i].cellarStep && (!reserve || c[i].r && !PRODUCT_RECIPES[c[i].r.id])) {
++    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5 && (!reserve || c[i].r && !PRODUCT_RECIPES[c[i].r.id])) {
+       const it = c.splice(i, 1)[0];
+       rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl, ...(reserve ? {reserved:true} : {}), ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) }); line.shelfItems.push(it); n++;
+     }
+@@ -1463,7 +1457,7 @@ export function baggingQ(s, part, quiet) {
+     loadAimedSlot(s, it); layoutBench(s);
+   }
+ }
+-export const restockOptions = () => [...new Set(session.carry.filter(it=>it.stage===5&&it.r&&!it.cellarStep).map(it=>it.r.id))];
++export const restockOptions = () => [...new Set(session.carry.filter(it=>it.stage===5&&it.r).map(it=>it.r.id))];
+ export function restockChoice() {
+   const rid=session.restockRecipe;
+   return sk('targeted_restock') && rid && restockOptions().includes(rid) ? rid : null;
+@@ -1627,7 +1621,7 @@ export function inventoryTransferAt(s, part) {
+   if (s?.store) return part === 'storeReturn'
+     ? { taking: false, count: Math.min(returnRoom(s.k), session.carry.filter(returnablePotato).length) }
+     : { taking: true, count: Math.max(0, Math.min(binItems(G, s.k).length, carryCap() - carried())) };
+-  if (!s || s === 'office' || s.cellar || s.bunker || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
++  if (!s || s === 'office' || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
+   const room = Math.max(0, carryCap() - carried()), c = session.carry;
+   const result = (taking, count) => ({ taking, count: Math.max(0, count) });
+   if (aimedBench(s)) {
+@@ -1794,9 +1788,6 @@ export function updateClock(dt) {
    G.time += dt;
    if (gameDay() > before) act('newDay');
    if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
 -  if(noteDue(G))act('rumourNote');
 -  if(bunkerBuildDue(G))act('bunkerExcavated');
+-  if(cellarActive(G))for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
    if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
    if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
    if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
-@@ -2510,7 +2506,6 @@ function ringUp(s, dt) {
+@@ -2515,7 +2506,6 @@ function ringUp(s, dt) {
    if (s.prog < 1) return;
    s.prog = 0;
    const pay = payerSum(line), n = c.bags.length, prior = G.shopBagsSold;
@@ -453,7 +675,7 @@ index 4a0241f..7fda1c4 100644
    for (const { c: b } of c.bags) {
      addSale(b.rid, 1, null, marketMult(b.rid));
      G.shopSales.recipes[b.rid] = (G.shopSales.recipes[b.rid] || 0) + 1;
-@@ -2520,7 +2515,6 @@ function ringUp(s, dt) {
+@@ -2525,7 +2515,6 @@ function ringUp(s, dt) {
    while (G.qs.length > 30) G.qs.shift();
    c.paid = true;
    earn(pay); G.sold += n;
@@ -461,16 +683,16 @@ index 4a0241f..7fda1c4 100644
    gainXp('sell', SKILL.xpHand);
    if (line.reg) {
      line.reg.t=0; line.reg.saleValue=pay;
-@@ -3624,7 +3618,7 @@ export function applyCoopStationVisuals(dt = 0) {
+@@ -3629,7 +3618,7 @@ export function applyCoopStationVisuals(dt = 0) {
  }
  const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
    'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
--  'export','licenses','annex','earned','grown','loose','beltTiles','rumour'];
+-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar'];
 +  'export','licenses','annex','earned','grown','loose','beltTiles'];
  export function coopSnapshot() {
    return {
      shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
-@@ -4230,7 +4224,7 @@ export function act(type, a = {}) {
+@@ -4235,7 +4224,7 @@ export function act(type, a = {}) {
      }
      case 'product': { // Next 26: ställ om linjen till en annan produkt. Linjen måste vara tom.
        const l = G.lines[a.line], line = lines[a.line], p = a.t;
@@ -479,7 +701,7 @@ index 4a0241f..7fda1c4 100644
        const block = productBlock(p);
        if (block) return toast(`${PRODUCTS[p].n}: ${block.toLowerCase()}`);
        if (lineBusy(line)) return toast(`Empty line ${a.line + 1} first: nothing may be left on the benches, tables, belt or in the tank.`);
-@@ -4240,7 +4234,7 @@ export function act(type, a = {}) {
+@@ -4245,7 +4234,7 @@ export function act(type, a = {}) {
      }
      case 'license': { // Next 26: licens för en produkt, t.ex. bränneri för vodka
        const P = PRODUCTS[a.t], c = P && P.license ? price(P.license) : 0;
@@ -488,10 +710,45 @@ index 4a0241f..7fda1c4 100644
        spend('licences', c); G.licenses = (G.licenses || []).concat(a.t);
        toast(`Bought a licence for ${P.n.toLowerCase()}. Pick it for a line under Production.`); save(); break;
      }
-@@ -4258,36 +4252,9 @@ export function act(type, a = {}) {
+@@ -4263,71 +4252,9 @@ export function act(type, a = {}) {
        const p = me(); p.nodes = p.nodes || []; p.nodes.push(n.id);
        toast(`Unlocked ${n.n}: ${n.d}`); save(); break;
      }
+-    case 'cellarTransfer': {
+-      const i=a.i,part=a.part;
+-      if(!['in','out'].includes(part)||!cellarReach(G,P,i,part))return false;
+-      G.cellar ||= emptyCellar();
+-      const rec=cellarRec(G,i);
+-      if(part==='out'||rec?.phase==='in'){
+-        if(!rec||rec.phase!==(part==='out'?'out':'in'))return toast('Nothing to collect here yet.');
+-        if(invFull())return fullMsg();
+-        const it=itemFrom(rec.item);G.cellar[i]=null;toHand(it);save();
+-        toast('Collected '+stageName(it)+'.');return true;
+-      }
+-      if(rec)return toast('This station is occupied. Collect the OUT tray first.');
+-      const k=session.carry.findIndex(it=>cellarAccepts(i,it));
+-      if(k<0)return toast('Bring '+CELLAR_MATERIALS[i]+' to the IN tray.');
+-      const it=session.carry.splice(k,1)[0],item=itemRec(it);
+-      clearCoopItem(it);G.cellar[i]={phase:'in',item};save();
+-      toast('Loaded the IN tray. Aim at the work area and press E.');return true;
+-    }
+-    case 'cellarStart': {
+-      const i=a.i;
+-      if(!cellarReach(G,P,i,'work'))return false;
+-      const rec=cellarRec(G,i);
+-      if(rec?.phase!=='in')return toast(rec?.phase==='work'?'Batch in progress.':rec?.phase==='out'?'Collect the OUT tray.':'Load the IN tray first.');
+-      G.cellar[i]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[i].seconds};save();return true;
+-    }
+-    case 'cellarFinish': {
+-      const i=a.i;
+-      if(!cellarActive(G)||!CELLAR_STATIONS[i]||!cellarDue(G,i))return false;
+-      const rec=cellarRec(G,i);
+-      const item={st:CELLAR_STAGES[i+1],q:rec.item.q,fl:UNSALTED,rid:'vodka',cellarStep:i+1};
+-      if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
+-      G.cellar[i]={phase:'out',item};
+-      if(i===4)toast('A potato vodka bottle is ready at the Bottling Bench.');
+-      save();return true;
+-    }
 -    case 'rumourRead': {
 -      if(!dialogueAvailable(G,session.pid))return;
 -      G.rumour.dialogueRead=true;save();break;
@@ -525,7 +782,7 @@ index 4a0241f..7fda1c4 100644
        if (r.id === GRID_BELT_RESEARCH && !logisticsWorkshop()) return toast('Requires a Workshop.');
        if (r.experimental && (!prototypeTarget || session.panel !== prototypeTarget ||
          Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz)>2.35))
-@@ -4304,11 +4271,6 @@ export function act(type, a = {}) {
+@@ -4344,11 +4271,6 @@ export function act(type, a = {}) {
        const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
        if (!r || researchRemaining(R0.active) > 0) return;
        R0.done.push(r.id); R0.active = null;
@@ -568,7 +825,7 @@ index 0b9a0a4..3d51029 100644
 -  if(YARD){const outside=!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
 +  if(YARD){const outside=outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
    else if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
-
+ 
    const blink = Math.sin(flash * 10) > 0;
 @@ -168,7 +165,6 @@ function init() {
    buildStorage();
@@ -579,42 +836,48 @@ index 0b9a0a4..3d51029 100644
    restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
    initInput();
 diff --git b/src/player.js a/src/player.js
-index aa2e008..f97b988 100644
+index 55abecf..f97b988 100644
 --- b/src/player.js
 +++ a/src/player.js
-@@ -1,5 +1,3 @@
+@@ -1,7 +1,3 @@
+-import {cellarTarget} from './cellar-rules.js';
+-import {updateCellarStations} from './cellar-world.js';
 -import { BUNKER, bunkerContains } from './rumour-rules.js';
 -import { aimedBunker } from './bunker-world.js';
  import { labTarget } from './seasoning-lab.js';
  import { officeDistance } from './office-space.js';
  import { FLOORING, floorLevel } from './config.js';
-@@ -451,7 +449,6 @@ export function updatePlayer(dt) {
+@@ -453,11 +449,7 @@ export function updatePlayer(dt) {
    for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
    if (slicePick) target = slicePick.s;
    if (spiceAim && (!slicePick || spiceAim.along<=slicePick.d+.15)) target = spiceAim.target;
+-  const cellar=cellarTarget(G,P);
+-  if(cellar)target=cellar;
 -  if(aimedBunker(P))target=aimedBunker(P);
    session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
+-  updateCellarStations(can&&!session.panel?target:null);
    const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
    if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
-@@ -471,7 +468,7 @@ export function updatePlayer(dt) {
+   session.place = place; session.target = target;
+@@ -476,7 +468,7 @@ export function updatePlayer(dt) {
    else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
    updateInventoryTransfer(dt, target, lk, can && session.started);
    const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
--  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker
+-  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar
 +  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab
      ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
    sliceOutline.visible = sliceFocus || sackFocus;
    const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
-@@ -494,7 +491,7 @@ export function updatePlayer(dt) {
-
+@@ -499,7 +491,7 @@ export function updatePlayer(dt) {
+ 
    // håll in E: laga en trasig maskin eller gör handarbete
    if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
--  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker)) { /* lagret och lasthyllan: bara Q */ }
+-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar)) { /* lagret och lasthyllan: bara Q */ }
 +  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab)) { /* lagret och lasthyllan: bara Q */ }
    else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
    else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
    else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
-@@ -529,18 +526,6 @@ export function updateCamera(dt) {
+@@ -534,18 +526,6 @@ export function updateCamera(dt) {
      if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
      const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
      const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
@@ -633,16 +896,64 @@ index aa2e008..f97b988 100644
      const ob=YARD||outdoorBounds(), out=YARD ? outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z) : ob&&P.z>PLACE.d/2; // ute på fältet gäller fältets gränser och ingen takhöjd
      // när kameran svängs mot en vägg kortas avståndet i stället för att kameran trycks in i väggen
      const ab = inAnnex(P.x, P.z) ? annexBox() : null; // Next 24: i förrådsrummet gäller rummets väggar
+diff --git b/src/productfx.js a/src/productfx.js
+index d9e4e17..da5d109 100644
+--- b/src/productfx.js
++++ a/src/productfx.js
+@@ -9,7 +9,7 @@ const bucketMat = M(0x8d969e, { roughness: 0.45, metalness: 0.5, side: THREE.Dou
+ const glass = new THREE.MeshStandardMaterial({ color: 0xdfeff5, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.35 });
+ const spirit = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.05, transparent: true, opacity: 0.55 });
+ const capMat = M(0x2b2f36, { roughness: 0.4, metalness: 0.6 });
+-let friesBagMat = null, labelMat = null, cellarLabelMat=null;
++let friesBagMat = null, labelMat = null;
+ 
+ function friesBagTex() {
+   return ctex(128, 192, (c, w, h) => {
+@@ -21,12 +21,12 @@ function friesBagTex() {
+     c.font = `700 22px ${FONT}`; c.fillText('2.5 KG', w / 2, 168);
+   });
+ }
+-function labelTex(cellar=false) {
++function labelTex() {
+   return ctex(256, 96, (c, w, h) => {
+     c.fillStyle = '#f5efe2'; c.fillRect(0, 0, w, h);
+     c.fillStyle = '#7a1d1d'; c.fillRect(0, 0, w, 10); c.fillRect(0, h - 10, w, 10);
+     c.fillStyle = '#1d1d1d'; c.textAlign = 'center'; c.font = `700 34px ${FONT}`; c.fillText('POTATO VODKA', w / 2, 50);
+-    c.font = `600 20px ${FONT}`; c.fillText(cellar?'PRIVATE RESERVE':'40 % · DISTILLED IN THE SHED', w / 2, 76);
++    c.font = `600 20px ${FONT}`; c.fillText('40 % · DISTILLED IN THE SHED', w / 2, 76);
+   });
+ }
+ 
+@@ -56,7 +56,7 @@ export function productMesh(it, st) {
+     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.17, 16, 1, true), bucketMat);
+     b.position.y = 0.085; b.castShadow = true; g.add(b);
+     const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.09, 16), bucketMat); bottom.rotation.x = -Math.PI / 2; bottom.position.y = 0.002; g.add(bottom);
+-    const top = new THREE.Mesh(new THREE.CircleGeometry(0.105, 16), M(it.cellarStep===2?0xa9a26d:st === 2 ? 0xe9dcae : 0xc9a85a, { roughness: 0.9, metalness: 0 }));
++    const top = new THREE.Mesh(new THREE.CircleGeometry(0.105, 16), M(st === 2 ? 0xe9dcae : 0xc9a85a, { roughness: 0.9, metalness: 0 }));
+     top.rotation.x = -Math.PI / 2; top.position.y = 0.15; g.add(top);
+     if (st === 3) for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), M(0xf2e3b0, { roughness: 0.3 })); s.position.set(rnd(-0.07, 0.07), 0.152, rnd(-0.07, 0.07)); g.add(s); }
+     return;
+@@ -71,8 +71,7 @@ export function productMesh(it, st) {
+   labelMat = labelMat || M(0xffffff, { map: labelTex(), roughness: 0.7, metalness: 0 });
+   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 16), glass); body.position.y = 0.11; g.add(body);
+   const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.19, 16), spirit); liq.position.y = 0.1; g.add(liq);
+-  if(it.cellarStep)cellarLabelMat ||= M(0xffffff,{map:labelTex(true),roughness:.7,metalness:0});
+-  const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0515, 0.0515, 0.09, 16, 1, true), it.cellarStep?cellarLabelMat:labelMat); lab.position.y = 0.1; g.add(lab);
++  const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0515, 0.0515, 0.09, 16, 1, true), labelMat); lab.position.y = 0.1; g.add(lab);
+   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.05, 0.08, 12), glass); neck.position.y = 0.26; g.add(neck);
+   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.035, 12), capMat); cap.position.y = 0.315; g.add(cap);
+   body.castShadow = true;
 diff --git b/src/products.js a/src/products.js
-index 500f094..6433470 100644
+index dcc60e2..6433470 100644
 --- b/src/products.js
 +++ a/src/products.js
-@@ -1,4 +1,3 @@
+@@ -1,5 +1,3 @@
+-import { CELLAR_MATERIALS } from './cellar-rules.js';
 -import { oldVodkaBusiness } from './rumour-rules.js';
  // Next 26: fler produkter av potatisen (pommes frites, potatisvodka). Bara läsfunktioner;
  // G ändras via act() i logic.js. Varje linje gör en produkt, G.lines[i].product (saknas = chips).
  import { G } from './state.js';
-@@ -18,12 +17,10 @@ export const itemProduct = (it) => (it && it.r && it.r.product) || 'chips';
+@@ -19,12 +17,10 @@ export const itemProduct = (it) => (it && it.r && it.r.product) || 'chips';
  export const productOf = (li) => (G.lines[li] && G.lines[li].product) || 'chips';
  export const hasLicense = (p) => !PRODUCTS[p].license || (G.licenses || []).includes(p);
  // Är produkten upplåst? Pommes frites: Research. Vodka: Research och licens.
@@ -656,6 +967,15 @@ index 500f094..6433470 100644
    if (!hasEff(PRODUCTS[p].node)) return 'Research it first (office computer, Research)';
    if (!hasLicense(p)) return 'Needs a licence';
    return null;
+@@ -40,7 +36,7 @@ export const stageNameOf = (p, st, many) => {
+   const P = PRODUCTS[p];
+   return (many ? (P && P.plural) || CHIP_PLURAL : (P && P.stages) || CHIP_STAGES)[st];
+ };
+-export const stageName = (it, many) => it?.cellarStep ? CELLAR_MATERIALS[it.cellarStep]+(many?'s':'') : stageNameOf(itemProduct(it), it.stage, many);
++export const stageName = (it, many) => stageNameOf(itemProduct(it), it.stage, many);
+ export const unitOf = (rid, many = true) => { const p = PRODUCTS[(PRODUCT_RECIPES[rid] || {}).product || 'chips']; return many ? p.units : p.unit; };
+ // Jäskaret på vodkalinjen: { q: [kvalitet per mos], at: G.time när det förseglades }
+ export const fermentTime = () => PRODUCTS.vodka.ferment;
 diff --git b/src/rumour-rules.js a/src/rumour-rules.js
 deleted file mode 100644
 index 092bfe9..0000000
@@ -707,7 +1027,7 @@ index fab43a2..85676f2 100644
  // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
  import { equipmentToolProject, equipmentMachineProject, equipmentToolStation } from './equipment-research.js';
 @@ -110,15 +109,11 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
-
+ 
  // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
  export function researchNodeExposed(r, state = research()) {
 -  if(r.secretSurvey && !surveyVisible(G))return false;
@@ -723,27 +1043,30 @@ index fab43a2..85676f2 100644
    if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
    if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
 diff --git b/src/state.js a/src/state.js
-index 5669e93..e07f89b 100644
+index 3073348..e07f89b 100644
 --- b/src/state.js
 +++ a/src/state.js
-@@ -1,4 +1,3 @@
+@@ -1,5 +1,3 @@
+-import {emptyCellar,normalizeCellar} from './cellar-rules.js';
 -import { normalizeRumour } from './rumour-rules.js';
  import { savedSeasoningBlend, SEASONING_BLEND, stashSeasoning } from './seasoning-rules.js';
  import { floorLevel } from './config.js';
  import { legacyPointOffset } from './skill-progression.js';
-@@ -26,7 +25,6 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
+@@ -27,8 +25,6 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
  export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
  export const fresh = () => ({
    v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+-  cellar: emptyCellar(),
 -  rumour: null, // hemligt uppdrag låses upp av en betalande kund
    time: 0, // spelade sekunder, ger dag och klocka
    intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
    stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
-@@ -74,7 +72,6 @@ function splitTree(s) {
+@@ -76,8 +72,6 @@ function splitTree(s) {
  function load(s) {
    try {
      if (s && s.v === 4 && s.lines && s.lines.length) {
 -      s.rumour = normalizeRumour(s.rumour);
+-      s.cellar=normalizeCellar(s);
        s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
        s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
        s.premises = s.premises || 'shed';
@@ -752,7 +1075,7 @@ index 8c5a724..f7c1d80 100644
 --- b/src/style.css
 +++ a/src/style.css
 @@ -516,16 +516,3 @@ svg.chart .hit:hover .bar,svg.chart .hit:hover .pt{fill:#fff3b8}
-
+ 
  /* Xbox: A grön, B röd, X blå och Y gul. */
  body.pad-xbox .ps.x{color:#65df77}body.pad-xbox .ps.o{color:#ff6b6b}body.pad-xbox .ps.s{color:#76b5ff}body.pad-xbox .ps.t{color:#ffd75a}
 -
@@ -782,15 +1105,16 @@ index 07737d5..69bd627 100644
  export function researchGo(skill) {
    if (!RESEARCH_GROUPS.includes(skill)) return;
 diff --git b/src/ui.js a/src/ui.js
-index 1715965..8852e02 100644
+index f736236..8852e02 100644
 --- b/src/ui.js
 +++ a/src/ui.js
-@@ -1,4 +1,3 @@
+@@ -1,5 +1,3 @@
+-import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec} from './cellar-rules.js';
 -import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
  import { counterTerms } from './selling-techniques.js';
  import { BAG_TECH, pourResult } from './bagging-techniques.js';
  import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag, restockChoice, restockOptions, offerStockCheck } from './logic.js';
-@@ -18,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
+@@ -19,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
  import { G, session } from './state.js';
  import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
  import { save, autosaves, restoreAutosave } from './state.js';
@@ -799,7 +1123,7 @@ index 1715965..8852e02 100644
  import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
  import { lines } from './world.js';
  import { binItems } from './potatobins.js';
-@@ -91,16 +90,12 @@ export function openPanel(t) {
+@@ -92,16 +90,12 @@ export function openPanel(t) {
    $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
    if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
    $('panel').classList.toggle('menu', t === 'menu');
@@ -816,7 +1140,7 @@ index 1715965..8852e02 100644
    session.panel = null;
    $('panel').style.display = 'none';
  }
-@@ -693,7 +688,7 @@ function tabProd() {
+@@ -694,7 +688,7 @@ function tabProd() {
  }
  // Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
  function productSeg(l) {
@@ -825,7 +1149,7 @@ index 1715965..8852e02 100644
      const on = productOf(l.i) === id, block = productBlock(id);
      return `<button data-a="product" data-l="${l.i}" data-t="${id}" class="${on ? 'on' : ''}" ${block && !on ? 'disabled' : ''} title="${block || P.d}">${P.n}${block && !on ? ' 🔒' : ''}</button>`;
    }).join('') + (lineBusy(l) ? ' <small class="dim">(empty the line to switch)</small>' : '') + '</div>';
-@@ -701,7 +696,7 @@ function productSeg(l) {
+@@ -702,7 +696,7 @@ function productSeg(l) {
  function productsSection() {
    let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
    for (const [id, P] of Object.entries(PRODUCTS)) {
@@ -834,7 +1158,7 @@ index 1715965..8852e02 100644
      const node = researchById(P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
      const st = !rnd ? `<small class="lock">${research().seen.includes(node.id) || research().active ? `Research “${node.n}” first (office computer, Research)` : 'Nobody here knows how yet. Maybe one day…'}</small>`
        : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
-@@ -1021,7 +1016,7 @@ const SCROLL_QUIET = 350;
+@@ -1022,7 +1016,7 @@ const SCROLL_QUIET = 350;
  function renderOffice() {
    const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
    const active = pcTab === 'research' ? research().active : null;
@@ -843,7 +1167,7 @@ index 1715965..8852e02 100644
      lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
    // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
    if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
-@@ -1029,8 +1024,7 @@ function renderOffice() {
+@@ -1030,8 +1024,7 @@ function renderOffice() {
      return;
    }
    sig = ns;
@@ -853,7 +1177,7 @@ index 1715965..8852e02 100644
    const pts = pointsLeft(me());
    // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
    // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
-@@ -1175,49 +1169,9 @@ function renderSeasoningLab() {
+@@ -1176,49 +1169,9 @@ function renderSeasoningLab() {
      $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
    });
  }
@@ -902,9 +1226,9 @@ index 1715965..8852e02 100644
 -  if (session.panel === 'rumour') renderRumour(); else if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 +  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
  }
-
+ 
  export function initUI() {
-@@ -1234,7 +1188,6 @@ export function initUI() {
+@@ -1235,7 +1188,6 @@ export function initUI() {
      const b = e.target.closest('button');
      const s = session.panel;
      if (!b || !s) return;
@@ -912,10 +1236,20 @@ index 1715965..8852e02 100644
      const a = b.dataset.a, v = +b.dataset.v;
      if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
      if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
-@@ -1701,12 +1654,6 @@ export function shopAimPrompt(s, part) {
+@@ -1702,22 +1654,6 @@ export function shopAimPrompt(s, part) {
  function promptText() {
    const s = session.target;
    if (session.panel || session.mode === 'tour') return '';
+-  if(s?.cellar&&!session.look){
+-    const r=cellarRec(G,s.i),part=s.part;
+-    if(part==='in')return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
+-    if(part==='out')return r?.phase==='out'?'<b>Q</b> collect '+CELLAR_MATERIALS[s.i+1]:'OUT · nothing ready';
+-    if(r?.phase==='work'){
+-      const pct=Math.max(0,Math.min(100,Math.round((1-(r.until-G.time)/CELLAR_STATIONS[s.i].seconds)*100)));
+-      return 'Processing batch… <div class="pb"><i style="width:'+pct+'%"></i></div>';
+-    }
+-    return r?.phase==='in'?'<b>E</b> start batch':r?.phase==='out'?'Batch ready · collect from OUT':'Load the IN tray first.';
+-  }
 -  if(s?.bunker){
 -    if(s.exit)return '<b>E</b> climb up to the field shed';
 -    if(bunkerBuilt(G))return '<b>E</b> climb down';
@@ -925,17 +1259,18 @@ index 1715965..8852e02 100644
    if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
    if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
    const lk = session.look;
-@@ -1965,7 +1912,6 @@ hudLayout.observe($('goal'));
+@@ -1976,8 +1912,6 @@ hudLayout.observe($('goal'));
  function stationLabel(s) {
    if (!s || session.look) return '';
    if (s === 'office') return 'Office';
+-  if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';
 -  if(s.bunker)return s.exit?'Ladder':'Field shed hatch';
    if(s.seasoningLab)return 'Seasoning Lab';
    if(s.prototypeBench)return 'Prototype Bench';
    if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
-@@ -1976,7 +1922,6 @@ function stationLabel(s) {
+@@ -1988,7 +1922,6 @@ function stationLabel(s) {
  }
-
+ 
  export function updateHUD(dt) {
 -  updateRumourUI();
    const port=aimedGridPort();
@@ -951,7 +1286,7 @@ index 9075b00..edf4f5c 100644
  import * as THREE from 'three';
  import { scene, M, box, cyl, ctex } from './engine.js';
 @@ -112,7 +111,7 @@ function buildBoundary(y){
-
+ 
  // En äldre sparning kan ha stått på mark som inte längre ingår i starttomten.
  export function recoverYardPosition(p,r=.45){
 -  if(!YARD || yardContains(YARD,p.x,p.z,-r-.08)||bunkerContains(G,p.x,p.z,-r))return p;

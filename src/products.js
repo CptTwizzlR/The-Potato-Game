@@ -1,3 +1,4 @@
+import { CELLAR_MATERIALS } from './cellar-rules.js';
 import { oldVodkaBusiness } from './rumour-rules.js';
 // Next 26: fler produkter av potatisen (pommes frites, potatisvodka). Bara läsfunktioner;
 // G ändras via act() i logic.js. Varje linje gör en produkt, G.lines[i].product (saknas = chips).
@@ -39,7 +40,7 @@ export const stageNameOf = (p, st, many) => {
   const P = PRODUCTS[p];
   return (many ? (P && P.plural) || CHIP_PLURAL : (P && P.stages) || CHIP_STAGES)[st];
 };
-export const stageName = (it, many) => stageNameOf(itemProduct(it), it.stage, many);
+export const stageName = (it, many) => it?.cellarStep ? CELLAR_MATERIALS[it.cellarStep]+(many?'s':'') : stageNameOf(itemProduct(it), it.stage, many);
 export const unitOf = (rid, many = true) => { const p = PRODUCTS[(PRODUCT_RECIPES[rid] || {}).product || 'chips']; return many ? p.units : p.unit; };
 // Jäskaret på vodkalinjen: { q: [kvalitet per mos], at: G.time när det förseglades }
 export const fermentTime = () => PRODUCTS.vodka.ferment;

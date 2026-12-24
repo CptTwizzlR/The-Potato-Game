@@ -1,3 +1,4 @@
+import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec} from './cellar-rules.js';
 import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms } from './selling-techniques.js';
 import { BAG_TECH, pourResult } from './bagging-techniques.js';
@@ -1701,6 +1702,16 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.cellar&&!session.look){
+    const r=cellarRec(G,s.i),part=s.part;
+    if(part==='in')return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
+    if(part==='out')return r?.phase==='out'?'<b>Q</b> collect '+CELLAR_MATERIALS[s.i+1]:'OUT · nothing ready';
+    if(r?.phase==='work'){
+      const pct=Math.max(0,Math.min(100,Math.round((1-(r.until-G.time)/CELLAR_STATIONS[s.i].seconds)*100)));
+      return 'Processing batch… <div class="pb"><i style="width:'+pct+'%"></i></div>';
+    }
+    return r?.phase==='in'?'<b>E</b> start batch':r?.phase==='out'?'Batch ready · collect from OUT':'Load the IN tray first.';
+  }
   if(s?.bunker){
     if(s.exit)return '<b>E</b> climb up to the field shed';
     if(bunkerBuilt(G))return '<b>E</b> climb down';
@@ -1965,6 +1976,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if (s === 'office') return 'Office';
+  if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';
   if(s.bunker)return s.exit?'Ladder':'Field shed hatch';
   if(s.seasoningLab)return 'Seasoning Lab';
   if(s.prototypeBench)return 'Prototype Bench';

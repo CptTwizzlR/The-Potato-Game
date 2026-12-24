@@ -1,3 +1,4 @@
+import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,cellarAccepts,cellarReach,cellarDue,emptyCellar} from './cellar-rules.js';
 import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
 import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms, wholesaleStock } from './selling-techniques.js';
@@ -594,6 +595,7 @@ function bagRec(line, it) {
   return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g) * (it.trimmed ? 0.9 : 1)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl, ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) };
 }
 function addToCrate(line, it) {
+  if(it.cellarStep)return false;
   if (line.crate.length >= CRATE_SIZE) return false;
   const k = line.crate.length;
   line.crate.push(bagRec(line, it));
@@ -840,7 +842,7 @@ function updateWholesale() {
 export const STAGE_NAMES = ['potato', 'peeled potato', 'slices', 'fried chips', 'seasoned chips', 'bag of chips'];
 export const loose = []; // föremål som ligger fritt på golvet
 // Next 26: varor efter steg 1 hör till sin produkt. li = linjen man lägger på (potatis passar alla linjer).
-const fitsLine = (it, li) => li === undefined || it.stage <= 1 || itemProduct(it) === productOf(li);
+const fitsLine = (it, li) => !it.cellarStep && (li === undefined || it.stage <= 1 || itemProduct(it) === productOf(li));
 const handHas = (stage, li) => session.carry.findIndex((it) => it.stage === stage && fitsLine(it, li));
 // Otto 2026-12-15: chips som kom ut osaltade (tom trumma) kan läggas tillbaka i kryddstationen och kryddas igen.
 export const reseason = (it, s) => s.k === 4 && it.stage === 4 && it.fl === UNSALTED && !(it.r && it.r.product) && productOf(s.line.i) === 'chips';
@@ -915,6 +917,7 @@ export const coopItemId = (it) => {
 export function itemRec(it) {
   const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
   if (session.coopRole) o.id = coopItemId(it);
+  if (it.cellarStep) o.cellarStep=it.cellarStep;
   if (it.extraPortion) o.extra = 1;
   if (it.stage === 5 && it.seal) o.seal = it.seal;
   if (it.secondPass) o.sp = 1;
@@ -940,6 +943,7 @@ export function itemFrom(o) {
   if (session.coopRole && Number.isSafeInteger(o.id) && o.id > 0) {
     coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
   }
+  if (Number.isInteger(o.cellarStep)&&o.cellarStep>=1&&o.cellarStep<=5&&o.rid==='vodka'&&o.st===CELLAR_STAGES[o.cellarStep])it.cellarStep=o.cellarStep;
   if (o.extra) it.extraPortion = true;
   if (o.st === 5) it.seal = savedSeal(o.seal);
   if (o.sp) it.secondPass = true;
@@ -1153,7 +1157,7 @@ function shelfQ(line, reserve=false) {
   if (handHas(5) >= 0) {
     if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them on the chips shelf.`);
     let n = 0;
-    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5 && (!reserve || c[i].r && !PRODUCT_RECIPES[c[i].r.id])) {
+    for (let i = c.length - 1; i >= 0 && n < room; i--) if (c[i].stage === 5 && !c[i].cellarStep && (!reserve || c[i].r && !PRODUCT_RECIPES[c[i].r.id])) {
       const it = c.splice(i, 1)[0];
       rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl, ...(reserve ? {reserved:true} : {}), ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) }); line.shelfItems.push(it); n++;
     }
@@ -1459,7 +1463,7 @@ export function baggingQ(s, part, quiet) {
     loadAimedSlot(s, it); layoutBench(s);
   }
 }
-export const restockOptions = () => [...new Set(session.carry.filter(it=>it.stage===5&&it.r).map(it=>it.r.id))];
+export const restockOptions = () => [...new Set(session.carry.filter(it=>it.stage===5&&it.r&&!it.cellarStep).map(it=>it.r.id))];
 export function restockChoice() {
   const rid=session.restockRecipe;
   return sk('targeted_restock') && rid && restockOptions().includes(rid) ? rid : null;
@@ -1623,7 +1627,7 @@ export function inventoryTransferAt(s, part) {
   if (s?.store) return part === 'storeReturn'
     ? { taking: false, count: Math.min(returnRoom(s.k), session.carry.filter(returnablePotato).length) }
     : { taking: true, count: Math.max(0, Math.min(binItems(G, s.k).length, carryCap() - carried())) };
-  if (!s || s === 'office' || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
+  if (!s || s === 'office' || s.cellar || s.bunker || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
   const room = Math.max(0, carryCap() - carried()), c = session.carry;
   const result = (taking, count) => ({ taking, count: Math.max(0, count) });
   if (aimedBench(s)) {
@@ -1792,6 +1796,7 @@ export function updateClock(dt) {
   if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
   if(noteDue(G))act('rumourNote');
   if(bunkerBuildDue(G))act('bunkerExcavated');
+  if(cellarActive(G))for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
   if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
@@ -3624,7 +3629,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar'];
 export function coopSnapshot() {
   return {
     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
@@ -4257,6 +4262,41 @@ export function act(type, a = {}) {
       if (!n || block) { if (block && block !== 'Unlocked') toast(block); return; }
       const p = me(); p.nodes = p.nodes || []; p.nodes.push(n.id);
       toast(`Unlocked ${n.n}: ${n.d}`); save(); break;
+    }
+    case 'cellarTransfer': {
+      const i=a.i,part=a.part;
+      if(!['in','out'].includes(part)||!cellarReach(G,P,i,part))return false;
+      G.cellar ||= emptyCellar();
+      const rec=cellarRec(G,i);
+      if(part==='out'||rec?.phase==='in'){
+        if(!rec||rec.phase!==(part==='out'?'out':'in'))return toast('Nothing to collect here yet.');
+        if(invFull())return fullMsg();
+        const it=itemFrom(rec.item);G.cellar[i]=null;toHand(it);save();
+        toast('Collected '+stageName(it)+'.');return true;
+      }
+      if(rec)return toast('This station is occupied. Collect the OUT tray first.');
+      const k=session.carry.findIndex(it=>cellarAccepts(i,it));
+      if(k<0)return toast('Bring '+CELLAR_MATERIALS[i]+' to the IN tray.');
+      const it=session.carry.splice(k,1)[0],item=itemRec(it);
+      clearCoopItem(it);G.cellar[i]={phase:'in',item};save();
+      toast('Loaded the IN tray. Aim at the work area and press E.');return true;
+    }
+    case 'cellarStart': {
+      const i=a.i;
+      if(!cellarReach(G,P,i,'work'))return false;
+      const rec=cellarRec(G,i);
+      if(rec?.phase!=='in')return toast(rec?.phase==='work'?'Batch in progress.':rec?.phase==='out'?'Collect the OUT tray.':'Load the IN tray first.');
+      G.cellar[i]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[i].seconds};save();return true;
+    }
+    case 'cellarFinish': {
+      const i=a.i;
+      if(!cellarActive(G)||!CELLAR_STATIONS[i]||!cellarDue(G,i))return false;
+      const rec=cellarRec(G,i);
+      const item={st:CELLAR_STAGES[i+1],q:rec.item.q,fl:UNSALTED,rid:'vodka',cellarStep:i+1};
+      if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
+      G.cellar[i]={phase:'out',item};
+      if(i===4)toast('A potato vodka bottle is ready at the Bottling Bench.');
+      save();return true;
     }
     case 'rumourRead': {
       if(!dialogueAvailable(G,session.pid))return;

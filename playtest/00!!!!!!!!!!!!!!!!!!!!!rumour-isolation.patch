@@ -1,6 +1,6 @@
 diff --git b/src/bunker-world.js a/src/bunker-world.js
 deleted file mode 100644
-index a9156bc..0000000
+index 9b695c2..0000000
 --- b/src/bunker-world.js
 +++ /dev/null
 @@ -1,132 +0,0 @@
@@ -71,7 +71,7 @@ index a9156bc..0000000
 -  for(let y=.30;y<H;y+=.31)box(.78,.072,.10,wood,lx,y,lz,g);
 -  box(.92,.10,.95,wood,lx,H-.02,lz-.18,g);
 -  label('EXIT',.9,.25,lx,H-.47,lz-.06,g);
--  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,0,2.85,-D/2+.22,g);
+-  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,1.55,2.85,-D/2+.22,g);
 -  mountCellarStations(g,x,z);
 -  for(const xx of [-W/3,0,W/3]){
 -    box(.04,.40,.04,iron,xx,H-.50,-D/2+.60,g);
@@ -111,7 +111,7 @@ index a9156bc..0000000
 -  }
 -  if(bunkerBuilt(G)&&!bunkerGroup)bunkerGroup=makeRoom();
 -  if(bunkerGroup&&G.rumour.revealed&&!revealedSign){revealedSign=true;roomLabel.parent.remove(roomLabel);roomLabel.geometry.dispose();roomLabel.material.map.dispose();roomLabel.material.dispose();
--    roomLabel=label('POTATO VODKA',2.25,.47,0,2.85,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
+-    roomLabel=label('POTATO VODKA',2.25,.47,1.55,2.85,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
 -  if(bunkerGroup)bunkerGroup.visible=bunkerContains(G,p.x,p.z,.7);
 -}
 -export function bunkerReach(t,p){
@@ -138,19 +138,19 @@ index a9156bc..0000000
 -}
 diff --git b/src/cellar-rules.js a/src/cellar-rules.js
 deleted file mode 100644
-index 4901832..0000000
+index 30159f2..0000000
 --- b/src/cellar-rules.js
 +++ /dev/null
-@@ -1,53 +0,0 @@
+@@ -1,55 +0,0 @@
 -// Abstrakt spelproduktion, inte verkliga tillverkningsinstruktioner.
 -// Varje station äger en enda vara i IN, WORK eller OUT. Samma vara går vidare.
 -import { bunkerContains } from './rumour-rules.js';
 -export const CELLAR_STATIONS=Object.freeze([
--  {name:'Cook & Mash',x:75.8,z:-2.75,seconds:4},
--  {name:'Conversion Tank',x:78.0,z:-2.75,seconds:6},
--  {name:'Fermentation Vat',x:80.2,z:-2.75,seconds:12},
--  {name:'Distillation Station',x:82.4,z:-2.75,seconds:7},
--  {name:'Bottling Bench',x:84.6,z:-2.75,seconds:4}
+-  {name:'Cook & Mash',x:75.0,z:1.55,yaw:Math.PI/2,seconds:4},
+-  {name:'Conversion Tank',x:75.0,z:-.65,yaw:Math.PI/2,seconds:6},
+-  {name:'Fermentation Vat',x:77.4,z:-2.75,yaw:0,seconds:12},
+-  {name:'Distillation Station',x:80.25,z:-2.75,yaw:0,seconds:7},
+-  {name:'Bottling Bench',x:83.1,z:-2.75,yaw:0,seconds:4}
 -].map(Object.freeze));
 -// Stegen är spelmarkörer som håller gamla linjer och den nya grenen separata.
 -export const CELLAR_MATERIALS=['potato','mash bucket','prepared batch','fermented batch','clear batch','vodka bottle'];
@@ -164,7 +164,8 @@ index 4901832..0000000
 -}
 -export function cellarPoint(i,part){
 -  const s=CELLAR_STATIONS[i];if(!s||!['in','work','out'].includes(part))return null;
--  return [s.x+(part==='in'?-.65:part==='out'?.65:0),1.04,s.z+.39];
+-  const dx=part==='in'?-.65:part==='out'?.65:0,c=Math.cos(s.yaw),n=Math.sin(s.yaw);
+-  return [s.x+c*dx+n*.39,1.04,s.z-n*dx+c*.39];
 -}
 -export function cellarTarget(g,p){
 -  if(!cellarActive(g)||!p||!bunkerContains(g,p.x,p.z,.01))return null;
@@ -172,6 +173,7 @@ index 4901832..0000000
 -  for(let i=0;i<CELLAR_STATIONS.length;i++)for(const part of ['in','work','out']){
 -    const [x,y,z]=cellarPoint(i,part),dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
 -    if(d>2.25||d<.12)continue;
+-    const s=CELLAR_STATIONS[i];if(-(Math.sin(s.yaw)*dx+Math.cos(s.yaw)*dz)<.03)continue;
 -    const ahead=-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz;
 -    if(ahead<.12)continue;
 -    const miss=Math.abs(Math.cos(p.yaw)*dx-Math.sin(p.yaw)*dz);
@@ -197,7 +199,7 @@ index 4901832..0000000
 -}
 diff --git b/src/cellar-world.js a/src/cellar-world.js
 deleted file mode 100644
-index 63fda2c..0000000
+index 73d323b..0000000
 --- b/src/cellar-world.js
 +++ /dev/null
 @@ -1,93 +0,0 @@
@@ -209,7 +211,7 @@ index 63fda2c..0000000
 -import { addCollider } from './collision.js';
 -import { setStage } from './items.js';
 -import { PRODUCT_RECIPES } from './products.js';
--import { CELLAR_STATIONS,cellarRec,cellarPoint,cellarActive } from './cellar-rules.js';
+-import { CELLAR_STATIONS,cellarRec,cellarActive } from './cellar-rules.js';
 -import { makeAimPulse,animateAimPulse } from './aim-pulse.js';
 -const views=[];
 -const metal=M(0x68777a,{roughness:.65,metalness:.45});
@@ -229,7 +231,7 @@ index 63fda2c..0000000
 -}
 -export function mountCellarStations(parent,ox,oz){
 -  for(let i=0;i<CELLAR_STATIONS.length;i++){
--    const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);parent.add(g);
+-    const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);g.rotation.y=s.yaw;parent.add(g);
 -    box(1.94,.09,1.16,timber,0,.91,0,g);
 -    for(const x of [-.84,.84])for(const z of [-.45,.45])box(.13,.9,.13,timber,x,.45,z,g);
 -    box(1.73,.12,.12,dark,0,.35,-.42,g);
@@ -264,10 +266,11 @@ index 63fda2c..0000000
 -    }
 -    const lamp=new THREE.Mesh(new THREE.SphereGeometry(.041,10,7),new THREE.MeshBasicMaterial({color:0x756b50}));lamp.position.set(.89,1.25,.25);g.add(lamp);
 -    const pulse=makeAimPulse(7,true);pulse.group.visible=false;g.add(pulse.group);
--    const xyz=cellarPoint(i,'work');pulse.group.position.set(xyz[0]-s.x,xyz[1]+.014,xyz[2]-s.z);
+-    pulse.group.position.set(0,1.054,.39);
 -    const cargo=new THREE.Group();g.add(cargo);
 -    views[i]={g,cargo,pulse,lamp,sig:''};
--    addCollider(s.x-.97,s.x+.97,s.z-.58,s.z+.58,.99);
+-    const hx=s.yaw ? .58 : .97,hz=s.yaw ? .97 : .58;
+-    addCollider(s.x-hx,s.x+hx,s.z-hz,s.z+hz,.99);
 -  }
 -  updateCellarStations(null);
 -}
@@ -288,8 +291,7 @@ index 63fda2c..0000000
 -    v.lamp.material.color.setHex(o?.phase==='work'?0xf0af32:o?.phase==='out'?0x71d68c:0x756b50);
 -    v.pulse.group.visible=!!(target?.cellar&&target.i===i);
 -    if(v.pulse.group.visible){
--      const [x,y,z]=cellarPoint(i,target.part),s=CELLAR_STATIONS[i];
--      v.pulse.group.position.set(x-s.x,y+.018,z-s.z);animateAimPulse(v.pulse,performance.now()/1000);
+-      v.pulse.group.position.set(target.part==='in'?-.65:target.part==='out'?.65:0,1.058,.39);animateAimPulse(v.pulse,performance.now()/1000);
 -    }
 -    if(o?.phase==='work'&&v.cargo.children[0])v.cargo.children[0].rotation.y=Math.sin(G.time*3)*.10;
 -  }

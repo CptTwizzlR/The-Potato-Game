@@ -65,7 +65,7 @@ function makeRoom(){
   for(let y=.30;y<H;y+=.31)box(.78,.072,.10,wood,lx,y,lz,g);
   box(.92,.10,.95,wood,lx,H-.02,lz-.18,g);
   label('EXIT',.9,.25,lx,H-.47,lz-.06,g);
-  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,0,2.85,-D/2+.22,g);
+  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,1.55,2.85,-D/2+.22,g);
   mountCellarStations(g,x,z);
   for(const xx of [-W/3,0,W/3]){
     box(.04,.40,.04,iron,xx,H-.50,-D/2+.60,g);
@@ -105,7 +105,7 @@ export function updateBunker(shelter,p){
   }
   if(bunkerBuilt(G)&&!bunkerGroup)bunkerGroup=makeRoom();
   if(bunkerGroup&&G.rumour.revealed&&!revealedSign){revealedSign=true;roomLabel.parent.remove(roomLabel);roomLabel.geometry.dispose();roomLabel.material.map.dispose();roomLabel.material.dispose();
-    roomLabel=label('POTATO VODKA',2.25,.47,0,2.85,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
+    roomLabel=label('POTATO VODKA',2.25,.47,1.55,2.85,-(BUNKER.z1-BUNKER.z0)/2+.22,bunkerGroup);}
   if(bunkerGroup)bunkerGroup.visible=bunkerContains(G,p.x,p.z,.7);
 }
 export function bunkerReach(t,p){

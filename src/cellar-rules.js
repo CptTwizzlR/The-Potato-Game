@@ -2,11 +2,11 @@
 // Varje station äger en enda vara i IN, WORK eller OUT. Samma vara går vidare.
 import { bunkerContains } from './rumour-rules.js';
 export const CELLAR_STATIONS=Object.freeze([
-  {name:'Cook & Mash',x:75.8,z:-2.75,seconds:4},
-  {name:'Conversion Tank',x:78.0,z:-2.75,seconds:6},
-  {name:'Fermentation Vat',x:80.2,z:-2.75,seconds:12},
-  {name:'Distillation Station',x:82.4,z:-2.75,seconds:7},
-  {name:'Bottling Bench',x:84.6,z:-2.75,seconds:4}
+  {name:'Cook & Mash',x:75.0,z:1.55,yaw:Math.PI/2,seconds:4},
+  {name:'Conversion Tank',x:75.0,z:-.65,yaw:Math.PI/2,seconds:6},
+  {name:'Fermentation Vat',x:77.4,z:-2.75,yaw:0,seconds:12},
+  {name:'Distillation Station',x:80.25,z:-2.75,yaw:0,seconds:7},
+  {name:'Bottling Bench',x:83.1,z:-2.75,yaw:0,seconds:4}
 ].map(Object.freeze));
 // Stegen är spelmarkörer som håller gamla linjer och den nya grenen separata.
 export const CELLAR_MATERIALS=['potato','mash bucket','prepared batch','fermented batch','clear batch','vodka bottle'];
@@ -20,7 +20,8 @@ export function cellarAccepts(i,it){
 }
 export function cellarPoint(i,part){
   const s=CELLAR_STATIONS[i];if(!s||!['in','work','out'].includes(part))return null;
-  return [s.x+(part==='in'?-.65:part==='out'?.65:0),1.04,s.z+.39];
+  const dx=part==='in'?-.65:part==='out'?.65:0,c=Math.cos(s.yaw),n=Math.sin(s.yaw);
+  return [s.x+c*dx+n*.39,1.04,s.z-n*dx+c*.39];
 }
 export function cellarTarget(g,p){
   if(!cellarActive(g)||!p||!bunkerContains(g,p.x,p.z,.01))return null;
@@ -28,6 +29,7 @@ export function cellarTarget(g,p){
   for(let i=0;i<CELLAR_STATIONS.length;i++)for(const part of ['in','work','out']){
     const [x,y,z]=cellarPoint(i,part),dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
     if(d>2.25||d<.12)continue;
+    const s=CELLAR_STATIONS[i];if(-(Math.sin(s.yaw)*dx+Math.cos(s.yaw)*dz)<.03)continue;
     const ahead=-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz;
     if(ahead<.12)continue;
     const miss=Math.abs(Math.cos(p.yaw)*dx-Math.sin(p.yaw)*dz);

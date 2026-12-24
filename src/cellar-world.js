@@ -6,7 +6,7 @@ import { G } from './state.js';
 import { addCollider } from './collision.js';
 import { setStage } from './items.js';
 import { PRODUCT_RECIPES } from './products.js';
-import { CELLAR_STATIONS,cellarRec,cellarPoint,cellarActive } from './cellar-rules.js';
+import { CELLAR_STATIONS,cellarRec,cellarActive } from './cellar-rules.js';
 import { makeAimPulse,animateAimPulse } from './aim-pulse.js';
 const views=[];
 const metal=M(0x68777a,{roughness:.65,metalness:.45});
@@ -26,7 +26,7 @@ function surface(g,x){
 }
 export function mountCellarStations(parent,ox,oz){
   for(let i=0;i<CELLAR_STATIONS.length;i++){
-    const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);parent.add(g);
+    const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);g.rotation.y=s.yaw;parent.add(g);
     box(1.94,.09,1.16,timber,0,.91,0,g);
     for(const x of [-.84,.84])for(const z of [-.45,.45])box(.13,.9,.13,timber,x,.45,z,g);
     box(1.73,.12,.12,dark,0,.35,-.42,g);
@@ -61,10 +61,11 @@ export function mountCellarStations(parent,ox,oz){
     }
     const lamp=new THREE.Mesh(new THREE.SphereGeometry(.041,10,7),new THREE.MeshBasicMaterial({color:0x756b50}));lamp.position.set(.89,1.25,.25);g.add(lamp);
     const pulse=makeAimPulse(7,true);pulse.group.visible=false;g.add(pulse.group);
-    const xyz=cellarPoint(i,'work');pulse.group.position.set(xyz[0]-s.x,xyz[1]+.014,xyz[2]-s.z);
+    pulse.group.position.set(0,1.054,.39);
     const cargo=new THREE.Group();g.add(cargo);
     views[i]={g,cargo,pulse,lamp,sig:''};
-    addCollider(s.x-.97,s.x+.97,s.z-.58,s.z+.58,.99);
+    const hx=s.yaw ? .58 : .97,hz=s.yaw ? .97 : .58;
+    addCollider(s.x-hx,s.x+hx,s.z-hz,s.z+hz,.99);
   }
   updateCellarStations(null);
 }
@@ -85,8 +86,7 @@ export function updateCellarStations(target){
     v.lamp.material.color.setHex(o?.phase==='work'?0xf0af32:o?.phase==='out'?0x71d68c:0x756b50);
     v.pulse.group.visible=!!(target?.cellar&&target.i===i);
     if(v.pulse.group.visible){
-      const [x,y,z]=cellarPoint(i,target.part),s=CELLAR_STATIONS[i];
-      v.pulse.group.position.set(x-s.x,y+.018,z-s.z);animateAimPulse(v.pulse,performance.now()/1000);
+      v.pulse.group.position.set(target.part==='in'?-.65:target.part==='out'?.65:0,1.058,.39);animateAimPulse(v.pulse,performance.now()/1000);
     }
     if(o?.phase==='work'&&v.cargo.children[0])v.cargo.children[0].rotation.y=Math.sin(G.time*3)*.10;
   }

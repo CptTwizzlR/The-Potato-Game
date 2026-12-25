@@ -138,11 +138,13 @@ export function aimedGridArm() {
   }
   return best;
 }
+const claimHardware=(kind,id,purpose='move')=>!session.coopPickHardware||session.coopPickHardware(kind,id,purpose);
 export function beginGridArm(id) {
   if(draft||session.panel)return false;
   const arm=gridArms().find(a=>a.id===id);
   if(!arm)return false;
   if(gridArmVisualBusy(id)){toast('Wait for the arm to finish.');return false;}
+  if(!claimHardware('arm',id,'program'))return false;
   return start({kind:'arm',id,base:arm.base,pick:null,source:null,drop:null,choosing:'pick'});
 }
 function releaseArm(){
@@ -332,6 +334,7 @@ export function editorKey(code,down){
     if(!draft.carry){
       if(!draft.aimed)return true;
       if(gridArmVisualBusy(draft.aimed.id)){toast('Wait for the arm to finish.');return true;}
+      if(!claimHardware('arm',draft.aimed.id))return true;
       draft.carry=draft.aimed;session.carriedGridArm=draft.carry.id;
     }else if(!draft.block&&act('moveGridArm',{id:draft.carry.id,base:draft.cursor})){
       session.carriedGridArm=null;draft.carry=null;
@@ -348,9 +351,9 @@ export function editorKey(code,down){
     updateFactoryEditor();
     const a=draft.target;
     if(!a||a.block)return true;
-    if(a.arm){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
+    if(a.arm&&claimHardware('arm',a.arm.id)){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
     else if(a.stock)takeBeltTiles();
-    else if(a.belt){start({kind:'belt-move',movingBelt:a.belt,anchor:a.anchor,viewKey:''});a.belt.root.visible=false;}
+    else if(a.belt&&claimHardware('belt',a.belt.rec.id)){start({kind:'belt-move',movingBelt:a.belt,anchor:a.anchor,viewKey:''});a.belt.root.visible=false;}
     else if(a.fixture)beginFurnitureCarry(a.fixture);
     else if(a.storage)beginStorageCarry(a.storage);
     else if(a.station)beginStationCarry(a.station);

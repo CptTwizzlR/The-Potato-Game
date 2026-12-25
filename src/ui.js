@@ -129,17 +129,17 @@ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub',
   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
-  'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
+  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
-  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem']);
 function lockUnavailableCoopOfficeControls(el){
   if(!session.coopRole)return;
   for(const button of el.querySelectorAll('button[data-a]')){
-    if(coopOfficeButtons.has(button.dataset.a)||button.disabled)continue;
+    if(button.disabled||(coopOfficeButtons.has(button.dataset.a)&&!(button.dataset.a==='move'&&session.coopRole==='guest')))continue;
     button.disabled=true;
-    button.title='Not available in multiplayer factories.';
+    button.title=button.dataset.a==='move'?'Only the host can move the entire factory.':'Not available in multiplayer factories.';
   }
-  for(const field of el.querySelectorAll('select[data-grid-filter], #ruleBelow')){
+  for(const field of el.querySelectorAll('#ruleBelow')){
     field.disabled=true;
     field.title='Not available in multiplayer factories.';
   }
@@ -1392,7 +1392,7 @@ export function initUI() {
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
   $('pBody').addEventListener('change', (e)=>{
     const id=e.target.dataset.gridFilter;
-    if(id&&!session.coopRole){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
+    if(id){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
   });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');

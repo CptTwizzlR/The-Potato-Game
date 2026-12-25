@@ -15,13 +15,14 @@ import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, ca
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
 import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
+import { beltPathWire, beltPathFromWire, cargoWire, cargoFromWire } from './grid-coop-wire.js';
 import { safeRecipeName } from './coop-office.js';
 import { officeFurniture, officeDistance } from './office-space.js';
 import { progressAtXp } from './skill-progression.js';
 import { FACTORY_GRID, GRID_BELT_RESEARCH, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
-import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
+import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, poseBeltItem, animateBeltSurface, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
 import { roomBounds, customPosition, defaultStationPosition, layoutOrderBlock, savePosition, validateStationMove } from './station-layout.js';
-import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy } from './grid-arm-view.js';
+import { syncGridArmViews, startGridArmVisualFlight, tickGridArmVisuals, gridArmVisualBusy, gridArmFlightSnapshot, applyGridArmFlightSnapshot, tickGridArmReplicas } from './grid-arm-view.js';
 import { mountPrototypeBench, prototypeTarget } from './prototype-bench.js';
 import { pad, padLabel } from './gamepad.js';
 import { trayLayout, traySpot, stationPoint, stationArea, stationYaw } from './station-space.js';
@@ -29,7 +30,7 @@ import { trayLayout, traySpot, stationPoint, stationArea, stationYaw } from './s
 import * as THREE from 'three';
 import { resetChips } from './chipfx.js';
 import { scene, rnd, M } from './engine.js';
-import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave } from './state.js';
+import { emptyShopSales, G, save, clearSave, newLine, newLedger, session, autosave, beforeSave, coopCheckpoint } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST, CRATE_SIZE, BELT_SPEED, BELT_END, MAX_LEVEL, entryOffset, buyCost, upgradeCost, bagPrice, money, CRATE_X, PLACE, ROOM_RIGHT, POTATO_PACKS, BILLS, DAY_LENGTH, DELIVERY, CLASSES, PARTS, REPAIR, CARRY, BELT_COST, TRAY_CAP, ITEM_GAP, BELT_Y, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, CARTON, WHOLESALE, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, SURFACES, SKILLS, SKILL, RESEARCH, CONSUME, MARKET, BUYERS, BACKPACKS, TOOLS, CRANK, INSPECT, POTATO_SPREAD, QUALITY, FRY_ZONE, UNSALTED, BAG_SHELF, bagShelfX, bagShelfZ, VARIETY_UNLOCK, PRODUCTS, EVENTS, SPICE_JAR, SPICE_RACKS, ANNEX, DISCOVERY, WALKIN, LOOSE_CARTON, SHOP, SHELF_W } from './config.js';
 import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
@@ -3493,6 +3494,8 @@ export function gridArmOrderBlock() {
 const gridArmOpen=()=>gridGroupsOpen()&&hasResearch('robotic_handling');
 const dist2=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 const pointOfGrid=p=>p.map(meter);
+const gridPlayers=()=>[P,...(session.coopPlacementPlayers?.()||[])];
+const playerOnGrid=(p,players,r)=>players.some(v=>Math.hypot(meter(p[0])-v.x,meter(p[1])-v.z)<r);
 export const gridArmReachTiles=()=>hasResearch('extended_arm_reach')?FACTORY_GRID.armReachUpgradeCells:FACTORY_GRID.armReachCells;
 export const GRID_ARM_TOO_FAR='Too far';
 const gridArmReachProblem=(distance)=>distance>meter(gridArmReachTiles())+1e-6?GRID_ARM_TOO_FAR:distance<.44?'Too close to the arm’s base.':'';
@@ -3514,8 +3517,8 @@ export function unpackGridArm() {
     if(d>=6&&d<=16&&Math.abs(dx)>=4)candidates.push({d,t:[tileNear[0]+dx,tileNear[1]+dz]});
   }
   candidates.sort((a,b)=>a.d-b.d);
-  const base=candidates.find(({t})=>!gridArmBaseProblem(t,0)&&
-    Math.hypot(meter(t[0])-P.x,meter(t[1])-P.z)>.7&&freeAt(t))?.t;
+  const players=gridPlayers();
+  const base=candidates.find(({t})=>!gridArmBaseProblem(t,0)&&!playerOnGrid(t,players,.7)&&freeAt(t))?.t;
   if(!base)return false;
   (G.gridArms ||= []).push({id:Math.max(0,...gridArms().map(r=>r.id))+1,base,sensor:false,variety:''});
   syncGridHardware();
@@ -3527,7 +3530,7 @@ export function moveGridArmProblem(arm,base) {
   if(gridArmVisualBusy(arm.id))return 'Wait for the arm to finish.';
   const block=gridArmBaseProblem(base,arm.id);
   if(block)return block;
-  if(Math.hypot(meter(base[0])-P.x,meter(base[1])-P.z)<.57||!freeAt(base))
+  if(playerOnGrid(base,gridPlayers(),.57)||!freeAt(base))
     return 'Keep the spot clear of players and goods.';
   return '';
 }
@@ -3738,6 +3741,113 @@ function loadFreeFactory(){
   syncGridHardware();
 }
 
+
+// Den signerade värden simulerar hela kedjan. Gästens kopia är bara återgivning
+// och siktesunderlag: beräkna aldrig lokala överföringar eller försäljning.
+function coOpGridFactorySnapshot() {
+  const arms=gridArms();
+  if(!byBelt.size&&!arms.length)return undefined;
+  const belts=[];
+  for(const b of byBelt.values()){
+    const path=beltPathWire(b.rec.path);
+    if(path)belts.push([b.rec.id,...path,b.queue.map(o=>cargoWire(o.d,itemRec(o.item),o.item.armFlight))]);
+  }
+  return {belts,arms,flights:gridArmFlightSnapshot(coopItemId)};
+}
+let coopGridArmsSignature='', coopGridSnapshotAge=0, coopGridPayloadIds=new Set();
+
+export function applyCoopGridFactory(packet) {
+  // Older hosts have no grid packet; the same empty state also removes a last belt/arm.
+  const recs=new Map(), occupied=new Set();
+  for(const raw of Array.isArray(packet?.belts)?packet.belts.slice(0,FACTORY_GRID.maxBelts):[]){
+    if(!Array.isArray(raw))continue;
+    const [id,x,z,turns,cargo]=raw, path=beltPathFromWire(x,z,turns,FACTORY_GRID.minCells,FACTORY_GRID.maxCells);
+    if(!Number.isSafeInteger(id)||id<1||recs.has(id)||!path||path.some(p=>occupied.has(tileKey(p))))continue;
+    for(const p of path)occupied.add(tileKey(p));
+    recs.set(id,{id,path,cargo,pathSig:x+','+z+':'+turns});
+  }
+  // Remove everything changing before remounting. Otherwise a replaced collider
+  // or beltCell could erase a different belt using the same tile in the new state.
+  let remount=false;
+  for(const [id,b] of byBelt){
+    if(recs.has(id)&&recs.get(id).pathSig===b.coopPathSig)continue;
+    for(const o of b.queue)clearCoopItem(o.item);
+    unmountGridBelt(b);remount=true;
+  }
+  const seenItems=new Set();
+  for(const rec of recs.values()){
+    let b=byBelt.get(rec.id);
+    if(!b){b=mountGridBelt({id:rec.id,path:rec.path,items:[]});b.coopPathSig=rec.pathSig;remount=true;}
+    const former=new Map(b.queue.map(o=>[coopItemId(o.item),o])), next=[];
+    const len=gridBeltLength(b), cap=Math.ceil(len/(FACTORY_GRID.beltGap-.002))+1;
+    for(const raw of Array.isArray(rec.cargo)?rec.cargo.slice(0,cap):[]){
+      const info=cargoFromWire(raw,len);
+      if(!info||seenItems.has(info.item.id))continue;
+      seenItems.add(info.item.id);
+      let o=former.get(info.item.id);
+      if(o){
+        former.delete(info.item.id);
+        // Existing models are kept by ID. An in-place transfer does not change item stage.
+        o.d=info.d;
+      }else{o={d:info.d,viewD:info.d,item:itemFrom(info.item)};poseBeltItem(b,o);}
+      o.item.armFlight=info.airborne;
+      next.push(o);
+    }
+    for(const o of former.values())clearCoopItem(o.item);
+    b.queue=next.sort((a,c)=>c.d-a.d);
+    b.end.visible=!!endItem(b);
+  }
+  G.gridBelts=[...byBelt.values()].map(b=>b.rec);
+  const seenArms=new Set(), arms=[];
+  const stationPort=p=>Number.isSafeInteger(p?.line)&&p.line>=0&&Number.isInteger(p.k)&&p.k>=0&&p.k<6;
+  const usableTile=p=>validTile(p)&&p.every(v=>Math.abs(v)<=4096);
+  for(const a of Array.isArray(packet?.arms)?packet.arms.slice(0,TRANSFER_ARMS.max):[]){
+    if(!Number.isSafeInteger(a?.id)||a.id<1||seenArms.has(a.id)||!usableTile(a.base))continue;
+    seenArms.add(a.id);
+    const arm={id:a.id,base:a.base,sensor:a.sensor===true,variety:Object.hasOwn(VARIETIES,a.variety)?a.variety:''};
+    if(usableTile(a.pick)&&(!a.source||stationPort(a.source))) {
+      const d=a.drop;
+      if(d?.kind==='station'&&stationPort(d))arm.drop={kind:d.kind,line:d.line,k:d.k};
+      if(d?.kind==='belt'&&usableTile(d.tile)&&Number.isSafeInteger(d.id)&&d.id>0)arm.drop={kind:d.kind,id:d.id,tile:d.tile};
+      if(d?.kind==='floor'&&usableTile(d.tile))arm.drop={kind:d.kind,tile:d.tile};
+      if(arm.drop) {
+        arm.pick=a.pick;
+        if(a.source)arm.source={line:a.source.line,k:a.source.k};
+      }
+    }
+    arms.push(arm);
+  }
+  G.gridArms=arms;
+  const armSig=JSON.stringify(G.gridArms.map(a=>[a,armSourcePoint(a.source),gridDropFor(a.drop)?.xyz]));
+  if(remount||armSig!==coopGridArmsSignature){coopGridArmsSignature=armSig;syncGridHardware();}
+  coopGridPayloadIds=applyGridArmFlightSnapshot(packet?.flights);
+  coopGridSnapshotAge=0;
+}
+function renderCoopGridFactory(dt) {
+  // Predict belt visuals for at most a snapshot interval. The OUT prompt still
+  // uses the last authoritative d, so a guest can't pick up an anticipated item.
+  if(byBelt.size){
+    const c=FACTORY_GRID, step=Math.min(.35,coopGridSnapshotAge+=dt), ease=dt?1-Math.exp(-dt*22):1;
+    for(const b of byBelt.values()){
+      let ahead=gridBeltLength(b)+c.beltGap;
+      for(const o of b.queue){
+        const target=Math.min(ahead-c.beltGap,gridBeltLength(b),o.d+(o.item.armFlight?0:c.beltSpeed*step));
+        o.viewD=Math.max(0,Math.min(ahead-c.beltGap,o.viewD+(target-o.viewD)*ease));
+        ahead=o.viewD;
+        if(!o.item.armFlight)poseBeltItem(b,{d:o.viewD,item:o.item});
+      }
+    }
+    animateBeltSurface(dt);
+  }
+  const payload=new Map();
+  if(coopGridPayloadIds.size){
+    for(const b of byBelt.values())for(const o of b.queue)if(coopGridPayloadIds.has(coopItemId(o.item)))payload.set(coopItemId(o.item),o.item);
+    for(const l of lines)if(l)for(const s of l.st)for(const it of stationItems(s))if(coopGridPayloadIds.has(coopItemId(it)))payload.set(coopItemId(it),it);
+    for(const it of loose)if(coopGridPayloadIds.has(coopItemId(it)))payload.set(coopItemId(it),it);
+  }
+  tickGridArmReplicas(dt,id=>payload.get(id));
+}
+
 export const furnitureMoveCheck = (f,p,reset=false) => validateFurnitureMove(f,p,P,loose,lines.flatMap(l=>l.st),storeTargets(),reset,session.coopPlacementPlayers?.()||[]);
 function applyFurnitureLayout() {
   for(const f of applyFurniturePositions()){
@@ -3757,6 +3867,92 @@ function applyManualStationLayout(s, colliders=true) {
   }
   layoutBack(s);layoutInsp(s);layoutIn(s);layoutOut(s);layoutBench(s);
 }
+// Maskinernas korta körtidsbild: sparfilens stationer innehåller varorna men
+// inte reparationsluckan, timer för tomgång eller den pågående kartonganimationen.
+// Värden är ensam om att avsluta arbete, förbruka delar och lägga till varor.
+const coopMachinery = new WeakMap();
+const finiteMachineValue = (x, max) => Number.isFinite(x) ? Math.min(max, Math.max(0, x)) : 0;
+const machineTick = (x, max) => Math.round(finiteMachineValue(x, max) * 1000) / 1000;
+const machineRun = (s) => works(s) && (s.k === 0 || s.k === 6 || !!s.busy);
+export function snapshotCoopMachinery(line) {
+  const pk = line.pk, fx = line.dispatchFX;
+  const now = performance.now();
+  return {
+    stations: line.st.map(s => {
+      const auto = isAuto(s), cap = auto ? ptime(s) : 0;
+      const run = session.heldStation !== s && machineRun(s) && s.t < cap;
+      const service = !aimedSeasoning(s) && s.svc > 0 && now - s.svcT < 450
+        ? [machineTick(s.svc, 1), s.svcFlavor ?? null, s.svcTub ?? null] : null;
+      return [auto ? machineTick(s.t, cap) : null, run, !!s.open, machineTick(s.repair, 1),
+        machineTick(s.cutSwapClock, .38), service];
+    }),
+    carton: pk ? [pk.step, pk.rid, pk.lastRid ?? null, machineTick(pk.done, .9)] : null,
+    dispatch: fx?.n ? [fx.n, machineTick(fx.t, 1.42)] : null,
+  };
+}
+export function applyCoopMachinery(line, rec) {
+  const now = performance.now(), received = rec?.stations;
+  // Äldre värdar skickar fortfarande maskinens trasiga del och själva varorna.
+  const tracks = line.st.map((s, k) => {
+    const row = Array.isArray(received?.[k]) ? received[k] : null;
+    const auto = isAuto(s);
+    s.part = auto && Object.hasOwn(PARTS, s.data.broken) ? s.data.broken : null;
+    s.broken = s.part !== null;
+    s.open = s.broken && row?.[2] === true;
+    s.repair = s.broken ? finiteMachineValue(row?.[3], 1) : 0;
+    if (line.shelves?.[k]) line.shelves[k].visible = auto;
+    if (s.outSwapTray) {
+      s.outSwapTray.visible = canSwapCutTray(s);
+      s.cutSwapClock = finiteMachineValue(row?.[4], .38);
+      s.outSwapTray.position.y = BELT_Y - .34 + .37 * (s.cutSwapClock / .38);
+    }
+    if (!aimedSeasoning(s)) {
+      const svc = row?.[5];
+      s.svc = finiteMachineValue(svc?.[0], 1);
+      s.svcFlavor = Number.isInteger(svc?.[1]) && Object.hasOwn(FLAVORS, svc[1]) ? svc[1] : null;
+      s.svcTub = Number.isInteger(svc?.[2]) && svc[2] >= 0 && svc[2] < 3 ? svc[2] : null;
+    }
+    if (auto && Number.isFinite(row?.[0])) {
+      const time = finiteMachineValue(row[0], ptime(s));
+      s.t = time;
+      return {time, running: row[1] === true, item: s.busy};
+    }
+    return null;
+  });
+  const pack = rec?.carton;
+  if (Array.isArray(pack)) {
+    const view = line.pk || (line.pk = {});
+    view.step = Math.trunc(finiteMachineValue(pack[0], packSteps()));
+    view.rid = typeof pack[1] === 'string' ? pack[1] : null;
+    view.lastRid = typeof pack[2] === 'string' ? pack[2] : null;
+    view.acc = 0;
+    view.done = finiteMachineValue(pack[3], .9);
+  } else if (line.pk || boxCount(line)) {
+    // Tom kartong efter en avslutad sats. Visa redan ilagda påsar även med äldre värdar.
+    const count = boxCount(line);
+    line.pk = {step: count ? 1 + count : 0, rid: boxRecipe(line), acc: 0, done: 0};
+  }
+  const dispatch = rec?.dispatch;
+  line.dispatchFX = Array.isArray(dispatch)
+    ? {n: Math.trunc(finiteMachineValue(dispatch[0], 8)), t: finiteMachineValue(dispatch[1], 1.42)} : null;
+  coopMachinery.set(line, { now, tracks });
+}
+export function animateCoopMachinery(line, now) {
+  const rec = coopMachinery.get(line);
+  if (!rec) return;
+  // Extrapolera bara bilder mellan nätverkspaketen, aldrig själva produktionen.
+  const elapsed = finiteMachineValue((now - rec.now) / 1000, .45);
+  line.st.forEach((s, k) => {
+    const row = rec.tracks[k];
+    if (row?.running && s.busy === row.item && session.heldStation !== s) s.t = Math.min(row.time + elapsed, ptime(s));
+    if (s.outSwapTray?.visible && s.cutSwapClock > 0) {
+      const timer = Math.max(0, s.cutSwapClock - elapsed);
+      s.outSwapTray.position.y = BELT_Y - .34 + .37 * (timer / .38);
+    }
+    if (elapsed >= .45 && !aimedSeasoning(s)) { s.svc = 0; s.svcFlavor = null; s.svcTub = null; }
+  });
+}
+
 // Nätverksbilden tar med bänkföremålens synlighet och pose separat från innehållet.
 const stationItems = (s) => [...BENCH_ONE.map(k => s[k]), ...BENCH_LISTS.flatMap(k => s[k] || [])].filter(Boolean);
 const poseItem = (it) => {
@@ -3786,10 +3982,10 @@ const stationPose = (s) => ({
 let coopStationPoses;
 const coopTargetP = new THREE.Vector3(), coopTargetQ = new THREE.Quaternion(), coopTargetS = new THREE.Vector3();
 export function applyCoopStationVisuals(dt = 0) {
-  if (!coopStationPoses || session.coopRole !== 'guest') return;
+  if (session.coopRole !== 'guest') return;
   const ease = dt ? 1 - Math.exp(-dt * 22) : 1;
-  for (const [k, rec] of coopStationPoses.entries()) {
-    const s = lines[0].st[k];
+  for (const [lineIndex, records] of (coopStationPoses || []).entries()) for (const [k, rec] of records.entries()) {
+    const s = lines[lineIndex]?.st[k];
     if (!s || !rec?.items || session.heldStation===s) continue;
     const items = new Map(stationItems(s).map(it => [coopItemId(it), it.g]));
     for (const v of rec.items) {
@@ -3802,26 +3998,35 @@ export function applyCoopStationVisuals(dt = 0) {
       g.position.lerp(coopTargetP, k); g.quaternion.slerp(coopTargetQ, k); g.scale.lerp(coopTargetS, k);
     }
   }
+  renderCoopGridFactory(dt);
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
   'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
+function snapshotCoopLine(line) {
+  const data = G.lines[line.i];
+  return { plan: data.plan, recipe: data.recipe, product: productOf(line.i), crateMode: data.crateMode, packer:!!data.packer,
+    payer: line.payer?.ready && !line.payer?.paid ? line.payer.bags.map(({c})=>c) : null,
+    shelf: shelfOf(line.i), shelfAisle: line.bagShelf.aisle,
+    pack: line.pk?{step:line.pk.step,rid:line.pk.rid,done:line.pk.done,lastRid:line.pk.lastRid}:null, data: data.st, line: { ...lineRec(line), crate: line.crate }, stationPoses: line.st.map(stationPose),
+    machinery: snapshotCoopMachinery(line),
+    shopCustomers: snapshotShopCustomers(line,payerSum(line)),
+  };
+}
 export function coopSnapshot() {
   return {
+    premises: G.premises,
+    gridFactory: coOpGridFactorySnapshot(),
     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
       custom:G.custom.map(r=>({...r,n:safeRecipeName(r.n)||'House recipe'})) },
     spiceSlots: spiceRackLayout(),
     seasoningLabPos:labTarget?[labTarget.x,labTarget.z]:null,
     seasoningTests:session.seasoningTests||{},
     researchSummary: coopResearchSummary(),
-    plan: G.lines[0].plan, recipe: G.lines[0].recipe, crateMode: G.lines[0].crateMode, packer:!!G.lines[0].packer,
-    payer: lines[0].payer?.ready && !lines[0].payer?.paid ? lines[0].payer.bags.map(({c})=>c) : null,
-    shelf: shelfOf(0), shelfAisle: lines[0].bagShelf.aisle,
-    pack: lines[0].pk ? {step:lines[0].pk.step,rid:lines[0].pk.rid,done:lines[0].pk.done,lastRid:lines[0].pk.lastRid} : null,
-    data: G.lines[0].st, line: { ...lineRec(lines[0]), crate: lines[0].crate }, stationPoses: lines[0].st.map(stationPose),
+    ...snapshotCoopLine(lines[0]),
+    additionalLines: lines.slice(1).map(snapshotCoopLine),
     players: {p1: G.players.p1}, carry: { p1: session.carry.map(itemRec) },
     floor: loose.map(it => ({ ...itemRec(it), x: it.g.position.x, z: it.g.position.z, ry: it.g.rotation.y })),
-    shopCustomers: snapshotShopCustomers(lines[0],payerSum(lines[0])),
   };
 }
 const coopSig = {};
@@ -3836,59 +4041,43 @@ export function clearCoopItem(it) {
   it.g.parent?.remove(it.g); // repliken kan sitta i medspelarens handgrupp
   if (it.mat) { it.mat.map?.dispose(); it.mat.dispose(); } // unik chipsyta, geometri delas
 }
-function applyCoopSnapshot(b) {
-  if (!b?.line?.st || b.line.st.length !== lines[0].st.length || !Array.isArray(b.carry?.[session.pid]) ||
-      !b.players || !Array.isArray(b.data) || !Array.isArray(b.floor) || !b.shared) return;
-  const line = lines[0];
-  const debt=G.shedDeed?.remaining, floor=floorLevel(G.flooring), officeLevel=G.office;
-  for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
-  if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester,G.field.irrigation,G.field.plantTool,G.field.waterTool,G.field.harvestTool]:[false]))buildFarm();
-  if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
-  G.furniturePositions=b.shared.furniturePositions||{};
-  if(Array.isArray(b.shared.custom))G.custom=b.shared.custom;
-  if(changed('spiceRacks',G.spiceRacks))buildSpiceRacks();
-  if(changed('furnitureLayout',G.furniturePositions))applyFurnitureLayout();
-  if(officeLevel!==G.office)buildOfficeExtras();
-  mountSeasoningLab(b.seasoningLabPos);
-  session.seasoningTests={[session.pid]:b.seasoningTests?.[session.pid]};
-  applySpiceRackLayout(b.spiceSlots);
-  if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
-  if (floor !== G.flooring) updateMainFloor();
-  G.players = b.players;
-  session.coopResearchSummary=b.researchSummary??null;
+function validCoopLine(b,i) {
+  return b?.line?.i===i && Array.isArray(b.line.st) && b.line.st.length===STATIONS.length &&
+    b.line.st.every(o=>o&&typeof o==='object') && Array.isArray(b.data) && b.data.length===STATIONS.length &&
+    b.data.every(v=>v&&Number.isInteger(v.tier)&&!!TIERS[v.tier]);
+}
+function applyCoopLine(line,b) {
+  const i=line.i, data=G.lines[i], product=Object.hasOwn(PRODUCTS,b.product||'')?b.product:'chips',
+    productChanged=productOf(i)!==product;
+  if(productChanged)data.product=product;
   line.payer = Array.isArray(b.payer) ? { ready:true, paid:false, bags:b.payer.map(c=>({c})) } : null;
-  G.lines[0].plan = b.plan;
-  if(typeof b.recipe==='string')G.lines[0].recipe=b.recipe;
-  G.lines[0].crateMode = b.crateMode;
-  if(typeof b.packer==='boolean')G.lines[0].packer=b.packer;
+  data.plan = b.plan;
+  if(typeof b.recipe==='string')data.recipe=b.recipe;
+  data.crateMode = b.crateMode;
+  if(typeof b.packer==='boolean')data.packer=b.packer;
+  if(productChanged) for(const s of line.st)s.d=stationDef(i,s.k);
   b.data.forEach((v, k) => {
     const s = line.st[k]; if (!s || !v) return;
-    if (v.tier !== s.data.tier) { s.data.tier = v.tier; setTier(s,v.tier); }
+    const tierChanged = v.tier !== s.data.tier, levelChanged = v.lvl !== s.data.lvl;
     const rebuild = s.data.sin !== v.sin || s.data.sout !== v.sout || s.data.tool?.lv !== v.tool?.lv || s.data.starterTool !== v.starterTool;
     const reposition=JSON.stringify(s.data.position||null)!==JSON.stringify(v.position||null);
     if(!v.position)delete s.data.position;
     Object.assign(s.data,v);
     s.broken=!!s.data.broken;s.part=s.data.broken||null;
+    if (tierChanged || productChanged) { placeStation(s,v.tier); setTier(s,v.tier); }
+    else if (levelChanged) drawSign(s);
     // Samma ankare för varor, arbetsytor och kolliderare på värd och gäst.
-    if(reposition)applyManualStationLayout(s,session.heldStation!==s);
-    if(rebuild)buildSurf(s);
+    if(reposition || tierChanged || productChanged)applyManualStationLayout(s,session.heldStation!==s);
+    if(rebuild || productChanged)buildSurf(s);
   });
-  if (changed('carry', b.carry[session.pid])) {
-    for (const it of session.carry) clearCoopItem(it);
-    session.carry.splice(0, session.carry.length, ...b.carry[session.pid].map(o => { const it = itemFrom(o); it.g.visible = false; return it; }));
-  }
-  if (changed('floor', b.floor)) {
-    for (const it of loose.splice(0)) clearCoopItem(it);
-    for (const o of b.floor) { const it = itemFrom(o); it.g.position.set(o.x, 0.005, o.z); it.g.rotation.y = o.ry; loose.push(it); }
-  }
   if (typeof b.shelfAisle === 'boolean' && line.mountBagShelf(b.shelfAisle) && line.shelfItems) layoutShelf(line);
-  if (Array.isArray(b.shelf) && changed('shelf', b.shelf)) {
-    const shelf = shelfOf(0); shelf.splice(0,shelf.length,...b.shelf);
+  if (Array.isArray(b.shelf) && changed('shelf'+i, b.shelf)) {
+    const shelf = shelfOf(i); shelf.splice(0,shelf.length,...b.shelf);
     for (const it of line.shelfItems || []) clearCoopItem(it);
     line.shelfItems = null; ensureShelf(line);
   }
   const stationContents = b.line.st.map(({ t, prog, frying, peelMask, peelRescue, peelRescueQuality, bagPrimed, bagRound, ...o }) => o);
-  if (changed('bench', [stationContents, b.line.crate, b.line.box])) {
+  if (changed('bench'+i, [stationContents, b.line.crate, b.line.box])) {
     for (const s of line.st) {
       for (const key of BENCH_LISTS) for (const it of s[key]?.splice(0) || []) clearCoopItem(it);
       for (const key of BENCH_ONE) { clearCoopItem(s[key]); s[key] = null; }
@@ -3898,9 +4087,9 @@ function applyCoopSnapshot(b) {
     restoreLine({ ...b.line, st: stationContents, belt: [] }, []);
   }
   if (b.pack) Object.assign(packState(line), b.pack);
-  coopStationPoses = b.stationPoses;
+  coopStationPoses[i] = Array.isArray(b.stationPoses) ? b.stationPoses : [];
   b.line.st.forEach((o, k) => {
-    const s = line.st[k]; if(k!==6)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+    const s = line.st[k]; if(k!==6||b.shopCustomers==null)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
     if(k===0){s.washPid=b.stationPoses?.[k]?.washing||null;s.washUntil=performance.now()+400;}
     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
     if (aimedBagging(s)) {
@@ -3932,8 +4121,85 @@ function applyCoopSnapshot(b) {
     }
   });
   applyShopCustomerSnapshot(line,b.shopCustomers);
+  applyCoopMachinery(line,b.machinery);
+}
+function applyCoopSnapshot(b) {
+  if (!validCoopLine(b,0) || !Array.isArray(b.carry?.[session.pid]) ||
+      !b.players || !Array.isArray(b.floor) || !b.shared ||
+      (b.premises != null && b.premises !== G.premises)) return;
+  const incoming = [b,...(Array.isArray(b.additionalLines)?b.additionalLines:[])];
+  if(incoming.length>LINE_Z.length||incoming.length<lines.length||!incoming.every(validCoopLine))return;
+  const debt=G.shedDeed?.remaining, floor=floorLevel(G.flooring), officeLevel=G.office, annex=!!G.annex;
+  for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
+  if(G.annex&&!annex)buildAnnex();
+  G.furniturePositions=b.shared.furniturePositions||{};
+  if(Array.isArray(b.shared.custom))G.custom=b.shared.custom;
+  G.players = b.players;
+  session.coopResearchSummary=b.researchSummary??null;
+  // Lines are purchased in order and never removed within a premises session.
+  for(let i=lines.length;i<incoming.length;i++) {
+    // The usual singleplayer builder is safe to use here: no production runs
+    // on a guest; it only creates the layout, fixtures and collision shapes.
+    G.lines.push(newLine());
+    buildLine(i);
+  }
+  if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester,G.field.irrigation,G.field.plantTool,G.field.waterTool,G.field.harvestTool]:[false]))buildFarm();
+  if(changed('storageLayout',[G.annex,G.storage,G.storagePositions||null]))applyStoragePositions();
+  if(changed('spiceRacks',[G.annex,G.spiceRacks]))buildSpiceRacks();
+  if(changed('furnitureLayout',[lines.length,G.furniturePositions]))applyFurnitureLayout();
+  if(changed('prototypeBench',G.research?.done?.includes('prototype_bench')))mountPrototypeBench();
+  if(officeLevel!==G.office)buildOfficeExtras();
+  mountSeasoningLab(b.seasoningLabPos);
+  session.seasoningTests={[session.pid]:b.seasoningTests?.[session.pid]};
+  applySpiceRackLayout(b.spiceSlots);
+  if (debt !== G.shedDeed?.remaining) updateShedDeedSign();
+  if (floor !== G.flooring) updateMainFloor();
+  if (changed('carry', b.carry[session.pid])) {
+    for (const it of session.carry) clearCoopItem(it);
+    session.carry.splice(0, session.carry.length, ...b.carry[session.pid].map(o => { const it = itemFrom(o); it.g.visible = false; return it; }));
+  }
+  if (changed('floor', b.floor)) {
+    for (const it of loose.splice(0)) clearCoopItem(it);
+    for (const o of b.floor) { const it = itemFrom(o); it.g.position.set(o.x, 0.005, o.z); it.g.rotation.y = o.ry; loose.push(it); }
+  }
+  coopStationPoses ||= [];
+  incoming.forEach((rec,i) => applyCoopLine(lines[i],rec));
+  applyCoopGridFactory(b.gridFactory);
+}
+// Skriv bytet atomiskt före omladdningen. Behåll den aktiva lokalen och
+// saldot orörda om webbläsaren inte kunde spara den nya världen.
+function stageCoopPremisesMove(next,cost) {
+  const prior = coopCheckpoint();
+  if(!prior)return null;
+  const draft = structuredClone(prior), keepingLayout = prior.premises === SHED_EXPANSION.from;
+  draft.money -= cost;
+  draft.today.out.building = (draft.today.out.building || 0) + cost;
+  draft.premises = next;
+  if(keepingLayout) {
+    // Samma fysiska rum förlängs. Varorna och stationernas ankare står kvar.
+    if(draft.players.p1.at)draft.players.p1.at.prem = next;
+  } else {
+    // Vanliga flyttregler: maskinerna, avsatta påsar och kartonger följer med,
+    // men varorna som finns i produktionen går tillbaka som potatis.
+    let back = session.carry.length + loose.filter(it=>it.stage===0).length;
+    for(const l of lines) if(l) back += l.items.length +
+      l.st.reduce((n,st)=>n+st.inQ.length+machineOutCount(st)+onBench(st),0);
+    draft.floor = [];
+    draft.benches = draft.benches.map(b=>({...b,st:[],belt:[]}));
+    draft.players.p1.carry = [];
+    if(back) {
+      const q = draft.pq.russet || 1;
+      distributePotatoes(draft,Array.from({length:back},()=>({v:'russet',base:q})));
+      syncPotatoTotals(draft);
+    }
+    for(const l of draft.lines)for(const st of l.st)delete st.position;
+    delete draft.storagePositions;
+    delete draft.furniturePositions;
+  }
+  return draft;
 }
 export function act(type, a = {}) {
+  if(session.coopRole==='guest'&&['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt'].includes(type))return !!session.coopDispatch?.(type,a);
   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
   if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
   if (session.coopRole && session.coopDispatch && !session.coopDispatch(type, a)) return;
@@ -3979,7 +4245,8 @@ export function act(type, a = {}) {
       if(error||path.length<FACTORY_GRID.minCells||freeBelts().length>=FACTORY_GRID.maxBelts){
         toast(error||(path.length<FACTORY_GRID.minCells?'Draw a belt at least one metre long.':'No more free belts can be placed.'));return false;
       }
-      if(path.some(([x,z])=>Math.hypot(P.x-meter(x),P.z-meter(z))<.64)){toast('Step off the route before building.');return false;}
+      const players=gridPlayers();
+      if(path.some(p=>playerOnGrid(p,players,.64))){toast('Keep the route clear of all players before building.');return false;}
       if(availableBeltTiles()<path.length){toast('Not enough unpacked conveyor tiles. Order more on the office computer.');return false;}
       const rec={id:Math.max(0,...freeBelts().map(b=>b.id))+1,path:path.map(p=>[...p]),items:[]};
       G.beltTiles=availableBeltTiles()-path.length;
@@ -3993,8 +4260,9 @@ export function act(type, a = {}) {
       const [x0,z0]=b.rec.path[0], dx=a.start[0]-x0,dz=a.start[1]-z0;
       const path=b.rec.path.map(([x,z])=>[x+dx,z+dz]);
       const problem=routeProblem(path,b.cols);
-      if(problem||path.some(([x,z])=>Math.hypot(P.x-meter(x),P.z-meter(z))<.64)){
-        toast(problem||'Step off the route before placing the conveyor.');return false;
+      const players=gridPlayers();
+      if(problem||path.some(p=>playerOnGrid(p,players,.64))){
+        toast(problem||'Keep the route clear of all players before placing the conveyor.');return false;
       }
       const rec=b.rec;unmountGridBelt(b);rec.path=path;mountGridBelt(rec);syncGridHardware();save();
       return true;
@@ -4303,6 +4571,14 @@ export function act(type, a = {}) {
       if (!nx || G.money < cost || session.moving) return;
       const block = extensionBlock();
       if (block) return toast(block);
+      if (session.coopRole) {
+        if (session.coopRole!=='host' || session.pid!=='p1') return false;
+        const draft=stageCoopPremisesMove(PLACE.next,cost);
+        if (!draft || !session.coopSavePremises?.(draft)) return toast('Could not save this move. The factory has not moved.');
+        session.moving = nx.name;
+        setTimeout(() => location.reload(), 650);
+        return true;
+      }
       spend('building', cost);
       if (G.premises === SHED_EXPANSION.from) {
         // Samma lokal efter omladdning: behåll bänkar, varor på golvet, kassa, lådor och position.

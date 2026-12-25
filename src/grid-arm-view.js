@@ -12,7 +12,7 @@ const idle = M(0x9aa782, { emissive: 0x374929, emissiveIntensity: .65 });
 const cyan = M(0x80e4db, { emissive: 0x148a7f, emissiveIntensity: 1.1 });
 const dim = M(0x173e3c, { metalness: .36 });
 
-const views = new Map(), flights = new Map();
+const views = new Map(), flights = new Map(), replicas = new Map();
 let desired = new Map();
 const up = new THREE.Vector3(0, 1, 0), front = new THREE.Vector3(0, 0, 1);
 const reach = new THREE.Vector3(), plane = new THREE.Vector3(), end = new THREE.Vector3();
@@ -126,7 +126,7 @@ export function showGridArm(id, visible, point) {
 }
 
 function reconcile(id) {
-  if(flights.has(id))return;
+  if(flights.has(id)||replicas.has(id))return;
   const old=views.get(id), model=desired.get(id);
   if(old && old.key!==model?.key) {
     scene.remove(old.root);
@@ -147,7 +147,7 @@ export function syncGridArmViews(arms) {
   for(const id of previous.keys())if(!desired.has(id))reconcile(id);
   for(const id of desired.keys())reconcile(id);
 }
-export const gridArmVisualBusy = id => flights.has(id);
+export const gridArmVisualBusy = id => flights.has(id)||replicas.has(id);
 
 export function startGridArmVisualFlight(id,item,fromXYZ,toXYZ) {
   const view=views.get(id);
@@ -161,41 +161,84 @@ export function startGridArmVisualFlight(id,item,fromXYZ,toXYZ) {
   return true;
 }
 
+function paintFlight(f,t,item,onFinish) {
+  const {view,from,to,carryEnd,restEnd}=f, base=view.root.position;
+  const a=amount(t,0,.21), close=amount(t,.21,.29);
+  const b=amount(t,.29,carryEnd), c=amount(t,carryEnd,restEnd);
+  if(t<.29) {
+    if(item?.g){item.g.position.copy(from);item.g.visible=true;}
+    grip.copy(from).sub(base);
+    grip.y+=.19;
+    grip.lerpVectors(view.parked,grip,ease(a));
+    view.place(grip,close);
+  } else if(t<carryEnd) {
+    payload.lerpVectors(from,to,ease(b));
+    payload.y+=Math.sin(Math.PI*b)*.80;
+    if(item?.g){item.g.position.copy(payload);item.g.visible=true;}
+    grip.copy(payload).sub(base);
+    grip.y+=.19;
+    view.place(grip,1);
+  } else {
+    if(!f.dropped) {
+      f.dropped=true;
+      if(item?.g)item.g.position.copy(to);
+      onFinish?.();
+    }
+    grip.copy(to).sub(base);
+    grip.y+=.19;
+    grip.lerp(view.parked,ease(c));
+    grip.y+=Math.sin(Math.PI*c)*.61;
+    view.place(grip,1-amount(c,0,.37));
+  }
+}
+function parkFlight(view) {
+  view.pilot.material=idle;
+  view.place(view.parked,0);
+}
 export function tickGridArmVisuals(dt,onFinish) {
   const step = Number.isFinite(dt) ? Math.max(0,dt) : 0;
   for(const [id,f] of flights) {
-    const {view,item,from,to,carryEnd,restEnd}=f;
-    const base=view.root.position, t=f.age+=step;
-    const a=amount(t,0,.21), close=amount(t,.21,.29);
-    const b=amount(t,.29,carryEnd), c=amount(t,carryEnd,restEnd);
-    if(t<.29) {
-      grip.copy(from).sub(base);
-      grip.y+=.19;
-      grip.lerpVectors(view.parked,grip,ease(a));
-      view.place(grip,close);
-    } else if(t<carryEnd) {
-      payload.lerpVectors(from,to,ease(b));
-      payload.y+=Math.sin(Math.PI*b)*.80;
-      item.g.position.copy(payload);
-      grip.copy(payload).sub(base);
-      grip.y+=.19;
-      view.place(grip,1);
-    } else {
-      if(!f.dropped) {
-        f.dropped=true;
-        item.g.position.copy(to);
-        onFinish?.(id,item);
-      }
-      grip.copy(to).sub(base);
-      grip.y+=.19;
-      grip.lerp(view.parked,ease(c));
-      grip.y+=Math.sin(Math.PI*c)*.61;
-      view.place(grip,1-amount(c,0,.37));
-    }
-    if(t>=restEnd) {
-      view.pilot.material=idle;
+    const t=f.age+=step;
+    paintFlight(f,t,f.item,()=>onFinish?.(id,f.item));
+    if(t>=f.restEnd) {
+      parkFlight(f.view);
       flights.delete(id);
       reconcile(id);
     }
+  }
+}
+
+export function gridArmFlightSnapshot(idOf) {
+  return [...flights].map(([id,f])=>[id,idOf(f.item),f.from.toArray(),f.to.toArray(),+f.age.toFixed(3),f.carryEnd,f.restEnd]);
+}
+export function applyGridArmFlightSnapshot(records) {
+  const wanted=new Set(), cargo=new Set();
+  for(const r of Array.isArray(records)?records.slice(0,8):[]){
+    if(!Array.isArray(r)||r.length!==7)continue;
+    const [id,it,src,dst,age,carryEnd,restEnd]=r,view=views.get(id);
+    if(wanted.has(id)||!view||!desired.has(id)||!Number.isSafeInteger(it)||it<1||!finite(src,3)||!finite(dst,3)||
+       !Number.isFinite(age)||age<0||!Number.isFinite(carryEnd)||carryEnd<.29||carryEnd>3||
+       !Number.isFinite(restEnd)||restEnd<carryEnd||restEnd>4)continue;
+    wanted.add(id);cargo.add(it);
+    let f=replicas.get(id);
+    if(!f||f.itemId!==it||age+.02<f.hostAge){
+      f={itemId:it,view,from:new THREE.Vector3(...src),to:new THREE.Vector3(...dst),age,carryEnd,restEnd,dropped:age>=carryEnd};
+      replicas.set(id,f);
+    }
+    view.pilot.material=amber;
+    f.hostAge=age;f.age=Math.max(f.age,age);
+  }
+  for(const [id,f] of replicas)if(!wanted.has(id)){
+    parkFlight(f.view);replicas.delete(id);reconcile(id);
+  }
+  return cargo;
+}
+export function tickGridArmReplicas(dt,findItem) {
+  const step=Number.isFinite(dt)?Math.max(0,dt):0;
+  for(const f of replicas.values()){
+    const age=f.age=Math.min(f.restEnd,Math.min(f.hostAge+.35,f.age+step));
+    const it=f.hostAge<f.carryEnd?findItem(f.itemId):null;
+    paintFlight(f,age,it);
+    if(age>=f.carryEnd&&it?.g)it.g.position.copy(f.to);
   }
 }

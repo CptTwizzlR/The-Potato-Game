@@ -40,7 +40,7 @@ const OIL_DARK = new THREE.Color(0x2a1606);
 import './start.css';
 import { startFarmMenu, stopFarmMenu } from './menufarm.js';
 import { openPanel, initUI, updateHUD, toast, renderClassPicker, pendingClass } from './ui.js';
-import { myClass, applyCoopStationVisuals } from './logic.js';
+import { myClass, applyCoopStationVisuals, animateCoopMachinery } from './logic.js';
 import { coopRole } from './coop-config.js';
 import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
 
@@ -93,6 +93,7 @@ function tick(now) {
   else if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
 
   const blink = Math.sin(flash * 10) > 0;
+  if (coopRole === 'guest') for (const l of lines) if (l) animateCoopMachinery(l, now);
   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
   showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
@@ -118,7 +119,8 @@ function tick(now) {
     if (s.k === 2) updateCutBoard(s, isAuto(s), now); // snittets whiteboard eller display (Otto 2026-12-15)
     if (s.k === 4) { // kryddtrummans skylt och behållare (Otto 2026-12-15)
       const hand = aimedSeasoning(s), j = jarOf();
-      const pourFlavor = hand ? (s.svc > 0 ? s.svcFlavor : null) : (j && now - (s.svcT || -1e9) < 150 ? j.f : null);
+      const pourFlavor = hand || coopRole === 'guest' ? (s.svc > 0 ? s.svcFlavor : null)
+        : (j && now - (s.svcT || -1e9) < 150 ? j.f : null);
       updateSpiceDisplay(s, isAuto(s), productOf(l.i) === 'chips', pourFlavor == null ? null : s.svc || 0,
         pourFlavor ?? 0, pourFlavor == null ? 0 : (s.svcTub ?? pourTub(s, pourFlavor)), now, dt);
     }

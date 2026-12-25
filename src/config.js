@@ -1,8 +1,8 @@
 import {FARM_SKILLS,FARM_RESEARCH} from './farming-rules.js';
 import {REPAIR_SKILLS,REPAIR_RESEARCH} from './repair-rules.js';
 import { RUMOUR } from './rumour-rules.js';
-import { currentSoloWorld } from './save-store.js';
-import { coopRole } from './coop-config.js';
+import { currentSoloWorld, mountedHostSave } from './save-store.js';
+import { coopRole, coopRoom } from './coop-config.js';
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
 // Provbalans i Plan B. Avbetalningen är räntefri och har ingen förfallodag.
@@ -259,9 +259,32 @@ export const autoKey = (n) => slotKey(n) + '-auto';
 
 // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
 function savedPremises() {
-  try { const s = currentSoloWorld(); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
+  const valid = id => typeof id === 'string' && Object.hasOwn(PREMISES,id);
+  try {
+    if (coopRole === 'guest') {
+      const hint = new URLSearchParams(location.hash.slice(1)).get('premises');
+      return valid(hint) ? hint : SHED_EXPANSION.from;
+    }
+    const s = coopRole === 'host' ? mountedHostSave(coopRoom)?.world : currentSoloWorld();
+    return (s && !s.bankrupt && (valid(s.premises) ? s.premises : 'shed')) || SHED_EXPANSION.from;
+  } catch (e) { return SHED_EXPANSION.from; }
 }
-export const PREMISES_ID = coopRole ? SHED_EXPANSION.from : savedPremises();
+export const PREMISES_ID = savedPremises();
+
+// Only call with data from the invite's verified host. The fragment is a local
+// geometry hint, not authorization or save data. No extra room/seat is created.
+export function alignGuestPremises(id) {
+  if(coopRole!=='guest')return false;
+  const prem=id==null ? SHED_EXPANSION.from : id;
+  if(typeof prem!=='string'||!Object.hasOwn(PREMISES,prem)||prem===PREMISES_ID)return false;
+  const url = new URL(location.href), h = new URLSearchParams(url.hash.slice(1));
+  if(prem===SHED_EXPANSION.from)h.delete('premises');else h.set('premises',prem);
+  url.hash=h.toString();
+  // Fragment navigation alone does not run the game's module boot again.
+  history.replaceState(null,'',url.href);
+  location.reload();
+  return true;
+}
 export const PLACE = PREMISES[PREMISES_ID];
 PLACE.start ??= { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
 PLACE.beltStart = PLACE.stationX[0] - 3.5;

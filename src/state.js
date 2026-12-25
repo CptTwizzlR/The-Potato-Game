@@ -5,7 +5,7 @@ import {mashDefault,normalizeMashFactory,MASH_NODES} from './mash-rules.js';
 import {emptyCellar,normalizeCellar} from './cellar-rules.js';
 import { normalizeRumour } from './rumour-rules.js';
 import { savedSeasoningBlend, SEASONING_BLEND, stashSeasoning } from './seasoning-rules.js';
-import { floorLevel } from './config.js';
+import { floorLevel, PREMISES_ID } from './config.js';
 import { legacyPointOffset } from './skill-progression.js';
 import { coopRole, coopRoom } from './coop-config.js';
 import { loadCoopWorld } from './coop-persistence.js';
@@ -170,6 +170,7 @@ function load(s) {
 
 export const mountedCoopCheckpoint = coopRole === 'host' ? loadCoopWorld(coopRoom) : null;
 export const G = initPotatoBins(load(coopRole ? mountedCoopCheckpoint?.world : currentSoloWorld()));
+if (coopRole === 'guest') G.premises = PREMISES_ID;
 G.flooring = floorLevel(G.flooring);
 // Migrera även värdens multiplayerfil; gästens tidigare intjänade poäng och köp ska inte försvinna.
 if (mountedCoopCheckpoint) for (const p of Object.values(G.players)) {

@@ -1,3 +1,4 @@
+import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
 import {emptyCellarSales,cellarSalesDue,tickCellarSales,acceptCellarOrder,stageCellarOrder} from './cellar-sales.js';
 import {EXTRA_CONFIG,extraDef,extraFactory,extraDefaults,extraLevel,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,newExtraRound,fermentationProgress,fermentationCheck,fermentationFinish,nextCue,cueTap,extraCorrect,extraPenalty,emptyCellarPacking,packCellarBottle,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
 import {CONVERT_NODES,CONVERT_TIERS,convertFactory,convertDefault,convertLevel,convertSkillBlock,convertResearchBlock,convertOrderBlock,newConvertRound,convertComplete,convertTap,convertSelect,convertCorrect,convertPenalty} from './convert-rules.js';
@@ -66,19 +67,18 @@ import { P } from './player.js';
 
 export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
 export const isAuto = (s) => s.data.tier > 0;
-export const works = (s) => isAuto(s) && !s.broken;
+export const works = (s) => isAuto(s) && !s.broken && !s.data.repairJob;
 
 // Haveri: en slumpad del i maskinen går sönder. Delen sparas i s.data.broken så att haveriet finns kvar efter omladdning.
 // Next 29: Preventive care sänker risken, Early warning varnar några varor innan maskinen går sönder.
 function maybeBreak(s) {
-  if (s.doom !== undefined) { if (--s.doom > 0) return; delete s.doom; } // varnad tidigare, nu går den
-  else {
-    if (!(s.done > 5 && Math.random() < TIERS[s.data.tier].brk * (sk('preventive') || 1))) return;
-    if (sk('earlywarning')) { s.doom = sk('earlywarning'); toast(`${s.d.name} on line ${s.line.i + 1} sounds rough. It will break down soon.`); return; }
+  const result=wearCycle(s.data,s.d.parts,TIERS[s.data.tier].brk,sk('preventive')||1);
+  if(result.failed){
+    breakPart(s,result.part);
+    toast(`${s.d.name} (line ${s.line.i+1}): ${PARTS[result.part].n} wore out. Open station info to repair.`);
+  } else if(result.warning && Object.values(G.players).some(p=>p.nodes?.some(id=>id==='repair_warning'||id==='earlywarning'))) {
+    toast(`${s.d.name}: a component is nearing failure. Service it before it stops.`);
   }
-  const ps = s.d.parts, part = ps[Math.floor(Math.random() * ps.length)];
-  breakPart(s, part);
-  toast(`${s.d.name} (line ${s.line.i + 1}): broken ${PARTS[part].n.toLowerCase()}`);
 }
 // ---------- färdigheter (Next 14) ----------
 // Erfarenhet till den lokala spelaren. Worker får mer i fabriken, Farmer mer på fältet.
@@ -534,7 +534,7 @@ function tickFryTechniques(s,dt) {
   save();
 }
 export function breakPart(s, part) {
-  s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
+  setWear(s.data,part,1); s.data.repairJob=null; s.broken = true; s.part = part; s.data.broken = part; s.repair = 0; s.open = false;
 }
 export const partPrice = (id) => price(Math.round(PARTS[id].price * (effV('ownparts') || 1))); // Next 29: Own spare parts
 export const partsInStock = (id) => G.stock.parts[id] || 0;
@@ -544,27 +544,72 @@ export const machinePartUsers = (id) => [...new Set(lines.filter(Boolean).flatMa
   l.st.filter((s) => isAuto(s) && s.d.parts.includes(id)).map((s) => s.d.name)))];
 
 
-// Reparation i två steg medan spelaren håller E: öppna luckan, byt sedan den trasiga delen.
-// Saknas delen i lagret stannar det vid öppen lucka tills en ny del har levererats.
-function repairStep(s, dt) {
-  if (!s.broken) return;
-  const step = dt * workSpeed() * skillSpeed('repair');
-  if (!s.open) {
-    s.repair += step / REPAIR.open;
-    if (s.repair >= 1) { s.open = true; s.repair = 0; toast(`Hatch open: the ${PARTS[s.part].n.toLowerCase()} is broken`); }
+// The station information panel is also the service hatch. All mutation happens here,
+// including when a guest operates it via the host. A spare is consumed only on success.
+export const repairParts=s=>!s?.data||!s.d?[]:isAuto(s)?s.d.parts:s.data.tool?['tool']:[];
+export const repairPartName=(s,id)=>id==='tool'?(toolDef(s)?.n||'Hand tool'):PARTS[id]?.n;
+export const repairBasis=s=>JSON.stringify([s.data.tier,s.data.tool?.lv??null,s.data.broken??null,s.data.repairSerial||0,s.data.repairJob?.rev??null]);
+export const repairSkill=id=>!!sk(id);
+export function repairView(s) {
+  const ids=repairParts(s), j=s.data.repairJob;
+  return {ids,j,basis:repairBasis(s),exact:repairSkill('repair_wear_check')||hasResearch('repair_diagnostic_meter'),
+    fault:repairSkill('repair_fault_finder')?worstPart(s.data,ids):null, test:repairSkill('repair_test_run'),
+    tolerance:j?repairTolerance(j,repairSkill,hasResearch):0,
+    recover:repairSkill('repair_part_recovery')||repairSkill('tinker'),meter:hasResearch('repair_diagnostic_meter')};
+}
+function repairAction(s,a) {
+  if(!repairParts(s).length||session.heldStation===s||Math.min(Math.hypot(P.x-s.x,P.z-s.z),Math.hypot(P.x-s.sx,P.z-s.sz))>2.65)return;
+  if(a.basis!==repairBasis(s))return toast('Equipment changed. Review the current service panel.');
+  const d=s.data, j=d.repairJob, ids=repairParts(s);
+  if(a.kind==='cancel'){
+    if(j){d.repairJob=null;d.repairSerial=(d.repairSerial||0)+1;save();}
     return;
   }
-  if (partsInStock(s.part) <= 0) return;
-  s.repair += step / REPAIR.replace;
-  if (Math.random() < 0.3) emit(s.x, 2, s.z + 1, pm.coin, 1, { s: 0.5, v: 1.5, vy: 2, g: 9, life: 0.4, size: 0.04 });
-  if (s.repair >= 1) {
-    const mended = Math.random() < (sk('tinker') || 0); // Tinkerer: ibland lagas den gamla delen
-    if (!mended) G.stock.parts[s.part]--;
-    toast(mended ? `${s.d.name} repaired: you mended the old ${PARTS[s.part].n.toLowerCase()}` : `${s.d.name} repaired: new ${PARTS[s.part].n.toLowerCase()} fitted`);
-    gainXp('repair', SKILL.xpRepair);
-    s.broken = false; s.open = false; s.repair = 0; s.part = null; s.data.broken = null;
-    save();
+  if(a.kind==='start'){
+    if(j||!ids.includes(a.part)||!['service','replace','recover'].includes(a.mode))return;
+    if(!isAuto(s)&&(s.busy||s.cur||s.frying||s.seasoningRound))return toast('Finish the current batch before servicing the hand tool.');
+    const w=wearLevel(d,a.part);
+    if(w<.18)return toast('This component is in good condition.');
+    if(a.mode==='service'&&w>=1)return toast('A failed part must be replaced.');
+    if(a.mode==='recover'&&(w<.35||w>=1||!repairView(s).recover))return;
+    if(a.mode==='replace'&&(a.part==='tool'?G.money<toolFixCost(s):partsInStock(a.part)<=0))return toast('Order a spare part first.');
+    const serial=(d.repairSerial||0)+1;d.repairSerial=serial;
+    d.repairJob=newRepairJob(a.part,a.mode,session.pid,{
+      precision:hasResearch('repair_precision_tools'),fast:repairSkill('repair_fast_hands'),
+      clean:repairSkill('repair_clean_sweep'),rhythm:repairSkill('repair_service_rhythm')},serial);
+    save();return;
   }
+  if(!j||!ids.includes(j.part))return;
+  // A different player may continue the shared job; their personal perks apply only
+  // to what they actually do. Explicit cancel is always available, even after reconnect.
+  if(j.pid!==session.pid)return toast('Another player started this job. Cancel it to take over.');
+  if(a.kind==='dial'){if(moveDial(j,a.delta))save();return;}
+  if(a.kind==='test'){
+    if(repairSkill('repair_test_run')){j.tested=true;j.rev++;save();}
+    return;
+  }
+  if(a.kind!=='tap')return;
+  if(j.mode==='replace'&&(j.part==='tool'?G.money<toolFixCost(s):partsInStock(j.part)<=0))return toast('A spare part is no longer available.');
+  const result=repairTap(j,repairTolerance(j,repairSkill,hasResearch),j.mode==='service'&&repairSkill('repair_gentle_adjust'));
+  j.tested=false;
+  if(result==='miss'){toast('Alignment missed. Try again.');save();return;}
+  if(result!=='done'){save();return;}
+  const w=wearLevel(d,j.part);
+  d.repairTuned||={};delete d.repairTuned[j.part];
+  if(j.mode==='replace'){
+    if(j.part==='tool')spend('parts',toolFixCost(s));else G.stock.parts[j.part]--;
+    setWear(d,j.part,j.perfect&&repairSkill('repair_precision_fit')?0:.10);
+    if(d.broken===j.part){d.broken=null;s.broken=false;s.part=null;s.open=false;s.repair=0;}
+  } else if(j.mode==='recover'){
+    setWear(d,j.part,Math.max(0,w-.48));
+  } else {
+    setWear(d,j.part,Math.max(0,w-serviceRestore(hasResearch)));
+    if(j.perfect&&repairSkill('repair_fine_tune'))d.repairTuned[j.part]=true;
+  }
+  gainXp('repair',j.mode==='replace'?SKILL.xpRepair:j.mode==='recover'?20:15);
+  d.repairJob=null;d.repairSerial=(d.repairSerial||0)+1;
+  toast(`${repairPartName(s,j.part)}: ${j.mode==='service'?'service complete':j.mode==='recover'?'recovered':'replacement fitted'}.`);
+  save();
 }
 
 const spotFree = (line, x) => !line.items.some((i) => !i.inside && Math.abs(i.x - x) < ITEM_GAP + 0.05);
@@ -2085,7 +2130,7 @@ function applyOrders(due) {
         if (PLACE.opening) placeStation(s, o.tier);
         layoutIn(s); layoutOut(s);
       }
-      s.broken = false; s.open = false; s.part = null; s.data.broken = null; setTier(s, o.tier);
+      s.broken = false; s.open = false; s.part = null; s.data.broken = null; s.data.wear={};s.data.repairJob=null;s.data.repairTuned={};s.data.repairSerial=(s.data.repairSerial||0)+1;setTier(s, o.tier);
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
   }
@@ -2714,7 +2759,7 @@ export function updateLine(line, dt) {
         while (s.data.tier >= 3 && s.inQ.length && !s.inQ[0].armFlight && s.more.length + 1 < SLICER_MACHINE.channels) s.more.push(takeCutChannel(s));
         s.t = 0; s.prog = 0; layoutIn(s);
       }
-    } else if (!s.busy && !s.ready && s.inQ.length && !s.inQ[0].armFlight && (!isAuto(s) || !s.broken)) {
+    } else if (!s.data.repairJob && !s.busy && !s.ready && s.inQ.length && !s.inQ[0].armFlight && (!isAuto(s) || !s.broken)) {
       const it = s.inQ.shift(); layoutIn(s);
       it.inside = true; s.busy = it; s.t = 0; s.prog = 0;
       if (isAuto(s)) it.g.visible = false; else placeOnBench(it, s);
@@ -2834,6 +2879,7 @@ function liftTechniqueBasket(s) {
 export const lineBusy = (line) => line.items.some((it) => it.stage >= 2) || line.st.some((st) => st.k >= 2 && (onBench(st) || st.inQ.length || machineOutCount(st) || (st.pin && st.pin.length) || st.data.tank));
 // Kan stationen arbetas på för hand just nu?
 export function canWork(s) {
+  if(s.data.repairJob)return false;
   if (s.k === 6) return !!payer(s.line); // Otto 2026-12-16: kassaapparaten, även när skåpbilen finns
   if (isAuto(s)) return false;
   if (s.k === 0) return hasBelt(s.line) && canSpawn(s.line, false); // utan band tar man potatis ur säcken med Q
@@ -2885,8 +2931,8 @@ function wearTool(s, n) {
   const t = toolOf(s);
   if (!t || !n) return;
   const was = t.w;
-  t.w = Math.min(1, t.w + TOOLS[s.d.id].wear * n * (sk('knifecare') || 1)); // Knife care
-  if (was < 0.8 && t.w >= 0.8) toast(`The ${toolDef(s).n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Fit new parts on the office computer (Factory).`);
+  t.w = Math.min(1, t.w + TOOLS[s.d.id].wear * n * (sk('knifecare') || 1)*(s.data.repairTuned?.tool ? .72 : 1)); // Knife care
+  if (was < 0.8 && t.w >= 0.8) toast(`The ${toolDef(s).n.toLowerCase()} on line ${s.line.i + 1} is worn and slow. Open station info to service or replace worn parts.`);
 }
 // Taktmätaren: strecket pendlar fram och tillbaka (0–1). pass = vilken väg det är på, så att man bara får en träff per väg.
 export const rhythmZone = (s) => (leverSlicer(s) && sk('steadypull')) || Math.min(.95, CRANK.zone + (aimedPeeling(s) && crankTool(s) && sk('peelsteadycrank') ? PEEL.crankZone : 0));
@@ -3273,6 +3319,7 @@ function workHandPeeler(s, dt) {
   save();
 }
 function work(s, dt) {
+  if(s.data.repairJob)return;
   if (!fryManualActorFree(s))return;
   if (s.k === 0 && manualStation(s)) { inspect(s, dt); return; } // kontrollbordet
   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
@@ -3543,7 +3590,7 @@ const canRoute=(arm,it,d=gridDropFor(arm.drop))=>!!d&&(!arm.sensor||!arm.variety
 function availableGridDrop(d){
   const s=d.s;
   if(s){
-    if(session.heldStation===s||s.broken)return false;
+    if(session.heldStation===s||s.broken||s.data.repairJob)return false;
     return s.k===0?s.back.length<inCap(s):isAuto(s)?s.inQ.length<machineInCap(s):!hasBelt(s.line)&&s.pin.length<inCap(s);
   }
   if(d.b)return beltRoom(d.b.belt,d.b.d);
@@ -3769,6 +3816,7 @@ function applyCoopSnapshot(b) {
     const reposition=JSON.stringify(s.data.position||null)!==JSON.stringify(v.position||null);
     if(!v.position)delete s.data.position;
     Object.assign(s.data,v);
+    s.broken=!!s.data.broken;s.part=s.data.broken||null;
     // Samma ankare för varor, arbetsytor och kolliderare på värd och gäst.
     if(reposition)applyManualStationLayout(s,session.heldStation!==s);
     if(rebuild)buildSurf(s);
@@ -4063,10 +4111,10 @@ export function act(type, a = {}) {
     }
     case 'fixTool': { // nya delar (blad, rem, lager): verktyget blir som nytt
       const t = s.data.tool, T = TOOLS[s.d.id];
-      if (!t || !T || t.w <= 0) return;
+      if (!t || !T || t.w <= 0 || s.data.repairJob) return;
       const c = toolFixCost(s);
       if (G.money < c) return;
-      spend('parts', c); t.w = 0;
+      spend('parts', c); t.w = 0; if(s.data.repairTuned)delete s.data.repairTuned.tool;
       toast(`New parts fitted on the ${T.n.toLowerCase()}`); save(); break;
     }
     case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
@@ -4086,7 +4134,7 @@ export function act(type, a = {}) {
     }
     case 'deliver': deliver(); break;
     case 'pickParcels': if(!officeFurniture?.carried)pickParcels(a.regularOnly===true); break;
-    case 'repair': repairStep(s, a.dt); break;
+    case 'repairAction': repairAction(s,a); break;
     case 'service': service(s, a.dt, a.refillTub ?? null); break;
     case 'stopShakerRefill': stopShakerRefill(s); break;
     case 'seasoningLabTest': {

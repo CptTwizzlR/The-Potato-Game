@@ -1,3 +1,4 @@
+import {REPAIR_SKILLS,REPAIR_RESEARCH} from './repair-rules.js';
 import { RUMOUR } from './rumour-rules.js';
 import { currentSoloWorld } from './save-store.js';
 import { coopRole } from './coop-config.js';
@@ -530,7 +531,7 @@ export const SKILLS = {
   season: { n: 'Seasoning', k: 4, d: 'Seasoning the chips' },
   bag: { n: 'Bagging', k: 5, d: 'Bagging and packing cartons' },
   sell: { n: 'Selling', k: 6, d: 'Stocking the shop and fulfilling wholesale orders' },
-  repair: { n: 'Repairing', d: 'Fixing broken machines' },
+  repair: { n: 'Repairing', d: 'Inspecting, servicing and repairing equipment' },
   farm: { n: 'Farming', d: 'Planting and harvesting on the field' },
 };
 export const SKILL = {
@@ -630,10 +631,11 @@ export const SKILL_NODES = [
   { id: 'reserve_stock', skill: 'sell', br: 0, par: 'targeted_restock', lvl: 4, pts: 1, v: 1, n: 'Set Aside', d: 'Tag bags for a future carton on the Bag Shelf. Normal pickups leave them there until you collect them using the reserve action.' },
   { id: 'order_check', skill: 'sell', br: 1, lvl: 3, pts: 1, v: 1, research: 'wholesaleorders', n: 'Order Check', d: 'Inspect an offer for shortages and count only cartons of the right recipe and grade left after existing commitments.' },
   { id: 'counteroffer', skill: 'sell', br: 1, par: 'order_check', lvl: 6, pts: 2, v: 1, n: 'Counteroffer', d: 'Ask once for an extra delivery day in exchange for 10% less per carton. Accept the revised offer separately.' },
-  { id: 'quickfix', skill: 'repair', br: 0, lvl: 2, pts: 1, v: 1.25, n: 'Quick fix', d: 'Repairs go 25% faster.' },
-  { id: 'earlywarning', skill: 'repair', br: 0, par: 'quickfix', lvl: 5, pts: 2, v: 4, n: 'Early warning', d: 'You hear when a machine is about to break, a little while before it does.' },
-  { id: 'tinker', skill: 'repair', br: 1, lvl: 3, pts: 1, v: 0.25, n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
-  { id: 'preventive', skill: 'repair', br: 1, par: 'tinker', lvl: 8, pts: 2, v: 0.8, n: 'Preventive care', d: '20% lower risk that a machine breaks down.' },
+  { id: 'quickfix', skill: 'repair', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.25, n: 'Quick fix', d: 'Repairs go 25% faster.' },
+  { id: 'earlywarning', skill: 'repair', legacy: true, br: 0, par: 'quickfix', lvl: 5, pts: 2, v: 4, n: 'Early warning', d: 'You hear when a machine is about to break, a little while before it does.' },
+  { id: 'tinker', skill: 'repair', legacy: true, br: 1, lvl: 3, pts: 1, v: 0.25, n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
+  { id: 'preventive', skill: 'repair', legacy: true, br: 1, par: 'tinker', lvl: 8, pts: 2, v: 0.8, n: 'Preventive care', d: '20% lower risk that a machine breaks down.' },
+  ...REPAIR_SKILLS,
   { id: 'fastharvest', skill: 'farm', br: 0, lvl: 2, pts: 1, v: 1.2, n: 'Fast harvest', d: 'Harvesting goes 20% faster.' },
   { id: 'seedsaver', skill: 'farm', br: 0, par: 'fastharvest', lvl: 5, pts: 2, v: 1, n: 'Seed saver', d: 'Keep a seed potato from every harvest.' },
   { id: 'greenthumb', skill: 'farm', br: 1, lvl: 3, pts: 1, v: 2, n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
@@ -691,6 +693,7 @@ export const RESEARCH = [
   { id:'industrial_line_design', skill:'premises', lvl:0, tier:3, parent:'modern_machine_tools', needsWorkshop:true, equipment:true, price:340, seconds:20, n:'Industrial Line Design', d:'Unlocks Industrial machines across the workshop. The slicer has its own Twin Cutters project.' },
   { id: SHED_EXPANSION.research, skill: 'premises', lvl: 0, requiresBasket: true, price: 0, seconds: SHED_EXPANSION.researchSeconds, n: 'Shed extension', d: 'Unlock an in-place extension under Ordering → Equipment → Premises. The extra room fits a hand-fed used slicer.' },
   { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
+  ...REPAIR_RESEARCH,
   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
   { id: FARM_SITE.landResearch, skill: 'farm', lvl: 0, farmSite: 'field', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Grass extension', d: 'Unlock the land purchase under Ordering → Equipment → Farm. Extend the fence to the left of the field without adding growing plots.' },
   { id: FARM_SITE.shedResearch, skill: 'farm', lvl: 0, tier: 1, parent: FARM_SITE.landResearch, farmSite: 'land', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Field shed', d: 'Unlock the small shed under Ordering → Equipment → Farm. Build it on the new grass.' },

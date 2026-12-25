@@ -1,3 +1,5 @@
+import {wearLevel,conditionName} from './repair-rules.js';
+import {repairView,repairPartName,repairBasis} from './logic.js';
 import {emptyCellarSales,cellarCartonQuality,eligibleCellarCartons,stageRemaining,pickupPhase} from './cellar-sales.js';
 import {EXTRA_CONFIG,extraDef,extraFactory,extraLevel,extraOwn,extraSkillVisible,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,fermentationProgress,cueView,nextCue,extraPenalty,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
 import {CONVERT_BRANCHES,CONVERT_NODES,CONVERT_TIERS,CONVERT_MARKS,convertFactory,convertLevel,convertSkillVisible,convertSkillBlock,convertResearchBlock,convertOrderBlock,convertComplete,convertPenalty,convertHas} from './convert-rules.js';
@@ -1098,11 +1100,11 @@ function renderOffice() {
 function renderStation(s) {
   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
   const fryTech=s.k===3?fryTechniqueView(s):null;
-  const ns = JSON.stringify([pad.active, pad.family, s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+  const ns = JSON.stringify([repairView(s),s.data.wear,s.data.tool?.w,s.data.repairTuned,pad.active, pad.family, s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
-    ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Hold E to open the hatch and fit a new one.</p>`
+    ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Use the service hatch below to fit a replacement.</p>`
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
   if (aimedSeasoning(s)) h += `<p><b>Hand shaker:</b> ${s.data.tubs.slice(0,seasonCompartments(s)).map((x,i) => `${i===s.data.sel ? '▶ ' : ''}${i+1}: ${x.n > 0 ? FLAVORS[x.f].n : 'Empty'} ${x.n}/${seasonCapacity(s)}`).join(' · ')}. Fill the shaker with a jar from the spice shelf.${seasonCompartments(s)>1 ? ' Aim at the dial and press E to switch compartments.' : ''}</p>`;
@@ -1124,10 +1126,31 @@ function renderStation(s) {
       +(fryTech?.available&&(fryTech.filter||s.fryFilter)?`<button data-a="fryFilter" class="${s.fryFilter?'on':''}">${s.fryFilter?'Cancel controlled filter':'Prepare controlled filter'}</button>`:'')
       +'</div>';
   }
-  if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
-    `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
+  h += repairHTML(s);
   h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? `${padGlyph('triangle')} or ${padGlyph('circle')}` : 'F or Esc') + ' closes</p>';
   $('pBody').innerHTML = h;
+}
+
+// A compact maintenance screen attached to the existing physical station.
+function repairHTML(s){
+  const v=repairView(s), j=v.j;
+  if(!v.ids.length)return '';
+  const d=s.data;
+  const btn=(kind,label,attrs='',disabled=false)=>`<button data-a="repairAction" data-kind="${kind}" ${attrs} ${disabled?'disabled':''}>${label}</button>`;
+  let h='<h3>Service hatch</h3><p class="dim">Service worn equipment before failure. A successful service or replacement earns Repairing XP.</p>';
+  if(j){
+    const target=j.targets[j.step], error=Math.abs(j.dial-target), own=j.pid===session.pid;
+    const hint=j.tested||v.meter?`Target: ${target+1} · acceptable range ±${v.tolerance}`:error===0?'Aligned':error<=v.tolerance?'Within range':j.dial<target?'Turn right':'Turn left';
+    const bar=Array.from({length:9},(_,i)=>`<span style="display:inline-block;width:10%;height:28px;line-height:28px;text-align:center;border:1px solid #52695b;border-radius:4px;background:${i===j.dial?'#dca95e':(v.meter||j.tested)&&Math.abs(i-target)<=v.tolerance?'#537c50':'#263a32'};color:${i===j.dial?'#162b20':'#dce4cb'}">${i+1}</span>`).join('');
+    h+=`<div class="card"><b>${repairPartName(s,j.part)} · ${j.stages[j.step]} (${j.step+1}/${j.stages.length})</b><p>${hint}</p><div style="display:flex;gap:3px">${bar}</div><p class="dim">${own?'Adjust the dial and confirm the alignment.':'Another player is working on this equipment.'}</p><div class="seg">${btn('dial','◀ Turn left','data-delta="-1"',!own||j.dial===0)}${btn('dial','Turn right ▶','data-delta="1"',!own||j.dial===8)}${btn('tap','Confirm alignment','',!own)}${v.test?btn('test','Test Run','',!own||j.tested):''}${btn('cancel','Cancel service')}</div></div>`;
+    return h;
+  }
+  for(const id of v.ids){
+    const w=wearLevel(d,id), stock=id==='tool'?toolFixCost(s):partsInStock(id), failed=w>=1;
+    const attrs=`data-part="${id}"`, spare=id==='tool'?G.money>=stock:stock>0;
+    h+=`<div class="card"><b>${repairPartName(s,id)}</b> <span class="${w>=.8?'bad':w>=.5?'dim':'ok'}">${conditionName(w)}${v.exact?' · '+Math.round((1-w)*100)+'% condition':''}</span>${v.fault===id&&w>=.18?' <small>• Most worn</small>':''}${d.repairTuned?.[id]?' <span class="ok">• Fine tuned</span>':''}<p class="dim">${id==='tool'?'Replacement: '+money(stock):stock+' spares in storage'}</p><div class="seg">${btn('start','Service',attrs+' data-mode="service"',failed||w<.18)}${v.recover?btn('start','Recover part',attrs+' data-mode="recover"',failed||w<.35):''}${btn('start','Replace',attrs+' data-mode="replace"',w<.18||!spare)}</div></div>`;
+  }
+  return h;
 }
 
 // Esc/Options-menyn: sparning och omstart (flyttat från Finances, Otto 2026-12-13).
@@ -1444,6 +1467,7 @@ export function initUI() {
     if (a === 'license') act('license', { t: b.dataset.t });
     if(a==='seasonLabTest')act('seasoningLabTest',{ratio:seasoningRatio});
     if(a==='seasonLabSave')act('seasoningLabSave',{ratio:seasoningRatio});
+    if(a==='repairAction')act('repairAction',{s,kind:b.dataset.kind,part:b.dataset.part,mode:b.dataset.mode,delta:+b.dataset.delta,basis:repairBasis(s)});
     if(a==='frySetting')act('fryTechnique',{s,name:'setting',setting:b.dataset.t,enabled:b.getAttribute('aria-pressed')!=='true'});
     if(a==='fryFilter')act('fryTechnique',{s,name:'armFilter',enabled:!s.fryFilter});
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
@@ -2026,11 +2050,10 @@ function stationPrompt(s) {
   // Otto 2026-12-15: vid kryddstationen står det alltid vad som ligger i trumman
   const unsalted = s.k === 4 ? c.filter((it) => reseason(it, s)).length : 0;
   if (s.broken && isAuto(s)) {
-    const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
-    if (!s.open) return `<b>Hold E</b> open the hatch on the ${s.d.name.toLowerCase()} <span class="dim">(broken ${pn})</span>${rb}`;
-    if (partsInStock(s.part) > 0) return `<b>Hold E</b> replace the ${pn} <span class="dim">(${partsInStock(s.part)} in storage)</span>${rb}`;
-    return `No ${pn} in storage. ${incomingParts(s.part) ? 'One is on the way.' : 'Order one at the office computer.'}${tail}`;
+    const pn = PARTS[s.part].n.toLowerCase();
+    return `<b>Stopped:</b> worn-out ${pn} · <b>F</b> station info → Service hatch${partsInStock(s.part)?'': ' · no spare in storage'}`;
   }
+  if(s.data.repairJob)return '<b>Service in progress</b> · open station info to continue or cancel.';
   // Next 15: krydda och olja
   const sk = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
   if (s.k === 4 && !spiceOk(s) && (!s.busy || isAuto(s))) { // tom trumma: chipsen blir osaltade, men linjen går

@@ -101,7 +101,7 @@ function tick(now) {
     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;
     for (const p of s.sp) p[0].rotation[p[1]] += p[2] * r * dt;
     if (s.mixer) s.mixer.update(r * dt); // Blender-modellens Run-klipp går i maskinens takt
-    s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : isAuto(s) ? 0x43d17a : 0x555555);
+    s.lamp.material.color.setHex(s.broken ? (blink ? 0xff2a1a : 0x400000) : s.data.repairJob ? 0xffb33e : isAuto(s) ? (Object.values(s.data.wear||{}).some(w=>w>=.8)?0xffb33e:0x43d17a) : 0x555555);
     animateHatch(s, dt, blink);
     if (s.robotPeeler) s.robotPeeler(s.busy ? Math.min(1,s.t/ptime(s)) : 0,s.busy);
     else if (s.familyAct) {

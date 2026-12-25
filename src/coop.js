@@ -31,11 +31,11 @@ import { partOpen, researchById } from './skills.js';
 
 const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall','extraSkill','extraResearch','extraOrder','extraInstall','cellarExtraCorrect','cellarOrderAccept','cellarOrderStage']);
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set([...cellarMashActions,...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+const actorActions = new Set([...cellarMashActions,...seasoningActions,'repairAction','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
 const guestHeld = new Set(['work', 'service','pack']);
-const guestPress = new Set(['washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+const guestPress = new Set(['repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
@@ -302,6 +302,7 @@ function baggingIntent(a) {
     ...(a.name==='swap'?{index:a.index,expected:a.expected}:{})};
 }
 function toWire(type, a) {
+  if(type==='repairAction')return {type,ref:stationRef(a.s),kind:a.kind,part:a.part,mode:a.mode,delta:a.delta,basis:a.basis};
   if(type==='bagTechnique')return baggingIntent(a);
   if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
   if(type==='cellarMash'||type==='cellarConvert')return {type,kind:a.kind,d:a.d};
@@ -451,7 +452,11 @@ function guestAction(g, a, p, dt, now, office=false) {
     : canReach(p,s)&&s!==session.heldStation;
   if (a.ref !== null && !reach) return;
   if (s?.spiceRack && type !== 'q') return;
-  if (type==='reserveBags') {
+  if(type==='repairAction'){
+    if(!s?.data||!s.d||typeof a.basis!=='string'||a.basis.length>140)return;
+    asGuest(g,p,()=>act(type,{s,kind:a.kind,part:a.part,mode:a.mode,delta:a.delta,basis:a.basis}));
+    checkpoint();snapshot();
+  } else if (type==='reserveBags') {
     if (s?.bagShelf) asGuest(g,p,()=>act(type,{s}));
   } else if (type === 'q') {
     if (a.jar != null || (s?.spiceRack && a.look == null)) {
@@ -568,6 +573,11 @@ function dispatch(type, a) {
     // Lyft och placering måste nå värden i den ordningen även om signeringen tar olika lång tid.
     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
     return true;
+  }
+  if(type==='repairAction'){
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
+    baggingSend=baggingSend.catch(()=>{}).then(()=>send('input',packet));
+    return false;
   }
   if(type==='bagTechnique'){
     const aWire=baggingIntent(a);

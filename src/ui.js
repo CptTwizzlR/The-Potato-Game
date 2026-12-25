@@ -1,3 +1,4 @@
+import {emptyCellarSales,cellarCartonQuality,eligibleCellarCartons,stageRemaining,pickupPhase} from './cellar-sales.js';
 import {EXTRA_CONFIG,extraDef,extraFactory,extraLevel,extraOwn,extraSkillVisible,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,fermentationProgress,cueView,nextCue,extraPenalty,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
 import {CONVERT_BRANCHES,CONVERT_NODES,CONVERT_TIERS,CONVERT_MARKS,convertFactory,convertLevel,convertSkillVisible,convertSkillBlock,convertResearchBlock,convertOrderBlock,convertComplete,convertPenalty,convertHas} from './convert-rules.js';
 import {MASH_BRANCHES,MASH_NODES,MASH_TIERS,MASH_TARGET,mashFactory,mashLevel,mashSkillVisible,mashSkillBlock,mashResearchBlock,mashOrderBlock,mashComplete,mashPenalty,mashHas} from './mash-rules.js';
@@ -1234,11 +1235,30 @@ function extraMarketHTML(d){
   return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier} · CAPACITY ${t.capacity}</small><h4>${t.name}</h4><p>${t.desc}</p><button data-a="${arrived?'extraInstall':'extraOrder'}" data-i="${d.idx}" data-v="${tier}" ${arrived?(cellarRec(G,d.idx)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,d.idx)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(t.price)}</button></article>`;
  }).join('')}</div>`;
 }
+function backroomOrdersHTML(){
+  const s=G.cellarSales||emptyCellarSales(),o=s.active,v=s.visit,pack=G.cellarPacking||{partial:[],cartons:[]};
+  const date=v?calendarDate(v.arrive):null,phase=pickupPhase(v,G.time),when=date?calendarShort(date)+' · '+calendarClock(date):'Not scheduled';
+  const qualified=o?eligibleCellarCartons(pack,o).length:0,need=o?stageRemaining(o):0;
+  let order='';
+  if(o){
+    const status={offered:'New request',accepted:'Preparing order',staged:'Ready for collection'}[o.phase];
+    order=`<article class="backroomOrder"><div class="backroomOrderHead"><div><small>MESSAGE · UNKNOWN CLIENT</small><h3>Order #${String(o.id).padStart(3,'0')}</h3></div><b class="backroomOrderStatus ${o.phase}">${status}</b></div>
+      <p>“I have a new request for your factory. Let me know when the order is ready.”</p>
+      <div class="backroomOrderStats"><div><small>REQUEST</small><b>${o.n} carton${o.n===1?'':'s'}</b><span>Special Flavor</span></div><div><small>MINIMUM QUALITY</small><b>${o.quality}%</b><span>Each carton</span></div><div><small>PAYMENT</small><b>${money(o.pay)}</b><span>On collection</span></div></div>
+      <div class="backroomOrderProgress"><b>${o.staged.length}/${o.n} staged</b><div><i style="width:${o.staged.length/o.n*100}%"></i></div><span>${qualified} qualifying carton${qualified===1?'':'s'} in cellar stock</span></div>
+      <div class="backroomOrderActions">${o.phase==='offered'?'<button data-a="cellarOrderAccept" data-v="'+o.id+'">Accept order</button>':o.phase==='accepted'?'<button data-a="cellarOrderStage" data-v="'+o.id+'" '+(qualified<need?'disabled':'')+'>Stage order</button>':'<b class="backroomReady">✓ Order staged at pickup area</b>'}<span>${o.phase==='offered'?'Collection is arranged after acceptance.':v?.handled?'Collection visit finished. The next one will be arranged.':'Next visit: '+when+(phase==='arriving'?' · Arriving':'')}</span></div>
+      ${o.phase==='accepted'&&qualified<need?'<p class="dim">Produce '+(need-qualified)+' more qualifying carton'+(need-qualified===1?'':'s')+'. The order will remain open.</p>':''}</article>`;
+  }else{
+    order=`<article class="backroomOrder"><div class="backroomOrderHead"><div><small>INBOX</small><h3>${v?.collected?'Order collected':'Waiting for another message'}</h3></div>${v?.collected?'<b class="backroomOrderStatus staged">Paid</b>':''}</div><p>${v?.collected?'The completed order has been paid into the factory account.':'The next request will appear here.'}</p></article>`;
+  }
+  const history=s.history.slice(-5).reverse().map(h=>`<div class="backroomHistoryRow"><b>Order #${String(h.id).padStart(3,'0')}</b><span>${h.n} carton${h.n===1?'':'s'} · ${calendarShort(calendarDate(h.at))}, ${calendarClock(calendarDate(h.at))}</span><b>${money(h.pay)}</b></div>`).join('');
+  return `<div class="mashSummary"><b>Private order inbox</b><span>${pack.cartons.length} packed · ${pack.partial.length}/4 bottles in next carton</span><span>${s.totalCartons} cartons collected · ${money(s.totalCash)} received</span></div>${order}<h3>Completed orders</h3>${history||'<p class="dim">No completed orders yet.</p>'}`;
+}
 function renderBackroom(t){
   if(!cellarAdminVisible(G,P)){closePanel();return;}
   const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
   if(!tabs.some(([id])=>id===tab)){closePanel();return;}
-  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.convertFactory,me().xp?.convert,me().convertNodes,!!cellarRec(G,1),G.mashFactory?.research||G.mashFactory?.order||G.convertFactory?.research||G.convertFactory?.order||Object.values(G.cellarExtras||{}).some(f=>f.research||f.order)?Math.floor(G.time):null,G.cellarExtras,Object.values(EXTRA_CONFIG).map(d=>[me().xp?.[d.key],me()[d.key+'Nodes'],!!cellarRec(G,d.idx)])]);
+  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.convertFactory,me().xp?.convert,me().convertNodes,!!cellarRec(G,1),G.mashFactory?.research||G.mashFactory?.order||G.convertFactory?.research||G.convertFactory?.order||Object.values(G.cellarExtras||{}).some(f=>f.research||f.order)?Math.floor(G.time):null,G.cellarExtras,Object.values(EXTRA_CONFIG).map(d=>[me().xp?.[d.key],me()[d.key+'Nodes'],!!cellarRec(G,d.idx)]),G.cellarSales,G.cellarPacking,pickupPhase(G.cellarSales?.visit,G.time)]);
   if(ns===sig)return;sig=ns;
   const lastScroll=$('pBody').querySelector('.pcBody')?.scrollTop||0;
   const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
@@ -1251,7 +1271,7 @@ function renderBackroom(t){
   }[tab];
   $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
   <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
-  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():selected===1&&tab==='skills'?convertSkillsHTML():selected===1&&tab==='research'?convertResearchHTML():selected===1&&tab==='market'?convertMarketHTML():extraDef(selected)&&tab==='skills'?extraSkillsHTML(extraDef(selected)):extraDef(selected)&&tab==='research'?extraResearchHTML(extraDef(selected)):extraDef(selected)&&tab==='market'?extraMarketHTML(extraDef(selected)):`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
+  ${tab==='orders'?backroomOrdersHTML():selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():selected===1&&tab==='skills'?convertSkillsHTML():selected===1&&tab==='research'?convertResearchHTML():selected===1&&tab==='market'?convertMarketHTML():extraDef(selected)&&tab==='skills'?extraSkillsHTML(extraDef(selected)):extraDef(selected)&&tab==='research'?extraResearchHTML(extraDef(selected)):extraDef(selected)&&tab==='market'?extraMarketHTML(extraDef(selected)):`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
   </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
   $('pBody').querySelector('.pcBody').scrollTop=lastScroll;
 }
@@ -1354,7 +1374,9 @@ export function initUI() {
     if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
     const a = b.dataset.a, v = +b.dataset.v;
     if(s.backroom){
-      if(a==='extraSkill'&&s.backroom==='bench')act('extraSkill',{i:+b.dataset.i,id:b.dataset.id});
+      if(a==='cellarOrderAccept'&&s.backroom==='computer')act('cellarOrderAccept',{id:v});
+      else if(a==='cellarOrderStage'&&s.backroom==='computer')act('cellarOrderStage',{id:v});
+      else if(a==='extraSkill'&&s.backroom==='bench')act('extraSkill',{i:+b.dataset.i,id:b.dataset.id});
       else if(a==='extraResearch'&&s.backroom==='bench')act('extraResearch',{i:+b.dataset.i,tier:v});
       else if(a==='extraOrder'&&s.backroom==='computer')act('extraOrder',{i:+b.dataset.i,tier:v});
       else if(a==='extraInstall'&&s.backroom==='computer')act('extraInstall',{i:+b.dataset.i,tier:v});

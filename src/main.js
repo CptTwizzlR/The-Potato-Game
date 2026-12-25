@@ -1,3 +1,4 @@
+import {updateCellarPickupWorld} from './cellar-pickup-world.js';
 import { updateBunker } from './bunker-world.js';
 import { bunkerContains } from './rumour-rules.js';
 import { animateFryDrain, preciseFryer } from './fryerfx.js';
@@ -83,6 +84,7 @@ function tick(now) {
   if (session.started && coopCanSimulate()) advanceFactory(dt);
   buildYard();
   updateBunker(FIELD.shelter,P);
+  updateCellarPickupWorld();
   updateFarmVisuals(growth);
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
@@ -169,6 +171,7 @@ function init() {
   buildSpiceRacks();
   buildFarm();
   updateBunker(FIELD.shelter,P);
+  updateCellarPickupWorld();
   G.lines.forEach((_, i) => buildLine(i));
   restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
   initInput();

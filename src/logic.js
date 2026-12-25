@@ -1,3 +1,4 @@
+import {emptyCellarSales,cellarSalesDue,tickCellarSales,acceptCellarOrder,stageCellarOrder} from './cellar-sales.js';
 import {EXTRA_CONFIG,extraDef,extraFactory,extraDefaults,extraLevel,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,newExtraRound,fermentationProgress,fermentationCheck,fermentationFinish,nextCue,cueTap,extraCorrect,extraPenalty,emptyCellarPacking,packCellarBottle,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
 import {CONVERT_NODES,CONVERT_TIERS,convertFactory,convertDefault,convertLevel,convertSkillBlock,convertResearchBlock,convertOrderBlock,newConvertRound,convertComplete,convertTap,convertSelect,convertCorrect,convertPenalty} from './convert-rules.js';
 import {cellarAdminTarget} from './cellar-admin.js';
@@ -1867,6 +1868,7 @@ export function updateClock(dt) {
   if(noteDue(G))act('rumourNote');
   if(bunkerBuildDue(G))act('bunkerExcavated');
   if(cellarActive(G)){
+    if(cellarSalesDue(G.cellarSales,G.time))act('cellarSalesTick');
     for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
     if(G.mashFactory?.research&&G.time>=G.mashFactory.research.until)act('mashResearchDone');
     if(G.convertFactory?.research&&G.time>=G.convertFactory.research.until)act('convertResearchDone');
@@ -3704,7 +3706,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
 export function coopSnapshot() {
   return {
     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
@@ -4454,6 +4456,24 @@ export function act(type, a = {}) {
         save();return true;
       }
       return false;
+    }
+    case 'cellarOrderAccept': {
+      if(cellarAdminTarget(G,P)?.backroom!=='computer'||!Number.isSafeInteger(a.id))return false;
+      if(!acceptCellarOrder(G.cellarSales,a.id,G.time))return false;
+      toast('Order accepted. Prepare the required cartons.');save();return true;
+    }
+    case 'cellarOrderStage': {
+      if(cellarAdminTarget(G,P)?.backroom!=='computer'||!Number.isSafeInteger(a.id))return false;
+      if(!stageCellarOrder(G.cellarSales,G.cellarPacking,a.id))return toast('Not enough qualifying packed cartons.');
+      toast('Order ready at the pickup area.');save();return true;
+    }
+    case 'cellarSalesTick': {
+      if(!cellarActive(G))return false;
+      const s=G.cellarSales ||= emptyCellarSales(),r=tickCellarSales(s,G.time);
+      if(!r.changed)return false;
+      if(r.payout)earn(r.payout);
+      if(r.notice)toast(r.notice+(r.payout?' '+money(r.payout):''));
+      save();return true;
     }
     case 'extraSkill': {
       const d=extraDef(a.i);if(!d||cellarAdminTarget(G,P)?.backroom!=='bench')return false;

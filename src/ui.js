@@ -1,3 +1,4 @@
+import {CONVERT_BRANCHES,CONVERT_NODES,CONVERT_TIERS,CONVERT_MARKS,convertFactory,convertLevel,convertSkillVisible,convertSkillBlock,convertResearchBlock,convertOrderBlock,convertComplete,convertPenalty,convertHas} from './convert-rules.js';
 import {MASH_BRANCHES,MASH_NODES,MASH_TIERS,MASH_TARGET,mashFactory,mashLevel,mashSkillVisible,mashSkillBlock,mashResearchBlock,mashOrderBlock,mashComplete,mashPenalty,mashHas} from './mash-rules.js';
 import {skillProgress,skillWallet} from './skill-progression.js';
 import {cellarAdminVisible,adminTabs,adminGroups} from './cellar-admin.js';
@@ -1176,11 +1177,40 @@ function mashMarketHTML(){
     return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'mashInstall':'mashOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,0)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,0)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
   }).join('')}</div>`;
 }
+function convertSkillsHTML(){
+  const p=me(),pr=skillProgress('convert',p);
+  return `<div class="mashSummary"><b>Conversion Tank · Level ${pr.lvl}</b><span>${pr.next?Math.floor(pr.into)+' / '+pr.next+' XP':'Max level'}</span><span>${skillWallet(p)} skill points</span></div>
+  <div class="mashTree">${CONVERT_BRANCHES.map((name,i)=>`<section class="mashBranch"><h3>${name}</h3>${CONVERT_NODES.filter(n=>n.branch===i).map(n=>{
+    const visible=convertSkillVisible(n,p,G),known=convertLevel(p)>=n.lvl||convertHas(p,n.id);
+    if(!visible)return '<div class="mashHidden" aria-label="Hidden skill">◇</div>';
+    const block=convertSkillBlock(n,p,G),owned=convertHas(p,n.id);
+    return `<article class="mashNode ${owned?'owned':''}"><small>LEVEL ${n.lvl} · 1 SP</small><h4>${known?n.name:'???'}</h4><p>${known?n.desc:'Level up to reveal this technique.'}</p><button data-a="convertSkill" data-id="${n.id}" ${block?'disabled':''}>${block||'Learn skill'}</button></article>`;
+  }).join('')}</section>`).join('')}</div>`;
+}
+function convertResearchHTML(){
+  const f=convertFactory(G);
+  return `<div class="mashSummary"><b>Equipment research</b><span>Factory mastery · Level ${f.bestLevel}</span><span>Installed · Level ${f.tier}</span></div><div class="mashEquipment">${CONVERT_TIERS.slice(1).map((d,i)=>{
+    const tier=i+2,visible=tier<=f.tier+1||f.done.includes(tier);
+    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered project</b></article>';
+    const block=convertResearchBlock(G,tier),active=f.research?.tier===tier;
+    return `<article class="mashNode ${f.done.includes(tier)?'owned':''}"><small>LEVEL ${tier} EQUIPMENT</small><h4>${d.research}</h4><p>Unlocks ${d.name}. ${d.desc}</p><p>Requires skill level ${d.lvl}${d.need?' · '+CONVERT_NODES.find(n=>n.id===d.need).name:''}</p>
+      <button data-a="convertResearch" data-v="${tier}" ${block?'disabled':''}>${active?'Researching · '+Math.max(0,Math.ceil(f.research.until-G.time))+'s':block||'Research · '+money(d.researchPrice)}</button></article>`;
+  }).join('')}</div>`;
+}
+function convertMarketHTML(){
+  const f=convertFactory(G);
+  return `<div class="mashSummary"><b>Conversion Tank equipment</b><span>Installed · ${CONVERT_TIERS[f.tier-1].name}</span></div><div class="mashEquipment">${CONVERT_TIERS.map((d,i)=>{
+    const tier=i+1,visible=tier<=f.tier+1||f.done.includes(tier);
+    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered equipment</b></article>';
+    const block=convertOrderBlock(G,tier),ordered=f.order?.tier===tier,arrived=ordered&&G.time>=f.order.until;
+    return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'convertInstall':'convertOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,1)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,1)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
+  }).join('')}</div>`;
+}
 function renderBackroom(t){
   if(!cellarAdminVisible(G,P)){closePanel();return;}
   const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
   if(!tabs.some(([id])=>id===tab)){closePanel();return;}
-  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.mashFactory?.research||G.mashFactory?.order?Math.floor(G.time):null]);
+  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.convertFactory,me().xp?.convert,me().convertNodes,!!cellarRec(G,1),G.mashFactory?.research||G.mashFactory?.order||G.convertFactory?.research||G.convertFactory?.order?Math.floor(G.time):null]);
   if(ns===sig)return;sig=ns;
   const lastScroll=$('pBody').querySelector('.pcBody')?.scrollTop||0;
   const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
@@ -1193,7 +1223,7 @@ function renderBackroom(t){
   }[tab];
   $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
   <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
-  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
+  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():selected===1&&tab==='skills'?convertSkillsHTML():selected===1&&tab==='research'?convertResearchHTML():selected===1&&tab==='market'?convertMarketHTML():`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
   </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
   $('pBody').querySelector('.pcBody').scrollTop=lastScroll;
 }
@@ -1296,7 +1326,11 @@ export function initUI() {
     if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
     const a = b.dataset.a, v = +b.dataset.v;
     if(s.backroom){
-      if(a==='mashSkill'&&s.backroom==='bench')act('mashSkill',{id:b.dataset.id});
+      if(a==='convertSkill'&&s.backroom==='bench')act('convertSkill',{id:b.dataset.id});
+      else if(a==='convertResearch'&&s.backroom==='bench')act('convertResearch',{tier:v});
+      else if(a==='convertOrder'&&s.backroom==='computer')act('convertOrder',{tier:v});
+      else if(a==='convertInstall'&&s.backroom==='computer')act('convertInstall',{tier:v});
+      else if(a==='mashSkill'&&s.backroom==='bench')act('mashSkill',{id:b.dataset.id});
       else if(a==='mashResearch'&&s.backroom==='bench')act('mashResearch',{tier:v});
       else if(a==='mashOrder'&&s.backroom==='computer')act('mashOrder',{tier:v});
       else if(a==='mashInstall'&&s.backroom==='computer')act('mashInstall',{tier:v});
@@ -1778,6 +1812,11 @@ function promptText() {
       const m=r.mash,p=me(),known=mashHas(p,'mash_read'),complete=mashComplete(m);
       const bars=m.fill.map((n,i)=>`<span class="mashZone ${i===m.zone?'current':''} ${m.excess[i]?'excess':''}"><i style="width:${n/MASH_TARGET*100}%"></i><b>${i+1}${known?' · '+n+'/'+MASH_TARGET:''}</b></span>`).join('');
       return `<div class="mashPrompt"><b>${MASH_TIERS[m.tier-1].name}</b><div class="mashZones">${bars}</div><b>${pad.active?'◀ / ▶':'1 / 2'}</b> select zone · <b>E</b> ${complete?'finish batch':'press'}${mashHas(p,'mash_fold')?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' correct':''}${known?' · excess penalty '+Math.round(mashPenalty(m)*100)+'%':''}</div>`;
+    }
+    if(s.i===1&&r?.phase==='work'&&r.convert){
+      const m=r.convert,p=me(),known=convertHas(p,'convert_read'),complete=convertComplete(m);
+      const bars=m.dials.map((n,i)=>`<div class="convertDial ${i===m.zone?'current':''}"><b>${i+1}${known?' · '+n+'→'+m.targets[i]:''}</b><span>${Array.from({length:CONVERT_MARKS},(_,j)=>`<i class="${j===m.targets[i]?'goal ':''}${j===n?'marker ':''}">${j===n?'●':'·'}</i>`).join('')}</span>${m.faults[i]?'<em>!</em>':''}</div>`).join('');
+      return `<div class="mashPrompt"><b>${CONVERT_TIERS[m.tier-1].name}</b><div class="convertDials">${bars}</div><b>${pad.active?'◀ / ▶':'1 / 2'}</b> select dial · <b>E</b> ${complete?'finish batch':'adjust'}${convertHas(p,'convert_back')?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' correct':''}${known?' · fault penalty '+Math.round(convertPenalty(m)*100)+'%':''}</div>`;
     }
     if(r?.phase==='work'){
       const pct=Math.max(0,Math.min(100,Math.round((1-(r.until-G.time)/CELLAR_STATIONS[s.i].seconds)*100)));

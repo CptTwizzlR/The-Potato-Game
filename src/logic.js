@@ -1,3 +1,4 @@
+import {CONVERT_NODES,CONVERT_TIERS,convertFactory,convertDefault,convertLevel,convertSkillBlock,convertResearchBlock,convertOrderBlock,newConvertRound,convertComplete,convertTap,convertSelect,convertCorrect,convertPenalty} from './convert-rules.js';
 import {cellarAdminTarget} from './cellar-admin.js';
 import {MASH_NODES,MASH_TIERS,mashFactory,mashDefault,mashLevel,mashSkillBlock,mashResearchBlock,mashOrderBlock,newMashRound,mashComplete,mashStroke,mashSelect,mashCorrect,mashPenalty} from './mash-rules.js';
 import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,cellarAccepts,cellarReach,cellarDue,emptyCellar} from './cellar-rules.js';
@@ -123,6 +124,23 @@ function completeMash(rec,pid,auto=false){
   if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
   G.cellar[0]={phase:'out',item};
   gainMashXp(pid,auto);save();return true;
+}
+function gainConvertXp(pid,auto=false){
+  const p=G.players[pid];if(!p)return;
+  p.xp ||= {};
+  const old=convertLevel(p),main=mainLevelInfo(p);
+  p.xp.convert=(p.xp.convert||0)+(auto?2:12)*(p.cls==='worker'?SKILL.classXp:1);
+  const f=G.convertFactory ||= convertDefault(),lv=convertLevel(p);
+  f.bestLevel=Math.max(f.bestLevel,lv);
+  if(lv>old){const next=mainLevelInfo(p),points=next.earned-main.earned;
+    if(pid===session.pid)showSkillProgress('Conversion Tank',points?('Player level '+next.level+' · +'+points+' skill point'):'','New skills and research available.');
+  }
+}
+function completeConvert(rec,pid,auto=false){
+  const item={st:CELLAR_STAGES[2],q:Math.max(0,rec.item.q*(1-convertPenalty(rec.convert))),fl:UNSALTED,rid:'vodka',cellarStep:2};
+  if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
+  G.cellar[1]={phase:'out',item};
+  gainConvertXp(pid,auto);save();return true;
 }
 const stationSkill = (s) => SKILL_OF_STATION[s.k];
 
@@ -1818,6 +1836,7 @@ export function updateClock(dt) {
   if(cellarActive(G)){
     for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
     if(G.mashFactory?.research&&G.time>=G.mashFactory.research.until)act('mashResearchDone');
+    if(G.convertFactory?.research&&G.time>=G.convertFactory.research.until)act('convertResearchDone');
   }
   if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
@@ -3651,7 +3670,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory'];
 export function coopSnapshot() {
   return {
     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
@@ -4349,6 +4368,52 @@ export function act(type, a = {}) {
       }
       return false;
     }
+    case 'convertSkill': {
+      if(cellarAdminTarget(G,P)?.backroom!=='bench')return false;
+      const n=CONVERT_NODES.find(n=>n.id===a.id),p=me(),block=convertSkillBlock(n,p,G);
+      if(block)return toast(block);
+      (p.convertNodes ||= []).push(n.id);
+      const f=G.convertFactory ||= convertDefault();
+      if(!f.learned.includes(n.id))f.learned.push(n.id);
+      toast('Learned '+n.name+'.');save();return true;
+    }
+    case 'convertResearch': {
+      if(cellarAdminTarget(G,P)?.backroom!=='bench'||!Number.isInteger(a.tier))return false;
+      const block=convertResearchBlock(G,a.tier);if(block)return toast(block);
+      const f=G.convertFactory ||= convertDefault(),d=CONVERT_TIERS[a.tier-1];
+      spend('research',d.researchPrice);f.research={tier:a.tier,until:G.time+12+a.tier*4};
+      toast('Research started: '+d.research+'.');save();return true;
+    }
+    case 'convertResearchDone': {
+      const f=G.convertFactory,r=f?.research;
+      if(!cellarActive(G)||!r||G.time<r.until)return false;
+      if(!f.done.includes(r.tier))f.done.push(r.tier);
+      f.research=null;toast('New equipment available at the Backroom Computer.');save();return true;
+    }
+    case 'convertOrder': {
+      if(cellarAdminTarget(G,P)?.backroom!=='computer'||!Number.isInteger(a.tier))return false;
+      const block=convertOrderBlock(G,a.tier);if(block)return toast(block);
+      const f=G.convertFactory ||= convertDefault(),d=CONVERT_TIERS[a.tier-1];
+      spend('equipment',d.price);f.order={tier:a.tier,until:G.time+12};
+      toast('Equipment ordered. Collect and install when it arrives.');save();return true;
+    }
+    case 'convertInstall': {
+      if(cellarAdminTarget(G,P)?.backroom!=='computer')return false;
+      const f=G.convertFactory,r=f?.order;
+      if(!r||r.tier!==a.tier||G.time<r.until||r.tier!==f.tier+1)return false;
+      if(cellarRec(G,1))return toast('Clear Conversion Tank before installing equipment.');
+      f.tier=r.tier;f.order=null;toast('Installed '+CONVERT_TIERS[f.tier-1].name+'.');save();return true;
+    }
+    case 'cellarConvert': {
+      if(!cellarReach(G,P,1,'work'))return false;
+      const r=cellarRec(G,1)?.convert;if(!r)return false;
+      if(a.kind==='select'&&convertSelect(r,a.d)){save();return true;}
+      if(a.kind==='correct'){
+        if(!convertCorrect(r,me()))return toast('No correction available for this zone.');
+        save();return true;
+      }
+      return false;
+    }
     case 'cellarStart': {
       const i=a.i;
       if(!cellarReach(G,P,i,'work'))return false;
@@ -4357,11 +4422,19 @@ export function act(type, a = {}) {
         if(mashComplete(rec.mash))return completeMash(rec,session.pid);
         mashStroke(rec.mash,me());save();return true;
       }
+      if(i===1&&rec?.phase==='work'&&rec.convert){
+        if(convertComplete(rec.convert))return completeConvert(rec,session.pid);
+        convertTap(rec.convert,me());save();return true;
+      }
       if(rec?.phase!=='in')return toast(rec?.phase==='work'?'Batch in progress.':rec?.phase==='out'?'Collect the OUT tray.':'Load the IN tray first.');
       if(i===0){
         const tier=mashFactory(G).tier;
         if(tier<5)G.cellar[0]={phase:'work',item:rec.item,mash:newMashRound(tier)};
         else G.cellar[0]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[0].seconds,mashActor:session.pid};
+      }else if(i===1){
+        const tier=convertFactory(G).tier;
+        if(tier<5)G.cellar[1]={phase:'work',item:rec.item,convert:newConvertRound(tier,rec.item.id||0)};
+        else G.cellar[1]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[1].seconds,convertActor:session.pid};
       }else G.cellar[i]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[i].seconds};
       save();return true;
     }
@@ -4370,6 +4443,7 @@ export function act(type, a = {}) {
       if(!cellarActive(G)||!CELLAR_STATIONS[i]||!cellarDue(G,i))return false;
       const rec=cellarRec(G,i);
       if(i===0)return completeMash(rec,rec.mashActor||session.pid,!!rec.mashActor);
+      if(i===1)return completeConvert(rec,rec.convertActor||session.pid,!!rec.convertActor);
       const item={st:CELLAR_STAGES[i+1],q:rec.item.q,fl:UNSALTED,rid:'vodka',cellarStep:i+1};
       if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
       G.cellar[i]={phase:'out',item};

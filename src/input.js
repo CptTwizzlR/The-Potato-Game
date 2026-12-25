@@ -77,10 +77,11 @@ export function initInput() {
       if(e.code==='KeyQ'||e.code==='PadPick')return;
     }
     if(!session.panel&&t?.cellar){
-      if(t.i===0&&t.part==='work'){
-        if(e.code==='Digit1'||e.code==='PadPrev'){act('cellarMash',{kind:'select',d:-1});return;}
-        if(e.code==='Digit2'||e.code==='PadNext'){act('cellarMash',{kind:'select',d:1});return;}
-        if(e.code==='Digit3'||e.code==='PadRotateBench'){act('cellarMash',{kind:'correct'});return;}
+      if((t.i===0||t.i===1)&&t.part==='work'){
+        const kind=t.i===0?'cellarMash':'cellarConvert';
+        if(e.code==='Digit1'||e.code==='PadPrev'){act(kind,{kind:'select',d:-1});return;}
+        if(e.code==='Digit2'||e.code==='PadNext'){act(kind,{kind:'select',d:1});return;}
+        if(e.code==='Digit3'||e.code==='PadRotateBench'){act(kind,{kind:'correct'});return;}
       }
       if(e.code==='KeyE'||e.code==='PadX'){if(t.part==='work')act('cellarStart',{i:t.i});return;}
       if(e.code==='KeyQ'||e.code==='PadPick'){

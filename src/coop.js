@@ -29,7 +29,7 @@ import { aimedSeasoning, seasonControls } from './seasonfx.js';
 import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, sellingOfficeAction, sellingOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
 import { partOpen, researchById } from './skills.js';
 
-const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall']);
+const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall']);
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
 const actorActions = new Set([...cellarMashActions,...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
@@ -39,7 +39,7 @@ const guestPress = new Set(['washTechnique',...cellarMashActions,...seasoningAct
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish','mashResearchDone', 'buyFloor', 'farmAuto', 'varieties']);
+const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish','mashResearchDone','convertResearchDone', 'buyFloor', 'farmAuto', 'varieties']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
 const SPICE_HELD_MS = 510;
@@ -304,8 +304,8 @@ function baggingIntent(a) {
 function toWire(type, a) {
   if(type==='bagTechnique')return baggingIntent(a);
   if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
-  if(type==='cellarMash')return {type,kind:a.kind,d:a.d};
-  if(type==='mashSkill')return {type,id:a.id};
+  if(type==='cellarMash'||type==='cellarConvert')return {type,kind:a.kind,d:a.d};
+  if(type==='mashSkill'||type==='convertSkill')return {type,id:a.id};
   if(cellarMashActions.has(type))return {type,tier:a.tier};
   if(['cellarTransfer','cellarStart'].includes(type))return {type,i:a.i,part:a.part};
   if(['rumourRead','excavateBunker','bunkerReveal'].includes(type))return {type,ref:null};

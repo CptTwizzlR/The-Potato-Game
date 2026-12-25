@@ -1,3 +1,4 @@
+import {normalizeConvertRound} from './convert-round.js';
 import {normalizeMashRound} from './mash-round.js';
 // Abstrakt spelproduktion, inte verkliga tillverkningsinstruktioner.
 // Varje station äger en enda vara i IN, WORK eller OUT. Samma vara går vidare.
@@ -51,7 +52,8 @@ export function normalizeCellar(g){
     const n=o.phase==='out'?i+1:i;
     if(n===0?(![0,1].includes(v.st)||v.cellarStep):v.cellarStep!==n||v.st!==CELLAR_STAGES[n]||v.rid!=='vodka')return null;
     if(i===0&&o.phase==='work'&&o.mash){const mash=normalizeMashRound(o.mash);if(mash)return {phase:'work',item:v,mash};}
+    if(i===1&&o.phase==='work'&&o.convert){const convert=normalizeConvertRound(o.convert);if(convert)return {phase:'work',item:v,convert};}
     if(o.phase==='work'&&!Number.isFinite(o.until))return {phase:'in',item:v};
-    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until,...(i===0&&/^p[0-9]+$/.test(o.mashActor||'')?{mashActor:o.mashActor}:{})}:{})};
+    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until,...(i===0&&/^p[0-9]+$/.test(o.mashActor||'')?{mashActor:o.mashActor}:{}),...(i===1&&/^p[0-9]+$/.test(o.convertActor||'')?{convertActor:o.convertActor}:{})}:{})};
   });
 }

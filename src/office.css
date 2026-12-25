@@ -342,3 +342,12 @@
 .mashZone{position:relative;min-width:46px;flex:1;height:24px;border:1px solid #aa8655;border-radius:5px;overflow:hidden;background:#393127;display:flex;align-items:center;justify-content:center}
 .mashZone i{position:absolute;left:0;top:0;bottom:0;background:#687f3e}.mashZone.current{outline:2px solid #ffd66d;outline-offset:1px}.mashZone.excess i{background:#a75937}.mashZone b{position:relative;z-index:1;font-size:12px}
 @media(max-width:680px){#panel.pc.pcBackroom .mashTree{grid-template-columns:1fr}}
+.convertDials{display:grid;gap:4px;margin:6px 0}
+.convertDial{display:flex;align-items:center;gap:7px;padding:3px 6px;border:1px solid #6f5637;border-radius:6px}
+.convertDial.current{border-color:#ffda69;background:#4b3b2b}
+.convertDial>b{min-width:31px;font-size:12px}
+.convertDial span{display:flex;flex:1;gap:3px}
+.convertDial i{flex:1;text-align:center;border-radius:3px;min-width:19px;background:#312b23;font-style:normal;color:#a99476}
+.convertDial i.goal{background:#52773e;color:#b1d784}
+.convertDial i.marker{outline:2px solid #ffd66d;color:#ffe29d}
+.convertDial em{color:#ffa071;font-weight:bold}

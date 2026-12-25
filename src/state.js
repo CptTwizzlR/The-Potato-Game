@@ -1,3 +1,4 @@
+import {convertDefault,normalizeConvertFactory,CONVERT_NODES} from './convert-rules.js';
 import {mashDefault,normalizeMashFactory,MASH_NODES} from './mash-rules.js';
 import {emptyCellar,normalizeCellar} from './cellar-rules.js';
 import { normalizeRumour } from './rumour-rules.js';
@@ -28,7 +29,7 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
 export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
 export const fresh = () => ({
   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
-  cellar: emptyCellar(), mashFactory:mashDefault(),
+  cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),
   rumour: null, // hemligt uppdrag låses upp av en betalande kund
   time: 0, // spelade sekunder, ger dag och klocka
   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
@@ -84,8 +85,10 @@ function load(s) {
       for(const p of Object.values(s.players)){
         if(p.mashNodes)p.mashNodes=[...new Set((Array.isArray(p.mashNodes)?p.mashNodes:[]).filter(id=>MASH_NODES.some(n=>n.id===id)))];
         if(p.xp&&(!Number.isFinite(p.xp.mash)||p.xp.mash<0))delete p.xp.mash;
+        if(p.convertNodes)p.convertNodes=[...new Set((Array.isArray(p.convertNodes)?p.convertNodes:[]).filter(id=>CONVERT_NODES.some(n=>n.id===id)))];
+        if(p.xp&&(!Number.isFinite(p.xp.convert)||p.xp.convert<0))delete p.xp.convert;
       }
-      s.mashFactory=normalizeMashFactory(s); // sparningar från Next 3 saknar klass
+      s.mashFactory=normalizeMashFactory(s);s.convertFactory=normalizeConvertFactory(s); // sparningar från Next 3 saknar klass
       s.premises = s.premises || 'shed';
       s.stock.pv = s.stock.pv || {};
       const savedBlend=savedSeasoningBlend(s);

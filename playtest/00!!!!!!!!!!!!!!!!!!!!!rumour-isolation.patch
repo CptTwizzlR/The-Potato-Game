@@ -262,10 +262,11 @@ index cb438d5..0000000
 -}
 diff --git b/src/cellar-rules.js a/src/cellar-rules.js
 deleted file mode 100644
-index 243d263..0000000
+index a41ad64..0000000
 --- b/src/cellar-rules.js
 +++ /dev/null
-@@ -1,57 +0,0 @@
+@@ -1,59 +0,0 @@
+-import {normalizeConvertRound} from './convert-round.js';
 -import {normalizeMashRound} from './mash-round.js';
 -// Abstrakt spelproduktion, inte verkliga tillverkningsinstruktioner.
 -// Varje station äger en enda vara i IN, WORK eller OUT. Samma vara går vidare.
@@ -319,16 +320,18 @@ index 243d263..0000000
 -    const n=o.phase==='out'?i+1:i;
 -    if(n===0?(![0,1].includes(v.st)||v.cellarStep):v.cellarStep!==n||v.st!==CELLAR_STAGES[n]||v.rid!=='vodka')return null;
 -    if(i===0&&o.phase==='work'&&o.mash){const mash=normalizeMashRound(o.mash);if(mash)return {phase:'work',item:v,mash};}
+-    if(i===1&&o.phase==='work'&&o.convert){const convert=normalizeConvertRound(o.convert);if(convert)return {phase:'work',item:v,convert};}
 -    if(o.phase==='work'&&!Number.isFinite(o.until))return {phase:'in',item:v};
--    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until,...(i===0&&/^p[0-9]+$/.test(o.mashActor||'')?{mashActor:o.mashActor}:{})}:{})};
+-    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until,...(i===0&&/^p[0-9]+$/.test(o.mashActor||'')?{mashActor:o.mashActor}:{}),...(i===1&&/^p[0-9]+$/.test(o.convertActor||'')?{convertActor:o.convertActor}:{})}:{})};
 -  });
 -}
 diff --git b/src/cellar-world.js a/src/cellar-world.js
 deleted file mode 100644
-index 5f5131f..0000000
+index c983da9..0000000
 --- b/src/cellar-world.js
 +++ /dev/null
-@@ -1,146 +0,0 @@
+@@ -1,188 +0,0 @@
+-import {CONVERT_TIERS,convertFactory} from './convert-rules.js';
 -import {MASH_TIERS,MASH_TARGET,mashFactory} from './mash-rules.js';
 -// Fem enkla, handbyggda arbetsplatser för Level 1. Modellerna använder
 -// samma gula markörer som resten av spelet och visar faktiskt sparade varor.
@@ -397,6 +400,38 @@ index 5f5131f..0000000
 -  }
 -  grp.visible=false;return {grp,pads};
 -}
+-function buildConvertModel(g,tier){
+-  g.traverse(o=>{if(o.isMesh)o.geometry?.dispose();});g.clear();
+-  if(tier<=2){
+-    cyl(tier===1?.29:.35,tier===1?.30:.35,.82,metal,0,1.37,-.20,g,20);
+-    for(const y of [1.01,1.72])cyl(tier===1?.32:.38,tier===1?.32:.38,.055,brass,0,y,-.20,g,20);
+-    box(.32,.23,.09,dark,0,1.49,.16,g);
+-    box(.21,.11,.02,indicator,0,1.49,.22,g);
+-  }else if(tier===3){
+-    box(.70,.72,.53,metal,0,1.34,-.20,g);box(.57,.40,.04,dark,0,1.45,.085,g);
+-    for(const x of [-.18,0,.18])cyl(.062,.062,.06,brass,x,1.43,.14,g,10).rotation.x=Math.PI/2;
+-    box(.16,.33,.13,brass,.39,1.22,-.20,g);
+-  }else{
+-    box(tier===4?.87:1.04,.92,.58,metal,0,1.45,-.20,g);
+-    box(.68,.56,.05,dark,0,1.49,.12,g);
+-    box(.58,.34,.02,M(tier===4?0x9a7c43:0x427b79,{roughness:.5,emissive:tier===4?0x201407:0x143635}),0,1.56,.16,g);
+-    for(const x of [-.25,0,.25])box(.075,.07,.07,brass,x,1.28,.17,g);
+-    if(tier===5){for(const x of [-.46,.46])box(.07,.82,.055,indicator,x,1.46,.16,g);}
+-  }
+-  sign(g,CONVERT_TIERS[tier-1].name,0,.81,.615,1.45);
+-}
+-function convertDials(g){
+- const grp=new THREE.Group();g.add(grp);const dials=[];
+- for(let i=0;i<3;i++){
+-   const x=(i-1)*.19;
+-   box(.16,.03,.45,metal,x,1.055,.33,grp);
+-   const target=box(.137,.025,.048,new THREE.MeshBasicMaterial({color:0x6da052}),x,1.082,.33,grp);
+-   const marker=box(.127,.045,.032,new THREE.MeshBasicMaterial({color:0xffdc69}),x,1.11,.33,grp);
+-   const selected=box(.045,.018,.045,new THREE.MeshBasicMaterial({color:0x83745a}),x,1.09,.61,grp);
+-   dials.push({target,marker,selected});
+- }
+- grp.visible=false;return {grp,dials};
+-}
 -export function mountCellarStations(parent,ox,oz){
 -  for(let i=0;i<CELLAR_STATIONS.length;i++){
 -    const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);g.rotation.y=s.yaw;parent.add(g);
@@ -407,14 +442,13 @@ index 5f5131f..0000000
 -    sign(g,'IN',-.65,1.12,-.06,.43);sign(g,'OUT',.65,1.12,-.06,.43);
 -    sign(g,s.name,0,2.18,-.42,1.86);
 -    // De fem siluetterna skiljer sig tydligt utan verkliga maskinmått eller inställningar.
--    let mashModel=null,mashView=null;
+-    let mashModel=null,mashView=null,convertModel=null,convertView=null;
 -    if(i===0){
 -      mashModel=new THREE.Group();g.add(mashModel);buildMashModel(mashModel,mashFactory(G).tier);
 -      mashView=mashPads(g);
 -    }else if(i===1){
--      cyl(.29,.30,.82,metal,0,1.37,-.20,g,20);
--      for(const y of [1.01,1.72])cyl(.32,.32,.055,brass,0,y,-.20,g,20);
--      box(.23,.18,.08,dark,0,1.48,.08,g);box(.16,.10,.018,indicator,0,1.48,.128,g);
+-      convertModel=new THREE.Group();g.add(convertModel);buildConvertModel(convertModel,convertFactory(G).tier);
+-      convertView=convertDials(g);
 -    }else if(i===2){
 -      cyl(.34,.30,.85,timber,0,1.38,-.20,g,20);
 -      for(const y of [1.04,1.35,1.77])cyl(.352,.352,.055,metal,0,y,-.20,g,20);
@@ -434,7 +468,7 @@ index 5f5131f..0000000
 -    const pulse=makeAimPulse(7,true);pulse.group.visible=false;g.add(pulse.group);
 -    pulse.group.position.set(0,1.054,.39);
 -    const cargo=new THREE.Group();g.add(cargo);
--    views[i]={g,cargo,pulse,lamp,sig:'',mashModel,mashView,tier:i===0?mashFactory(G).tier:null};
+-    views[i]={g,cargo,pulse,lamp,sig:'',mashModel,mashView,convertModel,convertView,tier:i===0?mashFactory(G).tier:i===1?convertFactory(G).tier:null};
 -    const hx=s.yaw ? .58 : .97,hz=s.yaw ? .97 : .58;
 -    addCollider(s.x-hx,s.x+hx,s.z-hz,s.z+hz,.99);
 -  }
@@ -458,11 +492,21 @@ index 5f5131f..0000000
 -        pad.dot.material.color.setHex(k===r.zone?0xffe26b:0x54482f);
 -      }
 -    }
+-    if(i===1&&v.convertModel){
+-      const tier=convertFactory(G).tier;if(v.tier!==tier){buildConvertModel(v.convertModel,tier);v.tier=tier;}
+-      const r=o?.convert;v.convertView.grp.visible=!!r;
+-      if(r)for(let k=0;k<3;k++){
+-        const d=v.convertView.dials[k];d.target.position.z=.14+r.targets[k]*.063;
+-        d.marker.position.z=.14+r.dials[k]*.063;
+-        d.marker.material.color.setHex(r.dials[k]===r.targets[k]?0x91dc70:r.faults[k]?0xb96c47:0xffdc69);
+-        d.selected.material.color.setHex(r.zone===k?0xffdc69:0x645840);
+-      }
+-    }
 -    if(sig!==v.sig){
 -      v.sig=sig;v.cargo.clear();
 -      if(o){
 -        const rec=o.item,it={g:new THREE.Group(),shape:rec.sh||0,q:rec.q,r:rec.cellarStep?PRODUCT_RECIPES.vodka:undefined,cellarStep:rec.cellarStep};
--        setStage(it,rec.st);it.g.scale.setScalar(i===0&&o.mash?0.45:rec.st<2?1.5:1.55);
+-        setStage(it,rec.st);it.g.scale.setScalar((i===0&&o.mash||i===1&&o.convert)?0.45:rec.st<2?1.5:1.55);
 -        const part=o.phase==='out'?'out':o.phase==='in'?'in':'work';
 -        it.g.position.set(part==='in'?-.65:part==='out'?.65:0,1.05,.39);v.cargo.add(it.g);
 -      }
@@ -501,8 +545,127 @@ index f260be2..e6e878a 100644
  ];
  // Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng som får användas i vilket Skills-träd som helst, money = pengar,
  // price = receptet säljs för så mycket mer (1,1 = +10 %). every = en poäng per så många upptäckta recept.
+diff --git b/src/convert-round.js a/src/convert-round.js
+deleted file mode 100644
+index 76395be..0000000
+--- b/src/convert-round.js
++++ /dev/null
+@@ -1,57 +0,0 @@
+-// Abstract three-dial matching game. Indices, marks and targets are invented game units.
+-export const CONVERT_BRANCHES=['Precision','Recovery','Machine Mastery'];
+-export const CONVERT_NODES=[
+- {id:'convert_read',name:'Read the Dial',branch:0,lvl:1,desc:'Show exact symbols and the current quality penalty.'},
+- {id:'convert_touch',name:'Fine Touch',branch:0,lvl:3,parent:'convert_read',desc:'A press one mark from its target stops at the target.'},
+- {id:'convert_lock',name:'Hold Center',branch:0,lvl:5,parent:'convert_touch',desc:'A press on a matched dial leaves it matched and selects the next incomplete dial.'},
+- {id:'convert_back',name:'Backstep',branch:1,lvl:1,desc:'Tap 3 to move the selected dial back one mark once per batch.'},
+- {id:'convert_clear',name:'Clear Fault',branch:1,lvl:2,parent:'convert_back',desc:'When correcting a dial, also clear one fault from that dial.'},
+- {id:'convert_retry',name:'Second Chance',branch:1,lvl:4,parent:'convert_clear',desc:'Two corrections per batch rather than one.'},
+- {id:'convert_gear',name:'Gear Feel',branch:2,lvl:2,tier:3,desc:'Two marks away from the target? A controlled machine press moves exactly two.'},
+- {id:'convert_next',name:'Next Dial',branch:2,lvl:4,tier:4,parent:'convert_gear',desc:'Matching a dial automatically selects the next incomplete dial.'},
+- {id:'convert_twin',name:'Twin Balance',branch:2,lvl:6,tier:4,parent:'convert_next',desc:'A successful machine press also advances a neighbouring unfinished dial by one mark.'},
+-].map(Object.freeze);
+-export const CONVERT_TIERS=[
+- {name:'Basic Control Tank',research:null,price:0,marks:1,desc:'Match three dials by hand.'},
+- {name:'Precision Dial Tank',research:'Improved Controls',researchPrice:110,price:230,lvl:1,marks:2,desc:'Two marks per press.'},
+- {name:'Mechanical Control Unit',research:'Mechanical Controls',researchPrice:270,price:580,lvl:2,need:'convert_read',marks:2,desc:'A dedicated mechanical panel, unlocking Machine Mastery.'},
+- {name:'Industrial Control Tank',research:'Industrial Controls',researchPrice:650,price:1500,lvl:4,need:'convert_touch',marks:3,desc:'Three marks per press.'},
+- {name:'Automated Control Unit',research:'Automated Balancing',researchPrice:1550,price:3900,lvl:6,need:'convert_next',marks:4,auto:true,desc:'Automatic matching after the batch starts.'}
+-].map(Object.freeze);
+-export const CONVERT_MARKS=7;
+-export const clampInt=(n,lo,hi,def=lo)=>Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):def;
+-export const convertHas=(p,id)=>Array.isArray(p?.convertNodes)&&p.convertNodes.includes(id);
+-export const newConvertRound=(tier,variant=0)=>{
+- const seed=Math.abs(Math.trunc(Number(variant)||0))%7;
+- return {tier,zone:0,dials:[0,1,2],targets:[(2+seed)%7,(4+seed)%7,(6+seed)%7],faults:[0,0,0],corrections:0};
+-};
+-export function normalizeConvertRound(r){
+- if(!r||!['dials','targets','faults'].every(k=>Array.isArray(r[k])&&r[k].length===3))return null;
+- return {tier:clampInt(r.tier,1,4,1),zone:clampInt(r.zone,0,2),dials:r.dials.map(n=>clampInt(n,0,6)),targets:r.targets.map(n=>clampInt(n,0,6)),faults:r.faults.map(n=>clampInt(n,0,4)),corrections:clampInt(r.corrections,0,2)};
+-}
+-export const convertComplete=r=>!!r&&r.dials.every((n,i)=>n===r.targets[i]);
+-const nextIncomplete=r=>{for(let i=1;i<=3;i++){const j=(r.zone+i)%3;if(r.dials[j]!==r.targets[j]){r.zone=j;return;}}};
+-const distance=(r,z)=>(r.targets[z]-r.dials[z]+7)%7;
+-export function convertTap(r,p){
+- if(!r||convertComplete(r))return false;
+- const z=r.zone,d=distance(r,z);
+- if(!d&&convertHas(p,'convert_lock')){nextIncomplete(r);return true;}
+- let marks=CONVERT_TIERS[r.tier-1]?.marks||1;
+- if(d===1&&convertHas(p,'convert_touch'))marks=1;
+- if(r.tier>=3&&d===2&&convertHas(p,'convert_gear'))marks=2;
+- if(marks>d)r.faults[z]=Math.min(4,r.faults[z]+1);
+- r.dials[z]=(r.dials[z]+marks)%7;
+- if(r.tier>=4&&d===marks&&convertHas(p,'convert_twin')){
+-   const j=(z+1)%3;if(distance(r,j)>0)r.dials[j]=(r.dials[j]+1)%7;
+- }
+- if(r.tier>=4&&r.dials[z]===r.targets[z]&&convertHas(p,'convert_next'))nextIncomplete(r);
+- return true;
+-}
+-export function convertSelect(r,d){if(!r||![-1,1].includes(d))return false;r.zone=(r.zone+d+3)%3;return true;}
+-export function convertCorrect(r,p){
+- if(!r||!convertHas(p,'convert_back')||r.corrections>=(convertHas(p,'convert_retry')?2:1))return false;
+- const z=r.zone;r.dials[z]=(r.dials[z]+6)%7;
+- if(convertHas(p,'convert_clear'))r.faults[z]=Math.max(0,r.faults[z]-1);
+- r.corrections++;return true;
+-}
+-export const convertPenalty=r=>r?Math.min(.4,r.faults.reduce((a,b)=>a+b,0)*.035):0;
+diff --git b/src/convert-rules.js a/src/convert-rules.js
+deleted file mode 100644
+index 348e4d5..0000000
+--- b/src/convert-rules.js
++++ /dev/null
+@@ -1,50 +0,0 @@
+-// Abstract three-dial timing/coverage minigame. Values are game units, not a production recipe.
+-import {skillProgress, skillWallet} from './skill-progression.js';
+-import {CONVERT_NODES,CONVERT_TIERS,clampInt,convertHas} from './convert-round.js';
+-export * from './convert-round.js';
+-export const convertDefault=()=>({tier:1,done:[],research:null,order:null,bestLevel:0,learned:[]});
+-export function normalizeConvertFactory(g){
+-  const r=g.convertFactory||{},tier=clampInt(r.tier,1,5,1);
+-  const done=[...new Set((Array.isArray(r.done)?r.done:[]).filter(n=>Number.isInteger(n)&&n>=2&&n<=5))];
+-  for(let n=2;n<=tier;n++)if(!done.includes(n))done.push(n);
+-  const research=r.research,order=r.order;
+-  return {tier,done:done.sort((a,b)=>a-b),
+-    research:research?.tier===tier+1&&tier<5&&!done.includes(research.tier)&&Number.isFinite(research.until)?{tier:research.tier,until:research.until}:null,
+-    order:order?.tier===tier+1&&done.includes(order.tier)&&Number.isFinite(order.until)?{tier:order.tier,until:order.until}:null,
+-    bestLevel:Math.max(clampInt(r.bestLevel,0,20),0,...Object.values(g.players||{}).map(p=>convertLevel(p))),
+-    learned:[...new Set([...(Array.isArray(r.learned)?r.learned:[]),...Object.values(g.players||{}).flatMap(p=>p.convertNodes||[])].filter(id=>CONVERT_NODES.some(n=>n.id===id)))]};
+-}
+-export const convertFactory=g=>g.convertFactory||convertDefault();
+-export const convertLevel=p=>skillProgress('convert',p).lvl;
+-export function convertSkillVisible(n,p,g){
+-  return convertHas(p,n.id)||((!n.tier||convertFactory(g).tier>=n.tier)&&(!n.parent||convertHas(p,n.parent)));
+-}
+-export function convertSkillBlock(n,p,g){
+-  if(!n||!p)return 'Unavailable';
+-  if(convertHas(p,n.id))return 'Learned';
+-  if(!convertSkillVisible(n,p,g))return 'Requires earlier technique or equipment';
+-  if(convertLevel(p)<n.lvl)return 'Conversion Tank level '+n.lvl;
+-  if(skillWallet(p)<1)return 'Need 1 skill point';
+-  return '';
+-}
+-export function convertResearchBlock(g,tier){
+-  const f=convertFactory(g),d=CONVERT_TIERS[tier-1];
+-  if(!d||tier<2)return 'Unavailable';
+-  if(f.done.includes(tier))return 'Researched';
+-  if(f.research)return f.research.tier===tier?'Researching':'Another project is running';
+-  if(tier!==f.tier+1)return 'Install the previous equipment';
+-  if(f.bestLevel<d.lvl)return 'Conversion Tank level '+d.lvl;
+-  if(d.need&&!f.learned.includes(d.need))return 'Learn '+CONVERT_NODES.find(n=>n.id===d.need).name;
+-  if(g.money<d.researchPrice)return 'Need $'+d.researchPrice;
+-  return '';
+-}
+-export function convertOrderBlock(g,tier){
+-  const f=convertFactory(g),d=CONVERT_TIERS[tier-1];
+-  if(!d||tier<=1)return 'Unavailable';
+-  if(tier<=f.tier)return 'Installed';
+-  if(f.order)return f.order.tier===tier?'Ordered':'Another item is on order';
+-  if(tier!==f.tier+1)return 'Install the previous equipment';
+-  if(!f.done.includes(tier))return 'Research required';
+-  if(g.money<d.price)return 'Need $'+d.price;
+-  return '';
+-}
 diff --git b/src/coop.js a/src/coop.js
-index 5776228..0840ea9 100644
+index 96eb0c8..0840ea9 100644
 --- b/src/coop.js
 +++ a/src/coop.js
 @@ -1,4 +1,3 @@
@@ -514,7 +677,7 @@ index 5776228..0840ea9 100644
  import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, sellingOfficeAction, sellingOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
  import { partOpen, researchById } from './skills.js';
  
--const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall']);
+-const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall']);
  const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
 -const actorActions = new Set([...cellarMashActions,...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 +const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags']);
@@ -526,7 +689,7 @@ index 5776228..0840ea9 100644
  const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
    'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
    'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
--const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish','mashResearchDone', 'buyFloor', 'farmAuto', 'varieties']);
+-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish','mashResearchDone','convertResearchDone', 'buyFloor', 'farmAuto', 'varieties']);
 +const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
  const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
  const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
@@ -544,8 +707,8 @@ index 5776228..0840ea9 100644
  function toWire(type, a) {
    if(type==='bagTechnique')return baggingIntent(a);
    if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
--  if(type==='cellarMash')return {type,kind:a.kind,d:a.d};
--  if(type==='mashSkill')return {type,id:a.id};
+-  if(type==='cellarMash'||type==='cellarConvert')return {type,kind:a.kind,d:a.d};
+-  if(type==='mashSkill'||type==='convertSkill')return {type,id:a.id};
 -  if(cellarMashActions.has(type))return {type,tier:a.tier};
 -  if(['cellarTransfer','cellarStart'].includes(type))return {type,i:a.i,part:a.part};
 -  if(['rumourRead','excavateBunker','bunkerReveal'].includes(type))return {type,ref:null};
@@ -676,7 +839,7 @@ index 6a799ff..2758658 100644
    return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
  }
 diff --git b/src/input.js a/src/input.js
-index 6371699..c06cd08 100644
+index 44a8a5d..c06cd08 100644
 --- b/src/input.js
 +++ a/src/input.js
 @@ -1,12 +1,9 @@
@@ -694,7 +857,7 @@ index 6371699..c06cd08 100644
  import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
  import { productOf } from './products.js';
  import { knownParts } from './recipes.js';
-@@ -72,42 +69,11 @@ export function initInput() {
+@@ -72,43 +69,11 @@ export function initInput() {
      }
      if (session.mode === 'tour') return;
      const t = session.target;
@@ -703,10 +866,11 @@ index 6371699..c06cd08 100644
 -      if(e.code==='KeyQ'||e.code==='PadPick')return;
 -    }
 -    if(!session.panel&&t?.cellar){
--      if(t.i===0&&t.part==='work'){
--        if(e.code==='Digit1'||e.code==='PadPrev'){act('cellarMash',{kind:'select',d:-1});return;}
--        if(e.code==='Digit2'||e.code==='PadNext'){act('cellarMash',{kind:'select',d:1});return;}
--        if(e.code==='Digit3'||e.code==='PadRotateBench'){act('cellarMash',{kind:'correct'});return;}
+-      if((t.i===0||t.i===1)&&t.part==='work'){
+-        const kind=t.i===0?'cellarMash':'cellarConvert';
+-        if(e.code==='Digit1'||e.code==='PadPrev'){act(kind,{kind:'select',d:-1});return;}
+-        if(e.code==='Digit2'||e.code==='PadNext'){act(kind,{kind:'select',d:1});return;}
+-        if(e.code==='Digit3'||e.code==='PadRotateBench'){act(kind,{kind:'correct'});return;}
 -      }
 -      if(e.code==='KeyE'||e.code==='PadX'){if(t.part==='work')act('cellarStart',{i:t.i});return;}
 -      if(e.code==='KeyQ'||e.code==='PadPick'){
@@ -737,7 +901,7 @@ index 6371699..c06cd08 100644
        if (session.panel) { closePanel(); return; }
        if (!t) return;
        if (t === 'office') openPanel('office');
-@@ -139,7 +105,7 @@ export function initInput() {
+@@ -140,7 +105,7 @@ export function initInput() {
        else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
        else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
      }
@@ -746,7 +910,7 @@ index 6371699..c06cd08 100644
      // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
      const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
      // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
-@@ -193,8 +159,8 @@ export function initInput() {
+@@ -194,8 +159,8 @@ export function initInput() {
        else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
      }
      if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
@@ -758,10 +922,11 @@ index 6371699..c06cd08 100644
    });
    addEventListener('keyup', (e) => {
 diff --git b/src/logic.js a/src/logic.js
-index 731b903..7fda1c4 100644
+index cec1426..7fda1c4 100644
 --- b/src/logic.js
 +++ a/src/logic.js
-@@ -1,8 +1,3 @@
+@@ -1,9 +1,3 @@
+-import {CONVERT_NODES,CONVERT_TIERS,convertFactory,convertDefault,convertLevel,convertSkillBlock,convertResearchBlock,convertOrderBlock,newConvertRound,convertComplete,convertTap,convertSelect,convertCorrect,convertPenalty} from './convert-rules.js';
 -import {cellarAdminTarget} from './cellar-admin.js';
 -import {MASH_NODES,MASH_TIERS,mashFactory,mashDefault,mashLevel,mashSkillBlock,mashResearchBlock,mashOrderBlock,newMashRound,mashComplete,mashStroke,mashSelect,mashCorrect,mashPenalty} from './mash-rules.js';
 -import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,cellarAccepts,cellarReach,cellarDue,emptyCellar} from './cellar-rules.js';
@@ -770,7 +935,7 @@ index 731b903..7fda1c4 100644
  import { counterTerms, wholesaleStock } from './selling-techniques.js';
  import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
  import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
-@@ -10,7 +5,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
+@@ -11,7 +5,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
  import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
  import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
  import { safeRecipeName } from './coop-office.js';
@@ -779,7 +944,7 @@ index 731b903..7fda1c4 100644
  import { progressAtXp } from './skill-progression.js';
  import { FACTORY_GRID, GRID_BELT_RESEARCH, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
  import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
-@@ -32,7 +27,7 @@ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation,
+@@ -33,7 +27,7 @@ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation,
  import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
  import { setTier } from './machines.js';
  import { clearFraction, COL, fitStationCol } from './collision.js';
@@ -788,7 +953,7 @@ index 731b903..7fda1c4 100644
  import { YARD, recoverYardPosition } from './yard.js';
  import { yardContains } from './yard-layout.js';
  import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
-@@ -58,7 +53,7 @@ import { rawBuyMult, rawSellMult } from './rawindex.js';
+@@ -59,7 +53,7 @@ import { rawBuyMult, rawSellMult } from './rawindex.js';
  import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
  import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
  import { toast, showSkillProgress } from './ui.js';
@@ -797,7 +962,7 @@ index 731b903..7fda1c4 100644
  import { P } from './player.js';
  
  export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
-@@ -107,23 +102,6 @@ function gainXp(sk, n, pid=session.pid) {
+@@ -108,40 +102,6 @@ function gainXp(sk, n, pid=session.pid) {
    if(pid===session.pid)showSkillProgress(SKILLS[sk].n, gained ? `Player level ${main.level} · +${count}` : '', note);
  }
  
@@ -818,10 +983,27 @@ index 731b903..7fda1c4 100644
 -  G.cellar[0]={phase:'out',item};
 -  gainMashXp(pid,auto);save();return true;
 -}
+-function gainConvertXp(pid,auto=false){
+-  const p=G.players[pid];if(!p)return;
+-  p.xp ||= {};
+-  const old=convertLevel(p),main=mainLevelInfo(p);
+-  p.xp.convert=(p.xp.convert||0)+(auto?2:12)*(p.cls==='worker'?SKILL.classXp:1);
+-  const f=G.convertFactory ||= convertDefault(),lv=convertLevel(p);
+-  f.bestLevel=Math.max(f.bestLevel,lv);
+-  if(lv>old){const next=mainLevelInfo(p),points=next.earned-main.earned;
+-    if(pid===session.pid)showSkillProgress('Conversion Tank',points?('Player level '+next.level+' · +'+points+' skill point'):'','New skills and research available.');
+-  }
+-}
+-function completeConvert(rec,pid,auto=false){
+-  const item={st:CELLAR_STAGES[2],q:Math.max(0,rec.item.q*(1-convertPenalty(rec.convert))),fl:UNSALTED,rid:'vodka',cellarStep:2};
+-  if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
+-  G.cellar[1]={phase:'out',item};
+-  gainConvertXp(pid,auto);save();return true;
+-}
  const stationSkill = (s) => SKILL_OF_STATION[s.k];
  
  // ---------- förbrukning (Next 15) ----------
-@@ -614,7 +592,6 @@ function bagRec(line, it) {
+@@ -632,7 +592,6 @@ function bagRec(line, it) {
    return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g) * (it.trimmed ? 0.9 : 1)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl, ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) };
  }
  function addToCrate(line, it) {
@@ -829,7 +1011,7 @@ index 731b903..7fda1c4 100644
    if (line.crate.length >= CRATE_SIZE) return false;
    const k = line.crate.length;
    line.crate.push(bagRec(line, it));
-@@ -861,7 +838,7 @@ function updateWholesale() {
+@@ -879,7 +838,7 @@ function updateWholesale() {
  export const STAGE_NAMES = ['potato', 'peeled potato', 'slices', 'fried chips', 'seasoned chips', 'bag of chips'];
  export const loose = []; // föremål som ligger fritt på golvet
  // Next 26: varor efter steg 1 hör till sin produkt. li = linjen man lägger på (potatis passar alla linjer).
@@ -838,7 +1020,7 @@ index 731b903..7fda1c4 100644
  const handHas = (stage, li) => session.carry.findIndex((it) => it.stage === stage && fitsLine(it, li));
  // Otto 2026-12-15: chips som kom ut osaltade (tom trumma) kan läggas tillbaka i kryddstationen och kryddas igen.
  export const reseason = (it, s) => s.k === 4 && it.stage === 4 && it.fl === UNSALTED && !(it.r && it.r.product) && productOf(s.line.i) === 'chips';
-@@ -908,7 +885,7 @@ function dropNear(it, x, z, fromPlayer = false) {
+@@ -926,7 +885,7 @@ function dropNear(it, x, z, fromPlayer = false) {
        const t = clearFraction(P.x, P.z, dx, dz, 0.23);
        x = P.x + dx * t; z = P.z + dz * t;
      }
@@ -847,7 +1029,7 @@ index 731b903..7fda1c4 100644
        && COL.every(([x0, x1, z0, z1]) => a <= x0 - 0.21 || a >= x1 + 0.21 || b <= z0 - 0.21 || b >= z1 + 0.21);
      if (!free(x, z)) {
        search: for (let r = 0.43; r < 3; r += 0.43) for (let i = 0; i < 16; i++) {
-@@ -936,7 +913,6 @@ export const coopItemId = (it) => {
+@@ -954,7 +913,6 @@ export const coopItemId = (it) => {
  export function itemRec(it) {
    const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
    if (session.coopRole) o.id = coopItemId(it);
@@ -855,7 +1037,7 @@ index 731b903..7fda1c4 100644
    if (it.extraPortion) o.extra = 1;
    if (it.stage === 5 && it.seal) o.seal = it.seal;
    if (it.secondPass) o.sp = 1;
-@@ -962,7 +938,6 @@ export function itemFrom(o) {
+@@ -980,7 +938,6 @@ export function itemFrom(o) {
    if (session.coopRole && Number.isSafeInteger(o.id) && o.id > 0) {
      coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
    }
@@ -863,7 +1045,7 @@ index 731b903..7fda1c4 100644
    if (o.extra) it.extraPortion = true;
    if (o.st === 5) it.seal = savedSeal(o.seal);
    if (o.sp) it.secondPass = true;
-@@ -1176,7 +1151,7 @@ function shelfQ(line, reserve=false) {
+@@ -1194,7 +1151,7 @@ function shelfQ(line, reserve=false) {
    if (handHas(5) >= 0) {
      if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them on the chips shelf.`);
      let n = 0;
@@ -872,7 +1054,7 @@ index 731b903..7fda1c4 100644
        const it = c.splice(i, 1)[0];
        rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl, ...(reserve ? {reserved:true} : {}), ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) }); line.shelfItems.push(it); n++;
      }
-@@ -1482,7 +1457,7 @@ export function baggingQ(s, part, quiet) {
+@@ -1500,7 +1457,7 @@ export function baggingQ(s, part, quiet) {
      loadAimedSlot(s, it); layoutBench(s);
    }
  }
@@ -881,7 +1063,7 @@ index 731b903..7fda1c4 100644
  export function restockChoice() {
    const rid=session.restockRecipe;
    return sk('targeted_restock') && rid && restockOptions().includes(rid) ? rid : null;
-@@ -1646,7 +1621,7 @@ export function inventoryTransferAt(s, part) {
+@@ -1664,7 +1621,7 @@ export function inventoryTransferAt(s, part) {
    if (s?.store) return part === 'storeReturn'
      ? { taking: false, count: Math.min(returnRoom(s.k), session.carry.filter(returnablePotato).length) }
      : { taking: true, count: Math.max(0, Math.min(binItems(G, s.k).length, carryCap() - carried())) };
@@ -890,7 +1072,7 @@ index 731b903..7fda1c4 100644
    const room = Math.max(0, carryCap() - carried()), c = session.carry;
    const result = (taking, count) => ({ taking, count: Math.max(0, count) });
    if (aimedBench(s)) {
-@@ -1813,12 +1788,6 @@ export function updateClock(dt) {
+@@ -1831,13 +1788,6 @@ export function updateClock(dt) {
    G.time += dt;
    if (gameDay() > before) act('newDay');
    if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
@@ -899,11 +1081,12 @@ index 731b903..7fda1c4 100644
 -  if(cellarActive(G)){
 -    for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
 -    if(G.mashFactory?.research&&G.time>=G.mashFactory.research.until)act('mashResearchDone');
+-    if(G.convertFactory?.research&&G.time>=G.convertFactory.research.until)act('convertResearchDone');
 -  }
    if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
    if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
    if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
-@@ -2537,7 +2506,6 @@ function ringUp(s, dt) {
+@@ -2556,7 +2506,6 @@ function ringUp(s, dt) {
    if (s.prog < 1) return;
    s.prog = 0;
    const pay = payerSum(line), n = c.bags.length, prior = G.shopBagsSold;
@@ -911,7 +1094,7 @@ index 731b903..7fda1c4 100644
    for (const { c: b } of c.bags) {
      addSale(b.rid, 1, null, marketMult(b.rid));
      G.shopSales.recipes[b.rid] = (G.shopSales.recipes[b.rid] || 0) + 1;
-@@ -2547,7 +2515,6 @@ function ringUp(s, dt) {
+@@ -2566,7 +2515,6 @@ function ringUp(s, dt) {
    while (G.qs.length > 30) G.qs.shift();
    c.paid = true;
    earn(pay); G.sold += n;
@@ -919,16 +1102,16 @@ index 731b903..7fda1c4 100644
    gainXp('sell', SKILL.xpHand);
    if (line.reg) {
      line.reg.t=0; line.reg.saleValue=pay;
-@@ -3651,7 +3618,7 @@ export function applyCoopStationVisuals(dt = 0) {
+@@ -3670,7 +3618,7 @@ export function applyCoopStationVisuals(dt = 0) {
  }
  const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
    'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
--  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory'];
+-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory'];
 +  'export','licenses','annex','earned','grown','loose','beltTiles'];
  export function coopSnapshot() {
    return {
      shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
-@@ -4257,7 +4224,7 @@ export function act(type, a = {}) {
+@@ -4276,7 +4224,7 @@ export function act(type, a = {}) {
      }
      case 'product': { // Next 26: ställ om linjen till en annan produkt. Linjen måste vara tom.
        const l = G.lines[a.line], line = lines[a.line], p = a.t;
@@ -937,7 +1120,7 @@ index 731b903..7fda1c4 100644
        const block = productBlock(p);
        if (block) return toast(`${PRODUCTS[p].n}: ${block.toLowerCase()}`);
        if (lineBusy(line)) return toast(`Empty line ${a.line + 1} first: nothing may be left on the benches, tables, belt or in the tank.`);
-@@ -4267,7 +4234,7 @@ export function act(type, a = {}) {
+@@ -4286,7 +4234,7 @@ export function act(type, a = {}) {
      }
      case 'license': { // Next 26: licens för en produkt, t.ex. bränneri för vodka
        const P = PRODUCTS[a.t], c = P && P.license ? price(P.license) : 0;
@@ -946,7 +1129,7 @@ index 731b903..7fda1c4 100644
        spend('licences', c); G.licenses = (G.licenses || []).concat(a.t);
        toast(`Bought a licence for ${P.n.toLowerCase()}. Pick it for a line under Production.`); save(); break;
      }
-@@ -4285,127 +4252,9 @@ export function act(type, a = {}) {
+@@ -4304,182 +4252,9 @@ export function act(type, a = {}) {
        const p = me(); p.nodes = p.nodes || []; p.nodes.push(n.id);
        toast(`Unlocked ${n.n}: ${n.d}`); save(); break;
      }
@@ -1014,6 +1197,52 @@ index 731b903..7fda1c4 100644
 -      }
 -      return false;
 -    }
+-    case 'convertSkill': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='bench')return false;
+-      const n=CONVERT_NODES.find(n=>n.id===a.id),p=me(),block=convertSkillBlock(n,p,G);
+-      if(block)return toast(block);
+-      (p.convertNodes ||= []).push(n.id);
+-      const f=G.convertFactory ||= convertDefault();
+-      if(!f.learned.includes(n.id))f.learned.push(n.id);
+-      toast('Learned '+n.name+'.');save();return true;
+-    }
+-    case 'convertResearch': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='bench'||!Number.isInteger(a.tier))return false;
+-      const block=convertResearchBlock(G,a.tier);if(block)return toast(block);
+-      const f=G.convertFactory ||= convertDefault(),d=CONVERT_TIERS[a.tier-1];
+-      spend('research',d.researchPrice);f.research={tier:a.tier,until:G.time+12+a.tier*4};
+-      toast('Research started: '+d.research+'.');save();return true;
+-    }
+-    case 'convertResearchDone': {
+-      const f=G.convertFactory,r=f?.research;
+-      if(!cellarActive(G)||!r||G.time<r.until)return false;
+-      if(!f.done.includes(r.tier))f.done.push(r.tier);
+-      f.research=null;toast('New equipment available at the Backroom Computer.');save();return true;
+-    }
+-    case 'convertOrder': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='computer'||!Number.isInteger(a.tier))return false;
+-      const block=convertOrderBlock(G,a.tier);if(block)return toast(block);
+-      const f=G.convertFactory ||= convertDefault(),d=CONVERT_TIERS[a.tier-1];
+-      spend('equipment',d.price);f.order={tier:a.tier,until:G.time+12};
+-      toast('Equipment ordered. Collect and install when it arrives.');save();return true;
+-    }
+-    case 'convertInstall': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='computer')return false;
+-      const f=G.convertFactory,r=f?.order;
+-      if(!r||r.tier!==a.tier||G.time<r.until||r.tier!==f.tier+1)return false;
+-      if(cellarRec(G,1))return toast('Clear Conversion Tank before installing equipment.');
+-      f.tier=r.tier;f.order=null;toast('Installed '+CONVERT_TIERS[f.tier-1].name+'.');save();return true;
+-    }
+-    case 'cellarConvert': {
+-      if(!cellarReach(G,P,1,'work'))return false;
+-      const r=cellarRec(G,1)?.convert;if(!r)return false;
+-      if(a.kind==='select'&&convertSelect(r,a.d)){save();return true;}
+-      if(a.kind==='correct'){
+-        if(!convertCorrect(r,me()))return toast('No correction available for this zone.');
+-        save();return true;
+-      }
+-      return false;
+-    }
 -    case 'cellarStart': {
 -      const i=a.i;
 -      if(!cellarReach(G,P,i,'work'))return false;
@@ -1022,11 +1251,19 @@ index 731b903..7fda1c4 100644
 -        if(mashComplete(rec.mash))return completeMash(rec,session.pid);
 -        mashStroke(rec.mash,me());save();return true;
 -      }
+-      if(i===1&&rec?.phase==='work'&&rec.convert){
+-        if(convertComplete(rec.convert))return completeConvert(rec,session.pid);
+-        convertTap(rec.convert,me());save();return true;
+-      }
 -      if(rec?.phase!=='in')return toast(rec?.phase==='work'?'Batch in progress.':rec?.phase==='out'?'Collect the OUT tray.':'Load the IN tray first.');
 -      if(i===0){
 -        const tier=mashFactory(G).tier;
 -        if(tier<5)G.cellar[0]={phase:'work',item:rec.item,mash:newMashRound(tier)};
 -        else G.cellar[0]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[0].seconds,mashActor:session.pid};
+-      }else if(i===1){
+-        const tier=convertFactory(G).tier;
+-        if(tier<5)G.cellar[1]={phase:'work',item:rec.item,convert:newConvertRound(tier,rec.item.id||0)};
+-        else G.cellar[1]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[1].seconds,convertActor:session.pid};
 -      }else G.cellar[i]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[i].seconds};
 -      save();return true;
 -    }
@@ -1035,6 +1272,7 @@ index 731b903..7fda1c4 100644
 -      if(!cellarActive(G)||!CELLAR_STATIONS[i]||!cellarDue(G,i))return false;
 -      const rec=cellarRec(G,i);
 -      if(i===0)return completeMash(rec,rec.mashActor||session.pid,!!rec.mashActor);
+-      if(i===1)return completeConvert(rec,rec.convertActor||session.pid,!!rec.convertActor);
 -      const item={st:CELLAR_STAGES[i+1],q:rec.item.q,fl:UNSALTED,rid:'vodka',cellarStep:i+1};
 -      if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
 -      G.cellar[i]={phase:'out',item};
@@ -1074,7 +1312,7 @@ index 731b903..7fda1c4 100644
        if (r.id === GRID_BELT_RESEARCH && !logisticsWorkshop()) return toast('Requires a Workshop.');
        if (r.experimental && (!prototypeTarget || session.panel !== prototypeTarget ||
          Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz)>2.35))
-@@ -4422,11 +4271,6 @@ export function act(type, a = {}) {
+@@ -4496,11 +4271,6 @@ export function act(type, a = {}) {
        const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
        if (!r || researchRemaining(R0.active) > 0) return;
        R0.done.push(r.id); R0.active = null;
@@ -1242,10 +1480,10 @@ index 7e3bbb8..0000000
 -  return '';
 -}
 diff --git b/src/office.css a/src/office.css
-index 221e6a9..e7707de 100644
+index 09ad5bb..e7707de 100644
 --- b/src/office.css
 +++ a/src/office.css
-@@ -303,42 +303,3 @@
+@@ -303,51 +303,3 @@
  
  #panel.pc .sliceBranch { color:var(--ink); background:#f4ead2; padding:2px 0; text-shadow:none; }
  #panel.pc .sliceBranch small { color:var(--muted); }
@@ -1288,6 +1526,15 @@ index 221e6a9..e7707de 100644
 -.mashZone{position:relative;min-width:46px;flex:1;height:24px;border:1px solid #aa8655;border-radius:5px;overflow:hidden;background:#393127;display:flex;align-items:center;justify-content:center}
 -.mashZone i{position:absolute;left:0;top:0;bottom:0;background:#687f3e}.mashZone.current{outline:2px solid #ffd66d;outline-offset:1px}.mashZone.excess i{background:#a75937}.mashZone b{position:relative;z-index:1;font-size:12px}
 -@media(max-width:680px){#panel.pc.pcBackroom .mashTree{grid-template-columns:1fr}}
+-.convertDials{display:grid;gap:4px;margin:6px 0}
+-.convertDial{display:flex;align-items:center;gap:7px;padding:3px 6px;border:1px solid #6f5637;border-radius:6px}
+-.convertDial.current{border-color:#ffda69;background:#4b3b2b}
+-.convertDial>b{min-width:31px;font-size:12px}
+-.convertDial span{display:flex;flex:1;gap:3px}
+-.convertDial i{flex:1;text-align:center;border-radius:3px;min-width:19px;background:#312b23;font-style:normal;color:#a99476}
+-.convertDial i.goal{background:#52773e;color:#b1d784}
+-.convertDial i.marker{outline:2px solid #ffd66d;color:#ffe29d}
+-.convertDial em{color:#ffa071;font-weight:bold}
 diff --git b/src/player.js a/src/player.js
 index 5c324f7..0acc865 100644
 --- b/src/player.js
@@ -1475,19 +1722,19 @@ index 092bfe9..0000000
 -  return !!c?.rumourEncounter && !!g.rumour && !g.rumour.dialogueRead && g.time<g.rumour.metAt+RUMOUR.waitAtRegister;
 -}
 diff --git b/src/skill-progression.js a/src/skill-progression.js
-index cee24f1..ff29d2d 100644
+index 8190bb8..ff29d2d 100644
 --- b/src/skill-progression.js
 +++ a/src/skill-progression.js
 @@ -14,11 +14,10 @@ export function progressAtXp(x) {
  export const skillProgress = (skill, player) => progressAtXp(xpOf(skill, player));
  
  export function playerProgress(player) {
--  const hasMash = !!player?.xp?.mash || !!player?.mashNodes?.length;
--  const skillLevels = Object.keys(SKILLS).reduce((sum, skill) => sum + skillProgress(skill, player).lvl, 0) + (hasMash ? skillProgress('mash',player).lvl : 0);
+-  const hiddenSkills=['mash','convert'].filter(k=>!!player?.xp?.[k]||!!player?.[k+'Nodes']?.length);
+-  const skillLevels = Object.keys(SKILLS).reduce((sum, skill) => sum + skillProgress(skill, player).lvl, 0) + hiddenSkills.reduce((sum,k)=>sum+skillProgress(k,player).lvl,0);
 +  const skillLevels = Object.keys(SKILLS).reduce((sum, skill) => sum + skillProgress(skill, player).lvl, 0);
    const perLevel = SKILL.perPlayerLevel, earned = Math.floor(skillLevels / perLevel);
    return { level: 1 + earned, into: skillLevels % perLevel, perLevel, earned,
--    max: skillLevels === SKILL.maxLevel * (Object.keys(SKILLS).length+(hasMash?1:0)) };
+-    max: skillLevels === SKILL.maxLevel * (Object.keys(SKILLS).length+hiddenSkills.length) };
 +    max: skillLevels === SKILL.maxLevel * Object.keys(SKILLS).length };
  }
  
@@ -1496,7 +1743,7 @@ index cee24f1..ff29d2d 100644
  }
  export function skillWallet(player) {
    const have = new Set(player.nodes || []);
--  const spent = SKILL_NODES.reduce((sum,n) => sum + (have.has(n.id) ? n.pts : 0), 0) + new Set(player.mashNodes||[]).size;
+-  const spent = SKILL_NODES.reduce((sum,n) => sum + (have.has(n.id) ? n.pts : 0), 0) + new Set(player.mashNodes||[]).size + new Set(player.convertNodes||[]).size;
 +  const spent = SKILL_NODES.reduce((sum,n) => sum + (have.has(n.id) ? n.pts : 0), 0);
    return Math.max(0, playerProgress(player).earned + (player.mainPointOffset || 0) - spent);
  }
@@ -1526,26 +1773,27 @@ index fab43a2..85676f2 100644
    if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
    if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
 diff --git b/src/state.js a/src/state.js
-index 50598a7..e07f89b 100644
+index 9334d9c..e07f89b 100644
 --- b/src/state.js
 +++ a/src/state.js
-@@ -1,6 +1,3 @@
+@@ -1,7 +1,3 @@
+-import {convertDefault,normalizeConvertFactory,CONVERT_NODES} from './convert-rules.js';
 -import {mashDefault,normalizeMashFactory,MASH_NODES} from './mash-rules.js';
 -import {emptyCellar,normalizeCellar} from './cellar-rules.js';
 -import { normalizeRumour } from './rumour-rules.js';
  import { savedSeasoningBlend, SEASONING_BLEND, stashSeasoning } from './seasoning-rules.js';
  import { floorLevel } from './config.js';
  import { legacyPointOffset } from './skill-progression.js';
-@@ -28,8 +25,6 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
+@@ -29,8 +25,6 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
  export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
  export const fresh = () => ({
    v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
--  cellar: emptyCellar(), mashFactory:mashDefault(),
+-  cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),
 -  rumour: null, // hemligt uppdrag låses upp av en betalande kund
    time: 0, // spelade sekunder, ger dag och klocka
    intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
    stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
-@@ -77,15 +72,8 @@ function splitTree(s) {
+@@ -78,17 +72,8 @@ function splitTree(s) {
  function load(s) {
    try {
      if (s && s.v === 4 && s.lines && s.lines.length) {
@@ -1556,8 +1804,10 @@ index 50598a7..e07f89b 100644
 -      for(const p of Object.values(s.players)){
 -        if(p.mashNodes)p.mashNodes=[...new Set((Array.isArray(p.mashNodes)?p.mashNodes:[]).filter(id=>MASH_NODES.some(n=>n.id===id)))];
 -        if(p.xp&&(!Number.isFinite(p.xp.mash)||p.xp.mash<0))delete p.xp.mash;
+-        if(p.convertNodes)p.convertNodes=[...new Set((Array.isArray(p.convertNodes)?p.convertNodes:[]).filter(id=>CONVERT_NODES.some(n=>n.id===id)))];
+-        if(p.xp&&(!Number.isFinite(p.xp.convert)||p.xp.convert<0))delete p.xp.convert;
 -      }
--      s.mashFactory=normalizeMashFactory(s); // sparningar från Next 3 saknar klass
+-      s.mashFactory=normalizeMashFactory(s);s.convertFactory=normalizeConvertFactory(s); // sparningar från Next 3 saknar klass
 +      s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
        s.premises = s.premises || 'shed';
        s.stock.pv = s.stock.pv || {};
@@ -1597,10 +1847,11 @@ index 07737d5..69bd627 100644
  export function researchGo(skill) {
    if (!RESEARCH_GROUPS.includes(skill)) return;
 diff --git b/src/ui.js a/src/ui.js
-index 98d6d8e..8852e02 100644
+index 81d9db7..8852e02 100644
 --- b/src/ui.js
 +++ a/src/ui.js
-@@ -1,8 +1,3 @@
+@@ -1,9 +1,3 @@
+-import {CONVERT_BRANCHES,CONVERT_NODES,CONVERT_TIERS,CONVERT_MARKS,convertFactory,convertLevel,convertSkillVisible,convertSkillBlock,convertResearchBlock,convertOrderBlock,convertComplete,convertPenalty,convertHas} from './convert-rules.js';
 -import {MASH_BRANCHES,MASH_NODES,MASH_TIERS,MASH_TARGET,mashFactory,mashLevel,mashSkillVisible,mashSkillBlock,mashResearchBlock,mashOrderBlock,mashComplete,mashPenalty,mashHas} from './mash-rules.js';
 -import {skillProgress,skillWallet} from './skill-progression.js';
 -import {cellarAdminVisible,adminTabs,adminGroups} from './cellar-admin.js';
@@ -1609,7 +1860,7 @@ index 98d6d8e..8852e02 100644
  import { counterTerms } from './selling-techniques.js';
  import { BAG_TECH, pourResult } from './bagging-techniques.js';
  import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag, restockChoice, restockOptions, offerStockCheck } from './logic.js';
-@@ -22,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
+@@ -23,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
  import { G, session } from './state.js';
  import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
  import { save, autosaves, restoreAutosave } from './state.js';
@@ -1618,7 +1869,7 @@ index 98d6d8e..8852e02 100644
  import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
  import { lines } from './world.js';
  import { binItems } from './potatobins.js';
-@@ -90,24 +85,17 @@ function refillTxt(s) {
+@@ -91,24 +85,17 @@ function refillTxt(s) {
  let sig = '', confirmReset = false;
  
  export function openPanel(t) {
@@ -1644,7 +1895,7 @@ index 98d6d8e..8852e02 100644
    session.panel = null;
    $('panel').style.display = 'none';
  }
-@@ -700,7 +688,7 @@ function tabProd() {
+@@ -701,7 +688,7 @@ function tabProd() {
  }
  // Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
  function productSeg(l) {
@@ -1653,7 +1904,7 @@ index 98d6d8e..8852e02 100644
      const on = productOf(l.i) === id, block = productBlock(id);
      return `<button data-a="product" data-l="${l.i}" data-t="${id}" class="${on ? 'on' : ''}" ${block && !on ? 'disabled' : ''} title="${block || P.d}">${P.n}${block && !on ? ' 🔒' : ''}</button>`;
    }).join('') + (lineBusy(l) ? ' <small class="dim">(empty the line to switch)</small>' : '') + '</div>';
-@@ -708,7 +696,7 @@ function productSeg(l) {
+@@ -709,7 +696,7 @@ function productSeg(l) {
  function productsSection() {
    let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
    for (const [id, P] of Object.entries(PRODUCTS)) {
@@ -1662,7 +1913,7 @@ index 98d6d8e..8852e02 100644
      const node = researchById(P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
      const st = !rnd ? `<small class="lock">${research().seen.includes(node.id) || research().active ? `Research “${node.n}” first (office computer, Research)` : 'Nobody here knows how yet. Maybe one day…'}</small>`
        : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
-@@ -1028,7 +1016,7 @@ const SCROLL_QUIET = 350;
+@@ -1029,7 +1016,7 @@ const SCROLL_QUIET = 350;
  function renderOffice() {
    const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
    const active = pcTab === 'research' ? research().active : null;
@@ -1671,7 +1922,7 @@ index 98d6d8e..8852e02 100644
      lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
    // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
    if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
-@@ -1036,8 +1024,7 @@ function renderOffice() {
+@@ -1037,8 +1024,7 @@ function renderOffice() {
      return;
    }
    sig = ns;
@@ -1681,7 +1932,7 @@ index 98d6d8e..8852e02 100644
    const pts = pointsLeft(me());
    // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
    // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
-@@ -1145,58 +1132,6 @@ function renderMenu() {
+@@ -1146,87 +1132,6 @@ function renderMenu() {
      +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
    body.querySelector('h2').textContent=session.factoryName||'Factory menu';
  }
@@ -1716,11 +1967,40 @@ index 98d6d8e..8852e02 100644
 -    return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'mashInstall':'mashOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,0)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,0)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
 -  }).join('')}</div>`;
 -}
+-function convertSkillsHTML(){
+-  const p=me(),pr=skillProgress('convert',p);
+-  return `<div class="mashSummary"><b>Conversion Tank · Level ${pr.lvl}</b><span>${pr.next?Math.floor(pr.into)+' / '+pr.next+' XP':'Max level'}</span><span>${skillWallet(p)} skill points</span></div>
+-  <div class="mashTree">${CONVERT_BRANCHES.map((name,i)=>`<section class="mashBranch"><h3>${name}</h3>${CONVERT_NODES.filter(n=>n.branch===i).map(n=>{
+-    const visible=convertSkillVisible(n,p,G),known=convertLevel(p)>=n.lvl||convertHas(p,n.id);
+-    if(!visible)return '<div class="mashHidden" aria-label="Hidden skill">◇</div>';
+-    const block=convertSkillBlock(n,p,G),owned=convertHas(p,n.id);
+-    return `<article class="mashNode ${owned?'owned':''}"><small>LEVEL ${n.lvl} · 1 SP</small><h4>${known?n.name:'???'}</h4><p>${known?n.desc:'Level up to reveal this technique.'}</p><button data-a="convertSkill" data-id="${n.id}" ${block?'disabled':''}>${block||'Learn skill'}</button></article>`;
+-  }).join('')}</section>`).join('')}</div>`;
+-}
+-function convertResearchHTML(){
+-  const f=convertFactory(G);
+-  return `<div class="mashSummary"><b>Equipment research</b><span>Factory mastery · Level ${f.bestLevel}</span><span>Installed · Level ${f.tier}</span></div><div class="mashEquipment">${CONVERT_TIERS.slice(1).map((d,i)=>{
+-    const tier=i+2,visible=tier<=f.tier+1||f.done.includes(tier);
+-    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered project</b></article>';
+-    const block=convertResearchBlock(G,tier),active=f.research?.tier===tier;
+-    return `<article class="mashNode ${f.done.includes(tier)?'owned':''}"><small>LEVEL ${tier} EQUIPMENT</small><h4>${d.research}</h4><p>Unlocks ${d.name}. ${d.desc}</p><p>Requires skill level ${d.lvl}${d.need?' · '+CONVERT_NODES.find(n=>n.id===d.need).name:''}</p>
+-      <button data-a="convertResearch" data-v="${tier}" ${block?'disabled':''}>${active?'Researching · '+Math.max(0,Math.ceil(f.research.until-G.time))+'s':block||'Research · '+money(d.researchPrice)}</button></article>`;
+-  }).join('')}</div>`;
+-}
+-function convertMarketHTML(){
+-  const f=convertFactory(G);
+-  return `<div class="mashSummary"><b>Conversion Tank equipment</b><span>Installed · ${CONVERT_TIERS[f.tier-1].name}</span></div><div class="mashEquipment">${CONVERT_TIERS.map((d,i)=>{
+-    const tier=i+1,visible=tier<=f.tier+1||f.done.includes(tier);
+-    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered equipment</b></article>';
+-    const block=convertOrderBlock(G,tier),ordered=f.order?.tier===tier,arrived=ordered&&G.time>=f.order.until;
+-    return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'convertInstall':'convertOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,1)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,1)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
+-  }).join('')}</div>`;
+-}
 -function renderBackroom(t){
 -  if(!cellarAdminVisible(G,P)){closePanel();return;}
 -  const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
 -  if(!tabs.some(([id])=>id===tab)){closePanel();return;}
--  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.mashFactory?.research||G.mashFactory?.order?Math.floor(G.time):null]);
+-  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.convertFactory,me().xp?.convert,me().convertNodes,!!cellarRec(G,1),G.mashFactory?.research||G.mashFactory?.order||G.convertFactory?.research||G.convertFactory?.order?Math.floor(G.time):null]);
 -  if(ns===sig)return;sig=ns;
 -  const lastScroll=$('pBody').querySelector('.pcBody')?.scrollTop||0;
 -  const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
@@ -1733,14 +2013,14 @@ index 98d6d8e..8852e02 100644
 -  }[tab];
 -  $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
 -  <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
--  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
+-  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():selected===1&&tab==='skills'?convertSkillsHTML():selected===1&&tab==='research'?convertResearchHTML():selected===1&&tab==='market'?convertMarketHTML():`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
 -  </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
 -  $('pBody').querySelector('.pcBody').scrollTop=lastScroll;
 -}
  function renderPrototype(){
    const active=research().active;
    const a=JSON.stringify(['prototype',pad.active,pad.family,researchSig(),research().done,active?.id,G.money]);
-@@ -1234,49 +1169,9 @@ function renderSeasoningLab() {
+@@ -1264,49 +1169,9 @@ function renderSeasoningLab() {
      $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
    });
  }
@@ -1791,14 +2071,18 @@ index 98d6d8e..8852e02 100644
  }
  
  export function initUI() {
-@@ -1293,17 +1188,7 @@ export function initUI() {
+@@ -1323,21 +1188,7 @@ export function initUI() {
      const b = e.target.closest('button');
      const s = session.panel;
      if (!b || !s) return;
 -    if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
      const a = b.dataset.a, v = +b.dataset.v;
 -    if(s.backroom){
--      if(a==='mashSkill'&&s.backroom==='bench')act('mashSkill',{id:b.dataset.id});
+-      if(a==='convertSkill'&&s.backroom==='bench')act('convertSkill',{id:b.dataset.id});
+-      else if(a==='convertResearch'&&s.backroom==='bench')act('convertResearch',{tier:v});
+-      else if(a==='convertOrder'&&s.backroom==='computer')act('convertOrder',{tier:v});
+-      else if(a==='convertInstall'&&s.backroom==='computer')act('convertInstall',{tier:v});
+-      else if(a==='mashSkill'&&s.backroom==='bench')act('mashSkill',{id:b.dataset.id});
 -      else if(a==='mashResearch'&&s.backroom==='bench')act('mashResearch',{tier:v});
 -      else if(a==='mashOrder'&&s.backroom==='computer')act('mashOrder',{tier:v});
 -      else if(a==='mashInstall'&&s.backroom==='computer')act('mashInstall',{tier:v});
@@ -1809,7 +2093,7 @@ index 98d6d8e..8852e02 100644
      if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
      if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
          !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
-@@ -1769,28 +1654,6 @@ export function shopAimPrompt(s, part) {
+@@ -1803,33 +1654,6 @@ export function shopAimPrompt(s, part) {
  function promptText() {
    const s = session.target;
    if (session.panel || session.mode === 'tour') return '';
@@ -1822,6 +2106,11 @@ index 98d6d8e..8852e02 100644
 -      const m=r.mash,p=me(),known=mashHas(p,'mash_read'),complete=mashComplete(m);
 -      const bars=m.fill.map((n,i)=>`<span class="mashZone ${i===m.zone?'current':''} ${m.excess[i]?'excess':''}"><i style="width:${n/MASH_TARGET*100}%"></i><b>${i+1}${known?' · '+n+'/'+MASH_TARGET:''}</b></span>`).join('');
 -      return `<div class="mashPrompt"><b>${MASH_TIERS[m.tier-1].name}</b><div class="mashZones">${bars}</div><b>${pad.active?'◀ / ▶':'1 / 2'}</b> select zone · <b>E</b> ${complete?'finish batch':'press'}${mashHas(p,'mash_fold')?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' correct':''}${known?' · excess penalty '+Math.round(mashPenalty(m)*100)+'%':''}</div>`;
+-    }
+-    if(s.i===1&&r?.phase==='work'&&r.convert){
+-      const m=r.convert,p=me(),known=convertHas(p,'convert_read'),complete=convertComplete(m);
+-      const bars=m.dials.map((n,i)=>`<div class="convertDial ${i===m.zone?'current':''}"><b>${i+1}${known?' · '+n+'→'+m.targets[i]:''}</b><span>${Array.from({length:CONVERT_MARKS},(_,j)=>`<i class="${j===m.targets[i]?'goal ':''}${j===n?'marker ':''}">${j===n?'●':'·'}</i>`).join('')}</span>${m.faults[i]?'<em>!</em>':''}</div>`).join('');
+-      return `<div class="mashPrompt"><b>${CONVERT_TIERS[m.tier-1].name}</b><div class="convertDials">${bars}</div><b>${pad.active?'◀ / ▶':'1 / 2'}</b> select dial · <b>E</b> ${complete?'finish batch':'adjust'}${convertHas(p,'convert_back')?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' correct':''}${known?' · fault penalty '+Math.round(convertPenalty(m)*100)+'%':''}</div>`;
 -    }
 -    if(r?.phase==='work'){
 -      const pct=Math.max(0,Math.min(100,Math.round((1-(r.until-G.time)/CELLAR_STATIONS[s.i].seconds)*100)));
@@ -1838,7 +2127,7 @@ index 98d6d8e..8852e02 100644
    if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
    if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
    const lk = session.look;
-@@ -2049,9 +1912,6 @@ hudLayout.observe($('goal'));
+@@ -2088,9 +1912,6 @@ hudLayout.observe($('goal'));
  function stationLabel(s) {
    if (!s || session.look) return '';
    if (s === 'office') return 'Office';
@@ -1848,7 +2137,7 @@ index 98d6d8e..8852e02 100644
    if(s.seasoningLab)return 'Seasoning Lab';
    if(s.prototypeBench)return 'Prototype Bench';
    if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
-@@ -2062,7 +1922,6 @@ function stationLabel(s) {
+@@ -2101,7 +1922,6 @@ function stationLabel(s) {
  }
  
  export function updateHUD(dt) {

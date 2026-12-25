@@ -428,7 +428,7 @@ Research som väcks av färdigheterna:
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
-- **Särskilda farmingrobotar (late game)** (Otto 2026-12-25): Ta fram egna robottyper och 3D-modeller för odlingen, anpassade för arbetet mellan odlingsrutorna (t.ex. sättning, skötsel, skörd och transport av potatis). Fabrikens vanliga robotarmar räcker inte för detta. Specialrobotarna ska bli en senare, researchbaserad investering som kan ta över större delen av det manuella odlingsarbetet. Exakta modeller, funktioner, krav och priser beslutas senare. Ska fungera i både singleplayer och multiplayer.
+- **Särskilda farmingrobotar (late game)** (Otto 2026-12-25): Ta fram egna robottyper och 3D-modeller för odlingen, anpassade för arbetet mellan odlingsrutorna (t.ex. sättning, skötsel, skörd och transport av potatis). Fabrikens vanliga robotarmar räcker inte för detta. Ett konkret designförslag är små odlingsdrönare som flyger mellan rutorna och har en kort robotarm med gripklo för att plocka upp potatis. Specialrobotarna ska bli en senare, researchbaserad investering som kan ta över större delen av det manuella odlingsarbetet. Exakta modeller, funktioner, krav och priser beslutas senare. Ska fungera i både singleplayer och multiplayer.
 - **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
 - **Mystiska kunduppdrag** (Otto 2026-12-17): En NPC eller butikskund kan inleda ett samtal och ge spelaren ett sidouppdrag. Dialogen är kryptisk och ger en ledtråd snarare än att förklara vad uppdraget egentligen handlar om.
 

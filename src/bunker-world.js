@@ -6,6 +6,7 @@ import { addCollider } from './collision.js';
 import { G } from './state.js';
 import { FARM_SITE } from './config.js';
 import { mountCellarStations } from './cellar-world.js';
+import { mountCellarAdmin } from './cellar-admin-world.js';
 import { BUNKER, bunkerBuilt, bunkerContains } from './rumour-rules.js';
 
 let hatchGroup=null,bunkerGroup=null,hatchSig='',roomLabel=null,revealedSign=false;
@@ -67,6 +68,7 @@ function makeRoom(){
   label('EXIT',.9,.25,lx,H-.47,lz-.06,g);
   roomLabel=label('PRIVATE WORKSPACE',2.25,.47,1.55,2.85,-D/2+.22,g);
   mountCellarStations(g,x,z);
+  mountCellarAdmin(g,x,z);
   for(const xx of [-W/3,0,W/3]){
     box(.04,.40,.04,iron,xx,H-.50,-D/2+.60,g);
     cyl(.15,.23,.09,iron,xx,H-.75,-D/2+.60,g,16);

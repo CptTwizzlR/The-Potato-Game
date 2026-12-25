@@ -1,9 +1,9 @@
 diff --git b/src/bunker-world.js a/src/bunker-world.js
 deleted file mode 100644
-index 9b695c2..0000000
+index c17b254..0000000
 --- b/src/bunker-world.js
 +++ /dev/null
-@@ -1,132 +0,0 @@
+@@ -1,134 +0,0 @@
 -// Källaren ligger i en separat, sluten del av samma 3D-scen. Luckan är den
 -// enda åtkomsten från tomten; gemensamma koordinater används även i co-op.
 -import * as THREE from 'three';
@@ -12,6 +12,7 @@ index 9b695c2..0000000
 -import { G } from './state.js';
 -import { FARM_SITE } from './config.js';
 -import { mountCellarStations } from './cellar-world.js';
+-import { mountCellarAdmin } from './cellar-admin-world.js';
 -import { BUNKER, bunkerBuilt, bunkerContains } from './rumour-rules.js';
 -
 -let hatchGroup=null,bunkerGroup=null,hatchSig='',roomLabel=null,revealedSign=false;
@@ -73,6 +74,7 @@ index 9b695c2..0000000
 -  label('EXIT',.9,.25,lx,H-.47,lz-.06,g);
 -  roomLabel=label('PRIVATE WORKSPACE',2.25,.47,1.55,2.85,-D/2+.22,g);
 -  mountCellarStations(g,x,z);
+-  mountCellarAdmin(g,x,z);
 -  for(const xx of [-W/3,0,W/3]){
 -    box(.04,.40,.04,iron,xx,H-.50,-D/2+.60,g);
 -    cyl(.15,.23,.09,iron,xx,H-.75,-D/2+.60,g,16);
@@ -135,6 +137,128 @@ index 9b695c2..0000000
 -    Object.assign(p,{x:ladderTarget.x-.6,z:ladderTarget.z-1.04,yaw:Math.PI/2,pitch:0,jy:0,vy:0});
 -  }
 -  return true;
+-}
+diff --git b/src/cellar-admin-world.js a/src/cellar-admin-world.js
+deleted file mode 100644
+index 28269c8..0000000
+--- b/src/cellar-admin-world.js
++++ /dev/null
+@@ -1,78 +0,0 @@
+-import * as THREE from 'three';
+-import { box,cyl,M,ctex } from './engine.js';
+-import { addCollider } from './collision.js';
+-import { G } from './state.js';
+-import { cellarActive } from './cellar-rules.js';
+-import { CELLAR_ADMIN_STATIONS } from './cellar-admin.js';
+-import { makeAimPulse,animateAimPulse } from './aim-pulse.js';
+-
+-const views=[];
+-const wood=M(0x69492d,{roughness:.94});
+-const edge=M(0x3f3025,{roughness:.88});
+-const iron=M(0x4e5654,{roughness:.57,metalness:.5});
+-const brass=M(0x967243,{roughness:.65,metalness:.35});
+-const paper=M(0xdcc9a4,{roughness:.96});
+-const keys=M(0x9c9b82,{roughness:.8});
+-const black=M(0x252b27,{roughness:.72});
+-const glass = new THREE.MeshBasicMaterial({color:0x84b29b});
+-function plaque(g,name){
+-  const t=ctex(512,128,(c,W,H)=>{
+-    c.fillStyle='#4b3427';c.fillRect(0,0,W,H);c.strokeStyle='#c19a60';c.lineWidth=7;c.strokeRect(7,7,W-14,H-14);
+-    c.textAlign='center';c.textBaseline='middle';c.fillStyle='#f7dfb0';c.font='700 51px "Barlow Condensed",sans-serif';c.fillText(name,W/2,44,W-24);
+-    c.font='600 25px "Barlow Condensed",sans-serif';c.fillStyle='#c1a477';c.fillText('ADMIN STATION',W/2,91);
+-  });
+-  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.98,.49),new THREE.MeshBasicMaterial({map:t}));sign.position.set(0,2.38,-.50);g.add(sign);
+-}
+-function monitor(g){
+-  box(.38,.09,.33,iron,.12,1.02,-.15,g);
+-  box(.12,.21,.13,iron,.12,1.17,-.20,g);
+-  box(.76,.57,.4,black,.12,1.49,-.18,g);
+-  box(.68,.48,.07,iron,.12,1.49,.045,g);
+-  const t=ctex(256,192,(c,W,H)=>{c.fillStyle='#142a27';c.fillRect(0,0,W,H);c.strokeStyle='#5e8e74';c.lineWidth=2;c.strokeRect(8,8,W-16,H-16);
+-    c.fillStyle='#a8d7af';c.font='bold 19px monospace';c.fillText('BACKROOM',23,46);c.font='12px monospace';c.fillText('BLACK MARKET',23,82);c.fillText('ORDERS',23,109);c.fillStyle='#79aa8e';c.fillRect(23,144,82,3);});
+-  const screen=new THREE.Mesh(new THREE.PlaneGeometry(.58,.37),new THREE.MeshBasicMaterial({map:t}));screen.position.set(.12,1.49,.087);g.add(screen);
+-  box(.56,.055,.23,black,.12,.996,.29,g);
+-  for(let r=0;r<3;r++)for(let i=0;i<10;i++)box(.043,.014,.046,keys,-.113+i*.052,1.032,.22+r*.065,g);
+-  box(.10,.055,.15,keys,.54,.996,.29,g);
+-  box(.25,.42,.3,iron,-.60,1.17,-.29,g);box(.028,.035,.01,glass,-.60,1.30,-.129,g);
+-}
+-function drafting(g){
+-  // Blueprint board, notebook, pencil, lamp and a closed parts drawer.
+-  const bp=ctex(256,192,(c,W,H)=>{c.fillStyle='#405b5b';c.fillRect(0,0,W,H);c.strokeStyle='#6b8480';c.lineWidth=1;
+-    for(let i=16;i<W;i+=16){c.beginPath();c.moveTo(i,0);c.lineTo(i,H);c.stroke();}
+-    for(let i=16;i<H;i+=16){c.beginPath();c.moveTo(0,i);c.lineTo(W,i);c.stroke();}
+-    c.strokeStyle='#d3c5a1';c.lineWidth=2;c.strokeRect(25,27,83,60);c.strokeRect(133,27,95,60);c.strokeRect(76,115,98,49);
+-    c.beginPath();c.moveTo(108,57);c.lineTo(133,57);c.moveTo(176,87);c.lineTo(125,115);c.stroke();});
+-  const board=new THREE.Mesh(new THREE.PlaneGeometry(.92,.56),new THREE.MeshBasicMaterial({map:bp}));board.position.set(-.07,1.67,-.39);g.add(board);
+-  box(.98,.62,.045,edge,-.07,1.67,-.43,g);
+-  box(.37,.042,.28,paper,-.43,.99,.22,g);box(.018,.012,.22,edge,-.43,1.018,.22,g);
+-  const pencil=box(.015,.016,.23,brass,-.1,1.016,.26,g);pencil.rotation.y=.56;
+-  box(.32,.23,.39,iron,.55,1.09,-.13,g);box(.17,.032,.04,brass,.55,1.1,.084,g);
+-  cyl(.18,.18,.045,iron,.63,1.01,-.40,g,16);box(.043,.57,.04,iron,.63,1.30,-.40,g);
+-  box(.31,.10,.26,brass,.55,1.63,-.31,g);
+-  const lamp=new THREE.PointLight(0xffcc88,.25,2.4,2);lamp.position.set(.55,1.54,-.27);g.add(lamp);
+-}
+-export function mountCellarAdmin(parent,ox,oz){
+-  for(const s of CELLAR_ADMIN_STATIONS){
+-    const g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);g.rotation.y=s.yaw;parent.add(g);
+-    box(2.06,.12,1.08,wood,0,.92,0,g);
+-    box(2.08,.04,1.09,edge,0,.865,0,g);
+-    for(const x of [-.9,.9])for(const z of [-.42,.42])box(.13,.86,.13,wood,x,.43,z,g);
+-    box(1.75,.10,.12,edge,0,.36,-.4,g);
+-    box(.43,.58,.72,wood,-.64,.52,-.05,g);
+-    for(const y of [.35,.58,.81]){box(.39,.17,.035,edge,-.64,y,.327,g);box(.14,.035,.035,brass,-.64,y,.358,g);}
+-    plaque(g,s.name);
+-    if(s.id==='bench')drafting(g);else monitor(g);
+-    const pulse=makeAimPulse(7,true);pulse.group.position.set(0,1.0,.48);pulse.group.visible=false;g.add(pulse.group);
+-    views.push({g,pulse,id:s.id});
+-    addCollider(s.x-1.04,s.x+1.04,s.z-.55,s.z+.55,1.01);
+-  }
+-  updateCellarAdmin(null);
+-}
+-export function updateCellarAdmin(target){
+-  for(const v of views){
+-    v.g.visible=cellarActive(G);
+-    v.pulse.group.visible=target?.backroom===v.id;
+-    if(v.pulse.group.visible)animateAimPulse(v.pulse,performance.now()/1000);
+-  }
+-}
+diff --git b/src/cellar-admin.js a/src/cellar-admin.js
+deleted file mode 100644
+index cb438d5..0000000
+--- b/src/cellar-admin.js
++++ /dev/null
+@@ -1,32 +0,0 @@
+-// The basement administrative area is separate from product processing.
+-// All data is fictional game UI; no surface computer or research state is reused.
+-import { cellarActive, CELLAR_STATIONS } from './cellar-rules.js';
+-import { bunkerContains } from './rumour-rules.js';
+-
+-export const CELLAR_ADMIN_STATIONS = Object.freeze([
+-  Object.freeze({id:'bench',name:'Backroom Bench',x:77.55,z:2.99,yaw:Math.PI}),
+-  Object.freeze({id:'computer',name:'Backroom Computer',x:80.15,z:2.99,yaw:Math.PI}),
+-]);
+-export const adminTabs = id => id==='bench'
+-  ? [['skills','Skills'],['research','Research']]
+-  : id==='computer' ? [['market','Black Market'],['orders','Orders']] : [];
+-export const adminGroups = () => CELLAR_STATIONS.map(s=>s.name);
+-
+-export function cellarAdminTarget(g,p) {
+-  if(!cellarActive(g)||!p||!bunkerContains(g,p.x,p.z,.01)) return null;
+-  let best=null,rank=Infinity;
+-  for(const s of CELLAR_ADMIN_STATIONS){
+-    const x=s.x+Math.sin(s.yaw)*.50,z=s.z+Math.cos(s.yaw)*.50;
+-    const dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz);
+-    if(d>2.2||d<.1||Math.sin(s.yaw)*dx+Math.cos(s.yaw)*dz>=0)continue;
+-    const ahead=-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz;
+-    const miss=Math.abs(Math.cos(p.yaw)*dx-Math.sin(p.yaw)*dz);
+-    if(ahead<.12||miss>Math.min(.62,ahead*.48))continue;
+-    const score=miss+d*.045;
+-    if(score<rank){rank=score;best={backroom:s.id,name:s.name,x,y:1.04,z,sx:x,sz:z};}
+-  }
+-  return best;
+-}
+-export function cellarAdminVisible(g,p) {
+-  return cellarActive(g)&&!!p&&bunkerContains(g,p.x,p.z,.01);
 -}
 diff --git b/src/cellar-rules.js a/src/cellar-rules.js
 deleted file mode 100644
@@ -480,7 +604,7 @@ index 6a799ff..2758658 100644
    return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
  }
 diff --git b/src/input.js a/src/input.js
-index b9feafc..c06cd08 100644
+index 54e46a1..c06cd08 100644
 --- b/src/input.js
 +++ a/src/input.js
 @@ -1,12 +1,9 @@
@@ -498,10 +622,14 @@ index b9feafc..c06cd08 100644
  import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
  import { productOf } from './products.js';
  import { knownParts } from './recipes.js';
-@@ -72,33 +69,11 @@ export function initInput() {
+@@ -72,37 +69,11 @@ export function initInput() {
      }
      if (session.mode === 'tour') return;
      const t = session.target;
+-    if(!session.panel&&t?.backroom){
+-      if(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'){openPanel(t);return;}
+-      if(e.code==='KeyQ'||e.code==='PadPick')return;
+-    }
 -    if(!session.panel&&t?.cellar){
 -      if(e.code==='KeyE'||e.code==='PadX'){if(t.part==='work')act('cellarStart',{i:t.i});return;}
 -      if(e.code==='KeyQ'||e.code==='PadPick'){
@@ -532,16 +660,16 @@ index b9feafc..c06cd08 100644
        if (session.panel) { closePanel(); return; }
        if (!t) return;
        if (t === 'office') openPanel('office');
-@@ -130,7 +105,7 @@ export function initInput() {
+@@ -134,7 +105,7 @@ export function initInput() {
        else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
        else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
      }
--    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar ? t : null; // stationen man står vid, om någon
+-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom ? t : null; // stationen man står vid, om någon
 +    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab ? t : null; // stationen man står vid, om någon
      // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
      const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
      // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
-@@ -184,8 +159,8 @@ export function initInput() {
+@@ -188,8 +159,8 @@ export function initInput() {
        else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
      }
      if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
@@ -837,11 +965,40 @@ index 0b9a0a4..3d51029 100644
    G.lines.forEach((_, i) => buildLine(i));
    restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
    initInput();
+diff --git b/src/office.css a/src/office.css
+index 4029bf4..e7707de 100644
+--- b/src/office.css
++++ a/src/office.css
+@@ -303,22 +303,3 @@
+ 
+ #panel.pc .sliceBranch { color:var(--ink); background:#f4ead2; padding:2px 0; text-shadow:none; }
+ #panel.pc .sliceBranch small { color:var(--muted); }
+-
+-/* Warm underground administration panels; same layout conventions, distinct palette. */
+-#panel.pc.pcBackroom {
+-  --ink:#f3dfb9;--muted:#c0a885;--paper:#302a23;--card:#3d342a;--well:#46392c;
+-  --edge:#705c43;--wood:#8b6541;--ochre:#e2b974;
+-  background:var(--paper);color:var(--ink);box-shadow:0 6px 0 #45301f,0 16px 38px #21160ed9,inset 0 0 0 3px #4c3a2a;
+-}
+-#panel.pc.pcBackroom .pcWallet{background:#544231;color:#f5e0bb;border-color:#ad895a;box-shadow:none}
+-#panel.pc.pcBackroom button{color:#e9d4af;background:#4b3b2b;border-color:#8b6a45;box-shadow:none}
+-#panel.pc.pcBackroom button:not(:disabled):hover{background:#6b5136;color:#fff4d8}
+-#panel.pc.pcBackroom button.on{background:#b08a54;color:#271c12;border-color:#e4b979}
+-#panel.pc.pcBackroom .backroomEmpty{min-height:210px;display:grid;align-content:center;justify-items:center;text-align:center;padding:24px;border:1px solid var(--edge);background:var(--card);border-radius:16px}
+-#panel.pc.pcBackroom .backroomEmpty small{text-transform:uppercase;letter-spacing:.11em;color:#c5a57a;font-weight:700}
+-#panel.pc.pcBackroom .backroomEmpty h3{margin:8px 0 12px;border:0}
+-#panel.pc.pcBackroom .backroomEmpty p{color:var(--muted);margin:7px 0}
+-#panel.pc.pcBackroom .backroomMark{display:grid;place-items:center;width:56px;height:56px;border:1px solid #8e7654;border-radius:12px;margin-bottom:12px;font-size:28px;color:#dab986;background:#4a3d2e}
+-#panel.pc.pcBackroom .tabs.top button,#panel.pc.pcBackroom .tabs.sub button{background:#4b3b2b;color:#f3dfb9;border-color:#8b6a45;box-shadow:none}
+-#panel.pc.pcBackroom .tabs.top button:not(:disabled):hover,#panel.pc.pcBackroom .tabs.sub button:not(:disabled):hover{background:#6b5136;color:#fff4d8}
+-#panel.pc.pcBackroom .tabs.top button.on,#panel.pc.pcBackroom .tabs.sub button.on,#panel.pc.pcBackroom .tabs.top button.on:hover,#panel.pc.pcBackroom .tabs.sub button.on:hover{background:#b08a54;color:#271c12;border-color:#e4b979}
 diff --git b/src/player.js a/src/player.js
-index 29c701c..0acc865 100644
+index 5c324f7..0acc865 100644
 --- b/src/player.js
 +++ a/src/player.js
-@@ -1,7 +1,3 @@
+@@ -1,9 +1,3 @@
+-import {cellarAdminTarget} from './cellar-admin.js';
+-import {updateCellarAdmin} from './cellar-admin-world.js';
 -import {cellarTarget} from './cellar-rules.js';
 -import {updateCellarStations} from './cellar-world.js';
 -import { BUNKER, bunkerContains } from './rumour-rules.js';
@@ -849,37 +1006,39 @@ index 29c701c..0acc865 100644
  import { labTarget } from './seasoning-lab.js';
  import { officeDistance } from './office-space.js';
  import { FLOORING, floorLevel } from './config.js';
-@@ -481,11 +477,7 @@ export function updatePlayer(dt) {
+@@ -483,13 +477,7 @@ export function updatePlayer(dt) {
    for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
    if (slicePick) target = slicePick.s;
    if (spiceAim && (!slicePick || spiceAim.along<=slicePick.d+.15)) target = spiceAim.target;
 -  const cellar=cellarTarget(G,P);
 -  if(cellar)target=cellar;
+-  const admin=cellarAdminTarget(G,P);if(admin&&!cellar)target=admin;
 -  if(aimedBunker(P))target=aimedBunker(P);
    session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
 -  updateCellarStations(can&&!session.panel?target:null);
+-  updateCellarAdmin(can&&!session.panel?target:null);
    const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
    if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
    session.place = place; session.target = target;
-@@ -504,7 +496,7 @@ export function updatePlayer(dt) {
+@@ -508,7 +496,7 @@ export function updatePlayer(dt) {
    else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
    updateInventoryTransfer(dt, target, lk, can && session.started);
    const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
--  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar
+-  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
 +  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab
      ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
    sliceOutline.visible = sliceFocus || sackFocus;
    const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
-@@ -527,7 +519,7 @@ export function updatePlayer(dt) {
+@@ -531,7 +519,7 @@ export function updatePlayer(dt) {
  
    // håll in E: laga en trasig maskin eller gör handarbete
    if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
--  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar)) { /* lagret och lasthyllan: bara Q */ }
+-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
 +  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab)) { /* lagret och lasthyllan: bara Q */ }
    else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
    else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
    else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
-@@ -562,18 +554,6 @@ export function updateCamera(dt) {
+@@ -566,18 +554,6 @@ export function updateCamera(dt) {
      if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
      const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
      const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
@@ -1107,16 +1266,17 @@ index 07737d5..69bd627 100644
  export function researchGo(skill) {
    if (!RESEARCH_GROUPS.includes(skill)) return;
 diff --git b/src/ui.js a/src/ui.js
-index f736236..8852e02 100644
+index 8e8459c..8852e02 100644
 --- b/src/ui.js
 +++ a/src/ui.js
-@@ -1,5 +1,3 @@
+@@ -1,6 +1,3 @@
+-import {cellarAdminVisible,adminTabs,adminGroups} from './cellar-admin.js';
 -import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec} from './cellar-rules.js';
 -import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
  import { counterTerms } from './selling-techniques.js';
  import { BAG_TECH, pourResult } from './bagging-techniques.js';
  import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag, restockChoice, restockOptions, offerStockCheck } from './logic.js';
-@@ -19,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
+@@ -20,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
  import { G, session } from './state.js';
  import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
  import { save, autosaves, restoreAutosave } from './state.js';
@@ -1125,7 +1285,16 @@ index f736236..8852e02 100644
  import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
  import { lines } from './world.js';
  import { binItems } from './potatobins.js';
-@@ -92,16 +90,12 @@ export function openPanel(t) {
+@@ -88,24 +85,17 @@ function refillTxt(s) {
+ let sig = '', confirmReset = false;
+ 
+ export function openPanel(t) {
+-  if(t?.backroom&&!cellarAdminVisible(G,P))return;
+   session.panel = t; sig = ''; confirmReset = false;
+-  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab || !!t?.backroom);
+-  $('panel').classList.toggle('pcBackroom',!!t?.backroom);
+-  if(t?.backroom)$('panel').classList.remove('pcResearch');
++  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab);
    $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
    if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
    $('panel').classList.toggle('menu', t === 'menu');
@@ -1138,11 +1307,11 @@ index f736236..8852e02 100644
  }
  export function closePanel() {
 -  if(session.panel==='rumour'&&dialogueAvailable(G,session.pid))act('rumourRead');
--  $('panel').classList.remove('rumour');
+-  $('panel').classList.remove('rumour','pcBackroom');
    session.panel = null;
    $('panel').style.display = 'none';
  }
-@@ -694,7 +688,7 @@ function tabProd() {
+@@ -698,7 +688,7 @@ function tabProd() {
  }
  // Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
  function productSeg(l) {
@@ -1151,7 +1320,7 @@ index f736236..8852e02 100644
      const on = productOf(l.i) === id, block = productBlock(id);
      return `<button data-a="product" data-l="${l.i}" data-t="${id}" class="${on ? 'on' : ''}" ${block && !on ? 'disabled' : ''} title="${block || P.d}">${P.n}${block && !on ? ' 🔒' : ''}</button>`;
    }).join('') + (lineBusy(l) ? ' <small class="dim">(empty the line to switch)</small>' : '') + '</div>';
-@@ -702,7 +696,7 @@ function productSeg(l) {
+@@ -706,7 +696,7 @@ function productSeg(l) {
  function productsSection() {
    let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
    for (const [id, P] of Object.entries(PRODUCTS)) {
@@ -1160,7 +1329,7 @@ index f736236..8852e02 100644
      const node = researchById(P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
      const st = !rnd ? `<small class="lock">${research().seen.includes(node.id) || research().active ? `Research “${node.n}” first (office computer, Research)` : 'Nobody here knows how yet. Maybe one day…'}</small>`
        : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
-@@ -1022,7 +1016,7 @@ const SCROLL_QUIET = 350;
+@@ -1026,7 +1016,7 @@ const SCROLL_QUIET = 350;
  function renderOffice() {
    const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
    const active = pcTab === 'research' ? research().active : null;
@@ -1169,7 +1338,7 @@ index f736236..8852e02 100644
      lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
    // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
    if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
-@@ -1030,8 +1024,7 @@ function renderOffice() {
+@@ -1034,8 +1024,7 @@ function renderOffice() {
      return;
    }
    sig = ns;
@@ -1179,7 +1348,35 @@ index f736236..8852e02 100644
    const pts = pointsLeft(me());
    // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
    // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
-@@ -1176,49 +1169,9 @@ function renderSeasoningLab() {
+@@ -1143,27 +1132,6 @@ function renderMenu() {
+     +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
+   body.querySelector('h2').textContent=session.factoryName||'Factory menu';
+ }
+-const backroomTab={bench:'skills',computer:'market'};
+-const backroomGroup={skills:0,research:0,market:0};
+-function renderBackroom(t){
+-  if(!cellarAdminVisible(G,P)){closePanel();return;}
+-  const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
+-  if(!tabs.some(([id])=>id===tab)){closePanel();return;}
+-  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid]);
+-  if(ns===sig)return;sig=ns;
+-  const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
+-  const groupTabs=tab==='orders'?'':`<div class="seg tabs sub">${groups.map((name,i)=>btn('backroomGroup',i,name,selected===i)).join('')}</div>`;
+-  const content={
+-    skills:['Personal technique','Your own station skills will appear here as you learn the craft.','No skills available for this station yet.'],
+-    research:['Workshop knowledge','Research belongs to the whole factory and unlocks equipment for this workspace.','No research projects available for this station yet.'],
+-    market:['Equipment catalogue','Tools and machines appear here after the matching Backroom Bench research is unlocked.','No equipment available to order yet.'],
+-    orders:['Incoming orders','Requests for the cellar will appear here.','No active orders.']
+-  }[tab];
+-  $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
+-  <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
+-  <section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>
+-  </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
+-}
+ function renderPrototype(){
+   const active=research().active;
+   const a=JSON.stringify(['prototype',pad.active,pad.family,researchSig(),research().done,active?.id,G.money]);
+@@ -1201,49 +1169,9 @@ function renderSeasoningLab() {
      $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
    });
  }
@@ -1225,23 +1422,30 @@ index f736236..8852e02 100644
 -}
  function renderPanel() {
    if (!session.panel) return;
--  if (session.panel === 'rumour') renderRumour(); else if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+-  if (session.panel === 'rumour') renderRumour(); else if (session.panel === 'office') renderOffice(); else if(session.panel.backroom) renderBackroom(session.panel); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 +  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
  }
  
  export function initUI() {
-@@ -1235,7 +1188,6 @@ export function initUI() {
+@@ -1260,13 +1188,7 @@ export function initUI() {
      const b = e.target.closest('button');
      const s = session.panel;
      if (!b || !s) return;
 -    if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
      const a = b.dataset.a, v = +b.dataset.v;
+-    if(s.backroom){
+-      if(a==='backroomTab'&&adminTabs(s.backroom).some(([id])=>id===b.dataset.t))backroomTab[s.backroom]=b.dataset.t;
+-      else if(a==='backroomGroup'&&Number.isInteger(+b.dataset.t)&&+b.dataset.t>=0&&+b.dataset.t<adminGroups().length)backroomGroup[backroomTab[s.backroom]]=+b.dataset.t;
+-      sig='';renderBackroom(s);return;
+-    }
      if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
      if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
-@@ -1702,22 +1654,6 @@ export function shopAimPrompt(s, part) {
+         !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
+@@ -1732,23 +1654,6 @@ export function shopAimPrompt(s, part) {
  function promptText() {
    const s = session.target;
    if (session.panel || session.mode === 'tour') return '';
+-  if(s?.backroom)return '<b>E</b> open '+s.name;
 -  if(s?.cellar&&!session.look){
 -    const r=cellarRec(G,s.i),part=s.part;
 -    if(part==='in')return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
@@ -1261,16 +1465,17 @@ index f736236..8852e02 100644
    if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
    if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
    const lk = session.look;
-@@ -1976,8 +1912,6 @@ hudLayout.observe($('goal'));
+@@ -2007,9 +1912,6 @@ hudLayout.observe($('goal'));
  function stationLabel(s) {
    if (!s || session.look) return '';
    if (s === 'office') return 'Office';
+-  if(s.backroom)return s.name;
 -  if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';
 -  if(s.bunker)return s.exit?'Ladder':'Field shed hatch';
    if(s.seasoningLab)return 'Seasoning Lab';
    if(s.prototypeBench)return 'Prototype Bench';
    if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
-@@ -1988,7 +1922,6 @@ function stationLabel(s) {
+@@ -2020,7 +1922,6 @@ function stationLabel(s) {
  }
  
  export function updateHUD(dt) {

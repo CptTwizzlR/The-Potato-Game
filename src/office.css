@@ -303,3 +303,22 @@
 
 #panel.pc .sliceBranch { color:var(--ink); background:#f4ead2; padding:2px 0; text-shadow:none; }
 #panel.pc .sliceBranch small { color:var(--muted); }
+
+/* Warm underground administration panels; same layout conventions, distinct palette. */
+#panel.pc.pcBackroom {
+  --ink:#f3dfb9;--muted:#c0a885;--paper:#302a23;--card:#3d342a;--well:#46392c;
+  --edge:#705c43;--wood:#8b6541;--ochre:#e2b974;
+  background:var(--paper);color:var(--ink);box-shadow:0 6px 0 #45301f,0 16px 38px #21160ed9,inset 0 0 0 3px #4c3a2a;
+}
+#panel.pc.pcBackroom .pcWallet{background:#544231;color:#f5e0bb;border-color:#ad895a;box-shadow:none}
+#panel.pc.pcBackroom button{color:#e9d4af;background:#4b3b2b;border-color:#8b6a45;box-shadow:none}
+#panel.pc.pcBackroom button:not(:disabled):hover{background:#6b5136;color:#fff4d8}
+#panel.pc.pcBackroom button.on{background:#b08a54;color:#271c12;border-color:#e4b979}
+#panel.pc.pcBackroom .backroomEmpty{min-height:210px;display:grid;align-content:center;justify-items:center;text-align:center;padding:24px;border:1px solid var(--edge);background:var(--card);border-radius:16px}
+#panel.pc.pcBackroom .backroomEmpty small{text-transform:uppercase;letter-spacing:.11em;color:#c5a57a;font-weight:700}
+#panel.pc.pcBackroom .backroomEmpty h3{margin:8px 0 12px;border:0}
+#panel.pc.pcBackroom .backroomEmpty p{color:var(--muted);margin:7px 0}
+#panel.pc.pcBackroom .backroomMark{display:grid;place-items:center;width:56px;height:56px;border:1px solid #8e7654;border-radius:12px;margin-bottom:12px;font-size:28px;color:#dab986;background:#4a3d2e}
+#panel.pc.pcBackroom .tabs.top button,#panel.pc.pcBackroom .tabs.sub button{background:#4b3b2b;color:#f3dfb9;border-color:#8b6a45;box-shadow:none}
+#panel.pc.pcBackroom .tabs.top button:not(:disabled):hover,#panel.pc.pcBackroom .tabs.sub button:not(:disabled):hover{background:#6b5136;color:#fff4d8}
+#panel.pc.pcBackroom .tabs.top button.on,#panel.pc.pcBackroom .tabs.sub button.on,#panel.pc.pcBackroom .tabs.top button.on:hover,#panel.pc.pcBackroom .tabs.sub button.on:hover{background:#b08a54;color:#271c12;border-color:#e4b979}

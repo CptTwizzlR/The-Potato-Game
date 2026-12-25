@@ -1,3 +1,4 @@
+import {cellarAdminVisible,adminTabs,adminGroups} from './cellar-admin.js';
 import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec} from './cellar-rules.js';
 import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms } from './selling-techniques.js';
@@ -87,8 +88,11 @@ function refillTxt(s) {
 let sig = '', confirmReset = false;
 
 export function openPanel(t) {
+  if(t?.backroom&&!cellarAdminVisible(G,P))return;
   session.panel = t; sig = ''; confirmReset = false;
-  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab);
+  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab || !!t?.backroom);
+  $('panel').classList.toggle('pcBackroom',!!t?.backroom);
+  if(t?.backroom)$('panel').classList.remove('pcResearch');
   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
   $('panel').classList.toggle('menu', t === 'menu');
@@ -101,7 +105,7 @@ export function openPanel(t) {
 }
 export function closePanel() {
   if(session.panel==='rumour'&&dialogueAvailable(G,session.pid))act('rumourRead');
-  $('panel').classList.remove('rumour');
+  $('panel').classList.remove('rumour','pcBackroom');
   session.panel = null;
   $('panel').style.display = 'none';
 }
@@ -1139,6 +1143,27 @@ function renderMenu() {
     +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
   body.querySelector('h2').textContent=session.factoryName||'Factory menu';
 }
+const backroomTab={bench:'skills',computer:'market'};
+const backroomGroup={skills:0,research:0,market:0};
+function renderBackroom(t){
+  if(!cellarAdminVisible(G,P)){closePanel();return;}
+  const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
+  if(!tabs.some(([id])=>id===tab)){closePanel();return;}
+  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid]);
+  if(ns===sig)return;sig=ns;
+  const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
+  const groupTabs=tab==='orders'?'':`<div class="seg tabs sub">${groups.map((name,i)=>btn('backroomGroup',i,name,selected===i)).join('')}</div>`;
+  const content={
+    skills:['Personal technique','Your own station skills will appear here as you learn the craft.','No skills available for this station yet.'],
+    research:['Workshop knowledge','Research belongs to the whole factory and unlocks equipment for this workspace.','No research projects available for this station yet.'],
+    market:['Equipment catalogue','Tools and machines appear here after the matching Backroom Bench research is unlocked.','No equipment available to order yet.'],
+    orders:['Incoming orders','Requests for the cellar will appear here.','No active orders.']
+  }[tab];
+  $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
+  <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
+  <section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>
+  </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
+}
 function renderPrototype(){
   const active=research().active;
   const a=JSON.stringify(['prototype',pad.active,pad.family,researchSig(),research().done,active?.id,G.money]);
@@ -1218,7 +1243,7 @@ function updateRumourUI(){
 }
 function renderPanel() {
   if (!session.panel) return;
-  if (session.panel === 'rumour') renderRumour(); else if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+  if (session.panel === 'rumour') renderRumour(); else if (session.panel === 'office') renderOffice(); else if(session.panel.backroom) renderBackroom(session.panel); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 }
 
 export function initUI() {
@@ -1237,6 +1262,11 @@ export function initUI() {
     if (!b || !s) return;
     if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
     const a = b.dataset.a, v = +b.dataset.v;
+    if(s.backroom){
+      if(a==='backroomTab'&&adminTabs(s.backroom).some(([id])=>id===b.dataset.t))backroomTab[s.backroom]=b.dataset.t;
+      else if(a==='backroomGroup'&&Number.isInteger(+b.dataset.t)&&+b.dataset.t>=0&&+b.dataset.t<adminGroups().length)backroomGroup[backroomTab[s.backroom]]=+b.dataset.t;
+      sig='';renderBackroom(s);return;
+    }
     if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
     if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
         !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
@@ -1702,6 +1732,7 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.backroom)return '<b>E</b> open '+s.name;
   if(s?.cellar&&!session.look){
     const r=cellarRec(G,s.i),part=s.part;
     if(part==='in')return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
@@ -1976,6 +2007,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if (s === 'office') return 'Office';
+  if(s.backroom)return s.name;
   if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';
   if(s.bunker)return s.exit?'Ladder':'Field shed hatch';
   if(s.seasoningLab)return 'Seasoning Lab';

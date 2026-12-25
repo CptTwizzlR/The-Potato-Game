@@ -1,4 +1,4 @@
-import {FARM_GEAR,moisture,stress,soilLabel,farmKind,farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
+import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
 import {weatherOf} from './season.js';
 import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
 import {emptyCellarSales,cellarSalesDue,tickCellarSales,acceptCellarOrder,stageCellarOrder} from './cellar-sales.js';
@@ -2214,12 +2214,12 @@ export function farmView(i){
  const kind=farmKind(d,growth(d),farmHas), next=nextFarmPlot(i), v=plantVariety(d);
  const options={selection:kind==='plant'&&farmHas('farm_seed_selection'),twin:kind==='plant'&&farmHas('farm_twin_planting')&&next&&!next.v&&!next.work,
    seed:kind==='harvest'&&farmHas('farm_seed_keeper'),clean:kind==='harvest'&&farmHas('farm_clean_harvest')};
- return {kind,work:d.work,soil:soilLabel(d),exact:farmHas('farm_soil_read'),moisture:moisture(d),stress:stress(d),v,
+ return {kind,droneBusy:dronePlotBusy(G.field,i),work:d.work,soil:soilLabel(d),exact:farmHas('farm_soil_read'),moisture:moisture(d),stress:stress(d),v,
    options,timing:farmTiming(kind,G.field,farmHas,d.prepared),twin:!!d.twin,seed:!!d.saveSeed,clean:!!d.clean,leftovers:d.leftovers?.n||0};
 }
 function farmControl(i,option){
  if(!farmReach(i))return;
- const d=G.field?.plots[i],v=farmView(i);if(!d||!v||d.work)return;
+ const d=G.field?.plots[i],v=farmView(i);if(!d||!v||d.work||v.droneBusy)return;
  if(option==='selection'&&v.options.selection){
    const list=farmVarieties();if(list.length){d.choice=list[(list.indexOf(v.v)+1)%list.length];save();}
  } else if(option==='two'&&v.options.twin){d.twin=!d.twin;save();}
@@ -2228,7 +2228,7 @@ function farmControl(i,option){
 }
 function farmWork(i,dt,token){
  if(!farmReach(i)||!Number.isSafeInteger(token)||!Number.isFinite(dt)||dt<=0||dt>.15)return;
- const d=G.field.plots[i],v=farmView(i);if(!v)return;
+ const d=G.field.plots[i],v=farmView(i);if(!v||v.droneBusy)return;
  if(d.finished?.[0]===session.pid&&d.finished?.[1]===token)return;
  if(v.kind==='plant'&&(!v.v||!canPlant()))return;
  if(v.kind==='water'&&(moisture(d)>.82&&stress(d)<.15))return;
@@ -2277,13 +2277,25 @@ function farmAuto(dt){
    if(d.work&&G.time-d.work.at>2){d.finished=[d.work.pid,d.work.token];d.work=null;}
    if(d.v&&growth(d)<1){d.g=growth(d);cropTick(d,dt,weatherOf(),growSeason()/growTime(),!!f.irrigation);}
  }
- for(const [key,m,fn,want] of [['planter',FARM.planter,i=>plant(i,.91),d=>!d.v&&!d.work],['harvester',FARM.harvester,i=>harvest(i,.96,true),d=>d.v&&growth(d)>=1&&!d.work]]){
+ for(const [key,m,fn,want] of [['planter',FARM.planter,i=>plant(i,.91),d=>!d.v&&!d.work]]){
    if(!f[key])continue;
    session[key+'T']=(session[key+'T']||0)+dt;
    if(session[key+'T']<m.every)continue;
    session[key+'T']=0;
    const i=f.plots.findIndex(want);
    if(i>=0&&fn(i)){f[key+'At']=i;f[key+'Until']=G.time+3;save();}
+ }
+ // Värden reserverar rutan tills drönaren lämnat potatisen. Inga varor vid avfärd.
+ if(!f.harvester)return;
+ if(f.droneJob&&!droneJobValid(f,f.droneJob)){f.droneJob=null;save();}
+ if(f.droneJob&&G.time>=f.droneJob.end){
+   const job=f.droneJob;f.droneJob=null;
+   if(harvest(job.plot,.96,true)){f.harvesterAt=job.plot;f.harvesterUntil=G.time;}
+   save();
+ }
+ if(!f.droneJob){
+   const i=f.plots.findIndex(d=>d.v&&growth(d)>=1&&!d.work&&farmRoom(harvestResult(farmBaseYield(),d,.96).kept));
+   if(i>=0){f.droneJob={plot:i,start:G.time,end:G.time+FARM.harvester.every};save();}
  }
 }
 

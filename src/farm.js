@@ -1,10 +1,11 @@
-import {moisture,stress} from './farming-rules.js';
+import {moisture,stress,droneJobValid} from './farming-rules.js';
+import {makeHarvestDrone,animateHarvestDrone} from './farm-drone.js';
 // Potatisfältet utanför ytterdörren (Next 8): gräsyta, staket, rutor med plantor och maskiner.
 // Bara utseende och mål för spelaren. Spelstatus (G.field) ändras i logic.js.
 import * as THREE from 'three';
 import { scene, M, mat, box, cyl, mesh } from './engine.js';
 import { COL, addCollider } from './collision.js';
-import { G } from './state.js';
+import { G, session } from './state.js';
 import { FARM, FARM_SITE, PLACE } from './config.js';
 import { DOOR } from './world.js';
 import { YARD, buildYard } from './yard.js';
@@ -132,10 +133,18 @@ export function buildFarm() {
     for (const sx of [-0.6, 0.6]) for (const sz of [-0.55, 0.55]) cyl(0.25, 0.25, 0.15, mat.dark, sx, 0.25, sz, FIELD.planter).rotation.z = Math.PI / 2;
   }
   if (G.field.harvester && !FIELD.harvester) {
-    FIELD.harvester = new THREE.Group(); FIELD.harvester.position.set(FIELD.baseX0 + 1.4, 0, nearField() + 7); scene.add(FIELD.harvester);
-    if (PLACE.shopDivider) addCollider(FIELD.baseX0 + 0.65, FIELD.baseX0 + 2.15, nearField() + 6, nearField() + 8.35);
-    box(1.3, 0.9, 2, M(0xc0392b), 0, 0.8, 0, FIELD.harvester); box(1.5, 0.3, 0.5, mat.yel, 0, 0.35, 1.1, FIELD.harvester);
-    for (const sx of [-0.65, 0.65]) for (const sz of [-0.6, 0.6]) cyl(0.3, 0.3, 0.18, mat.dark, sx, 0.3, sz, FIELD.harvester).rotation.z = Math.PI / 2;
+    // Mottagarlåda och flygande HD-01 ersätter den gamla skördemaskinen utan att ändra sparnyckeln.
+    const x=FIELD.baseX0+1.4,z=nearField()+7;
+    const crate=new THREE.Group();crate.name='Harvest Drone receiving crate';crate.position.set(x,0,z);scene.add(crate);FIELD.harvester=crate;
+    box(.94,.10,.78,mat.wood,0,.07,0,crate);
+    for(const side of [-1,1]){
+      box(.94,.33,.06,mat.wood,0,.26,side*.36,crate);
+      box(.06,.33,.78,mat.wood,side*.44,.26,0,crate);
+      for(const end of [-1,1])box(.095,.46,.095,mat.dark,side*.43,.24,end*.34,crate);
+    }
+    box(.64,.10,.48,M(0x3c2a18),0,.15,0,crate);
+    if(PLACE.shopDivider)addCollider(x-.50,x+.50,z-.42,z+.42);
+    FIELD.harvesterBot=makeHarvestDrone();scene.add(FIELD.harvesterBot);
   }
   if(FIELD.irrigation&&FIELD.irrigation.userData.count!==G.field.plots.length){
     scene.remove(FIELD.irrigation);FIELD.irrigation.traverse(o=>o.geometry?.dispose());FIELD.irrigation=null;
@@ -164,7 +173,7 @@ export function buildFarm() {
       for(let j=0;j<3;j++)box(.035,.035,.22,M(color),-.09+j*.09,.065,.16,g);
     }
   }
-  for(const [id,c] of [['planter',0x54a869],['harvester',0xe8a446]]){
+  for(const [id,c] of [['planter',0x54a869]]){
     const key=id+'Bot';
     if(!G.field[id]||FIELD[key])continue;
     const bot=new THREE.Group();bot.name='Farm '+id+' robot';scene.add(bot);FIELD[key]=bot;bot.visible=false;
@@ -192,10 +201,20 @@ export function updateFarmVisuals(growth) {
     p.bed.material=d&&d.v?(moisture(d)<.24?drySoil:moisture(d)>.91?wetSoil:soil):soil;
     for (const c of p.sprouts.children) c.children[1].material = k>=1?ripe:stress(d)>.3?stressedLeaf:leaf;
   }
-  for(const id of ['planter','harvester']){
+  for(const id of ['planter']){
     const b=FIELD[id+'Bot'];if(!b)continue;
     const n=G.field[id+'At'],until=G.field[id+'Until'];b.visible=Number.isInteger(n)&&until>G.time&&!!plots[n];
     if(b.visible){const p=plots[n],u=1-(until-G.time)/3;b.position.set(p.sx+.55,0,p.sz-1.05+Math.max(0,Math.min(1,u))*1.6);b.userData.arm.rotation.x=.45+Math.sin(G.time*9)*.3;}
+  }
+  const bot=FIELD.harvesterBot;
+  if(bot&&FIELD.harvester){
+    const job=droneJobValid(G.field,G.field.droneJob)?G.field.droneJob:null;
+    const p=job&&plots[job.plot],home=FIELD.harvester.position;
+    // Gästens bild följer värdens tid mellan snapshots; inget skördebeslut görs lokalt.
+    const now=performance.now();
+    if(bot.userData.lastGameTime!==G.time){bot.userData.lastGameTime=G.time;bot.userData.lastSnapshotAt=now;}
+    const time=G.time+(session.coopRole==='guest'?Math.min(.33,(now-(bot.userData.lastSnapshotAt||now))/1000):0);
+    animateHarvestDrone(bot,home,p?{x:p.sx,z:p.sz}:null,job,time);
   }
 }
 

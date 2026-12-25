@@ -1,4 +1,5 @@
-import {moisture,stress,droneJobValid} from './farming-rules.js';
+import {droneJobValid} from './farming-rules.js';
+import {createFarmPlot,updateFarmPlot} from './farm-plants.js';
 import {makeHarvestDrone,animateHarvestDrone} from './farm-drone.js';
 // Potatisfältet utanför ytterdörren (Next 8): gräsyta, staket, rutor med plantor och maskiner.
 // Bara utseende och mål för spelaren. Spelstatus (G.field) ändras i logic.js.
@@ -12,7 +13,6 @@ import { YARD, buildYard } from './yard.js';
 
 export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
 export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, baseX0: 0, fence: null, fenceCols: [], grass: null, shelter: null, planter: null, harvester: null };
-const soil = M(0x3a2414, { roughness: 1 }), drySoil=M(0x765232,{roughness:1}),wetSoil=M(0x201c15,{roughness:1}),stressedLeaf=M(0x837038,{roughness:1}), leaf = M(0x4f9a3a, { roughness: 0.9 }), ripe = M(0x9aa83a, { roughness: 0.9 });
 const step = FARM.plot + FARM.gap;
 
 export const plotPos = (i) => ({ x: (YARD ? YARD.field.x0+6.5 : DOOR.x-1) + (i % 3) * step, z: (YARD ? YARD.field.z0+2.5 : DOOR.z+3) + Math.floor(i / 3) * step });
@@ -99,7 +99,7 @@ export function buildFarm() {
     if(!YARD){scene.background = new THREE.Color(0x9cc4e4);scene.fog.color.set(0x9cc4e4);}
     const {x0,x1,z1}=YARD?.field ?? {x0:DOOR.x-5,x1:DOOR.x+11,z1:DOOR.z+15};
     Object.assign(FIELD, { baseX0: x0, x0, x1, z1 });
-    grassPatch(x0, x1, nearField(), z1, 'Potato field grass');
+    if(!YARD)grassPatch(x0, x1, nearField(), z1, 'Potato field grass');
     // dörren öppnas
     const i = COL.indexOf(DOOR.col); if (i >= 0) COL.splice(i, 1);
     if (DOOR.mesh) DOOR.mesh.rotation.y = Math.PI / 2;
@@ -108,7 +108,7 @@ export function buildFarm() {
   const hasLand = !!(PLACE.shopDivider && G.field.land);
   if (hasLand && !FIELD.grass) {
     FIELD.x0 = FIELD.baseX0 - FARM_SITE.width;
-    FIELD.grass = grassPatch(FIELD.x0, FIELD.baseX0, nearField(), FIELD.z1, 'Grass extension');
+    FIELD.grass = YARD ? true : grassPatch(FIELD.x0, FIELD.baseX0, nearField(), FIELD.z1, 'Grass extension');
     buildFence(true);
   }
   if (!FIELD.fence) buildFence(false);
@@ -116,15 +116,8 @@ export function buildFarm() {
   while (plots.length < G.field.plots.length) {
     const i = plots.length, { x, z } = plotPos(i);
     const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
-    const bed=box(FARM.plot,0.12,FARM.plot,soil,0,.06,0,g);
-    for (let r = 0; r < 3; r++) box(FARM.plot - 0.2, 0.08, 0.22, soil, 0, 0.15, -0.6 + r * 0.6, g); // fåror
-    const sprouts = new THREE.Group(); g.add(sprouts);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
-      const p = new THREE.Group(); p.position.set(-0.6 + c * 0.6, 0.18, -0.6 + r * 0.6); sprouts.add(p);
-      cyl(0.02, 0.03, 0.3, leaf, 0, 0.15, 0, p);
-      mesh(new THREE.SphereGeometry(0.16, 8, 6), leaf, 0, 0.32, 0, p).scale.set(1, 0.6, 1);
-    }
-    plots.push({ plot: true, i, sx: x, sz: z, g, sprouts,bed });
+    const visual=createFarmPlot(g,i);
+    plots.push({plot:true,i,sx:x,sz:z,g,...visual});
   }
   if (G.field.planter && !FIELD.planter) {
     FIELD.planter = new THREE.Group(); FIELD.planter.position.set(FIELD.baseX0 + 1.4, 0, nearField() + 4); scene.add(FIELD.planter);
@@ -192,14 +185,12 @@ export function buildFarm() {
 // Plantornas storlek följer hur långt de har vuxit.
 export function updateFarmVisuals(growth) {
   if (!G.field) return;
-  for (const p of plots) {
-    const d = G.field.plots[p.i];
-    const k = d && d.v ? growth(d) : 0;
-    p.sprouts.visible = !!(d && d.v);
-    const sc = 0.2 + Math.min(1, k) * 0.9;
-    p.sprouts.scale.set(sc, sc, sc);
-    p.bed.material=d&&d.v?(moisture(d)<.24?drySoil:moisture(d)>.91?wetSoil:soil):soil;
-    for (const c of p.sprouts.children) c.children[1].material = k>=1?ripe:stress(d)>.3?stressedLeaf:leaf;
+  const job=droneJobValid(G.field,G.field.droneJob)?G.field.droneJob:null;
+  const now=performance.now();
+  if(FIELD.lastGameTime!==G.time){FIELD.lastGameTime=G.time;FIELD.lastSnapshotAt=now;}
+  const time=G.time+(session.coopRole==='guest'?Math.min(.33,(now-(FIELD.lastSnapshotAt||now))/1000):0);
+  for(const p of plots){
+    const d=G.field.plots[p.i];updateFarmPlot(p,d,d?.v?growth(d):0,job,time,p.i);
   }
   for(const id of ['planter']){
     const b=FIELD[id+'Bot'];if(!b)continue;
@@ -208,12 +199,7 @@ export function updateFarmVisuals(growth) {
   }
   const bot=FIELD.harvesterBot;
   if(bot&&FIELD.harvester){
-    const job=droneJobValid(G.field,G.field.droneJob)?G.field.droneJob:null;
     const p=job&&plots[job.plot],home=FIELD.harvester.position;
-    // Gästens bild följer värdens tid mellan snapshots; inget skördebeslut görs lokalt.
-    const now=performance.now();
-    if(bot.userData.lastGameTime!==G.time){bot.userData.lastGameTime=G.time;bot.userData.lastSnapshotAt=now;}
-    const time=G.time+(session.coopRole==='guest'?Math.min(.33,(now-(bot.userData.lastSnapshotAt||now))/1000):0);
     animateHarvestDrone(bot,home,p?{x:p.sx,z:p.sz}:null,job,time);
   }
 }

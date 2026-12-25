@@ -25,3 +25,13 @@ test('missed potatoes and reserved seeds are never double counted; clean harvest
  assert.equal(b.kept+b.missed+b.damage+b.seed,12);assert.ok(b.q>=a.q);
  assert.equal(farmKind({v:null,leftovers:{n:2}},0,id=>id==='farm_second_pass'),'recover');
 });
+
+test('Harvest Drone uses a shared timed round trip and carries cargo only after pickup',async()=>{
+ const {droneFlight,dronePlotBusy,droneJobValid}=await import('../src/farming-rules.js');
+ const home={x:2,z:5},plot={x:8,z:9},job={plot:0,start:10,end:17},f={harvester:true,droneJob:job,plots:[{v:'russet'}]};
+ assert.ok(droneJobValid(f,job)&&dronePlotBusy(f,0));assert.equal(dronePlotBusy(f,1),false);
+ assert.equal(droneFlight(job,home,plot,10).x,home.x);assert.equal(droneFlight(job,home,plot,12.9).x,plot.x);
+ assert.equal(droneFlight(job,home,plot,12.9).carry,false);assert.equal(droneFlight(job,home,plot,14.2).carry,true);
+ const returned=droneFlight(job,home,plot,17);assert.equal(returned.x,home.x);assert.equal(returned.z,home.z);assert.equal(returned.carry,false);assert.ok(Math.abs(returned.yaw)<1e-8);
+ f.plots[0].v=null;assert.equal(droneJobValid(f,job),false);
+});

@@ -827,7 +827,7 @@ function tabFarm() {
   const ready = f.plots.filter((d) => d.v && growth(d) >= 1).length, grow = f.plots.filter((d) => d.v && growth(d) < 1).length;
   const s = seasonOf();
   h += `<table class="fin"><tr><td>Plots</td><td>${f.plots.length} · ${grow} growing · ${ready} ready · ${f.plots.length - grow - ready} empty</td></tr><tr><td>Grown so far</td><td>${G.grown || 0} potatoes</td></tr><tr><td>Season</td><td>${s.n}${s.plant ? '' : ' · <span class="bad">nothing grows now</span>'}</td></tr>` +
-    `<tr><td>Machines</td><td>${[f.irrigation&&'irrigation', f.planter && 'planter', f.harvester && 'harvester'].filter(Boolean).join(', ') || 'none, you plant and harvest by hand'}</td></tr></table>`;
+    `<tr><td>Machines</td><td>${[f.irrigation&&'irrigation', f.planter && 'planter', f.harvester && (f.droneJob?'Harvest Drone · harvesting':'Harvest Drone · standing by')].filter(Boolean).join(', ') || 'none, you plant and harvest by hand'}</td></tr></table>`;
   h += '<h3>What to plant</h3><table class="fin parts">' + usefulVarieties().map((v) =>
     `<tr><td><b>${VARIETIES[v].n}</b><small class="dim">${seedsOf(v)} seed potatoes in storage</small></td><td>${f.v === v ? '<span class="ok">Planting this</span>' : `<button data-a="fvar" data-t="${v}">Plant this</button>`}</td></tr>`).join('') + '</table>';
   return h;
@@ -2017,6 +2017,7 @@ function stationPrompt(s) {
     const d=G.field.plots[s.i],v=farmView(s.i);if(!d||!v)return '';
     const action={plant:'set seed potato',water:'water the plot',harvest:'lift potatoes',recover:'recover missed potatoes'}[v.kind];
     const key=pad.active?padLabel('r2'):'E', left=pad.active?'◀':'1',right=pad.active?'▶':'2',third=pad.active?padLabel('l1'):'3';
+    if(v.droneBusy)return 'Harvest Drone is collecting this plot.';
     if(v.work&&v.work.pid!==session.pid)return 'Another player is working on this plot.';
     if(v.kind==='plant'&&!canPlant())return 'The ground is frozen. Plant again in spring.';
     if(v.kind==='plant'&&!v.v)return 'No seed potatoes. Order them at the office computer.';

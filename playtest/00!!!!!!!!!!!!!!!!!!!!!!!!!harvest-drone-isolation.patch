@@ -1,0 +1,260 @@
+diff --git b/src/farm-drone.js a/src/farm-drone.js
+deleted file mode 100644
+index 457a6f6..0000000
+--- b/src/farm-drone.js
++++ /dev/null
+@@ -1,45 +0,0 @@
+-// HD-01: spelmodell från Ottos godkända Blender-skiss. Rörelsen följer den delade skördejobbstiden.
+-import * as THREE from 'three';
+-import { M, box, cyl, mat } from './engine.js';
+-import { loadModel, prepare } from './models.js';
+-import { droneFlight } from './farming-rules.js';
+-
+-const SCALE=.38, BODY=3.2;
+-function attachModel(group,root){
+-  root.scale.setScalar(SCALE);root.position.y=-BODY*SCALE;group.add(root);
+-  group.userData.rig={rotors:[1,2,3,4].map(i=>root.getObjectByName('Rotor'+i)).filter(Boolean),
+-    left:root.getObjectByName('ClawL'),right:root.getObjectByName('ClawR'),elbow:root.getObjectByName('Elbow'),cargo:root.getObjectByName('HarvestCargo')};
+-}
+-function fallback(){
+-  const g=new THREE.Group(),olive=M(0x66783a),cream=M(0xdcd3b5),yellow=M(0xe4a52c);
+-  box(.62,.27,.54,olive,0,0,0,g);box(.6,.15,.53,cream,0,.19,0,g);
+-  box(.37,.07,.29,yellow,0,.29,0,g);
+-  const rotors=[];for(const x of [-.47,.47])for(const z of [-.36,.36]){
+-    const ring=new THREE.Mesh(new THREE.TorusGeometry(.23,.04,8,24),olive);ring.rotation.x=Math.PI/2;ring.position.set(x,.12,z);g.add(ring);
+-    const rotor=new THREE.Group();rotor.position.set(x,.12,z);g.add(rotor);rotors.push(rotor);box(.39,.025,.065,mat.dark,0,0,0,rotor);cyl(.06,.06,.065,yellow,0,.04,0,rotor);
+-  }
+-  box(.10,.51,.10,cream,0,-.34,.04,g);box(.22,.08,.14,yellow,0,-.57,.04,g);
+-  const left=new THREE.Group(),right=new THREE.Group();left.position.set(-.08,-.59,.04);right.position.set(.08,-.59,.04);g.add(left,right);
+-  box(.065,.19,.09,cream,-.035,-.09,0,left);box(.065,.19,.09,cream,.035,-.09,0,right);
+-  const cargo=new THREE.Mesh(new THREE.SphereGeometry(.12,12,8),mat.potato);cargo.scale.y=1.15;cargo.position.set(0,-.72,.04);g.add(cargo);
+-  return {g,rig:{rotors,left,right,cargo}};
+-}
+-export function makeHarvestDrone(){
+-  const group=new THREE.Group();group.name='Harvest Drone HD-01';
+-  const {g,rig}=fallback();group.add(g);group.userData.rig=rig;group.userData.rig.cargo.visible=false;
+-  loadModel('harvest-drone').then(glb=>{
+-    group.remove(g);attachModel(group,prepare(glb.scene.clone(true)));group.userData.rig.cargo.visible=false;group.userData.modelReady=true;
+-  }).catch(e=>console.warn('Harvest Drone model unavailable; using backup model',e));
+-  return group;
+-}
+-export function animateHarvestDrone(bot,home,plot,job,time){
+-  const p=droneFlight(job,home,plot,time);bot.position.set(p.x,p.y,p.z);
+-  bot.rotation.y=p.yaw;bot.rotation.z=p.bank;
+-  const r=bot.userData.rig;if(!r)return;
+-  r.rotors.forEach((v,i)=>{v.rotation.y=time*22*(i%2?-1:1);});
+-  // Klorna vrids runt sina riktiga gångjärn, potatisen syns först efter lyftet.
+-  if(r.left)r.left.rotation.z=-p.open*.36;
+-  if(r.right)r.right.rotation.z=p.open*.36;
+-  if(r.elbow)r.elbow.rotation.x=p.reach*.13;
+-  if(r.cargo)r.cargo.visible=p.carry;
+-}
+diff --git b/src/farm.js a/src/farm.js
+index 23989c8..ec5b26a 100644
+--- b/src/farm.js
++++ a/src/farm.js
+@@ -1,11 +1,10 @@
+-import {moisture,stress,droneJobValid} from './farming-rules.js';
+-import {makeHarvestDrone,animateHarvestDrone} from './farm-drone.js';
++import {moisture,stress} from './farming-rules.js';
+ // Potatisfältet utanför ytterdörren (Next 8): gräsyta, staket, rutor med plantor och maskiner.
+ // Bara utseende och mål för spelaren. Spelstatus (G.field) ändras i logic.js.
+ import * as THREE from 'three';
+ import { scene, M, mat, box, cyl, mesh } from './engine.js';
+ import { COL, addCollider } from './collision.js';
+-import { G, session } from './state.js';
++import { G } from './state.js';
+ import { FARM, FARM_SITE, PLACE } from './config.js';
+ import { DOOR } from './world.js';
+ import { YARD, buildYard } from './yard.js';
+@@ -133,18 +132,10 @@ export function buildFarm() {
+     for (const sx of [-0.6, 0.6]) for (const sz of [-0.55, 0.55]) cyl(0.25, 0.25, 0.15, mat.dark, sx, 0.25, sz, FIELD.planter).rotation.z = Math.PI / 2;
+   }
+   if (G.field.harvester && !FIELD.harvester) {
+-    // Mottagarlåda och flygande HD-01 ersätter den gamla skördemaskinen utan att ändra sparnyckeln.
+-    const x=FIELD.baseX0+1.4,z=nearField()+7;
+-    const crate=new THREE.Group();crate.name='Harvest Drone receiving crate';crate.position.set(x,0,z);scene.add(crate);FIELD.harvester=crate;
+-    box(.94,.10,.78,mat.wood,0,.07,0,crate);
+-    for(const side of [-1,1]){
+-      box(.94,.33,.06,mat.wood,0,.26,side*.36,crate);
+-      box(.06,.33,.78,mat.wood,side*.44,.26,0,crate);
+-      for(const end of [-1,1])box(.095,.46,.095,mat.dark,side*.43,.24,end*.34,crate);
+-    }
+-    box(.64,.10,.48,M(0x3c2a18),0,.15,0,crate);
+-    if(PLACE.shopDivider)addCollider(x-.50,x+.50,z-.42,z+.42);
+-    FIELD.harvesterBot=makeHarvestDrone();scene.add(FIELD.harvesterBot);
++    FIELD.harvester = new THREE.Group(); FIELD.harvester.position.set(FIELD.baseX0 + 1.4, 0, nearField() + 7); scene.add(FIELD.harvester);
++    if (PLACE.shopDivider) addCollider(FIELD.baseX0 + 0.65, FIELD.baseX0 + 2.15, nearField() + 6, nearField() + 8.35);
++    box(1.3, 0.9, 2, M(0xc0392b), 0, 0.8, 0, FIELD.harvester); box(1.5, 0.3, 0.5, mat.yel, 0, 0.35, 1.1, FIELD.harvester);
++    for (const sx of [-0.65, 0.65]) for (const sz of [-0.6, 0.6]) cyl(0.3, 0.3, 0.18, mat.dark, sx, 0.3, sz, FIELD.harvester).rotation.z = Math.PI / 2;
+   }
+   if(FIELD.irrigation&&FIELD.irrigation.userData.count!==G.field.plots.length){
+     scene.remove(FIELD.irrigation);FIELD.irrigation.traverse(o=>o.geometry?.dispose());FIELD.irrigation=null;
+@@ -173,7 +164,7 @@ export function buildFarm() {
+       for(let j=0;j<3;j++)box(.035,.035,.22,M(color),-.09+j*.09,.065,.16,g);
+     }
+   }
+-  for(const [id,c] of [['planter',0x54a869]]){
++  for(const [id,c] of [['planter',0x54a869],['harvester',0xe8a446]]){
+     const key=id+'Bot';
+     if(!G.field[id]||FIELD[key])continue;
+     const bot=new THREE.Group();bot.name='Farm '+id+' robot';scene.add(bot);FIELD[key]=bot;bot.visible=false;
+@@ -201,21 +192,11 @@ export function updateFarmVisuals(growth) {
+     p.bed.material=d&&d.v?(moisture(d)<.24?drySoil:moisture(d)>.91?wetSoil:soil):soil;
+     for (const c of p.sprouts.children) c.children[1].material = k>=1?ripe:stress(d)>.3?stressedLeaf:leaf;
+   }
+-  for(const id of ['planter']){
++  for(const id of ['planter','harvester']){
+     const b=FIELD[id+'Bot'];if(!b)continue;
+     const n=G.field[id+'At'],until=G.field[id+'Until'];b.visible=Number.isInteger(n)&&until>G.time&&!!plots[n];
+     if(b.visible){const p=plots[n],u=1-(until-G.time)/3;b.position.set(p.sx+.55,0,p.sz-1.05+Math.max(0,Math.min(1,u))*1.6);b.userData.arm.rotation.x=.45+Math.sin(G.time*9)*.3;}
+   }
+-  const bot=FIELD.harvesterBot;
+-  if(bot&&FIELD.harvester){
+-    const job=droneJobValid(G.field,G.field.droneJob)?G.field.droneJob:null;
+-    const p=job&&plots[job.plot],home=FIELD.harvester.position;
+-    // Gästens bild följer värdens tid mellan snapshots; inget skördebeslut görs lokalt.
+-    const now=performance.now();
+-    if(bot.userData.lastGameTime!==G.time){bot.userData.lastGameTime=G.time;bot.userData.lastSnapshotAt=now;}
+-    const time=G.time+(session.coopRole==='guest'?Math.min(.33,(now-(bot.userData.lastSnapshotAt||now))/1000):0);
+-    animateHarvestDrone(bot,home,p?{x:p.sx,z:p.sz}:null,job,time);
+-  }
+ }
+ 
+ export const insideField = () => G.field && FIELD.built;
+diff --git b/src/farming-rules.js a/src/farming-rules.js
+index 224a88c..9b18fe4 100644
+--- b/src/farming-rules.js
++++ a/src/farming-rules.js
+@@ -19,7 +19,7 @@ export const FARM_GEAR={
+  harvestTool:{n:'Harvest fork',d:'A wider timing window when lifting potatoes.',price:85,research:'farm_harvest_tools'},
+  irrigation:{n:'Irrigation',d:'Keeps planted rows watered automatically.',price:450,research:'farm_irrigation'},
+  planter:{n:'Automatic planter',d:'Plants empty rows with purchased seeds.',price:850,research:'farm_planter'},
+- harvester:{n:'Harvest Drone HD-01',d:'Flies to ripe plots, lifts potatoes with its gripper and delivers the harvest to storage.',price:1250,research:'farm_harvester'},
++ harvester:{n:'Automatic harvester',d:'Lifts ripe potatoes into storage.',price:1250,research:'farm_harvester'},
+ };
+ export const FARM_RESEARCH=[
+  {id:'farm_planting_tools',lvl:2,price:40,seconds:15,n:'Planting Tools',d:'Unlock a hand planting fork under Ordering → Farm.'},
+@@ -27,7 +27,7 @@ export const FARM_RESEARCH=[
+  {id:'farm_watering_tools',lvl:2,price:35,seconds:15,n:'Watering Tools',d:'Unlock a watering can with finer flow control.'},
+  {id:'farm_irrigation',lvl:6,price:150,seconds:20,parent:'farm_watering_tools',n:'Irrigation Systems',d:'Unlock automatic irrigation for the whole field.'},
+  {id:'farm_harvest_tools',lvl:2,price:55,seconds:15,n:'Harvest Tools',d:'Unlock a hand harvest fork.'},
+- {id:'farm_harvester',lvl:8,price:300,seconds:25,parent:'farm_harvest_tools',n:'Harvest Robotics',d:'Unlock the HD-01 automated harvest drone.'},
++ {id:'farm_harvester',lvl:8,price:300,seconds:25,parent:'farm_harvest_tools',n:'Automatic Harvesting',d:'Unlock a powered harvester.'},
+ ].map(r=>({...r,skill:'farm'}));
+ export const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
+ export const moisture=d=>Number.isFinite(d.moisture)?clamp(d.moisture):.65;
+@@ -62,17 +62,3 @@ export function harvestResult(base,d,accuracy,clean=false,saveSeed=false){
+  const q=clamp(1.05*(.78+.22*planting)*(1-.18*stress(d))*(1-(clean?0:damage/base)*.42),.55,1.08);
+  return {kept,missed,damage,seed,q};
+ }
+-
+-// En skörd per flygning. Tidslinjen används av både värd och gäst; den ger aldrig varor.
+-export const dronePlotBusy=(field,i)=>field?.harvester&&field.droneJob?.plot===i;
+-export const droneJobValid=(field,job)=>!!(field?.harvester&&job&&Number.isInteger(job.plot)&&field.plots?.[job.plot]?.v&&Number.isFinite(job.start)&&Number.isFinite(job.end)&&job.end>job.start);
+-export function droneFlight(job,home,plot,time){
+- const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
+- const idle={x:home.x,y:1.55+Math.sin(time*2.7)*.035,z:home.z,yaw:0,bank:0,open:1,reach:0,carry:false};
+- if(!job||!plot)return idle;
+- const t=clamp((time-job.start)/(job.end-job.start)),out=smooth(t/.25),back=smooth((t-.58)/.27),f=out*(1-back);
+- const yaw=Math.atan2(plot.x-home.x,plot.z-home.z);
+- const fly=2.05, low=.99,drop=1.10;
+- let y=t<.25?idle.y+(fly-idle.y)*out:t<.43?fly+(low-fly)*smooth((t-.25)/.18):t<.48?low:t<.58?low+(fly-low)*smooth((t-.48)/.10):t<.85?fly:t<.94?fly+(drop-fly)*smooth((t-.85)/.09):drop+(idle.y-drop)*smooth((t-.94)/.06);
+- return {x:home.x+(plot.x-home.x)*f,z:home.z+(plot.z-home.z)*f,y,yaw:yaw*smooth(t/.12)+Math.PI*smooth((t-.48)/.10)-(yaw+Math.PI)*smooth((t-.85)/.15),bank:.07*Math.sin(Math.PI*out)*(t<.25?1:0)-.07*Math.sin(Math.PI*back),open:t<.43?1:1-smooth((t-.43)/.05)+smooth((t-.93)/.07),reach:smooth((t-.25)/.18)*(1-smooth((t-.48)/.10)),carry:t>=.48&&t<.97};
+-}
+diff --git b/src/logic.js a/src/logic.js
+index 7d4220d..d80e45b 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -1,4 +1,4 @@
+-import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
++import {FARM_GEAR,moisture,stress,soilLabel,farmKind,farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
+ import {weatherOf} from './season.js';
+ import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
+ import {emptyCellarSales,cellarSalesDue,tickCellarSales,acceptCellarOrder,stageCellarOrder} from './cellar-sales.js';
+@@ -2214,12 +2214,12 @@ export function farmView(i){
+  const kind=farmKind(d,growth(d),farmHas), next=nextFarmPlot(i), v=plantVariety(d);
+  const options={selection:kind==='plant'&&farmHas('farm_seed_selection'),twin:kind==='plant'&&farmHas('farm_twin_planting')&&next&&!next.v&&!next.work,
+    seed:kind==='harvest'&&farmHas('farm_seed_keeper'),clean:kind==='harvest'&&farmHas('farm_clean_harvest')};
+- return {kind,droneBusy:dronePlotBusy(G.field,i),work:d.work,soil:soilLabel(d),exact:farmHas('farm_soil_read'),moisture:moisture(d),stress:stress(d),v,
++ return {kind,work:d.work,soil:soilLabel(d),exact:farmHas('farm_soil_read'),moisture:moisture(d),stress:stress(d),v,
+    options,timing:farmTiming(kind,G.field,farmHas,d.prepared),twin:!!d.twin,seed:!!d.saveSeed,clean:!!d.clean,leftovers:d.leftovers?.n||0};
+ }
+ function farmControl(i,option){
+  if(!farmReach(i))return;
+- const d=G.field?.plots[i],v=farmView(i);if(!d||!v||d.work||v.droneBusy)return;
++ const d=G.field?.plots[i],v=farmView(i);if(!d||!v||d.work)return;
+  if(option==='selection'&&v.options.selection){
+    const list=farmVarieties();if(list.length){d.choice=list[(list.indexOf(v.v)+1)%list.length];save();}
+  } else if(option==='two'&&v.options.twin){d.twin=!d.twin;save();}
+@@ -2228,7 +2228,7 @@ function farmControl(i,option){
+ }
+ function farmWork(i,dt,token){
+  if(!farmReach(i)||!Number.isSafeInteger(token)||!Number.isFinite(dt)||dt<=0||dt>.15)return;
+- const d=G.field.plots[i],v=farmView(i);if(!v||v.droneBusy)return;
++ const d=G.field.plots[i],v=farmView(i);if(!v)return;
+  if(d.finished?.[0]===session.pid&&d.finished?.[1]===token)return;
+  if(v.kind==='plant'&&(!v.v||!canPlant()))return;
+  if(v.kind==='water'&&(moisture(d)>.82&&stress(d)<.15))return;
+@@ -2277,7 +2277,7 @@ function farmAuto(dt){
+    if(d.work&&G.time-d.work.at>2){d.finished=[d.work.pid,d.work.token];d.work=null;}
+    if(d.v&&growth(d)<1){d.g=growth(d);cropTick(d,dt,weatherOf(),growSeason()/growTime(),!!f.irrigation);}
+  }
+- for(const [key,m,fn,want] of [['planter',FARM.planter,i=>plant(i,.91),d=>!d.v&&!d.work]]){
++ for(const [key,m,fn,want] of [['planter',FARM.planter,i=>plant(i,.91),d=>!d.v&&!d.work],['harvester',FARM.harvester,i=>harvest(i,.96,true),d=>d.v&&growth(d)>=1&&!d.work]]){
+    if(!f[key])continue;
+    session[key+'T']=(session[key+'T']||0)+dt;
+    if(session[key+'T']<m.every)continue;
+@@ -2285,18 +2285,6 @@ function farmAuto(dt){
+    const i=f.plots.findIndex(want);
+    if(i>=0&&fn(i)){f[key+'At']=i;f[key+'Until']=G.time+3;save();}
+  }
+- // Värden reserverar rutan tills drönaren lämnat potatisen. Inga varor vid avfärd.
+- if(!f.harvester)return;
+- if(f.droneJob&&!droneJobValid(f,f.droneJob)){f.droneJob=null;save();}
+- if(f.droneJob&&G.time>=f.droneJob.end){
+-   const job=f.droneJob;f.droneJob=null;
+-   if(harvest(job.plot,.96,true)){f.harvesterAt=job.plot;f.harvesterUntil=G.time;}
+-   save();
+- }
+- if(!f.droneJob){
+-   const i=f.plots.findIndex(d=>d.v&&growth(d)>=1&&!d.work&&farmRoom(harvestResult(farmBaseYield(),d,.96).kept));
+-   if(i>=0){f.droneJob={plot:i,start:G.time,end:G.time+FARM.harvester.every};save();}
+- }
+ }
+ 
+ // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
+diff --git b/src/thumbs.js a/src/thumbs.js
+index 08e3d93..8a1d61f 100644
+--- b/src/thumbs.js
++++ a/src/thumbs.js
+@@ -275,7 +275,7 @@ export async function makeThumbs(onDone) {
+       shot('tool:' + id, handTool(id));
+       shot('starter:' + id, starterTool(id));
+     }
+-    shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', (await loadModel('harvest-drone').catch(()=>null))?.scene.clone(true) || tractor('harvester'));
++    shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', tractor('harvester'));
+     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
+     shot('news', paper());
+     for(let lv=0;lv<3;lv++){
+diff --git b/src/ui.js a/src/ui.js
+index 19cd321..a226379 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -827,7 +827,7 @@ function tabFarm() {
+   const ready = f.plots.filter((d) => d.v && growth(d) >= 1).length, grow = f.plots.filter((d) => d.v && growth(d) < 1).length;
+   const s = seasonOf();
+   h += `<table class="fin"><tr><td>Plots</td><td>${f.plots.length} · ${grow} growing · ${ready} ready · ${f.plots.length - grow - ready} empty</td></tr><tr><td>Grown so far</td><td>${G.grown || 0} potatoes</td></tr><tr><td>Season</td><td>${s.n}${s.plant ? '' : ' · <span class="bad">nothing grows now</span>'}</td></tr>` +
+-    `<tr><td>Machines</td><td>${[f.irrigation&&'irrigation', f.planter && 'planter', f.harvester && (f.droneJob?'Harvest Drone · harvesting':'Harvest Drone · standing by')].filter(Boolean).join(', ') || 'none, you plant and harvest by hand'}</td></tr></table>`;
++    `<tr><td>Machines</td><td>${[f.irrigation&&'irrigation', f.planter && 'planter', f.harvester && 'harvester'].filter(Boolean).join(', ') || 'none, you plant and harvest by hand'}</td></tr></table>`;
+   h += '<h3>What to plant</h3><table class="fin parts">' + usefulVarieties().map((v) =>
+     `<tr><td><b>${VARIETIES[v].n}</b><small class="dim">${seedsOf(v)} seed potatoes in storage</small></td><td>${f.v === v ? '<span class="ok">Planting this</span>' : `<button data-a="fvar" data-t="${v}">Plant this</button>`}</td></tr>`).join('') + '</table>';
+   return h;
+@@ -2017,7 +2017,6 @@ function stationPrompt(s) {
+     const d=G.field.plots[s.i],v=farmView(s.i);if(!d||!v)return '';
+     const action={plant:'set seed potato',water:'water the plot',harvest:'lift potatoes',recover:'recover missed potatoes'}[v.kind];
+     const key=pad.active?padLabel('r2'):'E', left=pad.active?'◀':'1',right=pad.active?'▶':'2',third=pad.active?padLabel('l1'):'3';
+-    if(v.droneBusy)return 'Harvest Drone is collecting this plot.';
+     if(v.work&&v.work.pid!==session.pid)return 'Another player is working on this plot.';
+     if(v.kind==='plant'&&!canPlant())return 'The ground is frozen. Plant again in spring.';
+     if(v.kind==='plant'&&!v.v)return 'No seed potatoes. Order them at the office computer.';

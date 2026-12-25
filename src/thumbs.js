@@ -275,7 +275,7 @@ export async function makeThumbs(onDone) {
       shot('tool:' + id, handTool(id));
       shot('starter:' + id, starterTool(id));
     }
-    shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', tractor('harvester'));
+    shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', (await loadModel('harvest-drone').catch(()=>null))?.scene.clone(true) || tractor('harvester'));
     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
     shot('news', paper());
     for(let lv=0;lv<3;lv++){

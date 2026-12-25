@@ -19,7 +19,7 @@ export const FARM_GEAR={
  harvestTool:{n:'Harvest fork',d:'A wider timing window when lifting potatoes.',price:85,research:'farm_harvest_tools'},
  irrigation:{n:'Irrigation',d:'Keeps planted rows watered automatically.',price:450,research:'farm_irrigation'},
  planter:{n:'Automatic planter',d:'Plants empty rows with purchased seeds.',price:850,research:'farm_planter'},
- harvester:{n:'Automatic harvester',d:'Lifts ripe potatoes into storage.',price:1250,research:'farm_harvester'},
+ harvester:{n:'Harvest Drone HD-01',d:'Flies to ripe plots, lifts potatoes with its gripper and delivers the harvest to storage.',price:1250,research:'farm_harvester'},
 };
 export const FARM_RESEARCH=[
  {id:'farm_planting_tools',lvl:2,price:40,seconds:15,n:'Planting Tools',d:'Unlock a hand planting fork under Ordering → Farm.'},
@@ -27,7 +27,7 @@ export const FARM_RESEARCH=[
  {id:'farm_watering_tools',lvl:2,price:35,seconds:15,n:'Watering Tools',d:'Unlock a watering can with finer flow control.'},
  {id:'farm_irrigation',lvl:6,price:150,seconds:20,parent:'farm_watering_tools',n:'Irrigation Systems',d:'Unlock automatic irrigation for the whole field.'},
  {id:'farm_harvest_tools',lvl:2,price:55,seconds:15,n:'Harvest Tools',d:'Unlock a hand harvest fork.'},
- {id:'farm_harvester',lvl:8,price:300,seconds:25,parent:'farm_harvest_tools',n:'Automatic Harvesting',d:'Unlock a powered harvester.'},
+ {id:'farm_harvester',lvl:8,price:300,seconds:25,parent:'farm_harvest_tools',n:'Harvest Robotics',d:'Unlock the HD-01 automated harvest drone.'},
 ].map(r=>({...r,skill:'farm'}));
 export const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n));
 export const moisture=d=>Number.isFinite(d.moisture)?clamp(d.moisture):.65;
@@ -61,4 +61,18 @@ export function harvestResult(base,d,accuracy,clean=false,saveSeed=false){
  const kept=Math.max(0,base-missed-(clean?damage:0)-seed);
  const q=clamp(1.05*(.78+.22*planting)*(1-.18*stress(d))*(1-(clean?0:damage/base)*.42),.55,1.08);
  return {kept,missed,damage,seed,q};
+}
+
+// En skörd per flygning. Tidslinjen används av både värd och gäst; den ger aldrig varor.
+export const dronePlotBusy=(field,i)=>field?.harvester&&field.droneJob?.plot===i;
+export const droneJobValid=(field,job)=>!!(field?.harvester&&job&&Number.isInteger(job.plot)&&field.plots?.[job.plot]?.v&&Number.isFinite(job.start)&&Number.isFinite(job.end)&&job.end>job.start);
+export function droneFlight(job,home,plot,time){
+ const smooth=t=>{t=clamp(t);return t*t*(3-2*t);};
+ const idle={x:home.x,y:1.55+Math.sin(time*2.7)*.035,z:home.z,yaw:0,bank:0,open:1,reach:0,carry:false};
+ if(!job||!plot)return idle;
+ const t=clamp((time-job.start)/(job.end-job.start)),out=smooth(t/.25),back=smooth((t-.58)/.27),f=out*(1-back);
+ const yaw=Math.atan2(plot.x-home.x,plot.z-home.z);
+ const fly=2.05, low=.99,drop=1.10;
+ let y=t<.25?idle.y+(fly-idle.y)*out:t<.43?fly+(low-fly)*smooth((t-.25)/.18):t<.48?low:t<.58?low+(fly-low)*smooth((t-.48)/.10):t<.85?fly:t<.94?fly+(drop-fly)*smooth((t-.85)/.09):drop+(idle.y-drop)*smooth((t-.94)/.06);
+ return {x:home.x+(plot.x-home.x)*f,z:home.z+(plot.z-home.z)*f,y,yaw:yaw*smooth(t/.12)+Math.PI*smooth((t-.48)/.10)-(yaw+Math.PI)*smooth((t-.85)/.15),bank:.07*Math.sin(Math.PI*out)*(t<.25?1:0)-.07*Math.sin(Math.PI*back),open:t<.43?1:1-smooth((t-.43)/.05)+smooth((t-.93)/.07),reach:smooth((t-.25)/.18)*(1-smooth((t-.48)/.10)),carry:t>=.48&&t<.97};
 }

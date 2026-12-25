@@ -1,3 +1,5 @@
+import {FARM_GEAR,moisture,stress,soilLabel,farmKind,farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
+import {weatherOf} from './season.js';
 import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
 import {emptyCellarSales,cellarSalesDue,tickCellarSales,acceptCellarOrder,stageCellarOrder} from './cellar-sales.js';
 import {EXTRA_CONFIG,extraDef,extraFactory,extraDefaults,extraLevel,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,newExtraRound,fermentationProgress,fermentationCheck,fermentationFinish,nextCue,cueTap,extraCorrect,extraPenalty,emptyCellarPacking,packCellarBottle,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
@@ -2176,62 +2178,112 @@ function updateExport() {
   save();
 }
 
-// ---------- odling (Next 8) ----------
-// Fältet ligger utanför ytterdörren. Sätt en sättpotatis per ruta (håll E), vänta, skörda (håll E).
-const growTime = () => FARM.grow * (hasClass('farmer') ? CLASSES.farmer.farm : 1); // Farmer på gården: allt växer 10 % snabbare
-// Next 18: växten räknas upp i farmAuto med säsongens och vädrets fart (d.g = 0–1). Äldre rutor räknas från planteringstiden.
-export const growth = (d) => (d && d.v ? (d.g !== undefined ? d.g : Math.min(1, (G.time - d.at) / growTime())) : 0);
-export const seedsOf = (v) => G.seeds[v] || 0;
-export const seedCost = (v) => price(seedPrice(Math.round(FARM.seedPrice * VARIETIES[v].cost)));
-export const growLeft = (d) => Math.max(0, Math.ceil((growTime() * (1 - growth(d))) / Math.max(0.05, growSeason())));
-const plantVariety = () => (seedsOf(G.field.v) > 0 ? G.field.v : Object.keys(G.seeds).find((v) => G.seeds[v] > 0) || null);
-function plant(i) {
-  const d = G.field.plots[i], v = plantVariety();
-  if (!d || d.v || !v || !canPlant()) return false; // Next 18: på vintern är marken frusen
-  G.seeds[v]--; d.v = v; d.at = G.time; d.g = 0;
-  return true;
+// ---------- farming: shared plot state, personal work and optional automation ----------
+const growTime = () => FARM.grow;
+export const growth = d => d?.v ? (d.g!==undefined?farmClamp(d.g):farmClamp((G.time-d.at)/growTime())) : 0;
+export const seedsOf = v => G.seeds[v] || 0;
+export const seedCost = v => price(seedPrice(Math.round(FARM.seedPrice * VARIETIES[v].cost)));
+export const growLeft = d => Math.max(0,Math.ceil(growTime()*(1-growth(d))/Math.max(.05,growSeason()*(moisture(d)<.24||moisture(d)>.91?.58:1))));
+const farmHas=id=>!!sk(id);
+const farmVarieties=()=>Object.keys(G.seeds).filter(v=>VARIETIES[v]&&partOpen('variety',v)&&seedsOf(v)>0);
+const plantVariety=d=>[d?.choice,G.field.v,...farmVarieties()].find(v=>v&&partOpen('variety',v)&&seedsOf(v)>0)||null;
+const nextFarmPlot=i=>i%3<2?G.field?.plots[i+1]:null;
+const farmBaseYield=()=>FARM.yield+(sk('greenthumb')||0)+(effV('compost')||0);
+const farmRoom=n=>potTotal()+incomingPotatoes()+n<=storageCap();
+function plant(i,accuracy=1,variety=null){
+ const d=G.field?.plots[i],v=variety||plantVariety(d);
+ if(!d||d.v||!v||!seedsOf(v)||!canPlant())return false;
+ G.seeds[v]--;Object.assign(d,{v,at:G.time,g:0,moisture:.65,stress:0,plantQuality:accuracy,leftovers:null,prepared:false,choice:null,twin:false,saveSeed:false,clean:false,work:null});
+ return true;
 }
-const farmYield = () => FARM.yield + (sk('greenthumb') || 0) + (effV('compost') || 0); // Green thumb, Peel compost
-function harvest(i) {
-  const d = G.field.plots[i];
-  if (!d || !d.v || growth(d) < 1) return false;
-  if (potTotal() + incomingPotatoes() + farmYield() > storageCap()) { if (!harvest.warned) toast('Storage is full. Make room before you harvest.'); harvest.warned = true; return false; }
-  harvest.warned = false;
-  const n = farmYield(); addPotatoes(d.v, n, FARM.quality); G.grown = (G.grown || 0) + n;
-  if (sk('seedsaver')) G.seeds[d.v] = (G.seeds[d.v] || 0) + sk('seedsaver'); // Seed saver
-  d.v = null;
-  return true;
+function harvest(i,accuracy=1,automatic=false){
+ const d=G.field?.plots[i];
+ if(!d?.v||growth(d)<1)return false;
+ const v=d.v,base=farmBaseYield(),result=harvestResult(base,d,accuracy,!automatic&&farmHas('farm_clean_harvest')&&d.clean,!automatic&&farmHas('farm_seed_keeper')&&d.saveSeed);
+ if(!farmRoom(result.kept)){toast('Storage is full. Make room before you harvest.');return false;}
+ if(result.kept){addPotatoes(v,result.kept,result.q);G.grown=(G.grown||0)+result.kept;}
+ if(result.seed||(!automatic&&sk('seedsaver')))G.seeds[v]=seedsOf(v)+result.seed+(!automatic?(sk('seedsaver')||0):0);
+ Object.assign(d,{v:null,g:0,work:null,saveSeed:false,clean:false,leftovers:result.missed?{v,n:result.missed,q:result.q}:null});
+ if(!automatic)toast(`Harvested ${result.kept} potatoes${result.missed?' · '+result.missed+' missed':''}${result.seed?' · one seed saved':''}.`);
+ return true;
 }
-// Handarbete på fältet (håll E vid en ruta).
-function farmWork(i, dt) {
-  const d = G.field && G.field.plots[i], p = plots[i];
-  if (!d || !p) return;
-  const hold = !d.v ? FARM.plantHold : growth(d) >= 1 ? FARM.harvestHold : 0;
-  if (!hold || (!d.v && !plantVariety())) { p.prog = 0; return; }
-  if (!d.v && !canPlant()) { p.prog = 0; if (!farmWork.warned) toast('The ground is frozen. Plant again in spring.'); farmWork.warned = true; return; }
-  farmWork.warned = false;
-  P.stamp = P.stamp || 0.25;
-  p.prog = (p.prog || 0) + (dt * farmSpeed() * skillSpeed('farm') * (d.v ? sk('fastharvest') || 1 : 1)) / hold; // Fast harvest
-  if (p.prog < 1) return;
-  p.prog = 0;
-  if (!d.v) { if (plant(i)) { toast(`Planted ${VARIETIES[d.v].n} potatoes`); gainXp('farm', SKILL.xpFarm); } }
-  else if (harvest(i)) { toast(`Harvested ${farmYield()} potatoes into storage`); gainXp('farm', SKILL.xpFarm); }
-  save();
+const farmReach=i=>Number.isInteger(i)&&!!plots[i]&&Math.hypot(P.x-plots[i].sx,P.z-plots[i].sz)<=1.85;
+export function farmView(i){
+ const d=G.field?.plots[i];if(!d)return null;
+ const kind=farmKind(d,growth(d),farmHas), next=nextFarmPlot(i), v=plantVariety(d);
+ const options={selection:kind==='plant'&&farmHas('farm_seed_selection'),twin:kind==='plant'&&farmHas('farm_twin_planting')&&next&&!next.v&&!next.work,
+   seed:kind==='harvest'&&farmHas('farm_seed_keeper'),clean:kind==='harvest'&&farmHas('farm_clean_harvest')};
+ return {kind,work:d.work,soil:soilLabel(d),exact:farmHas('farm_soil_read'),moisture:moisture(d),stress:stress(d),v,
+   options,timing:farmTiming(kind,G.field,farmHas,d.prepared),twin:!!d.twin,seed:!!d.saveSeed,clean:!!d.clean,leftovers:d.leftovers?.n||0};
 }
-// Sättmaskin och skördemaskin tar en ruta i taget.
-function farmAuto(dt) {
-  const f = G.field;
-  if (!f) return;
-  const gs = (dt * growSeason()) / growTime();
-  for (const d of f.plots) if (d.v && growth(d) < 1) d.g = Math.min(1, growth(d) + gs);
-  for (const [key, m, fn, want] of [['planter', FARM.planter, plant, (d) => !d.v], ['harvester', FARM.harvester, harvest, (d) => d.v && growth(d) >= 1]]) {
-    if (!f[key]) continue;
-    session[key + 'T'] = (session[key + 'T'] || 0) + dt;
-    if (session[key + 'T'] < m.every) continue;
-    session[key + 'T'] = 0;
-    const i = f.plots.findIndex(want);
-    if (i >= 0 && fn(i)) { gainXp('farm', SKILL.xpMachine); save(); }
-  }
+function farmControl(i,option){
+ if(!farmReach(i))return;
+ const d=G.field?.plots[i],v=farmView(i);if(!d||!v||d.work)return;
+ if(option==='selection'&&v.options.selection){
+   const list=farmVarieties();if(list.length){d.choice=list[(list.indexOf(v.v)+1)%list.length];save();}
+ } else if(option==='two'&&v.options.twin){d.twin=!d.twin;save();}
+ else if(option==='two'&&v.options.seed){d.saveSeed=!d.saveSeed;save();}
+ else if(option==='clean'&&v.options.clean){d.clean=!d.clean;save();}
+}
+function farmWork(i,dt,token){
+ if(!farmReach(i)||!Number.isSafeInteger(token)||!Number.isFinite(dt)||dt<=0||dt>.15)return;
+ const d=G.field.plots[i],v=farmView(i);if(!v)return;
+ if(d.finished?.[0]===session.pid&&d.finished?.[1]===token)return;
+ if(v.kind==='plant'&&(!v.v||!canPlant()))return;
+ if(v.kind==='water'&&(moisture(d)>.82&&stress(d)<.15))return;
+ if(d.work&&d.work.pid!==session.pid&&G.time-d.work.at<2)return;
+ if(!d.work||d.work.token!==token||d.work.pid!==session.pid){
+   d.work={pid:session.pid,token,kind:v.kind,p:0,at:G.time,target:v.timing.target,width:v.timing.width,duration:v.timing.duration};
+ }
+ const w=d.work;w.at=G.time;
+ w.p=Math.min(1.35,w.p+dt*farmSpeed()*skillSpeed('farm')*(w.kind==='harvest'?(sk('fastharvest')||1):1)/w.duration);
+ P.stamp=P.stamp||.25;
+}
+function finishFarm(i,token,cancel=false){
+ const d=G.field?.plots[i],w=d?.work;
+ if(!w||w.pid!==session.pid||w.token!==token)return;
+ d.work=null;d.finished=[session.pid,token];
+ if(cancel||!farmReach(i))return;
+ const accuracy=farmAccuracy(w.p,w.target,w.width);
+ if(accuracy===null){toast('Keep holding until the green zone.');return;}
+ let done=false;
+ if(w.kind==='plant'){
+   const v=plantVariety(d), twin=d.twin&&farmHas('farm_twin_planting')&&nextFarmPlot(i)&&!nextFarmPlot(i).v&&!nextFarmPlot(i).work&&seedsOf(v)>=2, prepared=accuracy>=.8&&farmHas('farm_row_rhythm');
+   const quality=farmClamp(accuracy+(farmHas('farm_seed_selection')?.08:0));
+   if(plant(i,quality,v)){
+     done=true;
+     if(twin&&accuracy>=.75)plant(i+1,quality,v);
+     else if(prepared&&nextFarmPlot(i)&&!nextFarmPlot(i).v&&!nextFarmPlot(i).work)nextFarmPlot(i).prepared=true;
+     toast(`Planted ${VARIETIES[v].n}${twin&&accuracy>=.75?' in two plots':''}.`);
+   }
+ }else if(w.kind==='water'&&d.v&&growth(d)<1){
+   const before=moisture(d),beforeStress=stress(d);
+   d.moisture=farmClamp(before+.48*accuracy+(accuracy<.35?.40:0));
+   if(farmHas('farm_crop_rescue')&&accuracy>=.8)d.stress=Math.max(0,beforeStress-.35);
+   done=Math.abs(before-d.moisture)>.08||stress(d)<beforeStress;
+   if(done)toast(soilLabel(d)==='Saturated'?'Too much water.':soilLabel(d)==='Dry'?'The soil is still dry.':'Watering complete.');
+ }else if(w.kind==='harvest')done=harvest(i,accuracy);
+ else if(w.kind==='recover'&&!d.v&&d.leftovers?.n&&farmHas('farm_second_pass')){
+   const rec=d.leftovers,n=Math.max(1,Math.round(rec.n*accuracy));
+   if(farmRoom(n)){addPotatoes(rec.v,n,rec.q);G.grown=(G.grown||0)+n;d.leftovers=null;done=true;toast(`Recovered ${n} missed potatoes.`);}
+ }
+ if(done)gainXp('farm',w.kind==='water'?5:SKILL.xpFarm);
+ save();
+}
+function farmAuto(dt){
+ const f=G.field;if(!f)return;
+ for(const d of f.plots){
+   if(d.work&&G.time-d.work.at>2){d.finished=[d.work.pid,d.work.token];d.work=null;}
+   if(d.v&&growth(d)<1){d.g=growth(d);cropTick(d,dt,weatherOf(),growSeason()/growTime(),!!f.irrigation);}
+ }
+ for(const [key,m,fn,want] of [['planter',FARM.planter,i=>plant(i,.91),d=>!d.v&&!d.work],['harvester',FARM.harvester,i=>harvest(i,.96,true),d=>d.v&&growth(d)>=1&&!d.work]]){
+   if(!f[key])continue;
+   session[key+'T']=(session[key+'T']||0)+dt;
+   if(session[key+'T']<m.every)continue;
+   session[key+'T']=0;
+   const i=f.plots.findIndex(want);
+   if(i>=0&&fn(i)){f[key+'At']=i;f[key+'Until']=G.time+3;save();}
+ }
 }
 
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
@@ -3790,7 +3842,7 @@ function applyCoopSnapshot(b) {
   const line = lines[0];
   const debt=G.shedDeed?.remaining, floor=floorLevel(G.flooring), officeLevel=G.office;
   for (const k of COOP_SHARED) if (Object.hasOwn(b.shared,k)) G[k] = k === 'flooring' ? floorLevel(b.shared[k]) : b.shared[k];
-  if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester]:[false]))buildFarm();
+  if(changed('officeFarm',G.field?[true,G.field.plots.length,G.field.land,G.field.shelter,G.field.planter,G.field.harvester,G.field.irrigation,G.field.plantTool,G.field.waterTool,G.field.harvestTool]:[false]))buildFarm();
   if(changed('storageLayout',[G.storage,G.storagePositions||null]))applyStoragePositions();
   G.furniturePositions=b.shared.furniturePositions||{};
   if(Array.isArray(b.shared.custom))G.custom=b.shared.custom;
@@ -4769,7 +4821,9 @@ export function act(type, a = {}) {
       spend('export', price(EXPORT.truckPrice)); G.export.trucks++;
       toast(`New truck. You have ${G.export.trucks}.`); save(); break;
     case 'sendTruck': sendTruck(a.m); break;
-    case 'farm': farmWork(a.i, a.dt); break;
+    case 'farm': farmWork(a.i,a.dt,a.token); break;
+    case 'farmFinish': finishFarm(a.i,a.token,a.cancel===true); break;
+    case 'farmControl': farmControl(a.i,a.option); break;
     case 'farmAuto': farmAuto(a.dt); break;
     case 'buyField': {
       if (G.field || G.money < price(FARM.price)) return;
@@ -4799,10 +4853,9 @@ export function act(type, a = {}) {
       buildFarm(); toast('Field shed built on the grass extension.'); save(); break;
     }
     case 'buyFarmMachine': {
-      const f = G.field, m = FARM[a.m];
-      if (!f || !m || f[a.m] || G.money < price(m.price)) return;
-      spend('machines', price(m.price)); f[a.m] = true; buildFarm();
-      toast(a.m === 'planter' ? 'Planter bought. It plants empty plots by itself.' : 'Harvester bought. It harvests ripe plots by itself.'); save(); break;
+      const f=G.field,m=FARM_GEAR[a.m];
+      if(!f||!m||f[a.m]||!hasResearch(m.research)||G.money<price(m.price))return;
+      spend('equipment',price(m.price));f[a.m]=true;buildFarm();toast(`${m.n} installed at the field.`);save();break;
     }
     case 'buySeeds': {
       const v = VARIETIES[a.v] ? a.v : 'russet', c = seedCost(v);
@@ -4811,7 +4864,7 @@ export function act(type, a = {}) {
       G.orders.push({ kind: 'seeds', v, n: FARM.seedPack, eta: G.time + DELIVERY.parts });
       toast(`Ordered ${FARM.seedPack} ${VARIETIES[v].n} seed potatoes for ${money(c)}`); save(); break;
     }
-    case 'fieldVar': if (G.field && VARIETIES[a.v]) { G.field.v = a.v; save(); } break;
+    case 'fieldVar': if (G.field && VARIETIES[a.v] && partOpen('variety',a.v)) { G.field.v = a.v; save(); } break;
     case 'news': { // Next 25: visa nya nyheter som notis och markera dem som sedda
       for (const e of unseen()) {
         G.news.seen.push(e.key);

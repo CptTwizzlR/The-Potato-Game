@@ -1,3 +1,4 @@
+import {FARM_GEAR} from './farming-rules.js';
 import { savedSeasoningBlend, validBlendRatio } from './seasoning-rules.js';
 import { labTarget } from './seasoning-lab.js';
 // Endast handlingar som redan fungerar från värdens kontorsdator i multiplayer.
@@ -13,7 +14,7 @@ const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
 const plain=['buyField','expandField','buyFarmLand','buyFieldShelter','newsSub','startShedDeed','varieties'];
 const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
 export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
-  'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
+  'buyStarterTool','buyTool','fixTool','buySupply','buyPart','buyFarmMachine','startResearch','buyFloor','payShedDeed',
   'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
 
 // En kort version av den gemensamma orderbild gästen klickade på.
@@ -22,7 +23,7 @@ export const officeVersion=g=>[
   Math.round(g.money*100),g.orders.length,g.orders.filter(o=>o.arrived).length,
   g.research?.active?.id||'',g.shedDeed?.remaining??null,
   JSON.stringify([savedSeasoningBlend(g)?.ratio??null,g.stock?.spice?.[10]||0,g.stock?.spice?.[11]||0]),
-  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v,g.field?.plots?.length,!!g.field?.land,!!g.field?.shelter]),
+  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v,g.field?.plots?.length,!!g.field?.land,!!g.field?.shelter,...Object.keys(FARM_GEAR).map(k=>!!g.field?.[k])]),
 ];
 const sellingTypes=new Set(['acceptOffer','deliverDeal','counterOffer']);
 export const sellingOfficeAction=t=>sellingTypes.has(t);
@@ -58,6 +59,7 @@ export function officeArgs(type,a={}){
     case 'buySupply':
       if(a.item==='oil'||a.item==='filter')return {item:a.item,f:0};
       return a.item==='spice'&&index(a.f,FLAVORS.length)&&!FLAVORS[a.f].none?{item:a.item,f:a.f}:null;
+    case 'buyFarmMachine': return owns(FARM_GEAR,a.m)?{m:a.m}:null;
     case 'buyPart': return owns(PARTS,a.part)?{part:a.part}:null;
     case 'buySurf': return station(a.k)&&['in','out'].includes(a.side)?{k:a.k,side:a.side}:null;
     case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a.k);

@@ -1,3 +1,4 @@
+import {plots} from './farm.js';
 import { bunkerContains } from './rumour-rules.js';
 import { labTarget } from './seasoning-lab.js';
 import { initCoopMenu } from './coop-menu-ui.js';
@@ -31,14 +32,14 @@ import { partOpen, researchById } from './skills.js';
 
 const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall','extraSkill','extraResearch','extraOrder','extraInstall','cellarExtraCorrect','cellarOrderAccept','cellarOrderStage']);
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set([...cellarMashActions,...seasoningActions,'repairAction','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+const actorActions = new Set(['farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
-const guestHeld = new Set(['work', 'service','pack']);
-const guestPress = new Set(['repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+const guestHeld = new Set(['farm','work', 'service','pack']);
+const guestPress = new Set(['farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
-  'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
+  'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buyFarmMachine','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
 const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish','mashResearchDone','convertResearchDone','extraResearchDone','cellarSalesTick', 'buyFloor', 'farmAuto', 'varieties']);
 const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
 const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
@@ -254,6 +255,7 @@ function stationRef(s, line) {
   return s?.line === lines[0] && Number.isInteger(s.k) ? s.k : null;
 }
 function resolve(ref) {
+  if(typeof ref==='string'&&/^plot-[0-9]{1,2}$/.test(ref))return plots[Number(ref.slice(5))];
   if (Number.isInteger(ref)) return lines[0].st[ref];
   if (ref === 'pack') return lines[0].pack;
   if (ref === 'shelf') return lines[0].bagShelf;
@@ -262,6 +264,7 @@ function resolve(ref) {
 }
 function canReach(p, s) {
   if (!s) return false;
+  if(s.plot)return closeTo(p,s,1.85);
   if (s.spiceRack) return spiceRackReach(s,p);
   if (s.store) return !!storageAimScore(s,p,-Math.sin(p.yaw),-Math.cos(p.yaw));
   // Definierade siktpunkter används i klienten; värden avvisar handlingar från andra sidan rummet.
@@ -302,6 +305,7 @@ function baggingIntent(a) {
     ...(a.name==='swap'?{index:a.index,expected:a.expected}:{})};
 }
 function toWire(type, a) {
+  if(['farm','farmFinish','farmControl'].includes(type))return {type,ref:'plot-'+a.i,token:a.token,option:a.option,cancel:a.cancel===true};
   if(type==='repairAction')return {type,ref:stationRef(a.s),kind:a.kind,part:a.part,mode:a.mode,delta:a.delta,basis:a.basis};
   if(type==='bagTechnique')return baggingIntent(a);
   if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
@@ -452,7 +456,12 @@ function guestAction(g, a, p, dt, now, office=false) {
     : canReach(p,s)&&s!==session.heldStation;
   if (a.ref !== null && !reach) return;
   if (s?.spiceRack && type !== 'q') return;
-  if(type==='repairAction'){
+  if(['farm','farmFinish','farmControl'].includes(type)){
+    if(!s?.plot)return;
+    if(type==='farmFinish'&&g.posing?.a?.type==='farm'&&g.posing.a.token===a.token)g.posing.a=null;
+    asGuest(g,p,()=>act(type,{i:s.i,dt,token:a.token,option:a.option,cancel:a.cancel}));
+    if(type!=='farm'&&performance.now()-sendAt>=65){checkpoint();snapshot();}
+  } else if(type==='repairAction'){
     if(!s?.data||!s.d||typeof a.basis!=='string'||a.basis.length>140)return;
     asGuest(g,p,()=>act(type,{s,kind:a.kind,part:a.part,mode:a.mode,delta:a.delta,basis:a.basis}));
     checkpoint();snapshot();
@@ -574,7 +583,7 @@ function dispatch(type, a) {
     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
     return true;
   }
-  if(type==='repairAction'){
+  if(type==='repairAction'||type==='farmFinish'||type==='farmControl'){
     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
     baggingSend=baggingSend.catch(()=>{}).then(()=>send('input',packet));
     return false;
@@ -679,7 +688,7 @@ function receiveGuest(m,fp,now){
     if(coopOfficeActions.has(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,office:true});
   }else if(m.kind==='fixture'){
     if(fixtureAction(m.a?.type)&&g.edge.length<8)g.edge.push({p,a:m.a,at:now,fixture:true});
-  }else if(guestPress.has(m.a?.type)&&(m.a.type==='seasoningDoseEnd'||(m.a.type==='bagTechnique'&&m.a.name==='release')||now-g.lastInputAt>30)&&g.edge.length<8){
+  }else if(guestPress.has(m.a?.type)&&(m.a.type==='seasoningDoseEnd'||m.a.type==='farmFinish'||(m.a.type==='bagTechnique'&&m.a.name==='release')||now-g.lastInputAt>30)&&g.edge.length<8){
     g.edge.push({p,a:m.a,at:now});g.lastInputAt=now;
   }
 }
@@ -791,7 +800,7 @@ export function tickCoop(dt, now, visible=true) {
       }
       for(const pid of visuals.keys())if(!present.has(pid))removeVisual(pid);
     }
-    const timingActive=lines[0].st.some(s=>(s.seasoningRound && s.seasoningRound.pid!=='p1')||(s.k===0&&s.washPid&&!washActorFree(s,'__idle'))||!!s.bagRound);
+    const timingActive=G.field?.plots.some(d=>d.work)||lines[0].st.some(s=>(s.seasoningRound && s.seasoningRound.pid!=='p1')||(s.k===0&&s.washPid&&!washActorFree(s,'__idle'))||!!s.bagRound);
     if(now-sendAt>=(timingActive?125:330)&&online.length)snapshot();
   }
   hostClaim = null;

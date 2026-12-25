@@ -1,3 +1,4 @@
+import {moisture,stress} from './farming-rules.js';
 // Potatisfältet utanför ytterdörren (Next 8): gräsyta, staket, rutor med plantor och maskiner.
 // Bara utseende och mål för spelaren. Spelstatus (G.field) ändras i logic.js.
 import * as THREE from 'three';
@@ -10,7 +11,7 @@ import { YARD, buildYard } from './yard.js';
 
 export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
 export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, baseX0: 0, fence: null, fenceCols: [], grass: null, shelter: null, planter: null, harvester: null };
-const soil = M(0x3a2414, { roughness: 1 }), leaf = M(0x4f9a3a, { roughness: 0.9 }), ripe = M(0x9aa83a, { roughness: 0.9 });
+const soil = M(0x3a2414, { roughness: 1 }), drySoil=M(0x765232,{roughness:1}),wetSoil=M(0x201c15,{roughness:1}),stressedLeaf=M(0x837038,{roughness:1}), leaf = M(0x4f9a3a, { roughness: 0.9 }), ripe = M(0x9aa83a, { roughness: 0.9 });
 const step = FARM.plot + FARM.gap;
 
 export const plotPos = (i) => ({ x: (YARD ? YARD.field.x0+6.5 : DOOR.x-1) + (i % 3) * step, z: (YARD ? YARD.field.z0+2.5 : DOOR.z+3) + Math.floor(i / 3) * step });
@@ -114,7 +115,7 @@ export function buildFarm() {
   while (plots.length < G.field.plots.length) {
     const i = plots.length, { x, z } = plotPos(i);
     const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
-    box(FARM.plot, 0.12, FARM.plot, soil, 0, 0.06, 0, g);
+    const bed=box(FARM.plot,0.12,FARM.plot,soil,0,.06,0,g);
     for (let r = 0; r < 3; r++) box(FARM.plot - 0.2, 0.08, 0.22, soil, 0, 0.15, -0.6 + r * 0.6, g); // fåror
     const sprouts = new THREE.Group(); g.add(sprouts);
     for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
@@ -122,7 +123,7 @@ export function buildFarm() {
       cyl(0.02, 0.03, 0.3, leaf, 0, 0.15, 0, p);
       mesh(new THREE.SphereGeometry(0.16, 8, 6), leaf, 0, 0.32, 0, p).scale.set(1, 0.6, 1);
     }
-    plots.push({ plot: true, i, sx: x, sz: z, g, sprouts });
+    plots.push({ plot: true, i, sx: x, sz: z, g, sprouts,bed });
   }
   if (G.field.planter && !FIELD.planter) {
     FIELD.planter = new THREE.Group(); FIELD.planter.position.set(FIELD.baseX0 + 1.4, 0, nearField() + 4); scene.add(FIELD.planter);
@@ -136,6 +137,47 @@ export function buildFarm() {
     box(1.3, 0.9, 2, M(0xc0392b), 0, 0.8, 0, FIELD.harvester); box(1.5, 0.3, 0.5, mat.yel, 0, 0.35, 1.1, FIELD.harvester);
     for (const sx of [-0.65, 0.65]) for (const sz of [-0.6, 0.6]) cyl(0.3, 0.3, 0.18, mat.dark, sx, 0.3, sz, FIELD.harvester).rotation.z = Math.PI / 2;
   }
+  if(FIELD.irrigation&&FIELD.irrigation.userData.count!==G.field.plots.length){
+    scene.remove(FIELD.irrigation);FIELD.irrigation.traverse(o=>o.geometry?.dispose());FIELD.irrigation=null;
+  }
+  if(G.field.irrigation&&!FIELD.irrigation){
+    const g=new THREE.Group();g.name='Field irrigation';scene.add(g);FIELD.irrigation=g;g.userData.count=G.field.plots.length;
+    const pipe=M(0x386075),joint=M(0x8caeb2);
+    const start=plotPos(0),last=plotPos(G.field.plots.length-1);
+    box(.08,.08,last.z-start.z+2.2,pipe,start.x-1.08,.12,(start.z+last.z)*.5,g);
+    for(let i=0;i<G.field.plots.length;i++){
+      const p=plotPos(i);
+      if(i%3===0)box(FARM.plot*3+FARM.gap*2,.07,.07,pipe,p.x+2.35,.13,p.z-1.06,g);
+      cyl(.06,.08,.28,joint,p.x,.16,p.z-1.06,g);
+    }
+  }
+  for(const [id,color,offset] of [['plantTool',0xc3ac77,0],['waterTool',0x448ca9,.6],['harvestTool',0xb7b8b2,1.2]]){
+    if(!G.field[id]||FIELD[id])continue;
+    const g=new THREE.Group();g.name=id;scene.add(g);FIELD[id]=g;
+    g.position.set(FIELD.baseX0+2.7+offset,0,nearField()+1.55);
+    if(id==='waterTool'){
+      cyl(.22,.25,.34,M(color),0,.19,0,g);const sp=box(.08,.08,.35,M(color),0,.25,.3,g);sp.rotation.x=-.25;
+      box(.26,.06,.22,mat.dark,0,.42,0,g);
+    }else{
+      const handle=cyl(.035,.035,.92,mat.wood,0,.52,0,g);handle.rotation.z=.12;
+      box(.26,.045,.18,M(color),0,.08,0,g);
+      for(let j=0;j<3;j++)box(.035,.035,.22,M(color),-.09+j*.09,.065,.16,g);
+    }
+  }
+  for(const [id,c] of [['planter',0x54a869],['harvester',0xe8a446]]){
+    const key=id+'Bot';
+    if(!G.field[id]||FIELD[key])continue;
+    const bot=new THREE.Group();bot.name='Farm '+id+' robot';scene.add(bot);FIELD[key]=bot;bot.visible=false;
+    const body=M(c), steel=M(0x9ca8a3);
+    box(.85,.30,.8,body,0,.34,0,bot);
+    for(const x of [-.42,.42])box(.13,.21,.76,mat.dark,x,.16,0,bot);
+    cyl(.19,.27,.15,steel,0,.55,0,bot);
+    const arm=new THREE.Group();arm.position.set(0,.62,0);bot.add(arm);bot.userData.arm=arm;
+    box(.11,.55,.13,steel,0,.22,0,arm);
+    box(.11,.12,.43,body,0,.43,.16,arm);
+    box(.25,.09,.16,mat.dark,0,.43,.43,arm);
+  }
+
 }
 
 // Plantornas storlek följer hur långt de har vuxit.
@@ -147,7 +189,13 @@ export function updateFarmVisuals(growth) {
     p.sprouts.visible = !!(d && d.v);
     const sc = 0.2 + Math.min(1, k) * 0.9;
     p.sprouts.scale.set(sc, sc, sc);
-    for (const c of p.sprouts.children) c.children[1].material = k >= 1 ? ripe : leaf;
+    p.bed.material=d&&d.v?(moisture(d)<.24?drySoil:moisture(d)>.91?wetSoil:soil):soil;
+    for (const c of p.sprouts.children) c.children[1].material = k>=1?ripe:stress(d)>.3?stressedLeaf:leaf;
+  }
+  for(const id of ['planter','harvester']){
+    const b=FIELD[id+'Bot'];if(!b)continue;
+    const n=G.field[id+'At'],until=G.field[id+'Until'];b.visible=Number.isInteger(n)&&until>G.time&&!!plots[n];
+    if(b.visible){const p=plots[n],u=1-(until-G.time)/3;b.position.set(p.sx+.55,0,p.sz-1.05+Math.max(0,Math.min(1,u))*1.6);b.userData.arm.rotation.x=.45+Math.sin(G.time*9)*.3;}
   }
 }
 

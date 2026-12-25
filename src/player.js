@@ -1,3 +1,4 @@
+let activeFarmPress=null, farmPressSerial=Date.now();
 import {cellarAdminTarget} from './cellar-admin.js';
 import {updateCellarAdmin} from './cellar-admin-world.js';
 import {cellarTarget} from './cellar-rules.js';
@@ -529,8 +530,16 @@ export function updatePlayer(dt) {
   if (shakerRefillTarget && shakerRefillTarget !== refilling) act('stopShakerRefill', { s: shakerRefillTarget });
   shakerRefillTarget = refilling;
 
-  // håll in E: laga en trasig maskin eller gör handarbete
-  if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
+  // A farming round is tied to one physical press and plot; release commits it.
+  const farming=target?.plot&&keys.KeyE&&can;
+  if(activeFarmPress&&(!farming||activeFarmPress.i!==target.i)){
+    act('farmFinish',{...activeFarmPress,cancel:!can||!target?.plot||target.i!==activeFarmPress.i});
+    activeFarmPress=null;
+  }
+  if(farming){
+    if(!activeFarmPress)activeFarmPress={i:target.i,token:++farmPressSerial};
+    act('farm',{...activeFarmPress,dt});
+  }
   else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });

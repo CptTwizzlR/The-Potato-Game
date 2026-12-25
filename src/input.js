@@ -147,6 +147,10 @@ export function initInput() {
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
     // (snitt eller kryddkar), d-paden ◀ ▶ gör samma sak.
     const step = e.code === 'Digit2' || e.code === 'PadNext' ? 1 : e.code === 'Digit1' || e.code === 'PadPrev' ? -1 : 0;
+    if(!session.panel&&!session.factoryEdit&&t?.plot&&!e.repeat){
+      if(step)act('farmControl',{i:t.i,option:step<0?'selection':'two'});
+      if(e.code==='Digit3'||e.code==='PadRotateBench')act('farmControl',{i:t.i,option:'clean'});
+    }
     if (!session.panel && t?.pack) {
       if (step) cartonSkillControl(t.line, step < 0 ? 'inspect' : 'swap');
       if (e.code === 'Digit3' || e.code === 'PadRotateBench') cartonSkillControl(t.line,'order');

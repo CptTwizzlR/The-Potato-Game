@@ -179,15 +179,11 @@ export function hostSaveExists(room) {
 function multiplayerWorldProblem(w) {
   if (!w) return '';
   if (w.bankrupt) return 'This factory went bankrupt.';
-  if ((w.premises ?? 'shed') !== 'starter' || w.lines.length !== 1)
-    return 'Multiplayer currently supports the starter shed with one production line. This save can still be played in Singleplayer.';
-  if (w.lines[0].product && w.lines[0].product !== 'chips')
+  const maxLines = { starter:1, starter_extended:1, shed:1, workshop:2, hall:3 };
+  if (!Object.hasOwn(maxLines,w.premises??'shed') || w.lines.length > maxLines[w.premises??'shed'])
+    return 'This save’s building layout could not be opened safely in Multiplayer. It can still be played in Singleplayer.';
+  if (w.lines.some(line=>line.product && line.product !== 'chips'))
     return 'This save makes products that aren’t yet supported in Multiplayer. It can still be played in Singleplayer.';
-  if (w.lines[0].belt || w.lines[0].st.some(s => s.tier > 0) || w.gridBelts?.length || w.gridArms?.length ||
-      (w.orders || []).some(o => ['machine','belt','gridArm','gridBeltPack'].includes(o?.kind)))
-    return 'This save uses machines, transport belts, or robot arms that aren’t yet supported in Multiplayer. It can still be played in Singleplayer.';
-  if (w.annex || (w.orders || []).some(o => o?.kind === 'annex'))
-    return 'This factory has a stockroom that isn’t yet supported in Multiplayer. It can still be played in Singleplayer.';
   return '';
 }
 export function multiplayerSaveProblem(saveOrEntry) {

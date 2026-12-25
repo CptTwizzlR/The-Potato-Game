@@ -1,20 +1,23 @@
+import {FARM_GEAR} from './farming-rules.js';
 import { savedSeasoningBlend, validBlendRatio } from './seasoning-rules.js';
 import { labTarget } from './seasoning-lab.js';
 // Endast handlingar som redan fungerar från värdens kontorsdator i multiplayer.
-import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, PARTS, POTATO_PACKS, SHED_DEED, VARIETIES } from './config.js';
+import { BACKPACKS, BAGS, CARRY, CUTS, FLOORING, FLAVORS, FRIES, PARTS, POTATO_PACKS, SHED_DEED, VARIETIES, STORAGE_UNITS, SPICE_RACKS, TIERS } from './config.js';
 
 import { officeDistance } from './office-space.js';
 
 const owns=(book,id)=>typeof id==='string' && Object.hasOwn(book,id);
 const index=(n,length,start=0)=>Number.isInteger(n) && n>=start && n<length;
-const station=k=>index(k,6) ? {k} : null;
-const line0=(a,x)=>a.line===0 ? {line:0,...x} : null;
+const line=(a,x)=>index(a.line,3) ? {line:a.line,...x} : null;
+const station=(a,max=6)=>index(a.k,max) ? line(a,{k:a.k}) : null;
+const hardware=a=>Number.isSafeInteger(a.id)&&a.id>0?{id:a.id}:null;
 const key=(id)=>typeof id==='string' && /^[a-z0-9_]{1,48}$/i.test(id);
-const plain=['buyField','expandField','buyFarmLand','buyFieldShelter','newsSub','startShedDeed','varieties'];
+const plain=['buyField','expandField','buyFarmLand','buyFieldShelter','newsSub','startShedDeed','varieties','line','buyAnnex','buyGridArm','upgradeOffice','recoverLegacyBeltItem'];
 const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
 export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
-  'buyStarterTool','buyTool','fixTool','buySupply','buyPart','startResearch','buyFloor','payShedDeed',
-  'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
+  'buyStarterTool','buyTool','fixTool','buySupply','buyPart','buyFarmMachine','startResearch','buyFloor','payShedDeed',
+  'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer','buy','upgrade','buyPacker',
+  'buyStorage','buySpiceRack','buyGridBeltPack','removeGridBelt','removeGridArm','gridArmSensor','gridArmFilter']);
 
 // En kort version av den gemensamma orderbild gästen klickade på.
 // Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
@@ -22,7 +25,7 @@ export const officeVersion=g=>[
   Math.round(g.money*100),g.orders.length,g.orders.filter(o=>o.arrived).length,
   g.research?.active?.id||'',g.shedDeed?.remaining??null,
   JSON.stringify([savedSeasoningBlend(g)?.ratio??null,g.stock?.spice?.[10]||0,g.stock?.spice?.[11]||0]),
-  JSON.stringify([g.lines[0]?.recipe,g.lines[0]?.plan,g.lines[0]?.crateMode,g.field?.v,g.field?.plots?.length,!!g.field?.land,!!g.field?.shelter]),
+  JSON.stringify([g.lines.map(l=>[l.recipe,l.plan,l.crateMode]),g.field?.v,g.field?.plots?.length,!!g.field?.land,!!g.field?.shelter,...Object.keys(FARM_GEAR).map(k=>!!g.field?.[k])]),
 ];
 const sellingTypes=new Set(['acceptOffer','deliverDeal','counterOffer']);
 export const sellingOfficeAction=t=>sellingTypes.has(t);
@@ -58,14 +61,23 @@ export function officeArgs(type,a={}){
     case 'buySupply':
       if(a.item==='oil'||a.item==='filter')return {item:a.item,f:0};
       return a.item==='spice'&&index(a.f,FLAVORS.length)&&!FLAVORS[a.f].none?{item:a.item,f:a.f}:null;
+    case 'buyFarmMachine': return owns(FARM_GEAR,a.m)?{m:a.m}:null;
     case 'buyPart': return owns(PARTS,a.part)?{part:a.part}:null;
-    case 'buySurf': return station(a.k)&&['in','out'].includes(a.side)?{k:a.k,side:a.side}:null;
-    case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a.k);
+    case 'buySurf': return ['in','out'].includes(a.side)&&station(a)?{...station(a),side:a.side}:null;
+    case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a);
+    case 'buy': return index(a.t,TIERS.length,1)&&station(a,7)?{...station(a,7),t:a.t}:null;
+    case 'upgrade': return station(a,7);
+    case 'buyPacker': return line(a,{});
+    case 'buyStorage': return owns(STORAGE_UNITS,a.id)?{id:a.id}:null;
+    case 'buySpiceRack': return owns(SPICE_RACKS,a.id)?{id:a.id}:null;
+    case 'buyGridBeltPack': return [10,25,50].includes(a.n)?{n:a.n}:null;
+    case 'removeGridBelt': case 'removeGridArm': case 'gridArmSensor': return hardware(a);
+    case 'gridArmFilter': return hardware(a)&&(a.variety===''||owns(VARIETIES,a.variety))?{id:a.id,variety:a.variety}:null;
     case 'startResearch': return key(a.id)?{id:a.id}:null;
     case 'payShedDeed':
       return a.full===true?{full:true}:SHED_DEED.payments.includes(a.amount)?{amount:a.amount,full:false}:null;
-    case 'crateMode': return ['shop','pack'].includes(a.mode)?line0(a,{mode:a.mode}):null;
-    case 'recipe': return key(a.id)?line0(a,{id:a.id}):null;
+    case 'crateMode': return ['shop','pack'].includes(a.mode)?line(a,{mode:a.mode}):null;
+    case 'recipe': return key(a.id)?line(a,{id:a.id}):null;
     case 'testRecipe': {
       const r=a.r;
       if(!r||!index(r.flavor,FLAVORS.length)||!Object.entries(plans).every(([k,book])=>owns(book,r[k])))return null;
@@ -75,7 +87,7 @@ export function officeArgs(type,a={}){
     case 'plan': {
       const v=a.k==='flavor'&&typeof a.v==='string'&&/^\d{1,2}$/.test(a.v)?+a.v:a.v;
       if(a.k==='flavor'? !index(v,FLAVORS.length):!(owns(plans,a.k)&&owns(plans[a.k],v)))return null;
-      return line0(a,{k:a.k,v});
+      return line(a,{k:a.k,v});
     }
     case 'buySeeds': case 'fieldVar': return owns(VARIETIES,a.v)?{v:a.v}:null;
     default: return {};

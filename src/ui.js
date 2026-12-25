@@ -1,3 +1,7 @@
+import {FARM_GEAR} from './farming-rules.js';
+import {farmView} from './logic.js';
+import {wearLevel,conditionName} from './repair-rules.js';
+import {repairView,repairPartName,repairBasis} from './logic.js';
 import {emptyCellarSales,cellarCartonQuality,eligibleCellarCartons,stageRemaining,pickupPhase} from './cellar-sales.js';
 import {EXTRA_CONFIG,extraDef,extraFactory,extraLevel,extraOwn,extraSkillVisible,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,fermentationProgress,cueView,nextCue,extraPenalty,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
 import {CONVERT_BRANCHES,CONVERT_NODES,CONVERT_TIERS,CONVERT_MARKS,convertFactory,convertLevel,convertSkillVisible,convertSkillBlock,convertResearchBlock,convertOrderBlock,convertComplete,convertPenalty,convertHas} from './convert-rules.js';
@@ -123,19 +127,19 @@ const sumOut = (t) => Object.values(t.out).reduce((a, b) => a + b, 0);
 const TABS = [['order', 'Ordering'], ['sales', 'Sales'], ['inv', 'Inventory'], ['factory', 'Factory'], ['prod', 'Production'], ['rnd', 'Skills'], ['research', 'Research'], ['sc', 'Supply chain'], ['farm', 'Farm'], ['news', 'News'], ['fin', 'Finances'], ['calendar', 'Calendar']];
 const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch',
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
-  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','seeds','fvar','newssub',
+  'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub',
   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
-  'checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
+  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
-  'fixtool','floor','field','fexpand','fland','fshelter','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode']);
+  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem']);
 function lockUnavailableCoopOfficeControls(el){
   if(!session.coopRole)return;
   for(const button of el.querySelectorAll('button[data-a]')){
-    if(coopOfficeButtons.has(button.dataset.a)||button.disabled)continue;
+    if(button.disabled||(coopOfficeButtons.has(button.dataset.a)&&!(button.dataset.a==='move'&&session.coopRole==='guest')))continue;
     button.disabled=true;
-    button.title='Not available in multiplayer factories.';
+    button.title=button.dataset.a==='move'?'Only the host can move the entire factory.':'Not available in multiplayer factories.';
   }
-  for(const field of el.querySelectorAll('select[data-grid-filter], #ruleBelow')){
+  for(const field of el.querySelectorAll('#ruleBelow')){
     field.disabled=true;
     field.title='Not available in multiplayer factories.';
   }
@@ -805,8 +809,10 @@ function farmBuy() {
       !hasResearch(FARM_SITE.shedResearch) ? researchRequired() :
         `<button data-a="fshelter" ${G.money < shed ? 'disabled' : ''}>Build shed · ${money(shed)}</button>`, 'Farming', '', f.shelter ? 'own' : ''));
   }
-  for (const [m, n, d] of [['planter', 'Planter', 'Plants empty plots by itself'], ['harvester', 'Harvester', 'Harvests ripe plots and puts the potatoes in storage']]) {
-    cards.push(card(m, n, d, f[m] ? owned() : `<button data-a="fmach" data-t="${m}" ${G.money < price(FARM[m].price) ? 'disabled' : ''}>🛒 ${money(price(FARM[m].price))}</button>`, '', '', f[m] ? 'own' : ''));
+  for(const [m,g] of Object.entries(FARM_GEAR)){
+    const c=price(g.price),icon=m==='planter'||m==='harvester'?m:'field';
+    cards.push(card(icon,g.n,g.d,f[m]?owned():!hasResearch(g.research)?researchRequired():
+      `<button data-a="fmach" data-t="${m}" ${G.money<c?'disabled':''}>Buy · ${money(c)}</button>`,'Farming','',f[m]?'own':''));
   }
   return cards.length ? shop(cards) : '<p class="dim">You have everything for the farm.</p>';
 }
@@ -821,7 +827,7 @@ function tabFarm() {
   const ready = f.plots.filter((d) => d.v && growth(d) >= 1).length, grow = f.plots.filter((d) => d.v && growth(d) < 1).length;
   const s = seasonOf();
   h += `<table class="fin"><tr><td>Plots</td><td>${f.plots.length} · ${grow} growing · ${ready} ready · ${f.plots.length - grow - ready} empty</td></tr><tr><td>Grown so far</td><td>${G.grown || 0} potatoes</td></tr><tr><td>Season</td><td>${s.n}${s.plant ? '' : ' · <span class="bad">nothing grows now</span>'}</td></tr>` +
-    `<tr><td>Machines</td><td>${[f.planter && 'planter', f.harvester && 'harvester'].filter(Boolean).join(', ') || 'none, you plant and harvest by hand'}</td></tr></table>`;
+    `<tr><td>Machines</td><td>${[f.irrigation&&'irrigation', f.planter && 'planter', f.harvester && 'harvester'].filter(Boolean).join(', ') || 'none, you plant and harvest by hand'}</td></tr></table>`;
   h += '<h3>What to plant</h3><table class="fin parts">' + usefulVarieties().map((v) =>
     `<tr><td><b>${VARIETIES[v].n}</b><small class="dim">${seedsOf(v)} seed potatoes in storage</small></td><td>${f.v === v ? '<span class="ok">Planting this</span>' : `<button data-a="fvar" data-t="${v}">Plant this</button>`}</td></tr>`).join('') + '</table>';
   return h;
@@ -1031,7 +1037,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1098,11 +1104,11 @@ function renderOffice() {
 function renderStation(s) {
   const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
   const fryTech=s.k===3?fryTechniqueView(s):null;
-  const ns = JSON.stringify([pad.active, pad.family, s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+  const ns = JSON.stringify([repairView(s),s.data.wear,s.data.tool?.w,s.data.repairTuned,pad.active, pad.family, s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
   if (ns === sig) return; sig = ns;
   let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
-    ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Hold E to open the hatch and fit a new one.</p>`
+    ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Use the service hatch below to fit a replacement.</p>`
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
   if (pend) h += `<p class="ok">A ${TIERS[pend.tier].n.toLowerCase()} machine is on its way.</p>`;
   if (aimedSeasoning(s)) h += `<p><b>Hand shaker:</b> ${s.data.tubs.slice(0,seasonCompartments(s)).map((x,i) => `${i===s.data.sel ? '▶ ' : ''}${i+1}: ${x.n > 0 ? FLAVORS[x.f].n : 'Empty'} ${x.n}/${seasonCapacity(s)}`).join(' · ')}. Fill the shaker with a jar from the spice shelf.${seasonCompartments(s)>1 ? ' Aim at the dial and press E to switch compartments.' : ''}</p>`;
@@ -1124,10 +1130,31 @@ function renderStation(s) {
       +(fryTech?.available&&(fryTech.filter||s.fryFilter)?`<button data-a="fryFilter" class="${s.fryFilter?'on':''}">${s.fryFilter?'Cancel controlled filter':'Prepare controlled filter'}</button>`:'')
       +'</div>';
   }
-  if (t) h += '<h3>Parts behind the hatch</h3><table class="fin">' + s.d.parts.map((id) =>
-    `<tr><td>${PARTS[id].n}${s.broken && s.part === id ? ' <span class="bad">broken</span>' : ''}</td><td>${partsInStock(id)} in storage</td></tr>`).join('') + '</table>';
+  h += repairHTML(s);
   h += '<p class="dim">Buy and upgrade machines on the office computer (Ordering → Equipment).</p><p class="dim">' + (pad.active ? `${padGlyph('triangle')} or ${padGlyph('circle')}` : 'F or Esc') + ' closes</p>';
   $('pBody').innerHTML = h;
+}
+
+// A compact maintenance screen attached to the existing physical station.
+function repairHTML(s){
+  const v=repairView(s), j=v.j;
+  if(!v.ids.length)return '';
+  const d=s.data;
+  const btn=(kind,label,attrs='',disabled=false)=>`<button data-a="repairAction" data-kind="${kind}" ${attrs} ${disabled?'disabled':''}>${label}</button>`;
+  let h='<h3>Service hatch</h3><p class="dim">Service worn equipment before failure. A successful service or replacement earns Repairing XP.</p>';
+  if(j){
+    const target=j.targets[j.step], error=Math.abs(j.dial-target), own=j.pid===session.pid;
+    const hint=j.tested||v.meter?`Target: ${target+1} · acceptable range ±${v.tolerance}`:error===0?'Aligned':error<=v.tolerance?'Within range':j.dial<target?'Turn right':'Turn left';
+    const bar=Array.from({length:9},(_,i)=>`<span style="display:inline-block;width:10%;height:28px;line-height:28px;text-align:center;border:1px solid #52695b;border-radius:4px;background:${i===j.dial?'#dca95e':(v.meter||j.tested)&&Math.abs(i-target)<=v.tolerance?'#537c50':'#263a32'};color:${i===j.dial?'#162b20':'#dce4cb'}">${i+1}</span>`).join('');
+    h+=`<div class="card"><b>${repairPartName(s,j.part)} · ${j.stages[j.step]} (${j.step+1}/${j.stages.length})</b><p>${hint}</p><div style="display:flex;gap:3px">${bar}</div><p class="dim">${own?'Adjust the dial and confirm the alignment.':'Another player is working on this equipment.'}</p><div class="seg">${btn('dial','◀ Turn left','data-delta="-1"',!own||j.dial===0)}${btn('dial','Turn right ▶','data-delta="1"',!own||j.dial===8)}${btn('tap','Confirm alignment','',!own)}${v.test?btn('test','Test Run','',!own||j.tested):''}${btn('cancel','Cancel service')}</div></div>`;
+    return h;
+  }
+  for(const id of v.ids){
+    const w=wearLevel(d,id), stock=id==='tool'?toolFixCost(s):partsInStock(id), failed=w>=1;
+    const attrs=`data-part="${id}"`, spare=id==='tool'?G.money>=stock:stock>0;
+    h+=`<div class="card"><b>${repairPartName(s,id)}</b> <span class="${w>=.8?'bad':w>=.5?'dim':'ok'}">${conditionName(w)}${v.exact?' · '+Math.round((1-w)*100)+'% condition':''}</span>${v.fault===id&&w>=.18?' <small>• Most worn</small>':''}${d.repairTuned?.[id]?' <span class="ok">• Fine tuned</span>':''}<p class="dim">${id==='tool'?'Replacement: '+money(stock):stock+' spares in storage'}</p><div class="seg">${btn('start','Service',attrs+' data-mode="service"',failed||w<.18)}${v.recover?btn('start','Recover part',attrs+' data-mode="recover"',failed||w<.35):''}${btn('start','Replace',attrs+' data-mode="replace"',w<.18||!spare)}</div></div>`;
+  }
+  return h;
 }
 
 // Esc/Options-menyn: sparning och omstart (flyttat från Finances, Otto 2026-12-13).
@@ -1365,7 +1392,7 @@ export function initUI() {
   $('pBody').addEventListener('input', (e) => { if (e.target.id === 'ruleBelow') ruleBelow = +e.target.value || 1; });
   $('pBody').addEventListener('change', (e)=>{
     const id=e.target.dataset.gridFilter;
-    if(id&&!session.coopRole){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
+    if(id){act('gridArmFilter',{id:+id,variety:e.target.value});sig='';renderPanel();}
   });
   $('pBody').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -1444,6 +1471,7 @@ export function initUI() {
     if (a === 'license') act('license', { t: b.dataset.t });
     if(a==='seasonLabTest')act('seasoningLabTest',{ratio:seasoningRatio});
     if(a==='seasonLabSave')act('seasoningLabSave',{ratio:seasoningRatio});
+    if(a==='repairAction')act('repairAction',{s,kind:b.dataset.kind,part:b.dataset.part,mode:b.dataset.mode,delta:+b.dataset.delta,basis:repairBasis(s)});
     if(a==='frySetting')act('fryTechnique',{s,name:'setting',setting:b.dataset.t,enabled:b.getAttribute('aria-pressed')!=='true'});
     if(a==='fryFilter')act('fryTechnique',{s,name:'armFilter',enabled:!s.fryFilter});
     if (a === 'supply') act('buySupply', { item: b.dataset.t, f: +b.dataset.v });
@@ -1985,12 +2013,19 @@ function stationPrompt(s) {
     if (carried() >= carryCap()) return 'Put down what you are carrying to free one slot for the seasoning jar.';
     return `<b>${grab}</b> take a jar of ${FLAVORS[f].n} <span class="dim">(${spiceOf(f)} servings · ${n} of ${spiceCap()} on the shelves)</span> · Aim at a jar to pick a different flavour`;
   }
-  if (s.plot) {
-    const d = G.field.plots[s.i], pb = `<div class="pb"><i style="width:${Math.round((s.prog || 0) * 100)}%"></i></div>`;
-    if (!d.v && !canPlant()) return 'The ground is frozen. You can plant again in spring.';
-    if (!d.v) return Object.values(G.seeds).some((n) => n > 0) ? `<b>Hold E</b> plant a seed potato <span class="dim">(${Object.values(G.seeds).reduce((a, b) => a + b, 0)} left)</span>${pb}` : 'No seed potatoes. Order them at the office computer (Supply chain).';
-    if (growth(d) < 1) return `${VARIETIES[d.v].n} growing · ready in ${growLeft(d)} s <div class="pb"><i style="width:${Math.round(growth(d) * 100)}%"></i></div>`;
-    return `<b>Hold E</b> harvest ${FARM.yield} ${VARIETIES[d.v].n} potatoes${pb}`;
+  if(s.plot){
+    const d=G.field.plots[s.i],v=farmView(s.i);if(!d||!v)return '';
+    const action={plant:'set seed potato',water:'water the plot',harvest:'lift potatoes',recover:'recover missed potatoes'}[v.kind];
+    const key=pad.active?padLabel('r2'):'E', left=pad.active?'◀':'1',right=pad.active?'▶':'2',third=pad.active?padLabel('l1'):'3';
+    if(v.work&&v.work.pid!==session.pid)return 'Another player is working on this plot.';
+    if(v.kind==='plant'&&!canPlant())return 'The ground is frozen. Plant again in spring.';
+    if(v.kind==='plant'&&!v.v)return 'No seed potatoes. Order them at the office computer.';
+    const crop=d.v?`${VARIETIES[d.v].n} · ${growth(d)>=1?'Ready to harvest':Math.round(growth(d)*100)+'% grown'} · ${v.soil}${v.exact?' ('+Math.round(v.moisture*100)+'% moisture · '+Math.round(v.stress*100)+'% stress)':''}`:v.kind==='recover'?`${v.leftovers} missed potatoes`:`${VARIETIES[v.v].n} · ${seedsOf(v.v)} seeds`;
+    const w=v.work||{p:0,...v.timing},p=Math.min(100,w.p/1.35*100),lo=(w.target-w.width)/1.35*100,hi=(w.target+w.width)/1.35*100;
+    const bar=`<div style="height:12px;position:relative;background:#322f27;border:1px solid #806c4c;border-radius:4px;margin-top:5px"><span style="position:absolute;background:#5a9a54;left:${lo}%;width:${hi-lo}%;height:100%"></span><span style="position:absolute;background:#ffe06a;height:100%;width:4px;left:${p}%"></span></div>`;
+    const opt=[v.options.selection?`<b>${left}</b> select seed`:'',v.options.twin?`<b>${right}</b> twin planting: ${v.twin?'ON':'OFF'}`:'',v.options.seed?`<b>${right}</b> save seed: ${v.seed?'ON':'OFF'}`:'',v.options.clean?`<b>${third}</b> clean harvest: ${v.clean?'ON':'OFF'}`:''].filter(Boolean).join(' · ');
+    const waterOkay=v.kind==='water'&&v.moisture>.82&&v.stress<.15;
+    return `${crop}<br>${waterOkay?'Watering not needed now.':`<b>Hold ${key}</b> to ${action}, release in the green zone.${bar}`}${opt?'<br>'+opt:''}`;
   }
   if (s.bagShelf) { // lasthyllan (Otto)
     const shelf=G.lines[s.line.i].shelf||[], n=shelf.length, reserved=shelf.filter(b=>b.reserved).length;
@@ -2026,11 +2061,10 @@ function stationPrompt(s) {
   // Otto 2026-12-15: vid kryddstationen står det alltid vad som ligger i trumman
   const unsalted = s.k === 4 ? c.filter((it) => reseason(it, s)).length : 0;
   if (s.broken && isAuto(s)) {
-    const pn = PARTS[s.part].n.toLowerCase(), rb = `<div class="pb"><i style="width:${Math.round(s.repair * 100)}%"></i></div>`;
-    if (!s.open) return `<b>Hold E</b> open the hatch on the ${s.d.name.toLowerCase()} <span class="dim">(broken ${pn})</span>${rb}`;
-    if (partsInStock(s.part) > 0) return `<b>Hold E</b> replace the ${pn} <span class="dim">(${partsInStock(s.part)} in storage)</span>${rb}`;
-    return `No ${pn} in storage. ${incomingParts(s.part) ? 'One is on the way.' : 'Order one at the office computer.'}${tail}`;
+    const pn = PARTS[s.part].n.toLowerCase();
+    return `<b>Stopped:</b> worn-out ${pn} · <b>F</b> station info → Service hatch${partsInStock(s.part)?'': ' · no spare in storage'}`;
   }
+  if(s.data.repairJob)return '<b>Service in progress</b> · open station info to continue or cancel.';
   // Next 15: krydda och olja
   const sk = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
   if (s.k === 4 && !spiceOk(s) && (!s.busy || isAuto(s))) { // tom trumma: chipsen blir osaltade, men linjen går
@@ -2202,7 +2236,7 @@ export function updateHUD(dt) {
   $('hMoney').textContent = money(G.money);
   $('hMoney').classList.toggle('neg', G.money < 0);
   const date = calendarDate(G.time);
-  $('hDayL').textContent = `Day ${gameDay()} · ${seasonOf().n} · ${weather().n}${sk('weathersense') ? ` · then ${forecastDays(1 + sk('weathersense')).slice(1).map((f) => f.w.n).join(', ')}` : ''}`; // Next 18, Weather sense (Next 29)
+  $('hDayL').textContent = `Day ${gameDay()} · ${seasonOf().n} · ${weather().n}${(sk('weathersense')||sk('farm_weather_sense')) ? ` · then ${forecastDays(4).slice(1).map((f) => f.w.n).join(', ')}` : ''}`; // Next 18, Weather sense (Next 29)
   $('hClock').textContent = calendarClock(date);
   const dateEl = $('hDate');
   dateEl.textContent = calendarShort(date);

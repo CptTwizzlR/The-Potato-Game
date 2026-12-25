@@ -143,5 +143,8 @@ export function advanceGridBelts(dt, intercept){
     }
     b.end.visible=!!endItem(b);
   }
+  animateBeltSurface(dt);
+}
+export function animateBeltSurface(dt){
   if(beltMat)beltMat.map.offset.x=(beltMat.map.offset.x+dt*.56)%1;
 }

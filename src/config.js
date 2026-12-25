@@ -1,6 +1,8 @@
+import {FARM_SKILLS,FARM_RESEARCH} from './farming-rules.js';
+import {REPAIR_SKILLS,REPAIR_RESEARCH} from './repair-rules.js';
 import { RUMOUR } from './rumour-rules.js';
-import { currentSoloWorld } from './save-store.js';
-import { coopRole } from './coop-config.js';
+import { currentSoloWorld, mountedHostSave } from './save-store.js';
+import { coopRole, coopRoom } from './coop-config.js';
 // Alla balansvärden samlade på ett ställe. Ändra här, inte i spelkoden.
 
 // Provbalans i Plan B. Avbetalningen är räntefri och har ingen förfallodag.
@@ -257,9 +259,32 @@ export const autoKey = (n) => slotKey(n) + '-auto';
 
 // Vilken lokal gäller läses från sparningen när spelet laddas. En flytt sparar och laddar om sidan.
 function savedPremises() {
-  try { const s = currentSoloWorld(); return (s && !s.bankrupt && (PREMISES[s.premises] ? s.premises : 'shed')) || SHED_EXPANSION.from; } catch (e) { return SHED_EXPANSION.from; }
+  const valid = id => typeof id === 'string' && Object.hasOwn(PREMISES,id);
+  try {
+    if (coopRole === 'guest') {
+      const hint = new URLSearchParams(location.hash.slice(1)).get('premises');
+      return valid(hint) ? hint : SHED_EXPANSION.from;
+    }
+    const s = coopRole === 'host' ? mountedHostSave(coopRoom)?.world : currentSoloWorld();
+    return (s && !s.bankrupt && (valid(s.premises) ? s.premises : 'shed')) || SHED_EXPANSION.from;
+  } catch (e) { return SHED_EXPANSION.from; }
 }
-export const PREMISES_ID = coopRole ? SHED_EXPANSION.from : savedPremises();
+export const PREMISES_ID = savedPremises();
+
+// Only call with data from the invite's verified host. The fragment is a local
+// geometry hint, not authorization or save data. No extra room/seat is created.
+export function alignGuestPremises(id) {
+  if(coopRole!=='guest')return false;
+  const prem=id==null ? SHED_EXPANSION.from : id;
+  if(typeof prem!=='string'||!Object.hasOwn(PREMISES,prem)||prem===PREMISES_ID)return false;
+  const url = new URL(location.href), h = new URLSearchParams(url.hash.slice(1));
+  if(prem===SHED_EXPANSION.from)h.delete('premises');else h.set('premises',prem);
+  url.hash=h.toString();
+  // Fragment navigation alone does not run the game's module boot again.
+  history.replaceState(null,'',url.href);
+  location.reload();
+  return true;
+}
 export const PLACE = PREMISES[PREMISES_ID];
 PLACE.start ??= { x: PLACE.office.x, z: PLACE.office.z - 2, yaw: -Math.PI / 2 };
 PLACE.beltStart = PLACE.stationX[0] - 3.5;
@@ -441,11 +466,11 @@ export const SEASON = {
 export const FARM = {
   price: 500, // låser upp fältet (dörren öppnas)
   plots: 6, expandPlots: 6, expandPrice: 400, // rutor från start och utbyggnad
-  seedPack: 5, seedPrice: 10, // 5 sättpotatisar, en per ruta
+  seedPack: 5, seedPrice: 6, // 5 sättpotatisar, en per ruta
   yield: 12, quality: 1.05, // potatisar per skördad ruta och deras kvalitet (färsk egen potatis)
   grow: 240, // sekunder från sättning till skörd (Farmer: 10 % snabbare)
-  plantHold: 1.5, harvestHold: 2.5, // sekunder man håller E
-  planter: { price: 450, every: 5 }, harvester: { price: 650, every: 5 }, // maskiner som sätter och skördar själva
+  plantHold: 4.2, harvestHold: 6, // sekunder man håller E
+  planter: { price: 850, every: 7 }, harvester: { price: 1250, every: 7 }, // maskiner som sätter och skördar själva
   plot: 2, gap: 0.7, // rutans storlek och mellanrum i meter
 };
 // Bara Plan B: preliminära testpriser. Markköpet ändrar varken odlingsrutorna eller skörden.
@@ -530,7 +555,7 @@ export const SKILLS = {
   season: { n: 'Seasoning', k: 4, d: 'Seasoning the chips' },
   bag: { n: 'Bagging', k: 5, d: 'Bagging and packing cartons' },
   sell: { n: 'Selling', k: 6, d: 'Stocking the shop and fulfilling wholesale orders' },
-  repair: { n: 'Repairing', d: 'Fixing broken machines' },
+  repair: { n: 'Repairing', d: 'Inspecting, servicing and repairing equipment' },
   farm: { n: 'Farming', d: 'Planting and harvesting on the field' },
 };
 export const SKILL = {
@@ -630,14 +655,16 @@ export const SKILL_NODES = [
   { id: 'reserve_stock', skill: 'sell', br: 0, par: 'targeted_restock', lvl: 4, pts: 1, v: 1, n: 'Set Aside', d: 'Tag bags for a future carton on the Bag Shelf. Normal pickups leave them there until you collect them using the reserve action.' },
   { id: 'order_check', skill: 'sell', br: 1, lvl: 3, pts: 1, v: 1, research: 'wholesaleorders', n: 'Order Check', d: 'Inspect an offer for shortages and count only cartons of the right recipe and grade left after existing commitments.' },
   { id: 'counteroffer', skill: 'sell', br: 1, par: 'order_check', lvl: 6, pts: 2, v: 1, n: 'Counteroffer', d: 'Ask once for an extra delivery day in exchange for 10% less per carton. Accept the revised offer separately.' },
-  { id: 'quickfix', skill: 'repair', br: 0, lvl: 2, pts: 1, v: 1.25, n: 'Quick fix', d: 'Repairs go 25% faster.' },
-  { id: 'earlywarning', skill: 'repair', br: 0, par: 'quickfix', lvl: 5, pts: 2, v: 4, n: 'Early warning', d: 'You hear when a machine is about to break, a little while before it does.' },
-  { id: 'tinker', skill: 'repair', br: 1, lvl: 3, pts: 1, v: 0.25, n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
-  { id: 'preventive', skill: 'repair', br: 1, par: 'tinker', lvl: 8, pts: 2, v: 0.8, n: 'Preventive care', d: '20% lower risk that a machine breaks down.' },
-  { id: 'fastharvest', skill: 'farm', br: 0, lvl: 2, pts: 1, v: 1.2, n: 'Fast harvest', d: 'Harvesting goes 20% faster.' },
-  { id: 'seedsaver', skill: 'farm', br: 0, par: 'fastharvest', lvl: 5, pts: 2, v: 1, n: 'Seed saver', d: 'Keep a seed potato from every harvest.' },
-  { id: 'greenthumb', skill: 'farm', br: 1, lvl: 3, pts: 1, v: 2, n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
-  { id: 'weathersense', skill: 'farm', br: 1, par: 'greenthumb', lvl: 7, pts: 2, v: 3, n: 'Weather sense', d: 'You see the weather three days ahead, at the top of the screen.' },
+  { id: 'quickfix', skill: 'repair', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.25, n: 'Quick fix', d: 'Repairs go 25% faster.' },
+  { id: 'earlywarning', skill: 'repair', legacy: true, br: 0, par: 'quickfix', lvl: 5, pts: 2, v: 4, n: 'Early warning', d: 'You hear when a machine is about to break, a little while before it does.' },
+  { id: 'tinker', skill: 'repair', legacy: true, br: 1, lvl: 3, pts: 1, v: 0.25, n: 'Tinkerer', d: 'One repair in four mends the old part instead of using a spare.' },
+  { id: 'preventive', skill: 'repair', legacy: true, br: 1, par: 'tinker', lvl: 8, pts: 2, v: 0.8, n: 'Preventive care', d: '20% lower risk that a machine breaks down.' },
+  ...REPAIR_SKILLS,
+  ...FARM_SKILLS,
+  { id: 'fastharvest', skill: 'farm', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.2, n: 'Fast harvest', d: 'Harvesting goes 20% faster.' },
+  { id: 'seedsaver', skill: 'farm', legacy: true, br: 0, par: 'fastharvest', lvl: 5, pts: 2, v: 1, n: 'Seed saver', d: 'Keep a seed potato from every harvest.' },
+  { id: 'greenthumb', skill: 'farm', legacy: true, br: 1, lvl: 3, pts: 1, v: 2, n: 'Green thumb', d: 'Every harvest gives 2 more potatoes.' },
+  { id: 'weathersense', skill: 'farm', legacy: true, br: 1, par: 'greenthumb', lvl: 7, pts: 2, v: 3, n: 'Weather sense', d: 'You see the weather three days ahead, at the top of the screen.' },
 ];
 // Skills-vyn: nodernas storlek och avstånd i pixlar (trädet ritas uppifrån och ned och får plats utan zoom).
 export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
@@ -691,7 +718,9 @@ export const RESEARCH = [
   { id:'industrial_line_design', skill:'premises', lvl:0, tier:3, parent:'modern_machine_tools', needsWorkshop:true, equipment:true, price:340, seconds:20, n:'Industrial Line Design', d:'Unlocks Industrial machines across the workshop. The slicer has its own Twin Cutters project.' },
   { id: SHED_EXPANSION.research, skill: 'premises', lvl: 0, requiresBasket: true, price: 0, seconds: SHED_EXPANSION.researchSeconds, n: 'Shed extension', d: 'Unlock an in-place extension under Ordering → Equipment → Premises. The extra room fits a hand-fed used slicer.' },
   { id: 'exportcontacts', skill: 'sell', lvl: 6, price: 500, days: 2, eff: 'exportcontacts', v: 1.1, n: 'Export contacts', d: 'People abroad who know your chips: export pays 10% more.' },
+  ...REPAIR_RESEARCH,
   { id: 'ownparts', skill: 'repair', lvl: 8, price: 600, days: 3, eff: 'ownparts', v: 0.5, n: 'Own spare parts', d: 'A small workshop of your own: spare parts cost half as much.' },
+  ...FARM_RESEARCH,
   { id: FARM_SITE.landResearch, skill: 'farm', lvl: 0, farmSite: 'field', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Grass extension', d: 'Unlock the land purchase under Ordering → Equipment → Farm. Extend the fence to the left of the field without adding growing plots.' },
   { id: FARM_SITE.shedResearch, skill: 'farm', lvl: 0, tier: 1, parent: FARM_SITE.landResearch, farmSite: 'land', price: 0, seconds: FARM_SITE.researchSeconds, n: 'Field shed', d: 'Unlock the small shed under Ordering → Equipment → Farm. Build it on the new grass.' },
   { id: 'vodka', legacyVodka:true, skill: 'farm', lvl: 6, price: 800, days: 3, eff: 'vodka', n: 'Potato vodka', d: 'Distilling: cook, ferment, distil and bottle. Also needs a distilling licence from the office computer.' },

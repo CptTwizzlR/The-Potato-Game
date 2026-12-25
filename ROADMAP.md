@@ -575,3 +575,5 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-23: Starttomten minskas till cirka 24,5 × 24,1 m. Staketet växer först vid markköp, potatisfält och förråd. Kundentrén och dess korta grusgång ligger kvar. Gamla sparade positioner utanför ägd mark flyttas till närmaste användbara plats.
 
 - 2026-12-25: Harvest Drone HD-01: den godkända Blender-modellen ersätter den gamla automatiska skördemaskinen. Research och pris behålls; drönaren hämtar en mogen rutas skörd och levererar till mottagarlådan, med gemensamt skördejobb i multiplayer. Fler särskilda odlingsrobotar är fortfarande en framtida idé.
+
+- 2026-12-26: Odlingsrutorna får kupade jordrader, synliga såmärken, sammansatta potatisblad som växer och gulnar samt potatis som blottas vid skörd. Samma skörde- och sparlogik gäller för spelare och HD-01.

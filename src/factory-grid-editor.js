@@ -1,3 +1,4 @@
+import { bunkerContains } from './rumour-rules.js';
 import { beltStockPoint, showBeltStock } from './belt-stock.js';
 import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
 import { gridArmReachTiles, GRID_ARM_TOO_FAR } from './logic.js';
@@ -6,7 +7,7 @@ import { BELT_PORT_Y, BELT_PORT_RADIUS, drawBeltFootprint } from './belt-markers
 // förrän bygg eller programmera bekräftas.
 import * as THREE from 'three';
 import { cam, scene, clamp, ctex } from './engine.js';
-import { session } from './state.js';
+import { G, session } from './state.js';
 import { P } from './player.js';
 import { pad, padLabel } from './gamepad.js';
 import { FACTORY_GRID as C, BELT_Y } from './config.js';
@@ -112,7 +113,7 @@ function start(data){
   if(!group.parent)scene.add(group);
   return true;
 }
-export function beginBuildMode(){return start({kind:'furniture'});}
+export function beginBuildMode(){if(bunkerContains(G,P.x,P.z))return toast('There is no equipment to move down here yet.');return start({kind:'furniture'});}
 function takeBeltTiles(){
   return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
 }

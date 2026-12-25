@@ -1,3 +1,5 @@
+import { CELLAR_MATERIALS } from './cellar-rules.js';
+import { oldVodkaBusiness } from './rumour-rules.js';
 // Next 26: fler produkter av potatisen (pommes frites, potatisvodka). Bara läsfunktioner;
 // G ändras via act() i logic.js. Varje linje gör en produkt, G.lines[i].product (saknas = chips).
 import { G } from './state.js';
@@ -17,10 +19,12 @@ export const itemProduct = (it) => (it && it.r && it.r.product) || 'chips';
 export const productOf = (li) => (G.lines[li] && G.lines[li].product) || 'chips';
 export const hasLicense = (p) => !PRODUCTS[p].license || (G.licenses || []).includes(p);
 // Är produkten upplåst? Pommes frites: Research. Vodka: Research och licens.
-export const productOpen = (p) => p === 'chips' || (hasEff(PRODUCTS[p].node) && hasLicense(p));
+export const productVisible = p=>p!=='vodka'||oldVodkaBusiness(G);
+export const productOpen = (p) => p === 'chips' || (productVisible(p) && (hasEff(PRODUCTS[p].node) && hasLicense(p)));
 // Varför produkten inte går att välja (null = går).
 export function productBlock(p) {
   if (p === 'chips') return null;
+  if(!productVisible(p))return 'Unavailable';
   if (!hasEff(PRODUCTS[p].node)) return 'Research it first (office computer, Research)';
   if (!hasLicense(p)) return 'Needs a licence';
   return null;
@@ -36,7 +40,7 @@ export const stageNameOf = (p, st, many) => {
   const P = PRODUCTS[p];
   return (many ? (P && P.plural) || CHIP_PLURAL : (P && P.stages) || CHIP_STAGES)[st];
 };
-export const stageName = (it, many) => stageNameOf(itemProduct(it), it.stage, many);
+export const stageName = (it, many) => it?.cellarStep ? CELLAR_MATERIALS[it.cellarStep]+(many?'s':'') : stageNameOf(itemProduct(it), it.stage, many);
 export const unitOf = (rid, many = true) => { const p = PRODUCTS[(PRODUCT_RECIPES[rid] || {}).product || 'chips']; return many ? p.units : p.unit; };
 // Jäskaret på vodkalinjen: { q: [kvalitet per mos], at: G.time när det förseglades }
 export const fermentTime = () => PRODUCTS.vodka.ferment;

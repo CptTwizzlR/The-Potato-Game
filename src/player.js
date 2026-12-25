@@ -1,3 +1,9 @@
+import {cellarAdminTarget} from './cellar-admin.js';
+import {updateCellarAdmin} from './cellar-admin-world.js';
+import {cellarTarget} from './cellar-rules.js';
+import {updateCellarStations} from './cellar-world.js';
+import { BUNKER, bunkerContains } from './rumour-rules.js';
+import { aimedBunker } from './bunker-world.js';
 import { labTarget } from './seasoning-lab.js';
 import { officeDistance } from './office-space.js';
 import { FLOORING, floorLevel } from './config.js';
@@ -477,7 +483,13 @@ export function updatePlayer(dt) {
   for (const p of plots) { const d = Math.hypot(P.x - p.sx, P.z - p.sz); if (d < Math.min(bd, 1.6)) { bd = d; target = p; } } // rutor på fältet
   if (slicePick) target = slicePick.s;
   if (spiceAim && (!slicePick || spiceAim.along<=slicePick.d+.15)) target = spiceAim.target;
+  const cellar=cellarTarget(G,P);
+  if(cellar)target=cellar;
+  const admin=cellarAdminTarget(G,P);if(admin&&!cellar)target=admin;
+  if(aimedBunker(P))target=aimedBunker(P);
   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
+  updateCellarStations(can&&!session.panel?target:null);
+  updateCellarAdmin(can&&!session.panel?target:null);
   const place = target || near; // var man står (tittar man bort räknas det inte som att gå därifrån)
   if (place !== session.place) for (const it of session.carry) it.fresh = false; // går man därifrån kan okontrollerade läggas tillbaka
   session.place = place; session.target = target;
@@ -496,7 +508,7 @@ export function updatePlayer(dt) {
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   updateInventoryTransfer(dt, target, lk, can && session.started);
   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
-  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab
+  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus || sackFocus;
   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
@@ -519,7 +531,7 @@ export function updatePlayer(dt) {
 
   // håll in E: laga en trasig maskin eller gör handarbete
   if (target && target.plot && keys.KeyE && can) act('farm', { i: target.i, dt });
-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab)) { /* lagret och lasthyllan: bara Q */ }
+  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
@@ -554,6 +566,18 @@ export function updateCamera(dt) {
     if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
     const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
     const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
+    if(bunkerContains(G,P.x,P.z,.1)){
+      tmp.set(clamp(P.x-dx*d,BUNKER.x0+.45,BUNKER.x1-.45),
+        clamp(2.4-dy*d,.7,3.04),clamp(P.z-dz*d,BUNKER.z0+.45,BUNKER.z1-.45));
+      if(!bunkerContains(G,cam.position.x,cam.position.z,.2))cam.position.copy(tmp);
+      else cam.position.lerp(tmp,1-Math.pow(.0005,dt));
+      const vx=cam.position.x-P.x,vz=cam.position.z-P.z,vy=cam.position.y-1.67-P.jy;
+      const f=clearFraction(P.x,P.z,vx,vz,.15,1.67+P.jy,vy);
+      if(f<1)cam.position.set(P.x+vx*f,1.67+P.jy+vy*f,P.z+vz*f);
+      body.visible=Math.hypot(vx,vz)*f>.64;
+      cam.lookAt(P.x,1.40+P.jy,P.z);
+      return;
+    }
     const ob=YARD||outdoorBounds(), out=YARD ? outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z) : ob&&P.z>PLACE.d/2; // ute på fältet gäller fältets gränser och ingen takhöjd
     // när kameran svängs mot en vägg kortas avståndet i stället för att kameran trycks in i väggen
     const ab = inAnnex(P.x, P.z) ? annexBox() : null; // Next 24: i förrådsrummet gäller rummets väggar

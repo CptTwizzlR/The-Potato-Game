@@ -9,7 +9,7 @@ const bucketMat = M(0x8d969e, { roughness: 0.45, metalness: 0.5, side: THREE.Dou
 const glass = new THREE.MeshStandardMaterial({ color: 0xdfeff5, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.35 });
 const spirit = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.05, transparent: true, opacity: 0.55 });
 const capMat = M(0x2b2f36, { roughness: 0.4, metalness: 0.6 });
-let friesBagMat = null, labelMat = null;
+let friesBagMat = null, labelMat = null, cellarLabelMat=null;
 
 function friesBagTex() {
   return ctex(128, 192, (c, w, h) => {
@@ -21,12 +21,12 @@ function friesBagTex() {
     c.font = `700 22px ${FONT}`; c.fillText('2.5 KG', w / 2, 168);
   });
 }
-function labelTex() {
+function labelTex(cellar=false) {
   return ctex(256, 96, (c, w, h) => {
     c.fillStyle = '#f5efe2'; c.fillRect(0, 0, w, h);
     c.fillStyle = '#7a1d1d'; c.fillRect(0, 0, w, 10); c.fillRect(0, h - 10, w, 10);
     c.fillStyle = '#1d1d1d'; c.textAlign = 'center'; c.font = `700 34px ${FONT}`; c.fillText('POTATO VODKA', w / 2, 50);
-    c.font = `600 20px ${FONT}`; c.fillText('40 % · DISTILLED IN THE SHED', w / 2, 76);
+    c.font = `600 20px ${FONT}`; c.fillText(cellar?'PRIVATE RESERVE':'40 % · DISTILLED IN THE SHED', w / 2, 76);
   });
 }
 
@@ -56,7 +56,7 @@ export function productMesh(it, st) {
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.17, 16, 1, true), bucketMat);
     b.position.y = 0.085; b.castShadow = true; g.add(b);
     const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.09, 16), bucketMat); bottom.rotation.x = -Math.PI / 2; bottom.position.y = 0.002; g.add(bottom);
-    const top = new THREE.Mesh(new THREE.CircleGeometry(0.105, 16), M(st === 2 ? 0xe9dcae : 0xc9a85a, { roughness: 0.9, metalness: 0 }));
+    const top = new THREE.Mesh(new THREE.CircleGeometry(0.105, 16), M(it.cellarStep===2?0xa9a26d:st === 2 ? 0xe9dcae : 0xc9a85a, { roughness: 0.9, metalness: 0 }));
     top.rotation.x = -Math.PI / 2; top.position.y = 0.15; g.add(top);
     if (st === 3) for (let k = 0; k < 6; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), M(0xf2e3b0, { roughness: 0.3 })); s.position.set(rnd(-0.07, 0.07), 0.152, rnd(-0.07, 0.07)); g.add(s); }
     return;
@@ -71,7 +71,8 @@ export function productMesh(it, st) {
   labelMat = labelMat || M(0xffffff, { map: labelTex(), roughness: 0.7, metalness: 0 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 16), glass); body.position.y = 0.11; g.add(body);
   const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.19, 16), spirit); liq.position.y = 0.1; g.add(liq);
-  const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0515, 0.0515, 0.09, 16, 1, true), labelMat); lab.position.y = 0.1; g.add(lab);
+  if(it.cellarStep)cellarLabelMat ||= M(0xffffff,{map:labelTex(true),roughness:.7,metalness:0});
+  const lab = new THREE.Mesh(new THREE.CylinderGeometry(0.0515, 0.0515, 0.09, 16, 1, true), it.cellarStep?cellarLabelMat:labelMat); lab.position.y = 0.1; g.add(lab);
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.05, 0.08, 12), glass); neck.position.y = 0.26; g.add(neck);
   const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.035, 12), capMat); cap.position.y = 0.315; g.add(cap);
   body.castShadow = true;

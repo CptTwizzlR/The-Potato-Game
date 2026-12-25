@@ -1,3 +1,11 @@
+import {emptyCellarSales,cellarCartonQuality,eligibleCellarCartons,stageRemaining,pickupPhase} from './cellar-sales.js';
+import {EXTRA_CONFIG,extraDef,extraFactory,extraLevel,extraOwn,extraSkillVisible,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,fermentationProgress,cueView,nextCue,extraPenalty,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
+import {CONVERT_BRANCHES,CONVERT_NODES,CONVERT_TIERS,CONVERT_MARKS,convertFactory,convertLevel,convertSkillVisible,convertSkillBlock,convertResearchBlock,convertOrderBlock,convertComplete,convertPenalty,convertHas} from './convert-rules.js';
+import {MASH_BRANCHES,MASH_NODES,MASH_TIERS,MASH_TARGET,mashFactory,mashLevel,mashSkillVisible,mashSkillBlock,mashResearchBlock,mashOrderBlock,mashComplete,mashPenalty,mashHas} from './mash-rules.js';
+import {skillProgress,skillWallet} from './skill-progression.js';
+import {cellarAdminVisible,adminTabs,adminGroups} from './cellar-admin.js';
+import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec,cellarAccepts} from './cellar-rules.js';
+import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms } from './selling-techniques.js';
 import { BAG_TECH, pourResult } from './bagging-techniques.js';
 import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag, restockChoice, restockOptions, offerStockCheck } from './logic.js';
@@ -17,7 +25,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
 import { G, session } from './state.js';
 import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
 import { save, autosaves, restoreAutosave } from './state.js';
-import { productOf, productOpen, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
+import { productOf, productOpen, productVisible, productBlock, stageName, stageNameOf, itemProduct, hasLicense, PRODUCT_RECIPES } from './products.js';
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
 import { binItems } from './potatobins.js';
@@ -85,17 +93,24 @@ function refillTxt(s) {
 let sig = '', confirmReset = false;
 
 export function openPanel(t) {
+  if(t?.backroom&&!cellarAdminVisible(G,P))return;
   session.panel = t; sig = ''; confirmReset = false;
-  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab);
+  $('panel').classList.toggle('pc', t === 'office' || !!t?.prototypeBench || !!t?.seasoningLab || !!t?.backroom);
+  $('panel').classList.toggle('pcBackroom',!!t?.backroom);
+  if(t?.backroom)$('panel').classList.remove('pcResearch');
   $('panel').classList.toggle('pcPrototype', !!t?.prototypeBench);
   if(t?.prototypeBench){$('panel').classList.add('pcResearch');researchCloseDetails();}
   $('panel').classList.toggle('menu', t === 'menu');
+  $('panel').classList.toggle('rumour', t === 'rumour');
+  if(t==='rumour')rumourPage=0;
   if (session.locked && document.exitPointerLock) document.exitPointerLock();
   $('panel').style.display = 'block';
   renderPanel();
   if (t === 'office' && !thumbsReady()) setTimeout(() => makeThumbs(() => { sig = ''; renderPanel(); }), 50); // produktbilder till shoppen
 }
 export function closePanel() {
+  if(session.panel==='rumour'&&dialogueAvailable(G,session.pid))act('rumourRead');
+  $('panel').classList.remove('rumour','pcBackroom');
   session.panel = null;
   $('panel').style.display = 'none';
 }
@@ -688,7 +703,7 @@ function tabProd() {
 }
 // Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
 function productSeg(l) {
-  return `<div class="seg"><span class="dim">Line ${l.i + 1} makes:</span>` + Object.entries(PRODUCTS).map(([id, P]) => {
+  return `<div class="seg"><span class="dim">Line ${l.i + 1} makes:</span>` + Object.entries(PRODUCTS).filter(([id])=>productVisible(id)).map(([id, P]) => {
     const on = productOf(l.i) === id, block = productBlock(id);
     return `<button data-a="product" data-l="${l.i}" data-t="${id}" class="${on ? 'on' : ''}" ${block && !on ? 'disabled' : ''} title="${block || P.d}">${P.n}${block && !on ? ' 🔒' : ''}</button>`;
   }).join('') + (lineBusy(l) ? ' <small class="dim">(empty the line to switch)</small>' : '') + '</div>';
@@ -696,7 +711,7 @@ function productSeg(l) {
 function productsSection() {
   let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
   for (const [id, P] of Object.entries(PRODUCTS)) {
-    if (id === 'chips') continue;
+    if (id === 'chips'||!productVisible(id)) continue;
     const node = researchById(P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
     const st = !rnd ? `<small class="lock">${research().seen.includes(node.id) || research().active ? `Research “${node.n}” first (office computer, Research)` : 'Nobody here knows how yet. Maybe one day…'}</small>`
       : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
@@ -1016,7 +1031,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v, G.field.planter, G.field.harvester, G.field.land, G.field.shelter], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1024,7 +1039,8 @@ function renderOffice() {
     return;
   }
   sig = ns;
-  const body = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin, calendar: tabCalendar }[pcTab]();
+  const body0 = { order: tabOrder, inv: tabInv, factory: tabFactory, prod: tabProd, rnd: tabRnd, research: tabResearch, sales: tabSales, sc: tabSupply, farm: tabFarm, news: tabNews, fin: tabFin, calendar: tabCalendar }[pcTab]();
+  const body=(pcTab==='research'&&surveyVisible(G)?rumourLetter():'')+body0;
   const pts = pointsLeft(me());
   // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
@@ -1132,6 +1148,133 @@ function renderMenu() {
     +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
   body.querySelector('h2').textContent=session.factoryName||'Factory menu';
 }
+const backroomTab={bench:'skills',computer:'market'};
+const backroomGroup={skills:0,research:0,market:0};
+function mashSkillsHTML(){
+  const p=me(),pr=skillProgress('mash',p);
+  return `<div class="mashSummary"><b>Cook &amp; Mash · Level ${pr.lvl}</b><span>${pr.next?Math.floor(pr.into)+' / '+pr.next+' XP':'Max level'}</span><span>${skillWallet(p)} skill points</span></div>
+  <div class="mashTree">${MASH_BRANCHES.map((name,i)=>`<section class="mashBranch"><h3>${name}</h3>${MASH_NODES.filter(n=>n.branch===i).map(n=>{
+    const visible=mashSkillVisible(n,p,G),known=mashLevel(p)>=n.lvl||mashHas(p,n.id);
+    if(!visible)return '<div class="mashHidden" aria-label="Hidden skill">◇</div>';
+    const block=mashSkillBlock(n,p,G),owned=mashHas(p,n.id);
+    return `<article class="mashNode ${owned?'owned':''}"><small>LEVEL ${n.lvl} · 1 SP</small><h4>${known?n.name:'???'}</h4><p>${known?n.desc:'Level up to reveal this technique.'}</p><button data-a="mashSkill" data-id="${n.id}" ${block?'disabled':''}>${block||'Learn skill'}</button></article>`;
+  }).join('')}</section>`).join('')}</div>`;
+}
+function mashResearchHTML(){
+  const f=mashFactory(G);
+  return `<div class="mashSummary"><b>Equipment research</b><span>Factory mastery · Level ${f.bestLevel}</span><span>Installed · Level ${f.tier}</span></div><div class="mashEquipment">${MASH_TIERS.slice(1).map((d,i)=>{
+    const tier=i+2,visible=tier<=f.tier+1||f.done.includes(tier);
+    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered project</b></article>';
+    const block=mashResearchBlock(G,tier),active=f.research?.tier===tier;
+    return `<article class="mashNode ${f.done.includes(tier)?'owned':''}"><small>LEVEL ${tier} EQUIPMENT</small><h4>${d.research}</h4><p>Unlocks ${d.name}. ${d.desc}</p><p>Requires skill level ${d.lvl}${d.need?' · '+MASH_NODES.find(n=>n.id===d.need).name:''}</p>
+      <button data-a="mashResearch" data-v="${tier}" ${block?'disabled':''}>${active?'Researching · '+Math.max(0,Math.ceil(f.research.until-G.time))+'s':block||'Research · '+money(d.researchPrice)}</button></article>`;
+  }).join('')}</div>`;
+}
+function mashMarketHTML(){
+  const f=mashFactory(G);
+  return `<div class="mashSummary"><b>Cook &amp; Mash equipment</b><span>Installed · ${MASH_TIERS[f.tier-1].name}</span></div><div class="mashEquipment">${MASH_TIERS.map((d,i)=>{
+    const tier=i+1,visible=tier<=f.tier+1||f.done.includes(tier);
+    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered equipment</b></article>';
+    const block=mashOrderBlock(G,tier),ordered=f.order?.tier===tier,arrived=ordered&&G.time>=f.order.until;
+    return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'mashInstall':'mashOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,0)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,0)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
+  }).join('')}</div>`;
+}
+function convertSkillsHTML(){
+  const p=me(),pr=skillProgress('convert',p);
+  return `<div class="mashSummary"><b>Conversion Tank · Level ${pr.lvl}</b><span>${pr.next?Math.floor(pr.into)+' / '+pr.next+' XP':'Max level'}</span><span>${skillWallet(p)} skill points</span></div>
+  <div class="mashTree">${CONVERT_BRANCHES.map((name,i)=>`<section class="mashBranch"><h3>${name}</h3>${CONVERT_NODES.filter(n=>n.branch===i).map(n=>{
+    const visible=convertSkillVisible(n,p,G),known=convertLevel(p)>=n.lvl||convertHas(p,n.id);
+    if(!visible)return '<div class="mashHidden" aria-label="Hidden skill">◇</div>';
+    const block=convertSkillBlock(n,p,G),owned=convertHas(p,n.id);
+    return `<article class="mashNode ${owned?'owned':''}"><small>LEVEL ${n.lvl} · 1 SP</small><h4>${known?n.name:'???'}</h4><p>${known?n.desc:'Level up to reveal this technique.'}</p><button data-a="convertSkill" data-id="${n.id}" ${block?'disabled':''}>${block||'Learn skill'}</button></article>`;
+  }).join('')}</section>`).join('')}</div>`;
+}
+function convertResearchHTML(){
+  const f=convertFactory(G);
+  return `<div class="mashSummary"><b>Equipment research</b><span>Factory mastery · Level ${f.bestLevel}</span><span>Installed · Level ${f.tier}</span></div><div class="mashEquipment">${CONVERT_TIERS.slice(1).map((d,i)=>{
+    const tier=i+2,visible=tier<=f.tier+1||f.done.includes(tier);
+    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered project</b></article>';
+    const block=convertResearchBlock(G,tier),active=f.research?.tier===tier;
+    return `<article class="mashNode ${f.done.includes(tier)?'owned':''}"><small>LEVEL ${tier} EQUIPMENT</small><h4>${d.research}</h4><p>Unlocks ${d.name}. ${d.desc}</p><p>Requires skill level ${d.lvl}${d.need?' · '+CONVERT_NODES.find(n=>n.id===d.need).name:''}</p>
+      <button data-a="convertResearch" data-v="${tier}" ${block?'disabled':''}>${active?'Researching · '+Math.max(0,Math.ceil(f.research.until-G.time))+'s':block||'Research · '+money(d.researchPrice)}</button></article>`;
+  }).join('')}</div>`;
+}
+function convertMarketHTML(){
+  const f=convertFactory(G);
+  return `<div class="mashSummary"><b>Conversion Tank equipment</b><span>Installed · ${CONVERT_TIERS[f.tier-1].name}</span></div><div class="mashEquipment">${CONVERT_TIERS.map((d,i)=>{
+    const tier=i+1,visible=tier<=f.tier+1||f.done.includes(tier);
+    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered equipment</b></article>';
+    const block=convertOrderBlock(G,tier),ordered=f.order?.tier===tier,arrived=ordered&&G.time>=f.order.until;
+    return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'convertInstall':'convertOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,1)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,1)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
+  }).join('')}</div>`;
+}
+function extraSkillsHTML(d){
+  const p=me(),pr=skillProgress(d.key,p),f=extraFactory(G,d);
+  return `<div class="mashSummary"><b>${d.name} · Level ${pr.lvl}</b><span>${pr.next?Math.floor(pr.into)+' / '+pr.next+' XP':'Max level'}</span><span>${skillWallet(p)} skill points</span></div>
+  <div class="mashTree">${d.branches.map((name,i)=>`<section class="mashBranch"><h3>${name}</h3>${d.nodes.filter(n=>n.branch===i).map(n=>{
+    if(!extraSkillVisible(d,n,p,G))return '<div class="mashHidden" aria-label="Hidden skill">◇</div>';
+    const known=extraLevel(d,p)>=n.lvl||extraOwn(d,p,n.id),block=extraSkillBlock(d,n,p,G),owned=extraOwn(d,p,n.id);
+    return `<article class="mashNode ${owned?'owned':''}"><small>LEVEL ${n.lvl} · 1 SP</small><h4>${known?n.name:'???'}</h4><p>${known?n.desc:'Level up to reveal this technique.'}</p><button data-a="extraSkill" data-i="${d.idx}" data-id="${n.id}" ${block?'disabled':''}>${block||'Learn skill'}</button></article>`;
+  }).join('')}</section>`).join('')}</div>`;
+}
+function extraResearchHTML(d){
+ const f=extraFactory(G,d);
+ return `<div class="mashSummary"><b>Equipment research · ${d.name}</b><span>Factory mastery · Level ${f.bestLevel}</span><span>Installed · Level ${f.tier}</span></div><div class="mashEquipment">${d.tiers.slice(1).map((t,i)=>{
+  const tier=i+2,visible=tier<=f.tier+1||f.done.includes(tier);
+  if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered project</b></article>';
+  const block=extraResearchBlock(G,d,tier),active=f.research?.tier===tier;
+  return `<article class="mashNode ${f.done.includes(tier)?'owned':''}"><small>LEVEL ${tier} EQUIPMENT</small><h4>${t.research}</h4><p>Unlocks ${t.name}. ${t.desc}</p><p>Requires skill level ${t.lvl}${t.need?' · '+d.nodes.find(n=>n.id===t.need).name:''}</p><button data-a="extraResearch" data-i="${d.idx}" data-v="${tier}" ${block?'disabled':''}>${active?'Researching · '+Math.max(0,Math.ceil(f.research.until-G.time))+'s':block||'Research · '+money(t.researchPrice)}</button></article>`;
+ }).join('')}</div>`;
+}
+function extraMarketHTML(d){
+ const f=extraFactory(G,d);
+ return `<div class="mashSummary"><b>${d.name} equipment</b><span>Installed · ${d.tiers[f.tier-1].name}</span></div><div class="mashEquipment">${d.tiers.map((t,i)=>{
+  const tier=i+1,visible=tier<=f.tier+1||f.done.includes(tier);
+  if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered equipment</b></article>';
+  const block=extraOrderBlock(G,d,tier),ordered=f.order?.tier===tier,arrived=ordered&&G.time>=f.order.until;
+  return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier} · CAPACITY ${t.capacity}</small><h4>${t.name}</h4><p>${t.desc}</p><button data-a="${arrived?'extraInstall':'extraOrder'}" data-i="${d.idx}" data-v="${tier}" ${arrived?(cellarRec(G,d.idx)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,d.idx)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(t.price)}</button></article>`;
+ }).join('')}</div>`;
+}
+function backroomOrdersHTML(){
+  const s=G.cellarSales||emptyCellarSales(),o=s.active,v=s.visit,pack=G.cellarPacking||{partial:[],cartons:[]};
+  const date=v?calendarDate(v.arrive):null,phase=pickupPhase(v,G.time),when=date?calendarShort(date)+' · '+calendarClock(date):'Not scheduled';
+  const qualified=o?eligibleCellarCartons(pack,o).length:0,need=o?stageRemaining(o):0;
+  let order='';
+  if(o){
+    const status={offered:'New request',accepted:'Preparing order',staged:'Ready for collection'}[o.phase];
+    order=`<article class="backroomOrder"><div class="backroomOrderHead"><div><small>MESSAGE · UNKNOWN CLIENT</small><h3>Order #${String(o.id).padStart(3,'0')}</h3></div><b class="backroomOrderStatus ${o.phase}">${status}</b></div>
+      <p>“I have a new request for your factory. Let me know when the order is ready.”</p>
+      <div class="backroomOrderStats"><div><small>REQUEST</small><b>${o.n} carton${o.n===1?'':'s'}</b><span>Special Flavor</span></div><div><small>MINIMUM QUALITY</small><b>${o.quality}%</b><span>Each carton</span></div><div><small>PAYMENT</small><b>${money(o.pay)}</b><span>On collection</span></div></div>
+      <div class="backroomOrderProgress"><b>${o.staged.length}/${o.n} staged</b><div><i style="width:${o.staged.length/o.n*100}%"></i></div><span>${qualified} qualifying carton${qualified===1?'':'s'} in cellar stock</span></div>
+      <div class="backroomOrderActions">${o.phase==='offered'?'<button data-a="cellarOrderAccept" data-v="'+o.id+'">Accept order</button>':o.phase==='accepted'?'<button data-a="cellarOrderStage" data-v="'+o.id+'" '+(qualified<need?'disabled':'')+'>Stage order</button>':'<b class="backroomReady">✓ Order staged at pickup area</b>'}<span>${o.phase==='offered'?'Collection is arranged after acceptance.':v?.handled?'Collection visit finished. The next one will be arranged.':'Next visit: '+when+(phase==='arriving'?' · Arriving':'')}</span></div>
+      ${o.phase==='accepted'&&qualified<need?'<p class="dim">Produce '+(need-qualified)+' more qualifying carton'+(need-qualified===1?'':'s')+'. The order will remain open.</p>':''}</article>`;
+  }else{
+    order=`<article class="backroomOrder"><div class="backroomOrderHead"><div><small>INBOX</small><h3>${v?.collected?'Order collected':'Waiting for another message'}</h3></div>${v?.collected?'<b class="backroomOrderStatus staged">Paid</b>':''}</div><p>${v?.collected?'The completed order has been paid into the factory account.':'The next request will appear here.'}</p></article>`;
+  }
+  const history=s.history.slice(-5).reverse().map(h=>`<div class="backroomHistoryRow"><b>Order #${String(h.id).padStart(3,'0')}</b><span>${h.n} carton${h.n===1?'':'s'} · ${calendarShort(calendarDate(h.at))}, ${calendarClock(calendarDate(h.at))}</span><b>${money(h.pay)}</b></div>`).join('');
+  return `<div class="mashSummary"><b>Private order inbox</b><span>${pack.cartons.length} packed · ${pack.partial.length}/4 bottles in next carton</span><span>${s.totalCartons} cartons collected · ${money(s.totalCash)} received</span></div>${order}<h3>Completed orders</h3>${history||'<p class="dim">No completed orders yet.</p>'}`;
+}
+function renderBackroom(t){
+  if(!cellarAdminVisible(G,P)){closePanel();return;}
+  const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
+  if(!tabs.some(([id])=>id===tab)){closePanel();return;}
+  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.convertFactory,me().xp?.convert,me().convertNodes,!!cellarRec(G,1),G.mashFactory?.research||G.mashFactory?.order||G.convertFactory?.research||G.convertFactory?.order||Object.values(G.cellarExtras||{}).some(f=>f.research||f.order)?Math.floor(G.time):null,G.cellarExtras,Object.values(EXTRA_CONFIG).map(d=>[me().xp?.[d.key],me()[d.key+'Nodes'],!!cellarRec(G,d.idx)]),G.cellarSales,G.cellarPacking,pickupPhase(G.cellarSales?.visit,G.time)]);
+  if(ns===sig)return;sig=ns;
+  const lastScroll=$('pBody').querySelector('.pcBody')?.scrollTop||0;
+  const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
+  const groupTabs=tab==='orders'?'':`<div class="seg tabs sub">${groups.map((name,i)=>btn('backroomGroup',i,name,selected===i)).join('')}</div>`;
+  const content={
+    skills:['Personal technique','Your own station skills will appear here as you learn the craft.','No skills available for this station yet.'],
+    research:['Workshop knowledge','Research belongs to the whole factory and unlocks equipment for this workspace.','No research projects available for this station yet.'],
+    market:['Equipment catalogue','Tools and machines appear here after the matching Backroom Bench research is unlocked.','No equipment available to order yet.'],
+    orders:['Incoming orders','Requests for the cellar will appear here.','No active orders.']
+  }[tab];
+  $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
+  <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
+  ${tab==='orders'?backroomOrdersHTML():selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():selected===1&&tab==='skills'?convertSkillsHTML():selected===1&&tab==='research'?convertResearchHTML():selected===1&&tab==='market'?convertMarketHTML():extraDef(selected)&&tab==='skills'?extraSkillsHTML(extraDef(selected)):extraDef(selected)&&tab==='research'?extraResearchHTML(extraDef(selected)):extraDef(selected)&&tab==='market'?extraMarketHTML(extraDef(selected)):`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
+  </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
+  $('pBody').querySelector('.pcBody').scrollTop=lastScroll;
+}
 function renderPrototype(){
   const active=research().active;
   const a=JSON.stringify(['prototype',pad.active,pad.family,researchSig(),research().done,active?.id,G.money]);
@@ -1169,9 +1312,49 @@ function renderSeasoningLab() {
     $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
   });
 }
+// Mötet är en riktig, flerstegs dialog i spelets befintliga panel.
+// Den betalda kunden står kvar en kort stund; uppdraget sparas även om spelaren stänger dialogen.
+let rumourPage=0, rumourShown=false, rumourNoteNotified=false;
+function rumourLines() {
+  const debt=G.shedDeed?.remaining;
+  const debtLine=debt===0?"I know about the ten million you used to owe the bank.":debt===undefined||debt===null
+    ?"I know about the ten-million-dollar debt attached to this factory."
+    : debt===G.shedDeed?.total?"I know about your ten-million-dollar debt to the bank.":`I know about the bank loan. Still ${money(debt)} to go, isn't it?`;
+  return [
+    {s:'Stranger',line:'Have you heard any rumors around here…?',button:'What rumors?'},
+    {s:'Stranger',line:debtLine+' Fancy making a little extra money?',button:'Yes.'},
+    {s:'Stranger',line:"Good. Keep this between us. I'll be in touch with more instructions. Would be a shame if the factory burned down.",button:'… All right.'}
+  ];
+}
+function renderRumour(){
+  const rows=rumourLines(),p=rows[Math.min(rumourPage,rows.length-1)];
+  const key='rumour:'+rumourPage;
+  if(sig===key)return;sig=key;
+  $('pBody').innerHTML=`<article class="rumourDialog"><div class="rumourKicker">A strange customer</div><h2>${p.s}</h2><p class="rumourSpeech">“${p.line}”</p><div class="rumourBottom"><small>${rumourPage+1} / ${rows.length}</small><button data-a="rumourNext">${p.button}</button></div></article>`;
+  $('pBody').querySelector('[data-a="rumourNext"]')?.focus({preventScroll:true});
+}
+export function advanceRumour(){
+  if(session.panel!=='rumour')return;
+  if(rumourPage+1>=rumourLines().length){closePanel();return;}
+  rumourPage++;sig='';renderRumour();
+}
+function rumourLetter(){
+  if(bunkerBuilt(G))return '<aside class="rumourLetter"><b>Private plans</b><p>The storage room beneath the field shed is ready. Go inside.</p></aside>';
+  return G.rumour?.stage==='surveyed' ? '<aside class="rumourLetter"><b>Private plans</b><p>The survey is complete. The little field shed is ready for excavation.</p></aside>'
+    : '<aside class="rumourLetter"><b>Unmarked envelope</b><p>“That little shed on your land will do. Prepare a storage space beneath it. Keep the entrance out of sight. I will tell you what comes next once the place is ready.”</p><small>New private project in Research → Premises: Underground Storage.</small></aside>';
+}
+function updateRumourUI(){
+  if(!rumourShown&&dialogueAvailable(G,session.pid)&&!session.panel&&!session.heldStation&&!session.factoryEdit&&session.mode!=='tour'){
+    rumourShown=true;openPanel('rumour');
+  }
+  if(!rumourNoteNotified&&G.rumour?.stage==='note'){
+    rumourNoteNotified=true;
+    toast('An unmarked envelope has been left at the office. Check Research.');
+  }
+}
 function renderPanel() {
   if (!session.panel) return;
-  if (session.panel === 'office') renderOffice(); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
+  if (session.panel === 'rumour') renderRumour(); else if (session.panel === 'office') renderOffice(); else if(session.panel.backroom) renderBackroom(session.panel); else if(session.panel.prototypeBench) renderPrototype(); else if(session.panel.seasoningLab) renderSeasoningLab(); else if (session.panel === 'menu') renderMenu(); else renderStation(session.panel);
 }
 
 export function initUI() {
@@ -1188,7 +1371,27 @@ export function initUI() {
     const b = e.target.closest('button');
     const s = session.panel;
     if (!b || !s) return;
+    if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
     const a = b.dataset.a, v = +b.dataset.v;
+    if(s.backroom){
+      if(a==='cellarOrderAccept'&&s.backroom==='computer')act('cellarOrderAccept',{id:v});
+      else if(a==='cellarOrderStage'&&s.backroom==='computer')act('cellarOrderStage',{id:v});
+      else if(a==='extraSkill'&&s.backroom==='bench')act('extraSkill',{i:+b.dataset.i,id:b.dataset.id});
+      else if(a==='extraResearch'&&s.backroom==='bench')act('extraResearch',{i:+b.dataset.i,tier:v});
+      else if(a==='extraOrder'&&s.backroom==='computer')act('extraOrder',{i:+b.dataset.i,tier:v});
+      else if(a==='extraInstall'&&s.backroom==='computer')act('extraInstall',{i:+b.dataset.i,tier:v});
+      else if(a==='convertSkill'&&s.backroom==='bench')act('convertSkill',{id:b.dataset.id});
+      else if(a==='convertResearch'&&s.backroom==='bench')act('convertResearch',{tier:v});
+      else if(a==='convertOrder'&&s.backroom==='computer')act('convertOrder',{tier:v});
+      else if(a==='convertInstall'&&s.backroom==='computer')act('convertInstall',{tier:v});
+      else if(a==='mashSkill'&&s.backroom==='bench')act('mashSkill',{id:b.dataset.id});
+      else if(a==='mashResearch'&&s.backroom==='bench')act('mashResearch',{tier:v});
+      else if(a==='mashOrder'&&s.backroom==='computer')act('mashOrder',{tier:v});
+      else if(a==='mashInstall'&&s.backroom==='computer')act('mashInstall',{tier:v});
+      else if(a==='backroomTab'&&adminTabs(s.backroom).some(([id])=>id===b.dataset.t))backroomTab[s.backroom]=b.dataset.t;
+      else if(a==='backroomGroup'&&Number.isInteger(+b.dataset.t)&&+b.dataset.t>=0&&+b.dataset.t<adminGroups().length)backroomGroup[backroomTab[s.backroom]]=+b.dataset.t;
+      sig='';renderBackroom(s);return;
+    }
     if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
     if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
         !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
@@ -1654,6 +1857,51 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.backroom)return '<b>E</b> open '+s.name;
+  if(s?.cellar&&!session.look){
+    const r=cellarRec(G,s.i),part=s.part,d=extraDef(s.i);
+    if(part==='in'){
+      if(d&&r?.phase==='in'){
+        const n=1+(r.extra?.length||0),cap=extraCapacity(G,d);
+        return session.carry.some(it=>cellarAccepts(s.i,it))&&n<cap?`IN · <b>Q</b> load another batch (${n}/${cap})`:`<b>Q</b> take back loaded batch (${n}/${cap})`;
+      }
+      return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
+    }
+    if(part==='out')return r?.phase==='out'?'<b>Q</b> collect '+CELLAR_MATERIALS[s.i+1]+(d?' · '+(1+(r.extra?.length||0))+' ready':''):'OUT · nothing ready';
+    if(s.i===4&&!r&&session.carry.some(it=>it.cellarStep===5&&it.stage===5))return '<b>E</b> pack bottle · '+(G.cellarPacking?.partial?.length||0)+'/'+CELLAR_CARTON_SIZE+' · '+(G.cellarPacking?.cartons?.length||0)+' cartons ready';
+    if(d&&r?.phase==='work'&&r.extraRound){
+      const m=r.extraRound,p=me(),count=1+(r.extra?.length||0),recover=extraHas(p,d,d.idx===2?'revisit':'retry');
+      const dots=m.entries.map((v,i)=>`<span class="extraCue ${v===1?'done':v===0?'miss':''}">${d.labels[i]}${v===1?' ✓':v===0&&(extraHas(p,d,'sense')||extraHas(p,d,'read'))?' !':''}</span>`).join('');
+      if(d.idx===2){
+        const pct=Math.round(fermentationProgress(m,G.time)*100);
+        return `<div class="mashPrompt"><b>${d.name} · ${count} batch${count===1?'':'es'}</b><div class="extraCues">${dots}</div><div class="extraMeter"><i style="width:${pct}%"></i>${[25,50,75].map(x=>`<em style="left:${x}%"></em>`).join('')}</div><b>E</b> ${pct>=100?'finish batch':'inspect checkpoint'}${extraHas(p,d,'read')?' · '+Math.max(0,Math.ceil(m.duration-(G.time-m.start)))+'s':''}${recover?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' revisit':''}</div>`;
+      }
+      const v=cueView(d,m,p,G.time),complete=v.cue<0;
+      const pct=Math.round(v.marker*100),left=Math.max(0,(v.center-v.width)*100),w=Math.min(100-left,v.width*200);
+      return `<div class="mashPrompt"><b>${d.name} · ${count} batch${count===1?'':'es'}</b><div class="extraCues">${dots}</div>${complete?'':`<div class="extraMeter cueMeter"><em style="left:${left}%;width:${w}%"></em><span style="left:${pct}%"></span></div>`}<b>E</b> ${complete?'finish batch':'match '+d.labels[v.cue]}${extraHas(p,d,'read')&&!complete?' · '+pct+' / '+Math.round(v.center*100):''}${recover?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' retry':''}</div>`;
+    }
+    if(s.i===0&&r?.phase==='work'&&r.mash){
+      const m=r.mash,p=me(),known=mashHas(p,'mash_read'),complete=mashComplete(m);
+      const bars=m.fill.map((n,i)=>`<span class="mashZone ${i===m.zone?'current':''} ${m.excess[i]?'excess':''}"><i style="width:${n/MASH_TARGET*100}%"></i><b>${i+1}${known?' · '+n+'/'+MASH_TARGET:''}</b></span>`).join('');
+      return `<div class="mashPrompt"><b>${MASH_TIERS[m.tier-1].name}</b><div class="mashZones">${bars}</div><b>${pad.active?'◀ / ▶':'1 / 2'}</b> select zone · <b>E</b> ${complete?'finish batch':'press'}${mashHas(p,'mash_fold')?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' correct':''}${known?' · excess penalty '+Math.round(mashPenalty(m)*100)+'%':''}</div>`;
+    }
+    if(s.i===1&&r?.phase==='work'&&r.convert){
+      const m=r.convert,p=me(),known=convertHas(p,'convert_read'),complete=convertComplete(m);
+      const bars=m.dials.map((n,i)=>`<div class="convertDial ${i===m.zone?'current':''}"><b>${i+1}${known?' · '+n+'→'+m.targets[i]:''}</b><span>${Array.from({length:CONVERT_MARKS},(_,j)=>`<i class="${j===m.targets[i]?'goal ':''}${j===n?'marker ':''}">${j===n?'●':'·'}</i>`).join('')}</span>${m.faults[i]?'<em>!</em>':''}</div>`).join('');
+      return `<div class="mashPrompt"><b>${CONVERT_TIERS[m.tier-1].name}</b><div class="convertDials">${bars}</div><b>${pad.active?'◀ / ▶':'1 / 2'}</b> select dial · <b>E</b> ${complete?'finish batch':'adjust'}${convertHas(p,'convert_back')?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' correct':''}${known?' · fault penalty '+Math.round(convertPenalty(m)*100)+'%':''}</div>`;
+    }
+    if(r?.phase==='work'){
+      const pct=Math.max(0,Math.min(100,Math.round((1-(r.until-G.time)/CELLAR_STATIONS[s.i].seconds)*100)));
+      return 'Processing batch… <div class="pb"><i style="width:'+pct+'%"></i></div>';
+    }
+    return r?.phase==='in'?'<b>E</b> start batch':r?.phase==='out'?'Batch ready · collect from OUT':'Load the IN tray first.';
+  }
+  if(s?.bunker){
+    if(s.exit)return '<b>E</b> climb up to the field shed';
+    if(bunkerBuilt(G))return '<b>E</b> climb down';
+    if(Number.isFinite(G.rumour?.excavateAt))return `Excavation underway · ${Math.max(0,Math.ceil(G.rumour.excavateAt-G.time))} s`;
+    const c=price(BUNKER.price);return G.money<c?`Excavation · need ${money(c)}`:`<b>E</b> excavate · ${money(c)}`;
+  }
   if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
   if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
   const lk = session.look;
@@ -1912,6 +2160,9 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if (s === 'office') return 'Office';
+  if(s.backroom)return s.name;
+  if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';
+  if(s.bunker)return s.exit?'Ladder':'Field shed hatch';
   if(s.seasoningLab)return 'Seasoning Lab';
   if(s.prototypeBench)return 'Prototype Bench';
   if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
@@ -1922,6 +2173,7 @@ function stationLabel(s) {
 }
 
 export function updateHUD(dt) {
+  updateRumourUI();
   const port=aimedGridPort();
   const hint=session.factoryEdit||session.heldStation?'':port&&!session.look
     ? (port.side==='out'?'Belt pickup · <b>Q</b> collect':'Belt infeed · <b>Q</b> load'):promptText();

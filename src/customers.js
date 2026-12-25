@@ -3,7 +3,8 @@
 // köp och betalning går via act('walkinTake'/'walkinReturn') och kassan (act('work')) så att spelstatusen bara ändras i logic.js.
 import { Group } from 'three';
 import { scene } from './engine.js';
-import { buildCustomer, validCustomerAppearance } from './customerfx.js';
+import { buildCustomer, validCustomerAppearance, STRANGER_APPEARANCE } from './customerfx.js';
+import { rumourCandidate, rumourEligible, strangerWait } from './rumour-rules.js';
 import { G, session } from './state.js';
 import { CRATE_X, PLACE, WALKIN, SHOP } from './config.js';
 import { shopPoint, shopYaw } from './shop-space.js';
@@ -76,12 +77,13 @@ let nextCustomerId=0;
 function spawn(line) {
   const sp = streetEntry(line) ? entrance(line) : spotsOf(line).at(-1);
   if (PLACE.salesWall && state(line).list.some(c => Math.hypot(c.x - sp.x, c.z - sp.z) < 0.98)) return;
-  const f = buildCustomer();
+  const mystery=rumourEligible(G)&&rumourCandidate(G,Math.random());
+  const f = buildCustomer(mystery?STRANGER_APPEARANCE:undefined);
   f.g.position.set(sp.x, 0, sp.z);
   if (!streetEntry(line)) f.g.scale.setScalar(0.01);
   scene.add(f.g);
   const want = WALKIN.want[0] + Math.floor(Math.random() * (WALKIN.want[1] - WALKIN.want[0] + 1));
-  state(line).list.push({ ...f, id:visualEpoch+'-'+(++nextCustomerId), x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
+  state(line).list.push({ ...f, mystery, id:visualEpoch+'-'+(++nextCustomerId), x: sp.x, z: sp.z, mode: 'in', want, bags: [], wait: 0, t: 0, idle: 0, pw: 0, reach: 0, ph: Math.random() * 6, path: null });
 }
 
 // Gå mot (tx, tz). Ger true när kunden är framme.
@@ -209,7 +211,7 @@ export function updateCustomers(line, dt) {
           if (session.target !== line.st[6]) toast(`A customer is waiting at the register with ${c.bags.length} bag${c.bags.length > 1 ? 's' : ''}`);
         }
         c.pw += dt;
-        if (c.paid) leave(line, c, true);
+        if (c.paid) { if(!strangerWait(G,c))leave(line,c,true); }
         else if (c.pw > WALKIN.payPatience) { leave(line, c, false); toast('A customer got tired of waiting at the register, put the bags back and left'); }
       } else if(c.customShelf && (c.pw+=dt)>WALKIN.payPatience)leave(line,c,false);
     }

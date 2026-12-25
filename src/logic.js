@@ -1,3 +1,4 @@
+import {EXTRA_CONFIG,extraDef,extraFactory,extraDefaults,extraLevel,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,newExtraRound,fermentationProgress,fermentationCheck,fermentationFinish,nextCue,cueTap,extraCorrect,extraPenalty,emptyCellarPacking,packCellarBottle,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
 import {CONVERT_NODES,CONVERT_TIERS,convertFactory,convertDefault,convertLevel,convertSkillBlock,convertResearchBlock,convertOrderBlock,newConvertRound,convertComplete,convertTap,convertSelect,convertCorrect,convertPenalty} from './convert-rules.js';
 import {cellarAdminTarget} from './cellar-admin.js';
 import {MASH_NODES,MASH_TIERS,mashFactory,mashDefault,mashLevel,mashSkillBlock,mashResearchBlock,mashOrderBlock,newMashRound,mashComplete,mashStroke,mashSelect,mashCorrect,mashPenalty} from './mash-rules.js';
@@ -141,6 +142,38 @@ function completeConvert(rec,pid,auto=false){
   if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
   G.cellar[1]={phase:'out',item};
   gainConvertXp(pid,auto);save();return true;
+}
+function gainExtraXp(d,pid,count,auto=false){
+  const p=G.players[pid];if(!p)return;
+  p.xp ||= {};const old=extraLevel(d,p),main=mainLevelInfo(p);
+  p.xp[d.key]=(p.xp[d.key]||0)+(auto?2:12)*count*(p.cls==='worker'?SKILL.classXp:1);
+  G.cellarExtras ||= extraDefaults();const f=G.cellarExtras[d.key],lv=extraLevel(d,p);
+  f.bestLevel=Math.max(f.bestLevel,lv);
+  if(lv>old&&pid===session.pid){
+    const next=mainLevelInfo(p),points=next.earned-main.earned;
+    showSkillProgress(d.name,points?'Player level '+next.level+' · +'+points+' skill point':'','New skills and research available.');
+  }
+}
+function completeExtra(d,rec,pid,auto=false){
+  const items=[rec.item,...(rec.extra||[])].map(v=>{
+    const item={st:CELLAR_STAGES[d.idx+1],q:Math.max(0,v.q*(1-extraPenalty(d,rec.extraRound))),fl:UNSALTED,rid:'vodka',cellarStep:d.idx+1};
+    if(Number.isSafeInteger(v.id))item.id=v.id;return item;
+  });
+  G.cellar[d.idx]={phase:'out',item:items[0],extra:items.slice(1)};
+  gainExtraXp(d,pid,items.length,auto);if(d.idx===4)toast('Finished bottles ready at the Bottling Bench.');save();return true;
+}
+function packBackroomBottles(){
+  const d=extraDef(4),p=me(),count=extraFactory(G,d).tier>=4&&extraHas(p,d,'rhythm')?2:1;
+  const pack=G.cellarPacking ||= emptyCellarPacking();let packed=0;
+  for(let n=0;n<count;n++){
+    const i=session.carry.findIndex(it=>it.cellarStep===5&&it.stage===5);
+    if(i<0)break;
+    const it=session.carry[i],rec=itemRec(it);
+    if(!packCellarBottle(pack,rec))break;
+    session.carry.splice(i,1);clearCoopItem(it);packed++;
+  }
+  if(!packed)return false;
+  toast(pack.partial.length?'Carton: '+pack.partial.length+'/'+CELLAR_CARTON_SIZE:'Special Flavor carton ready.');save();return true;
 }
 const stationSkill = (s) => SKILL_OF_STATION[s.k];
 
@@ -1837,6 +1870,7 @@ export function updateClock(dt) {
     for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
     if(G.mashFactory?.research&&G.time>=G.mashFactory.research.until)act('mashResearchDone');
     if(G.convertFactory?.research&&G.time>=G.convertFactory.research.until)act('convertResearchDone');
+    for(const d of Object.values(EXTRA_CONFIG))if(G.cellarExtras?.[d.key]?.research&&G.time>=G.cellarExtras[d.key].research.until)act('extraResearchDone',{i:d.idx});
   }
   if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
@@ -3670,7 +3704,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking'];
 export function coopSnapshot() {
   return {
     shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
@@ -4309,17 +4343,24 @@ export function act(type, a = {}) {
       if(!['in','out'].includes(part)||!cellarReach(G,P,i,part))return false;
       G.cellar ||= emptyCellar();
       const rec=cellarRec(G,i);
+      const d=extraDef(i);
+      if(d&&rec?.phase==='in'&&part==='in'){
+        const k=session.carry.findIndex(it=>cellarAccepts(i,it)),n=1+(rec.extra?.length||0);
+        if(k>=0&&n<extraCapacity(G,d)){
+          const it=session.carry.splice(k,1)[0];(rec.extra ||= []).push(itemRec(it));clearCoopItem(it);save();toast('Loaded '+(n+1)+'/'+extraCapacity(G,d)+' batches.');return true;
+        }
+      }
       if(part==='out'||rec?.phase==='in'){
         if(!rec||rec.phase!==(part==='out'?'out':'in'))return toast('Nothing to collect here yet.');
         if(invFull())return fullMsg();
-        const it=itemFrom(rec.item);G.cellar[i]=null;toHand(it);save();
+        const it=itemFrom(rec.item);if(d&&rec.extra?.length)G.cellar[i]={phase:rec.phase,item:rec.extra[0],extra:rec.extra.slice(1)};else G.cellar[i]=null;toHand(it);save();
         toast('Collected '+stageName(it)+'.');return true;
       }
       if(rec)return toast('This station is occupied. Collect the OUT tray first.');
       const k=session.carry.findIndex(it=>cellarAccepts(i,it));
       if(k<0)return toast('Bring '+CELLAR_MATERIALS[i]+' to the IN tray.');
       const it=session.carry.splice(k,1)[0],item=itemRec(it);
-      clearCoopItem(it);G.cellar[i]={phase:'in',item};save();
+      clearCoopItem(it);G.cellar[i]={phase:'in',item,...(d?{extra:[]}:{})};save();
       toast('Loaded the IN tray. Aim at the work area and press E.');return true;
     }
     case 'mashSkill': {
@@ -4414,10 +4455,62 @@ export function act(type, a = {}) {
       }
       return false;
     }
+    case 'extraSkill': {
+      const d=extraDef(a.i);if(!d||cellarAdminTarget(G,P)?.backroom!=='bench')return false;
+      const n=d.nodes.find(n=>n.id===a.id),p=me(),block=extraSkillBlock(d,n,p,G);
+      if(block)return toast(block);
+      (p[d.key+'Nodes'] ||= []).push(n.id);
+      G.cellarExtras ||= extraDefaults();const f=G.cellarExtras[d.key];
+      if(!f.learned.includes(n.id))f.learned.push(n.id);
+      toast('Learned '+n.name+'.');save();return true;
+    }
+    case 'extraResearch': {
+      const d=extraDef(a.i);if(!d||cellarAdminTarget(G,P)?.backroom!=='bench'||!Number.isInteger(a.tier))return false;
+      const block=extraResearchBlock(G,d,a.tier);if(block)return toast(block);
+      G.cellarExtras ||= extraDefaults();const f=G.cellarExtras[d.key],t=d.tiers[a.tier-1];
+      spend('research',t.researchPrice);f.research={tier:a.tier,until:G.time+12+a.tier*4};
+      toast('Research started: '+t.research+'.');save();return true;
+    }
+    case 'extraResearchDone': {
+      const d=extraDef(a.i),f=d&&G.cellarExtras?.[d.key],r=f?.research;
+      if(!cellarActive(G)||!r||G.time<r.until)return false;
+      if(!f.done.includes(r.tier))f.done.push(r.tier);f.research=null;
+      toast('New equipment available at the Backroom Computer.');save();return true;
+    }
+    case 'extraOrder': {
+      const d=extraDef(a.i);if(!d||cellarAdminTarget(G,P)?.backroom!=='computer'||!Number.isInteger(a.tier))return false;
+      const block=extraOrderBlock(G,d,a.tier);if(block)return toast(block);
+      G.cellarExtras ||= extraDefaults();const f=G.cellarExtras[d.key],t=d.tiers[a.tier-1];
+      spend('equipment',t.price);f.order={tier:a.tier,until:G.time+12};toast('Equipment ordered.');save();return true;
+    }
+    case 'extraInstall': {
+      const d=extraDef(a.i);if(!d||cellarAdminTarget(G,P)?.backroom!=='computer')return false;
+      const f=G.cellarExtras?.[d.key],r=f?.order;
+      if(!r||r.tier!==a.tier||G.time<r.until||r.tier!==f.tier+1)return false;
+      if(cellarRec(G,d.idx))return toast('Clear '+d.name+' before installing equipment.');
+      f.tier=r.tier;f.order=null;toast('Installed '+d.tiers[f.tier-1].name+'.');save();return true;
+    }
+    case 'cellarExtraCorrect': {
+      const d=extraDef(a.i);if(!d||!cellarReach(G,P,a.i,'work'))return false;
+      const r=cellarRec(G,a.i)?.extraRound;if(!r)return false;
+      if(!extraCorrect(d,r,me(),G.time))return toast('No correction available.');
+      save();return true;
+    }
     case 'cellarStart': {
       const i=a.i;
       if(!cellarReach(G,P,i,'work'))return false;
-      const rec=cellarRec(G,i);
+      const rec=cellarRec(G,i),d=extraDef(i);
+      if(i===4&&!rec&&session.carry.some(it=>it.cellarStep===5&&it.stage===5))return packBackroomBottles();
+      if(d&&rec?.phase==='work'&&rec.extraRound){
+        const r=rec.extraRound,p=me();
+        if(i===2){
+          if(fermentationFinish(r,p,d,G.time))return completeExtra(d,rec,session.pid);
+          if(fermentationCheck(r,p,d,G.time)){toast('Checkpoint inspected.');save();return true;}
+          return toast('Batch in progress. Inspect near a checkpoint.');
+        }
+        if(nextCue(r)<0)return completeExtra(d,rec,session.pid);
+        cueTap(d,r,p,G.time);save();return true;
+      }
       if(i===0&&rec?.phase==='work'&&rec.mash){
         if(mashComplete(rec.mash))return completeMash(rec,session.pid);
         mashStroke(rec.mash,me());save();return true;
@@ -4435,6 +4528,9 @@ export function act(type, a = {}) {
         const tier=convertFactory(G).tier;
         if(tier<5)G.cellar[1]={phase:'work',item:rec.item,convert:newConvertRound(tier,rec.item.id||0)};
         else G.cellar[1]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[1].seconds,convertActor:session.pid};
+      }else if(d){
+        const tier=extraFactory(G,d).tier,extra=rec.extra||[];
+        G.cellar[i]=tier<5?{phase:'work',item:rec.item,extra,extraRound:newExtraRound(d,tier,G.time)}:{phase:'work',item:rec.item,extra,until:G.time+CELLAR_STATIONS[i].seconds,extraActor:session.pid};
       }else G.cellar[i]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[i].seconds};
       save();return true;
     }
@@ -4444,6 +4540,7 @@ export function act(type, a = {}) {
       const rec=cellarRec(G,i);
       if(i===0)return completeMash(rec,rec.mashActor||session.pid,!!rec.mashActor);
       if(i===1)return completeConvert(rec,rec.convertActor||session.pid,!!rec.convertActor);
+      const d=extraDef(i);if(d)return completeExtra(d,rec,rec.extraActor||session.pid,!!rec.extraActor);
       const item={st:CELLAR_STAGES[i+1],q:rec.item.q,fl:UNSALTED,rid:'vodka',cellarStep:i+1};
       if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
       G.cellar[i]={phase:'out',item};

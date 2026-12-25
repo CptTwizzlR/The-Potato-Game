@@ -1,3 +1,4 @@
+import {extraDef,normalizeExtraRound} from './cellar-extra-round.js';
 import {normalizeConvertRound} from './convert-round.js';
 import {normalizeMashRound} from './mash-round.js';
 // Abstrakt spelproduktion, inte verkliga tillverkningsinstruktioner.
@@ -53,7 +54,9 @@ export function normalizeCellar(g){
     if(n===0?(![0,1].includes(v.st)||v.cellarStep):v.cellarStep!==n||v.st!==CELLAR_STAGES[n]||v.rid!=='vodka')return null;
     if(i===0&&o.phase==='work'&&o.mash){const mash=normalizeMashRound(o.mash);if(mash)return {phase:'work',item:v,mash};}
     if(i===1&&o.phase==='work'&&o.convert){const convert=normalizeConvertRound(o.convert);if(convert)return {phase:'work',item:v,convert};}
-    if(o.phase==='work'&&!Number.isFinite(o.until))return {phase:'in',item:v};
-    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until,...(i===0&&/^p[0-9]+$/.test(o.mashActor||'')?{mashActor:o.mashActor}:{}),...(i===1&&/^p[0-9]+$/.test(o.convertActor||'')?{convertActor:o.convertActor}:{})}:{})};
+    const d=extraDef(i),extra=d&&Array.isArray(o.extra)?o.extra.filter(b=>b&&Number.isFinite(b.q)&&b.q>=0&&b.q<=2&&b.cellarStep===n&&b.st===CELLAR_STAGES[n]&&b.rid==='vodka').slice(0,2):[];
+    if(d&&o.phase==='work'&&o.extraRound){const extraRound=normalizeExtraRound(d,o.extraRound);if(extraRound)return {phase:'work',item:v,extra,extraRound};}
+    if(o.phase==='work'&&!Number.isFinite(o.until))return {phase:'in',item:v,...(d?{extra}:{})};
+    return {phase:o.phase,item:v,...(d?{extra}:{}),...(o.phase==='work'?{until:o.until,...(i===0&&/^p[0-9]+$/.test(o.mashActor||'')?{mashActor:o.mashActor}:{}),...(i===1&&/^p[0-9]+$/.test(o.convertActor||'')?{convertActor:o.convertActor}:{}),...(d&&/^p[0-9]+$/.test(o.extraActor||'')?{extraActor:o.extraActor}:{})}:{})};
   });
 }

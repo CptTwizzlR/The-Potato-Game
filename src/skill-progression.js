@@ -14,7 +14,7 @@ export function progressAtXp(x) {
 export const skillProgress = (skill, player) => progressAtXp(xpOf(skill, player));
 
 export function playerProgress(player) {
-  const hiddenSkills=['mash','convert'].filter(k=>!!player?.xp?.[k]||!!player?.[k+'Nodes']?.length);
+  const hiddenSkills=['mash','convert','ferment','still','bottle'].filter(k=>!!player?.xp?.[k]||!!player?.[k+'Nodes']?.length);
   const skillLevels = Object.keys(SKILLS).reduce((sum, skill) => sum + skillProgress(skill, player).lvl, 0) + hiddenSkills.reduce((sum,k)=>sum+skillProgress(k,player).lvl,0);
   const perLevel = SKILL.perPlayerLevel, earned = Math.floor(skillLevels / perLevel);
   return { level: 1 + earned, into: skillLevels % perLevel, perLevel, earned,
@@ -38,6 +38,6 @@ export function legacyPointOffset(player, bonusPoints = 0) {
 }
 export function skillWallet(player) {
   const have = new Set(player.nodes || []);
-  const spent = SKILL_NODES.reduce((sum,n) => sum + (have.has(n.id) ? n.pts : 0), 0) + new Set(player.mashNodes||[]).size + new Set(player.convertNodes||[]).size;
+  const spent = SKILL_NODES.reduce((sum,n) => sum + (have.has(n.id) ? n.pts : 0), 0) + new Set(player.mashNodes||[]).size + new Set(player.convertNodes||[]).size + ['ferment','still','bottle'].reduce((n,k)=>n+new Set(player[k+'Nodes']||[]).size,0);
   return Math.max(0, playerProgress(player).earned + (player.mainPointOffset || 0) - spent);
 }

@@ -77,6 +77,7 @@ export function initInput() {
       if(e.code==='KeyQ'||e.code==='PadPick')return;
     }
     if(!session.panel&&t?.cellar){
+      if(t.i>=2&&t.part==='work'&&(e.code==='Digit3'||e.code==='PadRotateBench')){act('cellarExtraCorrect',{i:t.i});return;}
       if((t.i===0||t.i===1)&&t.part==='work'){
         const kind=t.i===0?'cellarMash':'cellarConvert';
         if(e.code==='Digit1'||e.code==='PadPrev'){act(kind,{kind:'select',d:-1});return;}

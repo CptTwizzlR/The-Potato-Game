@@ -1,8 +1,9 @@
+import {EXTRA_CONFIG,extraDef,extraFactory,extraLevel,extraOwn,extraSkillVisible,extraSkillBlock,extraResearchBlock,extraOrderBlock,extraCapacity,extraHas,fermentationProgress,cueView,nextCue,extraPenalty,CELLAR_CARTON_SIZE} from './cellar-extra-rules.js';
 import {CONVERT_BRANCHES,CONVERT_NODES,CONVERT_TIERS,CONVERT_MARKS,convertFactory,convertLevel,convertSkillVisible,convertSkillBlock,convertResearchBlock,convertOrderBlock,convertComplete,convertPenalty,convertHas} from './convert-rules.js';
 import {MASH_BRANCHES,MASH_NODES,MASH_TIERS,MASH_TARGET,mashFactory,mashLevel,mashSkillVisible,mashSkillBlock,mashResearchBlock,mashOrderBlock,mashComplete,mashPenalty,mashHas} from './mash-rules.js';
 import {skillProgress,skillWallet} from './skill-progression.js';
 import {cellarAdminVisible,adminTabs,adminGroups} from './cellar-admin.js';
-import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec} from './cellar-rules.js';
+import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec,cellarAccepts} from './cellar-rules.js';
 import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms } from './selling-techniques.js';
 import { BAG_TECH, pourResult } from './bagging-techniques.js';
@@ -1206,11 +1207,38 @@ function convertMarketHTML(){
     return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'convertInstall':'convertOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,1)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,1)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
   }).join('')}</div>`;
 }
+function extraSkillsHTML(d){
+  const p=me(),pr=skillProgress(d.key,p),f=extraFactory(G,d);
+  return `<div class="mashSummary"><b>${d.name} · Level ${pr.lvl}</b><span>${pr.next?Math.floor(pr.into)+' / '+pr.next+' XP':'Max level'}</span><span>${skillWallet(p)} skill points</span></div>
+  <div class="mashTree">${d.branches.map((name,i)=>`<section class="mashBranch"><h3>${name}</h3>${d.nodes.filter(n=>n.branch===i).map(n=>{
+    if(!extraSkillVisible(d,n,p,G))return '<div class="mashHidden" aria-label="Hidden skill">◇</div>';
+    const known=extraLevel(d,p)>=n.lvl||extraOwn(d,p,n.id),block=extraSkillBlock(d,n,p,G),owned=extraOwn(d,p,n.id);
+    return `<article class="mashNode ${owned?'owned':''}"><small>LEVEL ${n.lvl} · 1 SP</small><h4>${known?n.name:'???'}</h4><p>${known?n.desc:'Level up to reveal this technique.'}</p><button data-a="extraSkill" data-i="${d.idx}" data-id="${n.id}" ${block?'disabled':''}>${block||'Learn skill'}</button></article>`;
+  }).join('')}</section>`).join('')}</div>`;
+}
+function extraResearchHTML(d){
+ const f=extraFactory(G,d);
+ return `<div class="mashSummary"><b>Equipment research · ${d.name}</b><span>Factory mastery · Level ${f.bestLevel}</span><span>Installed · Level ${f.tier}</span></div><div class="mashEquipment">${d.tiers.slice(1).map((t,i)=>{
+  const tier=i+2,visible=tier<=f.tier+1||f.done.includes(tier);
+  if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered project</b></article>';
+  const block=extraResearchBlock(G,d,tier),active=f.research?.tier===tier;
+  return `<article class="mashNode ${f.done.includes(tier)?'owned':''}"><small>LEVEL ${tier} EQUIPMENT</small><h4>${t.research}</h4><p>Unlocks ${t.name}. ${t.desc}</p><p>Requires skill level ${t.lvl}${t.need?' · '+d.nodes.find(n=>n.id===t.need).name:''}</p><button data-a="extraResearch" data-i="${d.idx}" data-v="${tier}" ${block?'disabled':''}>${active?'Researching · '+Math.max(0,Math.ceil(f.research.until-G.time))+'s':block||'Research · '+money(t.researchPrice)}</button></article>`;
+ }).join('')}</div>`;
+}
+function extraMarketHTML(d){
+ const f=extraFactory(G,d);
+ return `<div class="mashSummary"><b>${d.name} equipment</b><span>Installed · ${d.tiers[f.tier-1].name}</span></div><div class="mashEquipment">${d.tiers.map((t,i)=>{
+  const tier=i+1,visible=tier<=f.tier+1||f.done.includes(tier);
+  if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered equipment</b></article>';
+  const block=extraOrderBlock(G,d,tier),ordered=f.order?.tier===tier,arrived=ordered&&G.time>=f.order.until;
+  return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier} · CAPACITY ${t.capacity}</small><h4>${t.name}</h4><p>${t.desc}</p><button data-a="${arrived?'extraInstall':'extraOrder'}" data-i="${d.idx}" data-v="${tier}" ${arrived?(cellarRec(G,d.idx)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,d.idx)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(t.price)}</button></article>`;
+ }).join('')}</div>`;
+}
 function renderBackroom(t){
   if(!cellarAdminVisible(G,P)){closePanel();return;}
   const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
   if(!tabs.some(([id])=>id===tab)){closePanel();return;}
-  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.convertFactory,me().xp?.convert,me().convertNodes,!!cellarRec(G,1),G.mashFactory?.research||G.mashFactory?.order||G.convertFactory?.research||G.convertFactory?.order?Math.floor(G.time):null]);
+  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.convertFactory,me().xp?.convert,me().convertNodes,!!cellarRec(G,1),G.mashFactory?.research||G.mashFactory?.order||G.convertFactory?.research||G.convertFactory?.order||Object.values(G.cellarExtras||{}).some(f=>f.research||f.order)?Math.floor(G.time):null,G.cellarExtras,Object.values(EXTRA_CONFIG).map(d=>[me().xp?.[d.key],me()[d.key+'Nodes'],!!cellarRec(G,d.idx)])]);
   if(ns===sig)return;sig=ns;
   const lastScroll=$('pBody').querySelector('.pcBody')?.scrollTop||0;
   const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
@@ -1223,7 +1251,7 @@ function renderBackroom(t){
   }[tab];
   $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
   <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
-  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():selected===1&&tab==='skills'?convertSkillsHTML():selected===1&&tab==='research'?convertResearchHTML():selected===1&&tab==='market'?convertMarketHTML():`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
+  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():selected===1&&tab==='skills'?convertSkillsHTML():selected===1&&tab==='research'?convertResearchHTML():selected===1&&tab==='market'?convertMarketHTML():extraDef(selected)&&tab==='skills'?extraSkillsHTML(extraDef(selected)):extraDef(selected)&&tab==='research'?extraResearchHTML(extraDef(selected)):extraDef(selected)&&tab==='market'?extraMarketHTML(extraDef(selected)):`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
   </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
   $('pBody').querySelector('.pcBody').scrollTop=lastScroll;
 }
@@ -1326,7 +1354,11 @@ export function initUI() {
     if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
     const a = b.dataset.a, v = +b.dataset.v;
     if(s.backroom){
-      if(a==='convertSkill'&&s.backroom==='bench')act('convertSkill',{id:b.dataset.id});
+      if(a==='extraSkill'&&s.backroom==='bench')act('extraSkill',{i:+b.dataset.i,id:b.dataset.id});
+      else if(a==='extraResearch'&&s.backroom==='bench')act('extraResearch',{i:+b.dataset.i,tier:v});
+      else if(a==='extraOrder'&&s.backroom==='computer')act('extraOrder',{i:+b.dataset.i,tier:v});
+      else if(a==='extraInstall'&&s.backroom==='computer')act('extraInstall',{i:+b.dataset.i,tier:v});
+      else if(a==='convertSkill'&&s.backroom==='bench')act('convertSkill',{id:b.dataset.id});
       else if(a==='convertResearch'&&s.backroom==='bench')act('convertResearch',{tier:v});
       else if(a==='convertOrder'&&s.backroom==='computer')act('convertOrder',{tier:v});
       else if(a==='convertInstall'&&s.backroom==='computer')act('convertInstall',{tier:v});
@@ -1805,9 +1837,27 @@ function promptText() {
   if (session.panel || session.mode === 'tour') return '';
   if(s?.backroom)return '<b>E</b> open '+s.name;
   if(s?.cellar&&!session.look){
-    const r=cellarRec(G,s.i),part=s.part;
-    if(part==='in')return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
-    if(part==='out')return r?.phase==='out'?'<b>Q</b> collect '+CELLAR_MATERIALS[s.i+1]:'OUT · nothing ready';
+    const r=cellarRec(G,s.i),part=s.part,d=extraDef(s.i);
+    if(part==='in'){
+      if(d&&r?.phase==='in'){
+        const n=1+(r.extra?.length||0),cap=extraCapacity(G,d);
+        return session.carry.some(it=>cellarAccepts(s.i,it))&&n<cap?`IN · <b>Q</b> load another batch (${n}/${cap})`:`<b>Q</b> take back loaded batch (${n}/${cap})`;
+      }
+      return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
+    }
+    if(part==='out')return r?.phase==='out'?'<b>Q</b> collect '+CELLAR_MATERIALS[s.i+1]+(d?' · '+(1+(r.extra?.length||0))+' ready':''):'OUT · nothing ready';
+    if(s.i===4&&!r&&session.carry.some(it=>it.cellarStep===5&&it.stage===5))return '<b>E</b> pack bottle · '+(G.cellarPacking?.partial?.length||0)+'/'+CELLAR_CARTON_SIZE+' · '+(G.cellarPacking?.cartons?.length||0)+' cartons ready';
+    if(d&&r?.phase==='work'&&r.extraRound){
+      const m=r.extraRound,p=me(),count=1+(r.extra?.length||0),recover=extraHas(p,d,d.idx===2?'revisit':'retry');
+      const dots=m.entries.map((v,i)=>`<span class="extraCue ${v===1?'done':v===0?'miss':''}">${d.labels[i]}${v===1?' ✓':v===0&&(extraHas(p,d,'sense')||extraHas(p,d,'read'))?' !':''}</span>`).join('');
+      if(d.idx===2){
+        const pct=Math.round(fermentationProgress(m,G.time)*100);
+        return `<div class="mashPrompt"><b>${d.name} · ${count} batch${count===1?'':'es'}</b><div class="extraCues">${dots}</div><div class="extraMeter"><i style="width:${pct}%"></i>${[25,50,75].map(x=>`<em style="left:${x}%"></em>`).join('')}</div><b>E</b> ${pct>=100?'finish batch':'inspect checkpoint'}${extraHas(p,d,'read')?' · '+Math.max(0,Math.ceil(m.duration-(G.time-m.start)))+'s':''}${recover?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' revisit':''}</div>`;
+      }
+      const v=cueView(d,m,p,G.time),complete=v.cue<0;
+      const pct=Math.round(v.marker*100),left=Math.max(0,(v.center-v.width)*100),w=Math.min(100-left,v.width*200);
+      return `<div class="mashPrompt"><b>${d.name} · ${count} batch${count===1?'':'es'}</b><div class="extraCues">${dots}</div>${complete?'':`<div class="extraMeter cueMeter"><em style="left:${left}%;width:${w}%"></em><span style="left:${pct}%"></span></div>`}<b>E</b> ${complete?'finish batch':'match '+d.labels[v.cue]}${extraHas(p,d,'read')&&!complete?' · '+pct+' / '+Math.round(v.center*100):''}${recover?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' retry':''}</div>`;
+    }
     if(s.i===0&&r?.phase==='work'&&r.mash){
       const m=r.mash,p=me(),known=mashHas(p,'mash_read'),complete=mashComplete(m);
       const bars=m.fill.map((n,i)=>`<span class="mashZone ${i===m.zone?'current':''} ${m.excess[i]?'excess':''}"><i style="width:${n/MASH_TARGET*100}%"></i><b>${i+1}${known?' · '+n+'/'+MASH_TARGET:''}</b></span>`).join('');

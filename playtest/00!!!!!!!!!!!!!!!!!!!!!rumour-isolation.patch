@@ -262,10 +262,11 @@ index cb438d5..0000000
 -}
 diff --git b/src/cellar-rules.js a/src/cellar-rules.js
 deleted file mode 100644
-index 30159f2..0000000
+index 243d263..0000000
 --- b/src/cellar-rules.js
 +++ /dev/null
-@@ -1,55 +0,0 @@
+@@ -1,57 +0,0 @@
+-import {normalizeMashRound} from './mash-round.js';
 -// Abstrakt spelproduktion, inte verkliga tillverkningsinstruktioner.
 -// Varje station äger en enda vara i IN, WORK eller OUT. Samma vara går vidare.
 -import { bunkerContains } from './rumour-rules.js';
@@ -317,16 +318,18 @@ index 30159f2..0000000
 -    if(!v||!['in','work','out'].includes(o.phase)||!Number.isFinite(v.q)||v.q<0||v.q>2)return null;
 -    const n=o.phase==='out'?i+1:i;
 -    if(n===0?(![0,1].includes(v.st)||v.cellarStep):v.cellarStep!==n||v.st!==CELLAR_STAGES[n]||v.rid!=='vodka')return null;
+-    if(i===0&&o.phase==='work'&&o.mash){const mash=normalizeMashRound(o.mash);if(mash)return {phase:'work',item:v,mash};}
 -    if(o.phase==='work'&&!Number.isFinite(o.until))return {phase:'in',item:v};
--    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until}:{})};
+-    return {phase:o.phase,item:v,...(o.phase==='work'?{until:o.until,...(i===0&&/^p[0-9]+$/.test(o.mashActor||'')?{mashActor:o.mashActor}:{})}:{})};
 -  });
 -}
 diff --git b/src/cellar-world.js a/src/cellar-world.js
 deleted file mode 100644
-index 73d323b..0000000
+index 5f5131f..0000000
 --- b/src/cellar-world.js
 +++ /dev/null
-@@ -1,93 +0,0 @@
+@@ -1,146 +0,0 @@
+-import {MASH_TIERS,MASH_TARGET,mashFactory} from './mash-rules.js';
 -// Fem enkla, handbyggda arbetsplatser för Level 1. Modellerna använder
 -// samma gula markörer som resten av spelet och visar faktiskt sparade varor.
 -import * as THREE from 'three';
@@ -353,6 +356,47 @@ index 73d323b..0000000
 -  for(const s of [-1,1]){box(.52,.055,.025,brass,x,1.015,.38+s*.23,g);box(.025,.055,.47,brass,x+s*.25,1.015,.38,g);}
 -  const r=new THREE.Mesh(new THREE.RingGeometry(.105,.12,32),new THREE.MeshBasicMaterial({color:0xe8c359,transparent:true,opacity:.8,side:THREE.DoubleSide}));r.rotation.x=-Math.PI/2;r.position.set(x,1.035,.39);g.add(r);
 -}
+-function buildMashModel(g,tier){
+-  g.traverse(o=>{if(o.isMesh){o.geometry?.dispose();}});g.clear();
+-  const head=MASH_TIERS[tier-1];
+-  if(tier===1||tier===2){
+-    cyl(.32,.23,.43,tier===2?metal:dark,0,1.15,-.20,g,16);
+-    cyl(.30,.30,.055,metal,0,1.40,-.20,g,16);
+-    cyl(.34,.34,.055,brass,0,1.43,-.20,g,16);
+-    const handle=box(tier===2?.085:.055,.54,tier===2?.085:.055,tier===2?metal:timber,.09,1.66,-.20,g);handle.rotation.z=-.42;handle.name='Mash actuator';handle.userData.restY=handle.position.y;
+-  }else if(tier===3){
+-    box(.65,.12,.55,metal,0,1.035,-.23,g);
+-    box(.09,.85,.10,dark,-.25,1.49,-.41,g);box(.09,.85,.10,dark,.25,1.49,-.41,g);
+-    box(.65,.09,.16,brass,0,1.93,-.40,g);
+-    const lever=box(.065,.60,.065,metal,.30,1.70,-.19,g);lever.rotation.x=-.8;lever.name='Mash actuator';lever.userData.restY=lever.position.y;
+-    box(.36,.16,.41,brass,0,1.33,-.23,g);
+-  }else if(tier===4){
+-    box(.78,.89,.56,metal,0,1.43,-.20,g);
+-    box(.65,.56,.035,dark,0,1.44,.102,g);
+-    box(.49,.12,.045,indicator,0,1.66,.135,g);
+-    const plate=box(.43,.11,.14,brass,0,1.12,.16,g);plate.name='Mash actuator';plate.userData.restY=plate.position.y;
+-    for(const x of [-.23,.23])box(.075,.07,.07,brass,x,1.25,.13,g);
+-  }else{
+-    box(.92,.9,.61,metal,0,1.43,-.20,g);
+-    box(.82,.77,.04,dark,0,1.43,.13,g);
+-    box(.56,.47,.03,M(0x407875,{emissive:0x133c38,roughness:.4}),0,1.5,.16,g);
+-    for(const x of [-.42,.42])box(.07,.82,.055,indicator,x,1.46,.16,g);
+-    box(.45,.12,.2,brass,0,1.06,.20,g);
+-    box(.45,.12,.18,metal,0,1.94,-.25,g);
+-  }
+-  sign(g,head.name,0,.81,.615,1.40);
+-}
+-function mashPads(g){
+-  const grp=new THREE.Group();g.add(grp);const pads=[];
+-  for(let i=0;i<4;i++){
+-    const x=(i%2===0?-.13:.13),z=(i<2?.27:.49);
+-    const m=new THREE.MeshBasicMaterial({color:0x916b3c});
+-    const p=box(.22,.035,.18,m,x,1.075,z,grp);
+-    const dot=box(.046,.018,.046,new THREE.MeshBasicMaterial({color:0xc2a66a}),x,1.102,z,grp);
+-    pads.push({p,dot});
+-  }
+-  grp.visible=false;return {grp,pads};
+-}
 -export function mountCellarStations(parent,ox,oz){
 -  for(let i=0;i<CELLAR_STATIONS.length;i++){
 -    const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);g.rotation.y=s.yaw;parent.add(g);
@@ -363,12 +407,10 @@ index 73d323b..0000000
 -    sign(g,'IN',-.65,1.12,-.06,.43);sign(g,'OUT',.65,1.12,-.06,.43);
 -    sign(g,s.name,0,2.18,-.42,1.86);
 -    // De fem siluetterna skiljer sig tydligt utan verkliga maskinmått eller inställningar.
+-    let mashModel=null,mashView=null;
 -    if(i===0){
--      cyl(.32,.23,.43,dark,0,1.15,-.20,g,16);
--      cyl(.30,.30,.055,metal,0,1.40,-.20,g,16);
--      cyl(.34,.34,.055,brass,0,1.43,-.20,g,16);
--      box(.12,.22,.11,metal,-.37,1.23,-.20,g);box(.12,.22,.11,metal,.37,1.23,-.20,g);
--      const handle=box(.055,.54,.055,timber,.09,1.66,-.20,g);handle.rotation.z=-.42;
+-      mashModel=new THREE.Group();g.add(mashModel);buildMashModel(mashModel,mashFactory(G).tier);
+-      mashView=mashPads(g);
 -    }else if(i===1){
 -      cyl(.29,.30,.82,metal,0,1.37,-.20,g,20);
 -      for(const y of [1.01,1.72])cyl(.32,.32,.055,brass,0,y,-.20,g,20);
@@ -392,7 +434,7 @@ index 73d323b..0000000
 -    const pulse=makeAimPulse(7,true);pulse.group.visible=false;g.add(pulse.group);
 -    pulse.group.position.set(0,1.054,.39);
 -    const cargo=new THREE.Group();g.add(cargo);
--    views[i]={g,cargo,pulse,lamp,sig:''};
+-    views[i]={g,cargo,pulse,lamp,sig:'',mashModel,mashView,tier:i===0?mashFactory(G).tier:null};
 -    const hx=s.yaw ? .58 : .97,hz=s.yaw ? .97 : .58;
 -    addCollider(s.x-hx,s.x+hx,s.z-hz,s.z+hz,.99);
 -  }
@@ -403,11 +445,24 @@ index 73d323b..0000000
 -  for(let i=0;i<views.length;i++){
 -    const v=views[i],o=cellarRec(G,i),sig=JSON.stringify(o);
 -    v.g.visible=cellarActive(G);
+-    if(i===0&&v.mashModel){
+-      const tier=mashFactory(G).tier;if(v.tier!==tier){buildMashModel(v.mashModel,tier);v.tier=tier;}
+-      const r=o?.mash;v.mashView.grp.visible=!!r;
+-      const stroke=r?JSON.stringify([r.fill,r.excess]):'';
+-      if(v.stroke!==stroke){if(v.stroke&&stroke)v.pressAt=performance.now();v.stroke=stroke;}
+-      const actuator=v.mashModel.getObjectByName('Mash actuator');
+-      if(actuator){const t=Math.min(1,Math.max(0,(performance.now()-(v.pressAt||0))/230));actuator.position.y=actuator.userData.restY-.12*Math.sin(Math.PI*t);}
+-      if(r)for(let k=0;k<4;k++){
+-        const pad=v.mashView.pads[k],q=r.fill[k]/MASH_TARGET;
+-        pad.p.material.color.setHex(r.excess[k]?0xb35b32:q===1?0x72ad54:q>0?0xc6a552:0x8e6e44);
+-        pad.dot.material.color.setHex(k===r.zone?0xffe26b:0x54482f);
+-      }
+-    }
 -    if(sig!==v.sig){
 -      v.sig=sig;v.cargo.clear();
 -      if(o){
 -        const rec=o.item,it={g:new THREE.Group(),shape:rec.sh||0,q:rec.q,r:rec.cellarStep?PRODUCT_RECIPES.vodka:undefined,cellarStep:rec.cellarStep};
--        setStage(it,rec.st);it.g.scale.setScalar(rec.st<2?1.5:1.55);
+-        setStage(it,rec.st);it.g.scale.setScalar(i===0&&o.mash?0.45:rec.st<2?1.5:1.55);
 -        const part=o.phase==='out'?'out':o.phase==='in'?'in':'work';
 -        it.g.position.set(part==='in'?-.65:part==='out'?.65:0,1.05,.39);v.cargo.add(it.g);
 -      }
@@ -447,7 +502,7 @@ index f260be2..e6e878a 100644
  // Bonus när en upptäckt görs första gången (Next 23). pts = extra poäng som får användas i vilket Skills-träd som helst, money = pengar,
  // price = receptet säljs för så mycket mer (1,1 = +10 %). every = en poäng per så många upptäckta recept.
 diff --git b/src/coop.js a/src/coop.js
-index 640c7d8..0840ea9 100644
+index 5776228..0840ea9 100644
 --- b/src/coop.js
 +++ a/src/coop.js
 @@ -1,4 +1,3 @@
@@ -455,26 +510,28 @@ index 640c7d8..0840ea9 100644
  import { labTarget } from './seasoning-lab.js';
  import { initCoopMenu } from './coop-menu-ui.js';
  import { linkToSaveList } from './save-menu.js';
-@@ -30,15 +29,15 @@ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeV
+@@ -29,17 +28,16 @@ import { aimedSeasoning, seasonControls } from './seasonfx.js';
+ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, sellingOfficeAction, sellingOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
  import { partOpen, researchById } from './skills.js';
  
+-const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall']);
  const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
--const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+-const actorActions = new Set([...cellarMashActions,...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 +const actorActions = new Set([...seasoningActions,'q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags']);
  const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
  const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type);
  const guestHeld = new Set(['work', 'service','pack']);
--const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+-const guestPress = new Set(['washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 +const guestPress = new Set(['washTechnique',...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags']);
  const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
    'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
    'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
--const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish', 'buyFloor', 'farmAuto', 'varieties']);
+-const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone','rumourNote','bunkerExcavated','cellarFinish','mashResearchDone', 'buyFloor', 'farmAuto', 'varieties']);
 +const hostWorld = new Set(['deliver', 'newDay', 'autoBuy', 'wholesale', 'exportTick', 'walkinTake', 'walkinReturn', 'news', 'researchDone', 'buyFloor', 'farmAuto', 'varieties']);
  const finite = (n, lim) => typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= lim;
  const closeTo = (p, s, d) => Math.hypot(p.x - s.sx, p.z - s.sz) <= d;
  const SPICE_HELD_MS = 510;
-@@ -240,7 +239,7 @@ function removeVisual(pid) {
+@@ -241,7 +239,7 @@ function removeVisual(pid) {
  function safePose(p,restoring=false) {
    if (!p || !finite(p.x, 100) || !finite(p.z, 100) || !finite(p.yaw, 100000) || !finite(p.jy, 3)) return null;
    if(YARD && restoring)p={...p,...recoverYardPosition(p,.45)};
@@ -483,24 +540,39 @@ index 640c7d8..0840ea9 100644
    const point = { x: p.x, z: p.z, yaw: p.yaw, jy: Math.max(0, Math.min(2, p.jy)) };
    collide(point, 0.4); return point;
  }
-@@ -303,8 +302,6 @@ function baggingIntent(a) {
+@@ -304,11 +302,6 @@ function baggingIntent(a) {
  function toWire(type, a) {
    if(type==='bagTechnique')return baggingIntent(a);
    if(seasoningActions.has(type))return {type,ref:stationRef(a.s),part:partOf(a.slicePart??session.sliceAim),mode:a.mode};
+-  if(type==='cellarMash')return {type,kind:a.kind,d:a.d};
+-  if(type==='mashSkill')return {type,id:a.id};
+-  if(cellarMashActions.has(type))return {type,tier:a.tier};
 -  if(['cellarTransfer','cellarStart'].includes(type))return {type,i:a.i,part:a.part};
 -  if(['rumourRead','excavateBunker','bunkerReveal'].includes(type))return {type,ref:null};
    if(type==='unlockNode')return {type,id:a.id};
    if(type==='washTechnique')return {type,ref:stationRef(a.s),part:partOf(session.sliceAim),name:a.name,
      washId:a.s?.cur||a.s?.washAside ? coopItemId(a.s.cur||a.s.washAside) : null};
-@@ -422,8 +419,6 @@ function guestAction(g, a, p, dt, now, office=false) {
+@@ -426,11 +419,6 @@ function guestAction(g, a, p, dt, now, office=false) {
    if(office)return guestOfficeAction(g,a,p);
    const type=a.type;
    if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
+-  if(cellarMashActions.has(type)){
+-    asGuest(g,p,()=>act(type,{kind:a.kind,d:a.d,id:a.id,tier:a.tier}));checkpoint();snapshot();return;
+-  }
 -  if(['cellarTransfer','cellarStart'].includes(type)){asGuest(g,p,()=>act(type,{i:a.i,part:a.part}));checkpoint();snapshot();return;}
 -  if(['rumourRead','excavateBunker','bunkerReveal'].includes(type)){asGuest(g,p,()=>act(type,{}));checkpoint();snapshot();return;}
    if(type==='unlockNode'){
      if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;
      const person=G.players[g.pid], prior=(person.nodes||[]).slice(), notices=[];
+@@ -576,7 +564,7 @@ function dispatch(type, a) {
+     baggingSend=baggingSend.catch(()=>{}).then(()=>send('input',packet));
+     return false;
+   }
+-  if(seasoningActions.has(type)||cellarMashActions.has(type)||['cellarTransfer','cellarStart'].includes(type)){
++  if(seasoningActions.has(type)){
+     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:toWire(type,a)};
+     seasoningSend=seasoningSend.catch(()=>{}).then(()=>send('input',packet));
+     return false;
 diff --git b/src/customerfx.js a/src/customerfx.js
 index b155613..dd8834a 100644
 --- b/src/customerfx.js
@@ -604,7 +676,7 @@ index 6a799ff..2758658 100644
    return start({kind:'belt',path:[],undo:[],preview:[],drawing:false,viewKey:''});
  }
 diff --git b/src/input.js a/src/input.js
-index 54e46a1..c06cd08 100644
+index 6371699..c06cd08 100644
 --- b/src/input.js
 +++ a/src/input.js
 @@ -1,12 +1,9 @@
@@ -622,7 +694,7 @@ index 54e46a1..c06cd08 100644
  import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
  import { productOf } from './products.js';
  import { knownParts } from './recipes.js';
-@@ -72,37 +69,11 @@ export function initInput() {
+@@ -72,42 +69,11 @@ export function initInput() {
      }
      if (session.mode === 'tour') return;
      const t = session.target;
@@ -631,6 +703,11 @@ index 54e46a1..c06cd08 100644
 -      if(e.code==='KeyQ'||e.code==='PadPick')return;
 -    }
 -    if(!session.panel&&t?.cellar){
+-      if(t.i===0&&t.part==='work'){
+-        if(e.code==='Digit1'||e.code==='PadPrev'){act('cellarMash',{kind:'select',d:-1});return;}
+-        if(e.code==='Digit2'||e.code==='PadNext'){act('cellarMash',{kind:'select',d:1});return;}
+-        if(e.code==='Digit3'||e.code==='PadRotateBench'){act('cellarMash',{kind:'correct'});return;}
+-      }
 -      if(e.code==='KeyE'||e.code==='PadX'){if(t.part==='work')act('cellarStart',{i:t.i});return;}
 -      if(e.code==='KeyQ'||e.code==='PadPick'){
 -        if(!session.look){
@@ -660,7 +737,7 @@ index 54e46a1..c06cd08 100644
        if (session.panel) { closePanel(); return; }
        if (!t) return;
        if (t === 'office') openPanel('office');
-@@ -134,7 +105,7 @@ export function initInput() {
+@@ -139,7 +105,7 @@ export function initInput() {
        else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
        else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
      }
@@ -669,7 +746,7 @@ index 54e46a1..c06cd08 100644
      // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
      const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
      // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
-@@ -188,8 +159,8 @@ export function initInput() {
+@@ -193,8 +159,8 @@ export function initInput() {
        else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
      }
      if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
@@ -681,17 +758,19 @@ index 54e46a1..c06cd08 100644
    });
    addEventListener('keyup', (e) => {
 diff --git b/src/logic.js a/src/logic.js
-index 4a5896f..7fda1c4 100644
+index 731b903..7fda1c4 100644
 --- b/src/logic.js
 +++ a/src/logic.js
-@@ -1,6 +1,3 @@
+@@ -1,8 +1,3 @@
+-import {cellarAdminTarget} from './cellar-admin.js';
+-import {MASH_NODES,MASH_TIERS,mashFactory,mashDefault,mashLevel,mashSkillBlock,mashResearchBlock,mashOrderBlock,newMashRound,mashComplete,mashStroke,mashSelect,mashCorrect,mashPenalty} from './mash-rules.js';
 -import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,cellarAccepts,cellarReach,cellarDue,emptyCellar} from './cellar-rules.js';
 -import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
 -import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
  import { counterTerms, wholesaleStock } from './selling-techniques.js';
  import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
  import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
-@@ -8,7 +5,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
+@@ -10,7 +5,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
  import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
  import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
  import { safeRecipeName } from './coop-office.js';
@@ -700,7 +779,7 @@ index 4a5896f..7fda1c4 100644
  import { progressAtXp } from './skill-progression.js';
  import { FACTORY_GRID, GRID_BELT_RESEARCH, SKILL_NODES, SLICER_MACHINE, ROBOTICS_TIER, TRANSFER_ARMS } from './config.js';
  import { Y as GRID_BELT_Y, validTile, tile, tileKey, meter, beltCells, byBelt, cellBlocked, routeProblem, beltCostBase, mountGridBelt, unmountGridBelt, endItem, beltRoom, addGridItem, advanceGridBelts, length as gridBeltLength } from './grid-belts.js';
-@@ -30,7 +27,7 @@ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation,
+@@ -32,7 +27,7 @@ import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation,
  import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
  import { setTier } from './machines.js';
  import { clearFraction, COL, fitStationCol } from './collision.js';
@@ -709,7 +788,7 @@ index 4a5896f..7fda1c4 100644
  import { YARD, recoverYardPosition } from './yard.js';
  import { yardContains } from './yard-layout.js';
  import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
-@@ -56,7 +53,7 @@ import { rawBuyMult, rawSellMult } from './rawindex.js';
+@@ -58,7 +53,7 @@ import { rawBuyMult, rawSellMult } from './rawindex.js';
  import { potatoSeason, growSeason, canPlant, seasonOf, dayInSeason, badHarvest, weather } from './season.js';
  import { lineRecipe, recipeMult, stepTime, fryIdeal, potStock, potTotal, recipeById, owns, ownedRecipes, knownParts, marketDemand, recipeFor, planOf, partsOf, PARTS as RPARTS } from './recipes.js';
  import { toast, showSkillProgress } from './ui.js';
@@ -718,7 +797,31 @@ index 4a5896f..7fda1c4 100644
  import { P } from './player.js';
  
  export const ptime = (s) => s.d.base * TIERS[s.data.tier].spd * Math.pow(0.75, s.data.lvl) * stepTime(s.k, busyR(s));
-@@ -595,7 +592,6 @@ function bagRec(line, it) {
+@@ -107,23 +102,6 @@ function gainXp(sk, n, pid=session.pid) {
+   if(pid===session.pid)showSkillProgress(SKILLS[sk].n, gained ? `Player level ${main.level} · +${count}` : '', note);
+ }
+ 
+-function gainMashXp(pid,auto=false){
+-  const p=G.players[pid];if(!p)return;
+-  p.xp ||= {};
+-  const old=mashLevel(p),main=mainLevelInfo(p);
+-  p.xp.mash=(p.xp.mash||0)+(auto?2:12)*(p.cls==='worker'?SKILL.classXp:1);
+-  const f=G.mashFactory ||= mashDefault(),lv=mashLevel(p);
+-  f.bestLevel=Math.max(f.bestLevel,lv);
+-  if(lv>old){const next=mainLevelInfo(p),points=next.earned-main.earned;
+-    if(pid===session.pid)showSkillProgress('Cook & Mash',points?('Player level '+next.level+' · +'+points+' skill point'):'','New skills and research available.');
+-  }
+-}
+-function completeMash(rec,pid,auto=false){
+-  const item={st:CELLAR_STAGES[1],q:Math.max(0,rec.item.q*(1-mashPenalty(rec.mash))),fl:UNSALTED,rid:'vodka',cellarStep:1};
+-  if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
+-  G.cellar[0]={phase:'out',item};
+-  gainMashXp(pid,auto);save();return true;
+-}
+ const stationSkill = (s) => SKILL_OF_STATION[s.k];
+ 
+ // ---------- förbrukning (Next 15) ----------
+@@ -614,7 +592,6 @@ function bagRec(line, it) {
    return { p: bagPrice(it.q, (it.r ? recipeMult(it.r) : 1) * gradePrice(g) * (it.trimmed ? 0.9 : 1)), q: it.q, g, rid: it.r ? it.r.id : 'classic', fl: it.fl, ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) };
  }
  function addToCrate(line, it) {
@@ -726,7 +829,7 @@ index 4a5896f..7fda1c4 100644
    if (line.crate.length >= CRATE_SIZE) return false;
    const k = line.crate.length;
    line.crate.push(bagRec(line, it));
-@@ -842,7 +838,7 @@ function updateWholesale() {
+@@ -861,7 +838,7 @@ function updateWholesale() {
  export const STAGE_NAMES = ['potato', 'peeled potato', 'slices', 'fried chips', 'seasoned chips', 'bag of chips'];
  export const loose = []; // föremål som ligger fritt på golvet
  // Next 26: varor efter steg 1 hör till sin produkt. li = linjen man lägger på (potatis passar alla linjer).
@@ -735,7 +838,7 @@ index 4a5896f..7fda1c4 100644
  const handHas = (stage, li) => session.carry.findIndex((it) => it.stage === stage && fitsLine(it, li));
  // Otto 2026-12-15: chips som kom ut osaltade (tom trumma) kan läggas tillbaka i kryddstationen och kryddas igen.
  export const reseason = (it, s) => s.k === 4 && it.stage === 4 && it.fl === UNSALTED && !(it.r && it.r.product) && productOf(s.line.i) === 'chips';
-@@ -889,7 +885,7 @@ function dropNear(it, x, z, fromPlayer = false) {
+@@ -908,7 +885,7 @@ function dropNear(it, x, z, fromPlayer = false) {
        const t = clearFraction(P.x, P.z, dx, dz, 0.23);
        x = P.x + dx * t; z = P.z + dz * t;
      }
@@ -744,7 +847,7 @@ index 4a5896f..7fda1c4 100644
        && COL.every(([x0, x1, z0, z1]) => a <= x0 - 0.21 || a >= x1 + 0.21 || b <= z0 - 0.21 || b >= z1 + 0.21);
      if (!free(x, z)) {
        search: for (let r = 0.43; r < 3; r += 0.43) for (let i = 0; i < 16; i++) {
-@@ -917,7 +913,6 @@ export const coopItemId = (it) => {
+@@ -936,7 +913,6 @@ export const coopItemId = (it) => {
  export function itemRec(it) {
    const o = { st: it.stage, q: Math.round(it.q * 1e4) / 1e4, fl: it.fl, rid: it.r ? it.r.id : undefined, sh: it.shape };
    if (session.coopRole) o.id = coopItemId(it);
@@ -752,7 +855,7 @@ index 4a5896f..7fda1c4 100644
    if (it.extraPortion) o.extra = 1;
    if (it.stage === 5 && it.seal) o.seal = it.seal;
    if (it.secondPass) o.sp = 1;
-@@ -943,7 +938,6 @@ export function itemFrom(o) {
+@@ -962,7 +938,6 @@ export function itemFrom(o) {
    if (session.coopRole && Number.isSafeInteger(o.id) && o.id > 0) {
      coopItemIds.set(it, o.id); coopItemSeq = Math.max(coopItemSeq, o.id);
    }
@@ -760,7 +863,7 @@ index 4a5896f..7fda1c4 100644
    if (o.extra) it.extraPortion = true;
    if (o.st === 5) it.seal = savedSeal(o.seal);
    if (o.sp) it.secondPass = true;
-@@ -1157,7 +1151,7 @@ function shelfQ(line, reserve=false) {
+@@ -1176,7 +1151,7 @@ function shelfQ(line, reserve=false) {
    if (handHas(5) >= 0) {
      if (!room) return toast(`The bag shelf is full (${BAG_SHELF.cap}). Sell some first: put them on the chips shelf.`);
      let n = 0;
@@ -769,7 +872,7 @@ index 4a5896f..7fda1c4 100644
        const it = c.splice(i, 1)[0];
        rec.push({ rid: it.r ? it.r.id : 'classic', q: it.q, fl: it.fl, ...(reserve ? {reserved:true} : {}), ...(it.seal ? { seal: { ...it.seal } } : {}), ...(it.trimmed ? {trimmed:it.trimmed} : {}) }); line.shelfItems.push(it); n++;
      }
-@@ -1463,7 +1457,7 @@ export function baggingQ(s, part, quiet) {
+@@ -1482,7 +1457,7 @@ export function baggingQ(s, part, quiet) {
      loadAimedSlot(s, it); layoutBench(s);
    }
  }
@@ -778,26 +881,29 @@ index 4a5896f..7fda1c4 100644
  export function restockChoice() {
    const rid=session.restockRecipe;
    return sk('targeted_restock') && rid && restockOptions().includes(rid) ? rid : null;
-@@ -1627,7 +1621,7 @@ export function inventoryTransferAt(s, part) {
+@@ -1646,7 +1621,7 @@ export function inventoryTransferAt(s, part) {
    if (s?.store) return part === 'storeReturn'
      ? { taking: false, count: Math.min(returnRoom(s.k), session.carry.filter(returnablePotato).length) }
      : { taking: true, count: Math.max(0, Math.min(binItems(G, s.k).length, carryCap() - carried())) };
--  if (!s || s === 'office' || s.cellar || s.bunker || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
+-  if (!s || s === 'office' || s.cellar || s.backroom || s.bunker || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
 +  if (!s || s === 'office' || s.pack || s.bagShelf || s.spiceRack || s.plot || aimedShop(s)) return null;
    const room = Math.max(0, carryCap() - carried()), c = session.carry;
    const result = (taking, count) => ({ taking, count: Math.max(0, count) });
    if (aimedBench(s)) {
-@@ -1794,9 +1788,6 @@ export function updateClock(dt) {
+@@ -1813,12 +1788,6 @@ export function updateClock(dt) {
    G.time += dt;
    if (gameDay() > before) act('newDay');
    if (G.orders.some((o) => o.eta <= G.time && !o.arrived)) act('deliver');
 -  if(noteDue(G))act('rumourNote');
 -  if(bunkerBuildDue(G))act('bunkerExcavated');
--  if(cellarActive(G))for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
+-  if(cellarActive(G)){
+-    for(let i=0;i<CELLAR_STATIONS.length;i++)if(cellarDue(G,i))act('cellarFinish',{i});
+-    if(G.mashFactory?.research&&G.time>=G.mashFactory.research.until)act('mashResearchDone');
+-  }
    if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
    if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
    if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
-@@ -2515,7 +2506,6 @@ function ringUp(s, dt) {
+@@ -2537,7 +2506,6 @@ function ringUp(s, dt) {
    if (s.prog < 1) return;
    s.prog = 0;
    const pay = payerSum(line), n = c.bags.length, prior = G.shopBagsSold;
@@ -805,7 +911,7 @@ index 4a5896f..7fda1c4 100644
    for (const { c: b } of c.bags) {
      addSale(b.rid, 1, null, marketMult(b.rid));
      G.shopSales.recipes[b.rid] = (G.shopSales.recipes[b.rid] || 0) + 1;
-@@ -2525,7 +2515,6 @@ function ringUp(s, dt) {
+@@ -2547,7 +2515,6 @@ function ringUp(s, dt) {
    while (G.qs.length > 30) G.qs.shift();
    c.paid = true;
    earn(pay); G.sold += n;
@@ -813,16 +919,16 @@ index 4a5896f..7fda1c4 100644
    gainXp('sell', SKILL.xpHand);
    if (line.reg) {
      line.reg.t=0; line.reg.saleValue=pay;
-@@ -3629,7 +3618,7 @@ export function applyCoopStationVisuals(dt = 0) {
+@@ -3651,7 +3618,7 @@ export function applyCoopStationVisuals(dt = 0) {
  }
  const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
    'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
--  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar'];
+-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory'];
 +  'export','licenses','annex','earned','grown','loose','beltTiles'];
  export function coopSnapshot() {
    return {
      shared: { ...Object.fromEntries(COOP_SHARED.map(k => [k, G[k]])), furniturePositions:G.furniturePositions||{},
-@@ -4235,7 +4224,7 @@ export function act(type, a = {}) {
+@@ -4257,7 +4224,7 @@ export function act(type, a = {}) {
      }
      case 'product': { // Next 26: ställ om linjen till en annan produkt. Linjen måste vara tom.
        const l = G.lines[a.line], line = lines[a.line], p = a.t;
@@ -831,7 +937,7 @@ index 4a5896f..7fda1c4 100644
        const block = productBlock(p);
        if (block) return toast(`${PRODUCTS[p].n}: ${block.toLowerCase()}`);
        if (lineBusy(line)) return toast(`Empty line ${a.line + 1} first: nothing may be left on the benches, tables, belt or in the tank.`);
-@@ -4245,7 +4234,7 @@ export function act(type, a = {}) {
+@@ -4267,7 +4234,7 @@ export function act(type, a = {}) {
      }
      case 'license': { // Next 26: licens för en produkt, t.ex. bränneri för vodka
        const P = PRODUCTS[a.t], c = P && P.license ? price(P.license) : 0;
@@ -840,7 +946,7 @@ index 4a5896f..7fda1c4 100644
        spend('licences', c); G.licenses = (G.licenses || []).concat(a.t);
        toast(`Bought a licence for ${P.n.toLowerCase()}. Pick it for a line under Production.`); save(); break;
      }
-@@ -4263,71 +4252,9 @@ export function act(type, a = {}) {
+@@ -4285,127 +4252,9 @@ export function act(type, a = {}) {
        const p = me(); p.nodes = p.nodes || []; p.nodes.push(n.id);
        toast(`Unlocked ${n.n}: ${n.d}`); save(); break;
      }
@@ -862,17 +968,73 @@ index 4a5896f..7fda1c4 100644
 -      clearCoopItem(it);G.cellar[i]={phase:'in',item};save();
 -      toast('Loaded the IN tray. Aim at the work area and press E.');return true;
 -    }
+-    case 'mashSkill': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='bench')return false;
+-      const n=MASH_NODES.find(n=>n.id===a.id),p=me(),block=mashSkillBlock(n,p,G);
+-      if(block)return toast(block);
+-      (p.mashNodes ||= []).push(n.id);
+-      const f=G.mashFactory ||= mashDefault();
+-      if(!f.learned.includes(n.id))f.learned.push(n.id);
+-      toast('Learned '+n.name+'.');save();return true;
+-    }
+-    case 'mashResearch': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='bench'||!Number.isInteger(a.tier))return false;
+-      const block=mashResearchBlock(G,a.tier);if(block)return toast(block);
+-      const f=G.mashFactory ||= mashDefault(),d=MASH_TIERS[a.tier-1];
+-      spend('research',d.researchPrice);f.research={tier:a.tier,until:G.time+12+a.tier*4};
+-      toast('Research started: '+d.research+'.');save();return true;
+-    }
+-    case 'mashResearchDone': {
+-      const f=G.mashFactory,r=f?.research;
+-      if(!cellarActive(G)||!r||G.time<r.until)return false;
+-      if(!f.done.includes(r.tier))f.done.push(r.tier);
+-      f.research=null;toast('New equipment available at the Backroom Computer.');save();return true;
+-    }
+-    case 'mashOrder': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='computer'||!Number.isInteger(a.tier))return false;
+-      const block=mashOrderBlock(G,a.tier);if(block)return toast(block);
+-      const f=G.mashFactory ||= mashDefault(),d=MASH_TIERS[a.tier-1];
+-      spend('equipment',d.price);f.order={tier:a.tier,until:G.time+12};
+-      toast('Equipment ordered. Collect and install when it arrives.');save();return true;
+-    }
+-    case 'mashInstall': {
+-      if(cellarAdminTarget(G,P)?.backroom!=='computer')return false;
+-      const f=G.mashFactory,r=f?.order;
+-      if(!r||r.tier!==a.tier||G.time<r.until||r.tier!==f.tier+1)return false;
+-      if(cellarRec(G,0))return toast('Clear Cook & Mash before installing equipment.');
+-      f.tier=r.tier;f.order=null;toast('Installed '+MASH_TIERS[f.tier-1].name+'.');save();return true;
+-    }
+-    case 'cellarMash': {
+-      if(!cellarReach(G,P,0,'work'))return false;
+-      const r=cellarRec(G,0)?.mash;if(!r)return false;
+-      if(a.kind==='select'&&mashSelect(r,a.d)){save();return true;}
+-      if(a.kind==='correct'){
+-        if(!mashCorrect(r,me()))return toast('No correction available for this zone.');
+-        save();return true;
+-      }
+-      return false;
+-    }
 -    case 'cellarStart': {
 -      const i=a.i;
 -      if(!cellarReach(G,P,i,'work'))return false;
 -      const rec=cellarRec(G,i);
+-      if(i===0&&rec?.phase==='work'&&rec.mash){
+-        if(mashComplete(rec.mash))return completeMash(rec,session.pid);
+-        mashStroke(rec.mash,me());save();return true;
+-      }
 -      if(rec?.phase!=='in')return toast(rec?.phase==='work'?'Batch in progress.':rec?.phase==='out'?'Collect the OUT tray.':'Load the IN tray first.');
--      G.cellar[i]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[i].seconds};save();return true;
+-      if(i===0){
+-        const tier=mashFactory(G).tier;
+-        if(tier<5)G.cellar[0]={phase:'work',item:rec.item,mash:newMashRound(tier)};
+-        else G.cellar[0]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[0].seconds,mashActor:session.pid};
+-      }else G.cellar[i]={phase:'work',item:rec.item,until:G.time+CELLAR_STATIONS[i].seconds};
+-      save();return true;
 -    }
 -    case 'cellarFinish': {
 -      const i=a.i;
 -      if(!cellarActive(G)||!CELLAR_STATIONS[i]||!cellarDue(G,i))return false;
 -      const rec=cellarRec(G,i);
+-      if(i===0)return completeMash(rec,rec.mashActor||session.pid,!!rec.mashActor);
 -      const item={st:CELLAR_STAGES[i+1],q:rec.item.q,fl:UNSALTED,rid:'vodka',cellarStep:i+1};
 -      if(Number.isSafeInteger(rec.item.id))item.id=rec.item.id;
 -      G.cellar[i]={phase:'out',item};
@@ -912,7 +1074,7 @@ index 4a5896f..7fda1c4 100644
        if (r.id === GRID_BELT_RESEARCH && !logisticsWorkshop()) return toast('Requires a Workshop.');
        if (r.experimental && (!prototypeTarget || session.panel !== prototypeTarget ||
          Math.hypot(P.x-prototypeTarget.sx,P.z-prototypeTarget.sz)>2.35))
-@@ -4344,11 +4271,6 @@ export function act(type, a = {}) {
+@@ -4422,11 +4271,6 @@ export function act(type, a = {}) {
        const R0 = G.research, r = R0 && R0.active && researchById(R0.active.id);
        if (!r || researchRemaining(R0.active) > 0) return;
        R0.done.push(r.id); R0.active = null;
@@ -965,11 +1127,125 @@ index 0b9a0a4..3d51029 100644
    G.lines.forEach((_, i) => buildLine(i));
    restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
    initInput();
+diff --git b/src/mash-round.js a/src/mash-round.js
+deleted file mode 100644
+index ecad20e..0000000
+--- b/src/mash-round.js
++++ /dev/null
+@@ -1,52 +0,0 @@
+-// Pure, fictional four-zone game mechanics.
+-export const MASH_BRANCHES=['Mash Technique','Batch Precision','Tool Mastery'];
+-export const MASH_NODES=[
+-  {id:'mash_steady',name:'Steady Press',branch:0,lvl:1,desc:'The first press on an untouched zone adds two progress marks.'},
+-  {id:'mash_cross',name:'Cross Press',branch:0,lvl:3,parent:'mash_steady',desc:'A press on an untouched zone also advances its next neighbour by one mark.'},
+-  {id:'mash_finish',name:'Light Finish',branch:0,lvl:5,parent:'mash_cross',desc:'A final press stops exactly at the target, even with a stronger tool.'},
+-  {id:'mash_read',name:'Read the Texture',branch:1,lvl:1,desc:'See the exact progress of all four zones and the quality penalty.'},
+-  {id:'mash_fold',name:'Fold Back',branch:1,lvl:2,parent:'mash_read',desc:'Tap 3 to correct two excess marks in the selected zone once per batch.'},
+-  {id:'mash_second',name:'Second Pass',branch:1,lvl:4,parent:'mash_fold',desc:'Make two corrections per batch, rather than one.'},
+-  {id:'mash_lever',name:'Lever Feel',branch:2,lvl:2,tier:3,desc:'Partly worked zones get a controlled final stroke when using a hand press or higher.'},
+-  {id:'mash_sweep',name:'Sweep Control',branch:2,lvl:4,tier:4,parent:'mash_lever',desc:'A press advances a neighbouring unfinished zone by one mark on a machine.'},
+-  {id:'mash_flow',name:'Find the Next Spot',branch:2,lvl:6,tier:4,parent:'mash_sweep',desc:'Completing a zone automatically selects the next unfinished one.'},
+-].map(Object.freeze);
+-export const MASH_TIERS=Object.freeze([
+-  {name:'Wooden Masher',research:null,price:0,marks:1,desc:'Manual four-zone work.'},
+-  {name:'Reinforced Masher',research:'Reinforced Tools',researchPrice:90,price:180,lvl:1,marks:2,desc:'A stronger hand tool: two marks per press.'},
+-  {name:'Lever Press',research:'Mechanical Press',researchPrice:220,price:450,lvl:2,need:'mash_steady',marks:2,desc:'A hand-operated press with a larger working head.'},
+-  {name:'Industrial Mixer',research:'Batch Machinery',researchPrice:500,price:1200,lvl:4,need:'mash_cross',marks:3,desc:'Three marks per stroke; precision skills help avoid excess.'},
+-  {name:'Auto Mash Unit',research:'Advanced Automation',researchPrice:1300,price:3200,lvl:6,need:'mash_sweep',marks:4,auto:true,desc:'A self-running work cycle after loading and starting it.'},
+-].map(Object.freeze));
+-export const MASH_TARGET=4;
+-export const clampInt=(n,lo,hi,def=lo)=>Number.isInteger(n)?Math.min(hi,Math.max(lo,n)):def;
+-export const mashHas=(p,id)=>Array.isArray(p?.mashNodes)&&p.mashNodes.includes(id);
+-export const newMashRound=tier=>({tier,zone:0,fill:[0,0,0,0],excess:[0,0,0,0],corrections:0});
+-export function normalizeMashRound(r){
+-  if(!r||!Array.isArray(r.fill)||r.fill.length!==4||!Array.isArray(r.excess)||r.excess.length!==4)return null;
+-  return {tier:clampInt(r.tier,1,4,1),zone:clampInt(r.zone,0,3),fill:r.fill.map(n=>clampInt(n,0,MASH_TARGET)),excess:r.excess.map(n=>clampInt(n,0,4)),corrections:clampInt(r.corrections,0,2)};
+-}
+-export const mashComplete=r=>!!r&&r.fill.every(n=>n>=MASH_TARGET);
+-export function mashStroke(r,p){
+-  if(!r||mashComplete(r))return false;
+-  const z=r.zone,old=r.fill[z],tier=r.tier;
+-  let marks=MASH_TIERS[tier-1]?.marks||1;
+-  if(old===0&&mashHas(p,'mash_steady'))marks=Math.max(marks,2);
+-  if(old<MASH_TARGET&&(mashHas(p,'mash_finish')||(tier>=3&&old>0&&mashHas(p,'mash_lever'))))marks=Math.min(marks,MASH_TARGET-old);
+-  const extra=Math.max(0,old+marks-MASH_TARGET);
+-  r.fill[z]=Math.min(MASH_TARGET,old+marks);
+-  r.excess[z]=Math.min(4,r.excess[z]+extra);
+-  if((old===0&&mashHas(p,'mash_cross'))||(tier>=4&&mashHas(p,'mash_sweep'))){
+-    const next=(z+1)%4;r.fill[next]=Math.min(MASH_TARGET,r.fill[next]+1);
+-  }
+-  if(tier>=4&&mashHas(p,'mash_flow')&&r.fill[z]>=MASH_TARGET){
+-    for(let i=1;i<4;i++){const j=(z+i)%4;if(r.fill[j]<MASH_TARGET){r.zone=j;break;}}
+-  }
+-  return true;
+-}
+-export function mashSelect(r,d){if(!r||![-1,1].includes(d))return false;r.zone=(r.zone+d+4)%4;return true;}
+-export function mashCorrect(r,p){
+-  if(!r||!mashHas(p,'mash_fold')||r.corrections>=(mashHas(p,'mash_second')?2:1)||r.excess[r.zone]===0)return false;
+-  r.excess[r.zone]=Math.max(0,r.excess[r.zone]-2);r.corrections++;return true;
+-}
+-export const mashPenalty=r=>r?Math.min(.4,r.excess.reduce((a,b)=>a+b,0)*.025):0;
+diff --git b/src/mash-rules.js a/src/mash-rules.js
+deleted file mode 100644
+index 7e3bbb8..0000000
+--- b/src/mash-rules.js
++++ /dev/null
+@@ -1,50 +0,0 @@
+-// Abstract four-zone timing/coverage minigame. Values are game units, not a production recipe.
+-import {skillProgress, skillWallet} from './skill-progression.js';
+-import {MASH_NODES,MASH_TIERS,clampInt,mashHas} from './mash-round.js';
+-export * from './mash-round.js';
+-export const mashDefault=()=>({tier:1,done:[],research:null,order:null,bestLevel:0,learned:[]});
+-export function normalizeMashFactory(g){
+-  const r=g.mashFactory||{},tier=clampInt(r.tier,1,5,1);
+-  const done=[...new Set((Array.isArray(r.done)?r.done:[]).filter(n=>Number.isInteger(n)&&n>=2&&n<=5))];
+-  for(let n=2;n<=tier;n++)if(!done.includes(n))done.push(n);
+-  const research=r.research,order=r.order;
+-  return {tier,done:done.sort((a,b)=>a-b),
+-    research:research?.tier===tier+1&&tier<5&&!done.includes(research.tier)&&Number.isFinite(research.until)?{tier:research.tier,until:research.until}:null,
+-    order:order?.tier===tier+1&&done.includes(order.tier)&&Number.isFinite(order.until)?{tier:order.tier,until:order.until}:null,
+-    bestLevel:Math.max(clampInt(r.bestLevel,0,20),0,...Object.values(g.players||{}).map(p=>mashLevel(p))),
+-    learned:[...new Set([...(Array.isArray(r.learned)?r.learned:[]),...Object.values(g.players||{}).flatMap(p=>p.mashNodes||[])].filter(id=>MASH_NODES.some(n=>n.id===id)))]};
+-}
+-export const mashFactory=g=>g.mashFactory||mashDefault();
+-export const mashLevel=p=>skillProgress('mash',p).lvl;
+-export function mashSkillVisible(n,p,g){
+-  return mashHas(p,n.id)||((!n.tier||mashFactory(g).tier>=n.tier)&&(!n.parent||mashHas(p,n.parent)));
+-}
+-export function mashSkillBlock(n,p,g){
+-  if(!n||!p)return 'Unavailable';
+-  if(mashHas(p,n.id))return 'Learned';
+-  if(!mashSkillVisible(n,p,g))return 'Requires earlier technique or equipment';
+-  if(mashLevel(p)<n.lvl)return 'Cook & Mash level '+n.lvl;
+-  if(skillWallet(p)<1)return 'Need 1 skill point';
+-  return '';
+-}
+-export function mashResearchBlock(g,tier){
+-  const f=mashFactory(g),d=MASH_TIERS[tier-1];
+-  if(!d||tier<2)return 'Unavailable';
+-  if(f.done.includes(tier))return 'Researched';
+-  if(f.research)return f.research.tier===tier?'Researching':'Another project is running';
+-  if(tier!==f.tier+1)return 'Install the previous equipment';
+-  if(f.bestLevel<d.lvl)return 'Cook & Mash level '+d.lvl;
+-  if(d.need&&!f.learned.includes(d.need))return 'Learn '+MASH_NODES.find(n=>n.id===d.need).name;
+-  if(g.money<d.researchPrice)return 'Need $'+d.researchPrice;
+-  return '';
+-}
+-export function mashOrderBlock(g,tier){
+-  const f=mashFactory(g),d=MASH_TIERS[tier-1];
+-  if(!d||tier<=1)return 'Unavailable';
+-  if(tier<=f.tier)return 'Installed';
+-  if(f.order)return f.order.tier===tier?'Ordered':'Another item is on order';
+-  if(tier!==f.tier+1)return 'Install the previous equipment';
+-  if(!f.done.includes(tier))return 'Research required';
+-  if(g.money<d.price)return 'Need $'+d.price;
+-  return '';
+-}
 diff --git b/src/office.css a/src/office.css
-index 4029bf4..e7707de 100644
+index 221e6a9..e7707de 100644
 --- b/src/office.css
 +++ a/src/office.css
-@@ -303,22 +303,3 @@
+@@ -303,42 +303,3 @@
  
  #panel.pc .sliceBranch { color:var(--ink); background:#f4ead2; padding:2px 0; text-shadow:none; }
  #panel.pc .sliceBranch small { color:var(--muted); }
@@ -992,6 +1268,26 @@ index 4029bf4..e7707de 100644
 -#panel.pc.pcBackroom .tabs.top button,#panel.pc.pcBackroom .tabs.sub button{background:#4b3b2b;color:#f3dfb9;border-color:#8b6a45;box-shadow:none}
 -#panel.pc.pcBackroom .tabs.top button:not(:disabled):hover,#panel.pc.pcBackroom .tabs.sub button:not(:disabled):hover{background:#6b5136;color:#fff4d8}
 -#panel.pc.pcBackroom .tabs.top button.on,#panel.pc.pcBackroom .tabs.sub button.on,#panel.pc.pcBackroom .tabs.top button.on:hover,#panel.pc.pcBackroom .tabs.sub button.on:hover{background:#b08a54;color:#271c12;border-color:#e4b979}
+-#panel.pc.pcBackroom .mashSummary{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 14px;background:#4b3b2b;border:1px solid #8b6a45;border-radius:12px;margin:10px 0 16px}
+-#panel.pc.pcBackroom .mashSummary b{flex:1;min-width:170px;color:#ffe1a3}
+-#panel.pc.pcBackroom .mashSummary span{font-size:13px;color:#d4be9e}
+-#panel.pc.pcBackroom .mashTree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+-#panel.pc.pcBackroom .mashBranch h3{margin:0 0 10px;text-align:center;border:0;color:#e8c591}
+-#panel.pc.pcBackroom .mashNode{background:#40352a;border:1px solid #8a704f;border-radius:13px;padding:13px;min-height:130px;display:flex;flex-direction:column;gap:6px;position:relative;margin-bottom:16px}
+-#panel.pc.pcBackroom .mashBranch .mashNode:not(:last-child)::after{position:absolute;content:'';height:16px;width:2px;background:#aa8655;left:50%;bottom:-17px}
+-#panel.pc.pcBackroom .mashNode h4{font-size:17px;margin:0;color:#f5deb3}
+-#panel.pc.pcBackroom .mashNode small{color:#c6a575;font-size:10px;letter-spacing:.08em}
+-#panel.pc.pcBackroom .mashNode p{font-size:13px;color:#ebd5b6;margin:0;flex:1}
+-#panel.pc.pcBackroom .mashNode.owned{border-color:#86a864;background:#374330}
+-#panel.pc.pcBackroom .mashNode button{margin-top:5px;text-align:center;background:#b08a54;color:#271c12;border-color:#deb576}
+-#panel.pc.pcBackroom .mashNode button:disabled{background:#504437;color:#c3b294;border-color:#776752;cursor:default}
+-#panel.pc.pcBackroom .mashHidden{padding:14px;text-align:center;opacity:.62;border:1px dashed #7e6a51;border-radius:12px;margin-bottom:16px;color:#cfb58b}
+-#panel.pc.pcBackroom .mashEquipment{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:12px}
+-.mashPrompt{min-width:min(330px,80vw)}
+-.mashZones{display:flex;gap:5px;margin:8px 0}
+-.mashZone{position:relative;min-width:46px;flex:1;height:24px;border:1px solid #aa8655;border-radius:5px;overflow:hidden;background:#393127;display:flex;align-items:center;justify-content:center}
+-.mashZone i{position:absolute;left:0;top:0;bottom:0;background:#687f3e}.mashZone.current{outline:2px solid #ffd66d;outline-offset:1px}.mashZone.excess i{background:#a75937}.mashZone b{position:relative;z-index:1;font-size:12px}
+-@media(max-width:680px){#panel.pc.pcBackroom .mashTree{grid-template-columns:1fr}}
 diff --git b/src/player.js a/src/player.js
 index 5c324f7..0acc865 100644
 --- b/src/player.js
@@ -1178,6 +1474,32 @@ index 092bfe9..0000000
 -export function strangerWait(g,c){
 -  return !!c?.rumourEncounter && !!g.rumour && !g.rumour.dialogueRead && g.time<g.rumour.metAt+RUMOUR.waitAtRegister;
 -}
+diff --git b/src/skill-progression.js a/src/skill-progression.js
+index cee24f1..ff29d2d 100644
+--- b/src/skill-progression.js
++++ a/src/skill-progression.js
+@@ -14,11 +14,10 @@ export function progressAtXp(x) {
+ export const skillProgress = (skill, player) => progressAtXp(xpOf(skill, player));
+ 
+ export function playerProgress(player) {
+-  const hasMash = !!player?.xp?.mash || !!player?.mashNodes?.length;
+-  const skillLevels = Object.keys(SKILLS).reduce((sum, skill) => sum + skillProgress(skill, player).lvl, 0) + (hasMash ? skillProgress('mash',player).lvl : 0);
++  const skillLevels = Object.keys(SKILLS).reduce((sum, skill) => sum + skillProgress(skill, player).lvl, 0);
+   const perLevel = SKILL.perPlayerLevel, earned = Math.floor(skillLevels / perLevel);
+   return { level: 1 + earned, into: skillLevels % perLevel, perLevel, earned,
+-    max: skillLevels === SKILL.maxLevel * (Object.keys(SKILLS).length+(hasMash?1:0)) };
++    max: skillLevels === SKILL.maxLevel * Object.keys(SKILLS).length };
+ }
+ 
+ export function legacyPointOffset(player, bonusPoints = 0) {
+@@ -38,6 +37,6 @@ export function legacyPointOffset(player, bonusPoints = 0) {
+ }
+ export function skillWallet(player) {
+   const have = new Set(player.nodes || []);
+-  const spent = SKILL_NODES.reduce((sum,n) => sum + (have.has(n.id) ? n.pts : 0), 0) + new Set(player.mashNodes||[]).size;
++  const spent = SKILL_NODES.reduce((sum,n) => sum + (have.has(n.id) ? n.pts : 0), 0);
+   return Math.max(0, playerProgress(player).earned + (player.mainPointOffset || 0) - spent);
+ }
 diff --git b/src/skills.js a/src/skills.js
 index fab43a2..85676f2 100644
 --- b/src/skills.js
@@ -1204,33 +1526,42 @@ index fab43a2..85676f2 100644
    if (r.peelSkills || r.needsPeelingTool) return savedResearch(r,state) || !peelingResearchBlock(r);
    if(r.experimental && !savedResearch(r,state) && (!workshopResearch() || !state.done.includes(PROTOTYPE_BENCH.id)))return false;
 diff --git b/src/state.js a/src/state.js
-index 3073348..e07f89b 100644
+index 50598a7..e07f89b 100644
 --- b/src/state.js
 +++ a/src/state.js
-@@ -1,5 +1,3 @@
+@@ -1,6 +1,3 @@
+-import {mashDefault,normalizeMashFactory,MASH_NODES} from './mash-rules.js';
 -import {emptyCellar,normalizeCellar} from './cellar-rules.js';
 -import { normalizeRumour } from './rumour-rules.js';
  import { savedSeasoningBlend, SEASONING_BLEND, stashSeasoning } from './seasoning-rules.js';
  import { floorLevel } from './config.js';
  import { legacyPointOffset } from './skill-progression.js';
-@@ -27,8 +25,6 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
+@@ -28,8 +25,6 @@ export const newLedger = (day) => ({ day, income: 0, out: {}, used: 0 }); // use
  export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
  export const fresh = () => ({
    v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
--  cellar: emptyCellar(),
+-  cellar: emptyCellar(), mashFactory:mashDefault(),
 -  rumour: null, // hemligt uppdrag låses upp av en betalande kund
    time: 0, // spelade sekunder, ger dag och klocka
    intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
    stock: { potatoes: START.potatoes, pv: {}, parts: {}, spice: { 0: CONSUME.startSpice }, oil: CONSUME.startOil, filters: 0 }, // potatoes = russet, pv = övriga sorter // parts: reservdelar i lagret, { gear: 2, ... }
-@@ -76,8 +72,6 @@ function splitTree(s) {
+@@ -77,15 +72,8 @@ function splitTree(s) {
  function load(s) {
    try {
      if (s && s.v === 4 && s.lines && s.lines.length) {
 -      s.rumour = normalizeRumour(s.rumour);
 -      s.cellar=normalizeCellar(s);
        s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
-       s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
+-      s.players = s.players || { p1: { cls: null } };
+-      for(const p of Object.values(s.players)){
+-        if(p.mashNodes)p.mashNodes=[...new Set((Array.isArray(p.mashNodes)?p.mashNodes:[]).filter(id=>MASH_NODES.some(n=>n.id===id)))];
+-        if(p.xp&&(!Number.isFinite(p.xp.mash)||p.xp.mash<0))delete p.xp.mash;
+-      }
+-      s.mashFactory=normalizeMashFactory(s); // sparningar från Next 3 saknar klass
++      s.players = s.players || { p1: { cls: null } }; // sparningar från Next 3 saknar klass
        s.premises = s.premises || 'shed';
+       s.stock.pv = s.stock.pv || {};
+       const savedBlend=savedSeasoningBlend(s);
 diff --git b/src/style.css a/src/style.css
 index 8c5a724..f7c1d80 100644
 --- b/src/style.css
@@ -1266,17 +1597,19 @@ index 07737d5..69bd627 100644
  export function researchGo(skill) {
    if (!RESEARCH_GROUPS.includes(skill)) return;
 diff --git b/src/ui.js a/src/ui.js
-index 8e8459c..8852e02 100644
+index 98d6d8e..8852e02 100644
 --- b/src/ui.js
 +++ a/src/ui.js
-@@ -1,6 +1,3 @@
+@@ -1,8 +1,3 @@
+-import {MASH_BRANCHES,MASH_NODES,MASH_TIERS,MASH_TARGET,mashFactory,mashLevel,mashSkillVisible,mashSkillBlock,mashResearchBlock,mashOrderBlock,mashComplete,mashPenalty,mashHas} from './mash-rules.js';
+-import {skillProgress,skillWallet} from './skill-progression.js';
 -import {cellarAdminVisible,adminTabs,adminGroups} from './cellar-admin.js';
 -import {CELLAR_STATIONS,CELLAR_MATERIALS,cellarRec} from './cellar-rules.js';
 -import { BUNKER, bunkerBuilt, dialogueAvailable, surveyVisible } from './rumour-rules.js';
  import { counterTerms } from './selling-techniques.js';
  import { BAG_TECH, pourResult } from './bagging-techniques.js';
  import { bagRoundAt, bagActorFree, cartonSkillView, creasedBag, restockChoice, restockOptions, offerStockCheck } from './logic.js';
-@@ -20,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
+@@ -22,7 +17,7 @@ import { aimedSeasoning, seasonCompartments, seasonCapacity, isSeasonRefill } fr
  import { G, session } from './state.js';
  import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, LINE_Z, LINE_COST, MAX_LEVEL, buyCost, upgradeCost, money, POTATO_PACKS, PLACE, DAY_LENGTH, DELIVERY, CLASSES, PARTS, CARRY, BELT_COST, PREMISES, VARIETIES, CUTS, FRIES, BAGS, RECIPES, TEST_KITCHEN, bagPrice, CARTON, WHOLESALE, SLOTS, SLOT, SLOT_SELECTION_KEY, slotKey, SUPPLIERS, OFFICE_LEVELS, CONTRACT, AUTO_BUY, FARM, FARM_SITE, EXPORT, STORAGE_UNITS, CONSUME, FRY_ZONE, SURFACES, UNSALTED, BAG_SHELF, RAW_INDEX, LOOSE_CARTON, autoKey, FRY_IDEAL } from './config.js';
  import { save, autosaves, restoreAutosave } from './state.js';
@@ -1285,7 +1618,7 @@ index 8e8459c..8852e02 100644
  import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
  import { lines } from './world.js';
  import { binItems } from './potatobins.js';
-@@ -88,24 +85,17 @@ function refillTxt(s) {
+@@ -90,24 +85,17 @@ function refillTxt(s) {
  let sig = '', confirmReset = false;
  
  export function openPanel(t) {
@@ -1311,7 +1644,7 @@ index 8e8459c..8852e02 100644
    session.panel = null;
    $('panel').style.display = 'none';
  }
-@@ -698,7 +688,7 @@ function tabProd() {
+@@ -700,7 +688,7 @@ function tabProd() {
  }
  // Next 26: vad linjen gör (chips, pommes frites, vodka). Låsta produkter visar vad som saknas.
  function productSeg(l) {
@@ -1320,7 +1653,7 @@ index 8e8459c..8852e02 100644
      const on = productOf(l.i) === id, block = productBlock(id);
      return `<button data-a="product" data-l="${l.i}" data-t="${id}" class="${on ? 'on' : ''}" ${block && !on ? 'disabled' : ''} title="${block || P.d}">${P.n}${block && !on ? ' 🔒' : ''}</button>`;
    }).join('') + (lineBusy(l) ? ' <small class="dim">(empty the line to switch)</small>' : '') + '</div>';
-@@ -706,7 +696,7 @@ function productSeg(l) {
+@@ -708,7 +696,7 @@ function productSeg(l) {
  function productsSection() {
    let h = '<h3>Products</h3><p class="dim">A potato can become more than chips. Each product has its own steps, its own buyers and its own market. Switch a line above when it is empty. The stations stay where they are, they just do a different job.</p><table class="fin parts">';
    for (const [id, P] of Object.entries(PRODUCTS)) {
@@ -1329,7 +1662,7 @@ index 8e8459c..8852e02 100644
      const node = researchById(P.node), rnd = hasEff(P.node), lic = hasLicense(id), c = P.license ? price(P.license) : 0;
      const st = !rnd ? `<small class="lock">${research().seen.includes(node.id) || research().active ? `Research “${node.n}” first (office computer, Research)` : 'Nobody here knows how yet. Maybe one day…'}</small>`
        : !lic ? `<button data-a="license" data-t="${id}" ${G.money < c ? 'disabled' : ''}>Buy a distilling licence · ${money(c)}</button>` : '<span class="ok">✓ Ready to make</span>';
-@@ -1026,7 +1016,7 @@ const SCROLL_QUIET = 350;
+@@ -1028,7 +1016,7 @@ const SCROLL_QUIET = 350;
  function renderOffice() {
    const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
    const active = pcTab === 'research' ? research().active : null;
@@ -1338,7 +1671,7 @@ index 8e8459c..8852e02 100644
      lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
    // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
    if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
-@@ -1034,8 +1024,7 @@ function renderOffice() {
+@@ -1036,8 +1024,7 @@ function renderOffice() {
      return;
    }
    sig = ns;
@@ -1348,18 +1681,48 @@ index 8e8459c..8852e02 100644
    const pts = pointsLeft(me());
    // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
    // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
-@@ -1143,27 +1132,6 @@ function renderMenu() {
+@@ -1145,58 +1132,6 @@ function renderMenu() {
      +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
    body.querySelector('h2').textContent=session.factoryName||'Factory menu';
  }
 -const backroomTab={bench:'skills',computer:'market'};
 -const backroomGroup={skills:0,research:0,market:0};
+-function mashSkillsHTML(){
+-  const p=me(),pr=skillProgress('mash',p);
+-  return `<div class="mashSummary"><b>Cook &amp; Mash · Level ${pr.lvl}</b><span>${pr.next?Math.floor(pr.into)+' / '+pr.next+' XP':'Max level'}</span><span>${skillWallet(p)} skill points</span></div>
+-  <div class="mashTree">${MASH_BRANCHES.map((name,i)=>`<section class="mashBranch"><h3>${name}</h3>${MASH_NODES.filter(n=>n.branch===i).map(n=>{
+-    const visible=mashSkillVisible(n,p,G),known=mashLevel(p)>=n.lvl||mashHas(p,n.id);
+-    if(!visible)return '<div class="mashHidden" aria-label="Hidden skill">◇</div>';
+-    const block=mashSkillBlock(n,p,G),owned=mashHas(p,n.id);
+-    return `<article class="mashNode ${owned?'owned':''}"><small>LEVEL ${n.lvl} · 1 SP</small><h4>${known?n.name:'???'}</h4><p>${known?n.desc:'Level up to reveal this technique.'}</p><button data-a="mashSkill" data-id="${n.id}" ${block?'disabled':''}>${block||'Learn skill'}</button></article>`;
+-  }).join('')}</section>`).join('')}</div>`;
+-}
+-function mashResearchHTML(){
+-  const f=mashFactory(G);
+-  return `<div class="mashSummary"><b>Equipment research</b><span>Factory mastery · Level ${f.bestLevel}</span><span>Installed · Level ${f.tier}</span></div><div class="mashEquipment">${MASH_TIERS.slice(1).map((d,i)=>{
+-    const tier=i+2,visible=tier<=f.tier+1||f.done.includes(tier);
+-    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered project</b></article>';
+-    const block=mashResearchBlock(G,tier),active=f.research?.tier===tier;
+-    return `<article class="mashNode ${f.done.includes(tier)?'owned':''}"><small>LEVEL ${tier} EQUIPMENT</small><h4>${d.research}</h4><p>Unlocks ${d.name}. ${d.desc}</p><p>Requires skill level ${d.lvl}${d.need?' · '+MASH_NODES.find(n=>n.id===d.need).name:''}</p>
+-      <button data-a="mashResearch" data-v="${tier}" ${block?'disabled':''}>${active?'Researching · '+Math.max(0,Math.ceil(f.research.until-G.time))+'s':block||'Research · '+money(d.researchPrice)}</button></article>`;
+-  }).join('')}</div>`;
+-}
+-function mashMarketHTML(){
+-  const f=mashFactory(G);
+-  return `<div class="mashSummary"><b>Cook &amp; Mash equipment</b><span>Installed · ${MASH_TIERS[f.tier-1].name}</span></div><div class="mashEquipment">${MASH_TIERS.map((d,i)=>{
+-    const tier=i+1,visible=tier<=f.tier+1||f.done.includes(tier);
+-    if(!visible)return '<article class="mashNode mashHidden"><b>Undiscovered equipment</b></article>';
+-    const block=mashOrderBlock(G,tier),ordered=f.order?.tier===tier,arrived=ordered&&G.time>=f.order.until;
+-    return `<article class="mashNode ${tier===f.tier?'owned':''}"><small>LEVEL ${tier}</small><h4>${d.name}</h4><p>${d.desc}</p><button data-a="${arrived?'mashInstall':'mashOrder'}" data-v="${tier}" ${arrived?(cellarRec(G,0)?'disabled':''):(tier===1||block?'disabled':'')}>${arrived?(cellarRec(G,0)?'Clear work station first':'Collect & install'):ordered?'Delivery · '+Math.max(0,Math.ceil(f.order.until-G.time))+'s':tier<=f.tier?'Installed':block||'Order · '+money(d.price)}</button></article>`;
+-  }).join('')}</div>`;
+-}
 -function renderBackroom(t){
 -  if(!cellarAdminVisible(G,P)){closePanel();return;}
 -  const tabs=adminTabs(t.backroom), tab=backroomTab[t.backroom],groups=adminGroups();
 -  if(!tabs.some(([id])=>id===tab)){closePanel();return;}
--  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid]);
+-  const selected=backroomGroup[tab]||0,ns=JSON.stringify(['backroom',t.backroom,tab,selected,pad.active,pad.family,G.money,session.pid,G.mashFactory,me().xp?.mash,me().mashNodes,skillWallet(me()),!!cellarRec(G,0),G.mashFactory?.research||G.mashFactory?.order?Math.floor(G.time):null]);
 -  if(ns===sig)return;sig=ns;
+-  const lastScroll=$('pBody').querySelector('.pcBody')?.scrollTop||0;
 -  const btn=(a,id,label,on)=>`<button data-a="${a}" data-t="${id}" class="${on?'on':''}" aria-pressed="${on}">${label}</button>`;
 -  const groupTabs=tab==='orders'?'':`<div class="seg tabs sub">${groups.map((name,i)=>btn('backroomGroup',i,name,selected===i)).join('')}</div>`;
 -  const content={
@@ -1370,13 +1733,14 @@ index 8e8459c..8852e02 100644
 -  }[tab];
 -  $('pBody').innerHTML=`<header class="pcHead"><div class="pcIdentity"><small>PRIVATE WORKSPACE · ADMIN STATION</small><h2>${t.name}</h2><p>${t.backroom==='bench'?'Skills and research':'Equipment and orders'}</p></div><div class="pcWallet"><div><small>FACTORY ACCOUNT</small><strong>${money(G.money)}</strong></div></div></header>
 -  <div class="seg tabs top">${tabs.map(([id,n])=>btn('backroomTab',id,n,tab===id)).join('')}</div><div class="pcBody"><p class="intro">${content[1]}</p>${groupTabs}
--  <section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>
+-  ${selected===0&&tab==='skills'?mashSkillsHTML():selected===0&&tab==='research'?mashResearchHTML():selected===0&&tab==='market'?mashMarketHTML():`<section class="backroomEmpty"><small>${content[0]}</small><h3>${tab==='orders'?'Order inbox':groups[selected]}</h3><div class="backroomMark" aria-hidden="true">${tab==='orders'?'✉':tab==='market'?'▣':tab==='research'?'◇':'✦'}</div><b>${content[2]}</b><p>${tab==='orders'?'Check back when the next request arrives.':'This workspace is ready for future upgrades.'}</p></section>`}
 -  </div><p class="dim pcFoot">${pad.active?padGlyph('circle'):'E or Esc'} closes · PRIVATE WORKSPACE</p>`;
+-  $('pBody').querySelector('.pcBody').scrollTop=lastScroll;
 -}
  function renderPrototype(){
    const active=research().active;
    const a=JSON.stringify(['prototype',pad.active,pad.family,researchSig(),research().done,active?.id,G.money]);
-@@ -1201,49 +1169,9 @@ function renderSeasoningLab() {
+@@ -1234,49 +1169,9 @@ function renderSeasoningLab() {
      $('pBody').querySelector('[data-a="seasonLabSave"]').disabled=test?.a!==seasoningRatio;
    });
  }
@@ -1427,21 +1791,25 @@ index 8e8459c..8852e02 100644
  }
  
  export function initUI() {
-@@ -1260,13 +1188,7 @@ export function initUI() {
+@@ -1293,17 +1188,7 @@ export function initUI() {
      const b = e.target.closest('button');
      const s = session.panel;
      if (!b || !s) return;
 -    if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
      const a = b.dataset.a, v = +b.dataset.v;
 -    if(s.backroom){
--      if(a==='backroomTab'&&adminTabs(s.backroom).some(([id])=>id===b.dataset.t))backroomTab[s.backroom]=b.dataset.t;
+-      if(a==='mashSkill'&&s.backroom==='bench')act('mashSkill',{id:b.dataset.id});
+-      else if(a==='mashResearch'&&s.backroom==='bench')act('mashResearch',{tier:v});
+-      else if(a==='mashOrder'&&s.backroom==='computer')act('mashOrder',{tier:v});
+-      else if(a==='mashInstall'&&s.backroom==='computer')act('mashInstall',{tier:v});
+-      else if(a==='backroomTab'&&adminTabs(s.backroom).some(([id])=>id===b.dataset.t))backroomTab[s.backroom]=b.dataset.t;
 -      else if(a==='backroomGroup'&&Number.isInteger(+b.dataset.t)&&+b.dataset.t>=0&&+b.dataset.t<adminGroups().length)backroomGroup[backroomTab[s.backroom]]=+b.dataset.t;
 -      sig='';renderBackroom(s);return;
 -    }
      if(session.coopRole&&s==='office'&&(!coopOfficeButtons.has(a)||b.disabled))return;
      if(session.coopRole==='host'&&s==='office'&&coopOfficeCommitButtons.has(a)&&
          !validOfficeVersion(session.coopOfficeVersion,officeVersion(G))){
-@@ -1732,23 +1654,6 @@ export function shopAimPrompt(s, part) {
+@@ -1769,28 +1654,6 @@ export function shopAimPrompt(s, part) {
  function promptText() {
    const s = session.target;
    if (session.panel || session.mode === 'tour') return '';
@@ -1450,6 +1818,11 @@ index 8e8459c..8852e02 100644
 -    const r=cellarRec(G,s.i),part=s.part;
 -    if(part==='in')return r?.phase==='in'?'<b>Q</b> take back the loaded batch':r?'IN tray occupied · clear the OUT tray first':'IN · <b>Q</b> load '+CELLAR_MATERIALS[s.i];
 -    if(part==='out')return r?.phase==='out'?'<b>Q</b> collect '+CELLAR_MATERIALS[s.i+1]:'OUT · nothing ready';
+-    if(s.i===0&&r?.phase==='work'&&r.mash){
+-      const m=r.mash,p=me(),known=mashHas(p,'mash_read'),complete=mashComplete(m);
+-      const bars=m.fill.map((n,i)=>`<span class="mashZone ${i===m.zone?'current':''} ${m.excess[i]?'excess':''}"><i style="width:${n/MASH_TARGET*100}%"></i><b>${i+1}${known?' · '+n+'/'+MASH_TARGET:''}</b></span>`).join('');
+-      return `<div class="mashPrompt"><b>${MASH_TIERS[m.tier-1].name}</b><div class="mashZones">${bars}</div><b>${pad.active?'◀ / ▶':'1 / 2'}</b> select zone · <b>E</b> ${complete?'finish batch':'press'}${mashHas(p,'mash_fold')?' · '+(pad.active?padGlyph('l1'):'<b>3</b>')+' correct':''}${known?' · excess penalty '+Math.round(mashPenalty(m)*100)+'%':''}</div>`;
+-    }
 -    if(r?.phase==='work'){
 -      const pct=Math.max(0,Math.min(100,Math.round((1-(r.until-G.time)/CELLAR_STATIONS[s.i].seconds)*100)));
 -      return 'Processing batch… <div class="pb"><i style="width:'+pct+'%"></i></div>';
@@ -1465,7 +1838,7 @@ index 8e8459c..8852e02 100644
    if(s?.seasoningLab)return '<b>E</b> open Seasoning Lab';
    if(s?.prototypeBench)return '<b>E</b> open Prototype Bench';
    const lk = session.look;
-@@ -2007,9 +1912,6 @@ hudLayout.observe($('goal'));
+@@ -2049,9 +1912,6 @@ hudLayout.observe($('goal'));
  function stationLabel(s) {
    if (!s || session.look) return '';
    if (s === 'office') return 'Office';
@@ -1475,7 +1848,7 @@ index 8e8459c..8852e02 100644
    if(s.seasoningLab)return 'Seasoning Lab';
    if(s.prototypeBench)return 'Prototype Bench';
    if (s.store) return `${STORAGE_UNITS[s.id].n} ${s.k + 1}`;
-@@ -2020,7 +1922,6 @@ function stationLabel(s) {
+@@ -2062,7 +1922,6 @@ function stationLabel(s) {
  }
  
  export function updateHUD(dt) {

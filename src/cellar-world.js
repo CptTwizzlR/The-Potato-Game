@@ -1,3 +1,4 @@
+import {MASH_TIERS,MASH_TARGET,mashFactory} from './mash-rules.js';
 // Fem enkla, handbyggda arbetsplatser för Level 1. Modellerna använder
 // samma gula markörer som resten av spelet och visar faktiskt sparade varor.
 import * as THREE from 'three';
@@ -24,6 +25,47 @@ function surface(g,x){
   for(const s of [-1,1]){box(.52,.055,.025,brass,x,1.015,.38+s*.23,g);box(.025,.055,.47,brass,x+s*.25,1.015,.38,g);}
   const r=new THREE.Mesh(new THREE.RingGeometry(.105,.12,32),new THREE.MeshBasicMaterial({color:0xe8c359,transparent:true,opacity:.8,side:THREE.DoubleSide}));r.rotation.x=-Math.PI/2;r.position.set(x,1.035,.39);g.add(r);
 }
+function buildMashModel(g,tier){
+  g.traverse(o=>{if(o.isMesh){o.geometry?.dispose();}});g.clear();
+  const head=MASH_TIERS[tier-1];
+  if(tier===1||tier===2){
+    cyl(.32,.23,.43,tier===2?metal:dark,0,1.15,-.20,g,16);
+    cyl(.30,.30,.055,metal,0,1.40,-.20,g,16);
+    cyl(.34,.34,.055,brass,0,1.43,-.20,g,16);
+    const handle=box(tier===2?.085:.055,.54,tier===2?.085:.055,tier===2?metal:timber,.09,1.66,-.20,g);handle.rotation.z=-.42;handle.name='Mash actuator';handle.userData.restY=handle.position.y;
+  }else if(tier===3){
+    box(.65,.12,.55,metal,0,1.035,-.23,g);
+    box(.09,.85,.10,dark,-.25,1.49,-.41,g);box(.09,.85,.10,dark,.25,1.49,-.41,g);
+    box(.65,.09,.16,brass,0,1.93,-.40,g);
+    const lever=box(.065,.60,.065,metal,.30,1.70,-.19,g);lever.rotation.x=-.8;lever.name='Mash actuator';lever.userData.restY=lever.position.y;
+    box(.36,.16,.41,brass,0,1.33,-.23,g);
+  }else if(tier===4){
+    box(.78,.89,.56,metal,0,1.43,-.20,g);
+    box(.65,.56,.035,dark,0,1.44,.102,g);
+    box(.49,.12,.045,indicator,0,1.66,.135,g);
+    const plate=box(.43,.11,.14,brass,0,1.12,.16,g);plate.name='Mash actuator';plate.userData.restY=plate.position.y;
+    for(const x of [-.23,.23])box(.075,.07,.07,brass,x,1.25,.13,g);
+  }else{
+    box(.92,.9,.61,metal,0,1.43,-.20,g);
+    box(.82,.77,.04,dark,0,1.43,.13,g);
+    box(.56,.47,.03,M(0x407875,{emissive:0x133c38,roughness:.4}),0,1.5,.16,g);
+    for(const x of [-.42,.42])box(.07,.82,.055,indicator,x,1.46,.16,g);
+    box(.45,.12,.2,brass,0,1.06,.20,g);
+    box(.45,.12,.18,metal,0,1.94,-.25,g);
+  }
+  sign(g,head.name,0,.81,.615,1.40);
+}
+function mashPads(g){
+  const grp=new THREE.Group();g.add(grp);const pads=[];
+  for(let i=0;i<4;i++){
+    const x=(i%2===0?-.13:.13),z=(i<2?.27:.49);
+    const m=new THREE.MeshBasicMaterial({color:0x916b3c});
+    const p=box(.22,.035,.18,m,x,1.075,z,grp);
+    const dot=box(.046,.018,.046,new THREE.MeshBasicMaterial({color:0xc2a66a}),x,1.102,z,grp);
+    pads.push({p,dot});
+  }
+  grp.visible=false;return {grp,pads};
+}
 export function mountCellarStations(parent,ox,oz){
   for(let i=0;i<CELLAR_STATIONS.length;i++){
     const s=CELLAR_STATIONS[i],g=new THREE.Group();g.name=s.name;g.position.set(s.x-ox,0,s.z-oz);g.rotation.y=s.yaw;parent.add(g);
@@ -34,12 +76,10 @@ export function mountCellarStations(parent,ox,oz){
     sign(g,'IN',-.65,1.12,-.06,.43);sign(g,'OUT',.65,1.12,-.06,.43);
     sign(g,s.name,0,2.18,-.42,1.86);
     // De fem siluetterna skiljer sig tydligt utan verkliga maskinmått eller inställningar.
+    let mashModel=null,mashView=null;
     if(i===0){
-      cyl(.32,.23,.43,dark,0,1.15,-.20,g,16);
-      cyl(.30,.30,.055,metal,0,1.40,-.20,g,16);
-      cyl(.34,.34,.055,brass,0,1.43,-.20,g,16);
-      box(.12,.22,.11,metal,-.37,1.23,-.20,g);box(.12,.22,.11,metal,.37,1.23,-.20,g);
-      const handle=box(.055,.54,.055,timber,.09,1.66,-.20,g);handle.rotation.z=-.42;
+      mashModel=new THREE.Group();g.add(mashModel);buildMashModel(mashModel,mashFactory(G).tier);
+      mashView=mashPads(g);
     }else if(i===1){
       cyl(.29,.30,.82,metal,0,1.37,-.20,g,20);
       for(const y of [1.01,1.72])cyl(.32,.32,.055,brass,0,y,-.20,g,20);
@@ -63,7 +103,7 @@ export function mountCellarStations(parent,ox,oz){
     const pulse=makeAimPulse(7,true);pulse.group.visible=false;g.add(pulse.group);
     pulse.group.position.set(0,1.054,.39);
     const cargo=new THREE.Group();g.add(cargo);
-    views[i]={g,cargo,pulse,lamp,sig:''};
+    views[i]={g,cargo,pulse,lamp,sig:'',mashModel,mashView,tier:i===0?mashFactory(G).tier:null};
     const hx=s.yaw ? .58 : .97,hz=s.yaw ? .97 : .58;
     addCollider(s.x-hx,s.x+hx,s.z-hz,s.z+hz,.99);
   }
@@ -74,11 +114,24 @@ export function updateCellarStations(target){
   for(let i=0;i<views.length;i++){
     const v=views[i],o=cellarRec(G,i),sig=JSON.stringify(o);
     v.g.visible=cellarActive(G);
+    if(i===0&&v.mashModel){
+      const tier=mashFactory(G).tier;if(v.tier!==tier){buildMashModel(v.mashModel,tier);v.tier=tier;}
+      const r=o?.mash;v.mashView.grp.visible=!!r;
+      const stroke=r?JSON.stringify([r.fill,r.excess]):'';
+      if(v.stroke!==stroke){if(v.stroke&&stroke)v.pressAt=performance.now();v.stroke=stroke;}
+      const actuator=v.mashModel.getObjectByName('Mash actuator');
+      if(actuator){const t=Math.min(1,Math.max(0,(performance.now()-(v.pressAt||0))/230));actuator.position.y=actuator.userData.restY-.12*Math.sin(Math.PI*t);}
+      if(r)for(let k=0;k<4;k++){
+        const pad=v.mashView.pads[k],q=r.fill[k]/MASH_TARGET;
+        pad.p.material.color.setHex(r.excess[k]?0xb35b32:q===1?0x72ad54:q>0?0xc6a552:0x8e6e44);
+        pad.dot.material.color.setHex(k===r.zone?0xffe26b:0x54482f);
+      }
+    }
     if(sig!==v.sig){
       v.sig=sig;v.cargo.clear();
       if(o){
         const rec=o.item,it={g:new THREE.Group(),shape:rec.sh||0,q:rec.q,r:rec.cellarStep?PRODUCT_RECIPES.vodka:undefined,cellarStep:rec.cellarStep};
-        setStage(it,rec.st);it.g.scale.setScalar(rec.st<2?1.5:1.55);
+        setStage(it,rec.st);it.g.scale.setScalar(i===0&&o.mash?0.45:rec.st<2?1.5:1.55);
         const part=o.phase==='out'?'out':o.phase==='in'?'in':'work';
         it.g.position.set(part==='in'?-.65:part==='out'?.65:0,1.05,.39);v.cargo.add(it.g);
       }

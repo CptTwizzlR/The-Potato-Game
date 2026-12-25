@@ -322,3 +322,23 @@
 #panel.pc.pcBackroom .tabs.top button,#panel.pc.pcBackroom .tabs.sub button{background:#4b3b2b;color:#f3dfb9;border-color:#8b6a45;box-shadow:none}
 #panel.pc.pcBackroom .tabs.top button:not(:disabled):hover,#panel.pc.pcBackroom .tabs.sub button:not(:disabled):hover{background:#6b5136;color:#fff4d8}
 #panel.pc.pcBackroom .tabs.top button.on,#panel.pc.pcBackroom .tabs.sub button.on,#panel.pc.pcBackroom .tabs.top button.on:hover,#panel.pc.pcBackroom .tabs.sub button.on:hover{background:#b08a54;color:#271c12;border-color:#e4b979}
+#panel.pc.pcBackroom .mashSummary{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 14px;background:#4b3b2b;border:1px solid #8b6a45;border-radius:12px;margin:10px 0 16px}
+#panel.pc.pcBackroom .mashSummary b{flex:1;min-width:170px;color:#ffe1a3}
+#panel.pc.pcBackroom .mashSummary span{font-size:13px;color:#d4be9e}
+#panel.pc.pcBackroom .mashTree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+#panel.pc.pcBackroom .mashBranch h3{margin:0 0 10px;text-align:center;border:0;color:#e8c591}
+#panel.pc.pcBackroom .mashNode{background:#40352a;border:1px solid #8a704f;border-radius:13px;padding:13px;min-height:130px;display:flex;flex-direction:column;gap:6px;position:relative;margin-bottom:16px}
+#panel.pc.pcBackroom .mashBranch .mashNode:not(:last-child)::after{position:absolute;content:'';height:16px;width:2px;background:#aa8655;left:50%;bottom:-17px}
+#panel.pc.pcBackroom .mashNode h4{font-size:17px;margin:0;color:#f5deb3}
+#panel.pc.pcBackroom .mashNode small{color:#c6a575;font-size:10px;letter-spacing:.08em}
+#panel.pc.pcBackroom .mashNode p{font-size:13px;color:#ebd5b6;margin:0;flex:1}
+#panel.pc.pcBackroom .mashNode.owned{border-color:#86a864;background:#374330}
+#panel.pc.pcBackroom .mashNode button{margin-top:5px;text-align:center;background:#b08a54;color:#271c12;border-color:#deb576}
+#panel.pc.pcBackroom .mashNode button:disabled{background:#504437;color:#c3b294;border-color:#776752;cursor:default}
+#panel.pc.pcBackroom .mashHidden{padding:14px;text-align:center;opacity:.62;border:1px dashed #7e6a51;border-radius:12px;margin-bottom:16px;color:#cfb58b}
+#panel.pc.pcBackroom .mashEquipment{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:12px}
+.mashPrompt{min-width:min(330px,80vw)}
+.mashZones{display:flex;gap:5px;margin:8px 0}
+.mashZone{position:relative;min-width:46px;flex:1;height:24px;border:1px solid #aa8655;border-radius:5px;overflow:hidden;background:#393127;display:flex;align-items:center;justify-content:center}
+.mashZone i{position:absolute;left:0;top:0;bottom:0;background:#687f3e}.mashZone.current{outline:2px solid #ffd66d;outline-offset:1px}.mashZone.excess i{background:#a75937}.mashZone b{position:relative;z-index:1;font-size:12px}
+@media(max-width:680px){#panel.pc.pcBackroom .mashTree{grid-template-columns:1fr}}

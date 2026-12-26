@@ -1,4 +1,5 @@
 import {FARM_GEAR} from './farming-rules.js';
+import { mailboxLayout } from './mailbox-rules.js';
 import {farmView} from './logic.js';
 import {wearLevel,conditionName} from './repair-rules.js';
 import {repairView,repairPartName,repairBasis} from './logic.js';
@@ -148,7 +149,7 @@ let pcTab = 'order', calendarOffset = 0;
 const sub = { workshop: 'all', order: 'use', sales: 'daily' }; // underflikar
 const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}" aria-pressed="${sub[tab] === id}">${n}</button>`).join('')}</div>`;
 const intro = (t) => `<p class="intro">${t}</p>`;
-const eta = (o) => { if (o.arrived) return 'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
+const eta = (o) => { if (o.arrived) return mailboxLayout(PLACE)?'ready at the mailbox':'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
 
 let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
 // Sorter man har nytta av: de som ingår i ägda recept.
@@ -221,7 +222,7 @@ function tabOrder() {
   const nDel = G.orders.length;
   const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
     ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']];
-  let h = intro('Potatoes go straight to storage. Pick up equipment parcels at the office with Q.');
+  let h = intro(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.');
   const starter = starterShopStep();
   if (starter) {
     const resupply = starterResupply(starter);
@@ -266,10 +267,10 @@ function armOrderShop() {
   const block = gridArmOrderBlock(), c = price(TRANSFER_ARMS.price);
   const queued = G.orders.filter((o) => o.kind === 'gridArm');
   const arrived = queued.filter((o) => o.arrived).length;
-  const note = [arrived ? `${arrived} ready to unpack at the office` : '', queued.length > arrived ? `${queued.length - arrived} on the way` : ''].filter(Boolean).join(' · ');
+  const note = [arrived ? `${arrived} ready to unpack at the ${mailboxLayout(PLACE)?'mailbox':'office'}` : '', queued.length > arrived ? `${queued.length - arrived} on the way` : ''].filter(Boolean).join(' · ');
   const action = `<button data-a="buyGridArm" ${block || G.money < c ? 'disabled' : ''}>Order robot arm · ${money(c)}</button>`;
   return '<h3>Robotics</h3>' + shop([card('carton', 'Robot arm',
-    'Delivered in a parcel to the office. Unpack it, place it in Build Mode, then program it at the arm.',
+    mailboxLayout(PLACE)?'Collect the parcel at the mailbox. The arm is unpacked inside the factory; place it in Build Mode and program it afterwards.':'Unpack it by the office, place it in Build Mode and program it.',
     action, '', [block, note].filter(Boolean).join(' · '))]);
 }
 function beltOrderShop() {
@@ -277,10 +278,10 @@ function beltOrderShop() {
   const queued = G.orders.filter((o) => o.kind === 'gridBeltPack');
   const pending = queued.reduce((sum, o) => sum + (o.arrived ? 0 : o.n), 0);
   const ready = queued.reduce((sum, o) => sum + (o.arrived ? o.n : 0), 0);
-  const status = [`${availableBeltTiles()} tiles in stock`, pending ? `${pending} on the way` : '', ready ? `${ready} ready to unpack at the office` : ''].filter(Boolean).join(' · ');
+  const status = [`${availableBeltTiles()} tiles in stock`, pending ? `${pending} on the way` : '', ready ? `${ready} ready to unpack at the ${mailboxLayout(PLACE)?'mailbox':'office'}` : ''].filter(Boolean).join(' · ');
   return `<h3>Conveyor belts</h3><p class="dim">${status}${block ? ' · ' + block : ''}</p>` + shop(BELT_PACK_SIZES.map((n) => {
     const c = beltPackPrice(n);
-    return card('carton', `${n} conveyor tiles`, 'Unpack the parcel at the office before building.',
+    return card('carton', `${n} conveyor tiles`, mailboxLayout(PLACE)?'Collect the parcel at the mailbox before building.':'Unpack the parcel at the office before building.',
       `<button data-a="buyGridBeltPack" data-v="${n}" ${block || G.money < c ? 'disabled' : ''}>Order ${n} tiles · ${money(c)}</button>`);
   }));
 }
@@ -364,7 +365,7 @@ function orderList() {
     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
-    : ['supply', 'gridArm', 'gridBeltPack', 'starterTool', 'tool', 'surf'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+    : ['supply', 'gridArm', 'gridBeltPack', 'starterTool', 'tool', 'surf', 'farmGear'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
@@ -810,9 +811,9 @@ function farmBuy() {
         `<button data-a="fshelter" ${G.money < shed ? 'disabled' : ''}>Build shed · ${money(shed)}</button>`, 'Farming', '', f.shelter ? 'own' : ''));
   }
   for(const [m,g] of Object.entries(FARM_GEAR)){
-    const c=price(g.price),icon=m==='planter'||m==='harvester'?m:'field';
-    cards.push(card(icon,g.n,g.d,f[m]?owned():!hasResearch(g.research)?researchRequired():
-      `<button data-a="fmach" data-t="${m}" ${G.money<c?'disabled':''}>Buy · ${money(c)}</button>`,'Farming','',f[m]?'own':''));
+    const c=price(g.price),icon=m==='planter'||m==='harvester'?m:'field',pending=G.orders.find(o=>o.kind==='farmGear'&&o.m===m);
+    cards.push(card(icon,g.n,g.d,f[m]?owned():pending?`<span class="lock">${eta(pending)}</span>`:!hasResearch(g.research)?researchRequired():
+      `<button data-a="fmach" data-t="${m}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,'Farming','',f[m]?'own':''));
   }
   return cards.length ? shop(cards) : '<p class="dim">You have everything for the farm.</p>';
 }
@@ -1560,7 +1561,7 @@ function firstBagHint(l, q, e) {
   if (loose.some((it) => it.stage === 0)) return `Pick up the potato from the floor with ${q}.`;
   return potTotal() > 0
     ? `1. Checking: use ${q} at the potato storage by the wall to take a Russet to the scale.`
-    : starterResupply('sell')
+    : parcels().some(o=>o.kind==='potatoes')&&mailboxLayout(PLACE) ? 'Your potatoes have arrived. Collect them at the mailbox by the gate.' : starterResupply('sell')
       ? 'No potatoes left. Order a replacement pack of 10 Russet potatoes under Ordering → Supplies.'
       : 'Wait for the Russet delivery, then take a potato from storage by the wall.';
 }
@@ -1885,6 +1886,7 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.mailbox&&!session.look){const n=parcels().length;return n?`<b>Q</b> collect ${n} deliver${n===1?'y':'ies'}`:'No deliveries waiting';}
   if(s?.backroom)return '<b>E</b> open '+s.name;
   if(s?.cellar&&!session.look){
     const r=cellarRec(G,s.i),part=s.part,d=extraDef(s.i);
@@ -1998,7 +2000,7 @@ function stationPrompt(s) {
     const drop = worst ? `<b>Q</b> put the ${stageName(worst)} on the floor <span class="dim">(${itemPct(worst)} %, the worst first)</span>` : '';
     return n && !drop ? '<span class="dim">Look at something on the floor to pick it up</span>' : drop;
   }
-  if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
+  if (s === 'office') { const n = mailboxLayout(PLACE)?0:parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
   if (s.store) {
     const u = STORAGE_UNITS[s.id], items = binItems(G, s.k), n = items.length, put = inventoryTransferAt(s, 'storeReturn').count, take = inventoryTransferAt(s, null).count;
     const stock = `<span class="dim">${n} / ${u.cap}${n ? ` · ${binVarieties(items)}` : ' · Empty'}</span>`;
@@ -2167,7 +2169,7 @@ function renderSideHud() {
   const rows = os.map((o) => {
     if (!orderT0.has(o)) orderT0.set(o, { t0: G.time, tot: Math.max(1, o.eta - G.time) });
     const r = orderT0.get(o), f = o.arrived ? 1 : Math.min(1, Math.max(0, 1 - (o.eta - G.time) / r.tot));
-    return `<div class="ord${o.arrived ? ' here' : ''}"><div><span>${orderName(o)}</span><em>${o.arrived ? 'at the office' : eta(o)}</em></div><div class="pb"><i style="width:${Math.round(f * 100)}%"></i></div></div>`;
+    return `<div class="ord${o.arrived ? ' here' : ''}"><div><span>${orderName(o)}</span><em>${o.arrived ? (mailboxLayout(PLACE)?'at the mailbox':'at the office') : eta(o)}</em></div><div class="pb"><i style="width:${Math.round(f * 100)}%"></i></div></div>`;
   }).join('');
   const orders = os.length ? `<div class="box side"><small>Deliveries</small>${rows}</div>` : '';
   // Aktiva kartongordrar (Otto: tydligt så man inte missar): har X av Y, tid kvar, varning nära deadline.
@@ -2194,6 +2196,7 @@ hudLayout.observe($('goal'));
 
 function stationLabel(s) {
   if (!s || session.look) return '';
+  if(s.mailbox)return 'Mailbox & deliveries';
   if (s === 'office') return 'Office';
   if(s.backroom)return s.name;
   if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';

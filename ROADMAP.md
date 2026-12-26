@@ -429,7 +429,19 @@ Research som väcks av färdigheterna:
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Särskilda farmingrobotar (late game)** (Otto 2026-12-25): Ta fram egna robottyper och 3D-modeller för odlingen, anpassade för arbetet mellan odlingsrutorna (t.ex. sättning, skötsel, skörd och transport av potatis). Fabrikens vanliga robotarmar räcker inte för detta. Ett konkret designförslag är små odlingsdrönare som flyger mellan rutorna och har en kort robotarm med gripklo för att plocka upp potatis. Specialrobotarna ska bli en senare, researchbaserad investering som kan ta över större delen av det manuella odlingsarbetet. Exakta modeller, funktioner, krav och priser beslutas senare. Ska fungera i både singleplayer och multiplayer.
-- **Berättelse: skulden till Zuul Molag** (Otto 2026-12-12): anledningen till att man driver fabriken är en skuld. Man har sålt sin själ till en ond varelse som heter Zuul Molag och måste betala av skulden.
+- **Berättelse: The Inheritance och Zuul Molag** (Otto 2026-12-12, förtydligat 2026-12-26): Spelaren har ärvt chipsfabriken, tomten och en synlig bankskuld på $10 000 000 från en avlägsen släkting. Det var släktingen, inte spelaren, som ingick ett avtal med den onda varelsen Zuul Molag. Banklånet är den synliga förklaringen; det dolda avtalet avslöjas först efter att bankskulden betalats. Namnet och berättelsen syns inte i menyer eller research innan upptäckterna. Zuul Molags godkända sigill är den symmetriska gotiska symbolen med öga och fullständiga dubbla inre/yttre cirklar, utan Z; det förekommer på brev och dokument, inte som inristningar i fabriken. Referens: `Zulu_Molag_Sigill_komplett_inre_cirkel.png` (godkänd 2026-12-26).
+  - **Tio brev, preliminär berättelseordning:**
+    1. **The Inheritance:** Ett vanligt arvbrev introducerar fabriken och bankskulden, utan att nämna varelsen.
+    2. **An Old Photograph:** Ett gammalt fotografi visar släktingen och en okänd person.
+    3. **A Warning:** Släktingen varnar kryptiskt för brev märkta med ögat.
+    4. **The Missing Ledger:** En gammal bokföring visar märkliga transaktioner.
+    5. **The Lost Potato:** En ledtråd till en ovanlig, nästan försvunnen potatissort öppnar ett hemligt odlings-/produktspår.
+    6. **The Inventor:** En märklig uppfinnare känner till släktingens experiment; ett hemligt prototypspår öppnas.
+    7. **The Agreement:** Ett ofullständigt avtalsfragment, utan att avslöja hela sanningen.
+    8. **The Watcher:** Ett brev med Zuul Molags sigill från en okänd avsändare.
+    9. **One Last Payment:** Ett brev när bankskulden nästan är betald.
+    10. **Paid in Full?:** Efter bankens bekräftelse på att $10 miljoner betalats kan spelaren läsa det förseglade avtalet och upptäcka vem Zuul Molag är och vad släktingen gick med på.
+  - **Spelupplägg:** Flera brev leder till verkliga upptäckter och uppgifter (t.ex. hitta en nyckel eller ett dokument, eller prata med en NPC), inte enbart notiser eller tio fasta skuldtrösklar. Brevlådan blir brevplatsen; exakta progressionskrav och brevtexter beslutas när berättelsespåret byggs. Spara leverans-, läs- och queststatus per fabrik, gemensamt i multiplayer; undvik dubbla brev och avslöjanden av kommande steg. Inga nya obligatoriska tutorialmål; Potato Vodka-/Rumour-spåret är valfritt och ska inte vara ett krav för arvets berättelse. Den befintliga Rumour-gaten (Field Shed + 500 sålda chipspåsar + chans vid kundbesök) ändras inte. Ingen automatisk ny skuld vid payoff; slutbeslut/post-game utformas senare.
 - **Mystiska kunduppdrag** (Otto 2026-12-17): En NPC eller butikskund kan inleda ett samtal och ge spelaren ett sidouppdrag. Dialogen är kryptisk och ger en ledtråd snarare än att förklara vad uppdraget egentligen handlar om.
 
 ## Inte med (förslag, Otto bekräftar)

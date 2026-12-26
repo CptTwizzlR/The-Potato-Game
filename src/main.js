@@ -17,6 +17,7 @@ import { buildPremises, buildLine, lines, showCartons, showParcels } from './wor
 import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
 import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
 import { buildYard, YARD } from './yard.js';
+import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
 import { outdoorsAt } from './yard-layout.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets, inAnnex } from './storeroom.js';
@@ -96,7 +97,8 @@ function tick(now) {
   if (coopRole === 'guest') for (const l of lines) if (l) animateCoopMachinery(l, now);
   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
-  showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
+  showParcels(mailboxTarget?0:G.orders.filter(o=>o.arrived).length);
+  showMailboxParcels(G.orders); // samma paketbild hos värd och gäst
   for (const l of lines) if (l) for (const s of l.st) {
     if(session.heldStation===s)continue;
     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;

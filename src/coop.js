@@ -10,6 +10,7 @@ import { scene, box, M, mat, cyl } from './engine.js';
 import { FACTORY_GRID, PLACE, PREMISES_ID, ROOM_LEFT, ROOM_RIGHT, VARIETIES, alignGuestPremises } from './config.js';
 import { YARD, recoverYardPosition } from './yard.js';
 import { yardContains } from './yard-layout.js';
+import { mailboxLayout, mailboxReach } from './mailbox-rules.js';
 import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
 import { openRoomCode, savedJoinCode } from './coop-discovery.js';
@@ -431,7 +432,8 @@ function guestOfficeAction(g,a,p){
   const type=a.type, args=officeArgs(type,a.args);
   const lab=labAction(type), experimental=type==='startResearch'&&researchById(args?.id)?.experimental;
   const atBench=experimental&&prototypeTarget&&Math.hypot(p.x-prototypeTarget.sx,p.z-prototypeTarget.sz)<=2.35;
-  if(!args||!(lab?labReach(p):experimental?atBench:officeReach(p)))return fixtureNotice(g,lab?'Use the Seasoning Lab to do that.':experimental?'Use the Prototype Bench to do that.':'Use the office computer to do that.');
+  const post=type==='pickParcels'&&mailboxLayout(PLACE);
+  if(!args||!(post?mailboxReach(PLACE,p):lab?labReach(p):experimental?atBench:officeReach(p)))return fixtureNotice(g,post?'Go to the mailbox to collect deliveries.':lab?'Use the Seasoning Lab to do that.':experimental?'Use the Prototype Bench to do that.':'Use the office computer to do that.');
   if(!(sellingOfficeAction(type)?a.basis===sellingOfficeVersion(G,args.id):validOfficeVersion(a.basis,lab?labVersion(G):officeVersion(G)))){
     fixtureNotice(g,'The factory account or deliveries changed. Review the current office screen and try again.');
     return;
@@ -660,9 +662,10 @@ function dispatch(type, a) {
   if (!guestActive()) return false;
   if(coopOfficeActions.has(type)&&!(type==='plan'&&session.panel!=='office')){
     const lab=labAction(type),atBench=type==='startResearch'&&session.panel?.prototypeBench;
+    const post=type==='pickParcels'&&mailboxLayout(PLACE);
     const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
     const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line});
-    if(!args||!(lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
+    if(!args||!(post?!session.panel&&session.target?.mailbox&&mailboxReach(PLACE,P):lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):sellingOfficeAction(type)?sellingOfficeVersion(G,args.id):type==='pickParcels'||atBench?officeVersion(G):session.coopOfficeVersion}};
     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
     return true;

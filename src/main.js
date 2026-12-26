@@ -48,6 +48,9 @@ import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
 import { mountSaveMenu, linkToSaveList } from './save-menu.js';
 import { activeSaveFactory, acquireSoloFactory } from './save-store.js';
 import { renderShopCustomerReplicas } from './customers.js';
+import { initGameAudio, updateGameAudio } from './game-audio.js';
+import { weatherOf } from './season.js';
+import { byBelt, meter } from './grid-belts.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -158,6 +161,11 @@ function tick(now) {
   updateBuildHold(dt);
   tickCoop(dt, now);
   updateCamera(dt);
+  const below=bunkerContains(G,P.x,P.z);
+  const inside=below || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
+  updateGameAudio(dt,{player:P,started:session.started,panel:session.panel,mode:session.mode,inside,below,yard:YARD,
+    floor:G.flooring,weather:weatherOf(),lines,belts:byBelt.values(),beltCell:meter(1),sold:G.shopBagsSold||0,
+    parcels:G.orders.filter(o=>o.arrived).length,heldStation:session.heldStation,working:works});
   if (session.started) { updateStationCarry(); updateFactoryEditor(); updateHUD(dt); }
   if (saveT > 5) { saveT = 0; if (session.started) save(); }
   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
@@ -180,6 +188,7 @@ function init() {
   restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
   initInput();
   initUI();
+  initGameAudio();
   const goBtn=$('goBtn'), cam='fp';
   const fresh=!myClass()&&G.sold===0&&G.time<1;
   const launch=new URL(location.href).searchParams.has('save')&&!coopRole;

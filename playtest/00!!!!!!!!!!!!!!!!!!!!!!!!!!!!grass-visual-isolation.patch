@@ -20,7 +20,7 @@ index 246036e..96fb3d7 100644
    updateFarmVisuals(growth);
 diff --git b/src/yard-vegetation-layout.js a/src/yard-vegetation-layout.js
 deleted file mode 100644
-index 2361cc8..0000000
+index a7df6a8..0000000
 --- b/src/yard-vegetation-layout.js
 +++ /dev/null
 @@ -1,58 +0,0 @@
@@ -61,7 +61,7 @@ index 2361cc8..0000000
 -  }
 -  const edges=yardBoundary(y),grass=[],clover=[],flowers=[];
 -  // Världskoordinater som frö: utbyggnader flyttar inte befintliga tuvor.
--  const step=.38, margin=4.5;
+-  const step=.30, margin=4.5;
 -  for(let ix=Math.floor((y.x0-margin)/step);ix<=Math.ceil((y.x1+margin)/step);ix++)for(let iz=Math.floor((y.z0-margin)/step);iz<=Math.ceil((y.z1+margin)/step);iz++){
 -    const x=(ix+.12+hash(ix,iz,1)*.76)*step,z=(iz+.12+hash(ix,iz,2)*.76)*step;
 -    const owned=yardContains(y,x,z),outside=Math.min(...y.rects.map(r=>dist(r,x,z)));
@@ -71,32 +71,32 @@ index 2361cc8..0000000
 -    const edge=fenceDistance(edges,x,z),wild=clamp(1-Math.min(edge,h)/1.15,0,1),worn=clamp(Math.min(r,c)/.85,0,1),p=clamp(patch(x,z),0,1);
 -    const inField=field&&x>=y.field.x0&&x<=y.field.x1&&z>=y.field.z0&&z<=y.field.z1;
 -    const walk=inField?Math.min(worn,.45):worn;
--    if(hash(ix,iz,4)>(.50+.32*p+.14*wild)*(.4+.6*walk))continue;
--    const height=(.60+.56*hash(ix,iz,5)+p*.24+wild*.57)*(.4+.6*walk);
--    const item={x,z,height,width:.75+hash(ix,iz,6)*.58,rotation:hash(ix,iz,7)*Math.PI*2,tone:clamp(p*.65+hash(ix,iz,8)*.35,0,1)};
+-    if(hash(ix,iz,4)>(.63+.25*p+.11*wild)*(.42+.58*walk))continue;
+-    const height=(.51+.54*hash(ix,iz,5)+p*.24+wild*.48)*(.40+.60*walk);
+-    const item={x,z,height,width:.85+hash(ix,iz,6)*.48,rotation:hash(ix,iz,7)*Math.PI*2,tone:clamp(p*.65+hash(ix,iz,8)*.35,0,1)};
 -    grass.push(item);
 -    if(!inField&&walk>.85&&owned){
--      if(hash(ix,iz,9)<.025+.075*wild*p)clover.push({...item,height:.7+hash(ix,iz,10)*.6});
--      if(hash(ix,iz,11)<.006+.024*wild*p)flowers.push({...item,height:.7+hash(ix,iz,12)*.6});
+-      if(hash(ix,iz,9)<.012+.058*wild*p)clover.push({...item,height:.7+hash(ix,iz,10)*.6});
+-      if(hash(ix,iz,11)<.004+.018*wild*p)flowers.push({...item,height:.7+hash(ix,iz,12)*.6});
 -    }
 -  }
 -  return {grass,clover,flowers};
 -}
 diff --git b/src/yard-vegetation.js a/src/yard-vegetation.js
 deleted file mode 100644
-index 63725fe..0000000
+index b53c8fc..0000000
 --- b/src/yard-vegetation.js
 +++ /dev/null
 @@ -1,98 +0,0 @@
 -// Ett fåtal instansierade meshgrupper och vinduniform; inga objekt per strå.
 -import * as THREE from 'three';
--import { M } from './engine.js';
+-
 -import { vegetationPlan } from './yard-vegetation-layout.js';
 -let group=null;
 -const wind={value:0};
 -const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 -function material(){
--  const m=M(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1,metalness:0});
+-  const m=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide});
 -  m.onBeforeCompile=s=>{
 -    s.uniforms.grassTime=wind;
 -    s.vertexShader='uniform float grassTime;\n'+s.vertexShader;
@@ -109,7 +109,7 @@ index 63725fe..0000000
 -      transformed.z+=bend*dot(normalize(instanceMatrix[2].xyz),worldWind);
 -    `);
 -  };
--  m.customProgramCacheKey=()=> 'yard-breeze-v1';return m;
+-  m.customProgramCacheKey=()=> 'yard-breeze-lambert-v1';return m;
 -}
 -function builder(){
 -  const pos=[],col=[];
@@ -119,10 +119,10 @@ index 63725fe..0000000
 -}
 -function bladeGeometry(){
 -  const {tri,geom}=builder();
--  const root=[.42,.51,.37],middle=[.72,.84,.53],tip=[1,.98,.69];
--  for(let i=0;i<7;i++){
--    const a=i*2.399963,dx=Math.cos(a),dz=Math.sin(a),w=.022+(i%3)*.008,h=.13+(i%4)*.042;
--    const bx=dx*(.015+i*.009),bz=dz*(.015+i*.009),lean=.045+(i%3)*.024;
+-  const root=[.22,.31,.16],middle=[.56,.74,.37],tip=[.77,.91,.49];
+-  for(let i=0;i<9;i++){
+-    const a=i*2.399963,dx=Math.cos(a),dz=Math.sin(a),w=.019+(i%3)*.007,h=.10+(i%5)*.032;
+-    const bx=dx*(.035+i*.011),bz=dz*(.035+i*.011),lean=.035+(i%3)*.028;
 -    const edge=(t,sign)=>[bx+dx*(lean*t*t)-dz*w*(1-t)*sign/2,h*t,bz+dz*(lean*t*t)+dx*w*(1-t)*sign/2];
 -    const l=edge(0,-1),r=edge(0,1),L=edge(.52,-1),R=edge(.52,1),u=edge(1,0);
 -    tri(l,r,L,root,root,middle);tri(r,R,L,root,middle,middle);tri(L,R,u,middle,middle,tip);
@@ -130,7 +130,7 @@ index 63725fe..0000000
 -  return geom();
 -}
 -function cloverGeometry(){
--  const {tri,geom}=builder(),leaf=[.20,.42,.12],light=[.43,.68,.19];
+-  const {tri,geom}=builder(),leaf=[.07,.23,.055],light=[.15,.39,.09];
 -  for(let i=0;i<4;i++){
 -    const a=i*2.4,bx=Math.cos(a)*.10,bz=Math.sin(a)*.10,h=.042+(i%3)*.025;
 -    tri([0,0,0],[.008,0,0],[bx,h,bz],leaf);
@@ -142,7 +142,7 @@ index 63725fe..0000000
 -  return geom();
 -}
 -function flowerGeometry(){
--  const {tri,geom}=builder(),green=[.21,.40,.12],white=[.99,.96,.83],yellow=[1,.66,.08];
+-  const {tri,geom}=builder(),green=[.09,.24,.055],white=[.89,.83,.62],yellow=[1,.66,.08];
 -  for(let n=0;n<3;n++){
 -    const a=n*2.4,bx=Math.cos(a)*.065,bz=Math.sin(a)*.065,h=.15+n*.044;
 -    const top=[bx,h,bz];tri([bx-.009,0,bz],[bx+.009,0,bz],top,green);tri([bx,0,bz-.009],[bx,0,bz+.009],top,green);
@@ -160,7 +160,7 @@ index 63725fe..0000000
 -  const m=new THREE.InstancedMesh(g,mat,list.length),o=new THREE.Object3D(),color=new THREE.Color();
 -  for(let i=0;i<list.length;i++){
 -    const v=list[i];o.position.set(v.x,-.032,v.z);o.scale.set(v.width,v.height,v.width);o.rotation.set(0,v.rotation,0);o.updateMatrix();m.setMatrixAt(i,o.matrix);
--    if(tint)color.setHex(0x507d35).lerp(new THREE.Color(0x99a84e),v.tone);else color.setHex(0xffffff);
+-    if(tint)color.setHex(0x2d531e).lerp(new THREE.Color(0x64853b),v.tone);else color.setHex(0xffffff);
 -    m.setColorAt(i,color);
 -  }
 -  m.name=name;m.castShadow=false;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;
@@ -181,13 +181,13 @@ index 63725fe..0000000
 -    s.fragmentShader='varying vec2 meadowXZ;\n'+s.fragmentShader;
 -    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
 -      vec2 p=meadowXZ;float meadowTone=sin(p.x*.71+cos(p.y*.54)*1.7)*.23+sin(p.y*.94+p.x*.23)*.17+cos(p.x*1.6-p.y*1.2)*.10;
--      diffuseColor.rgb*=mix(vec3(.79,.88,.79),vec3(1.13,1.08,.88),clamp(.5+meadowTone,0.,1.));
+-      diffuseColor.rgb*=mix(vec3(.69,.83,.70),vec3(1.10,1.05,.82),clamp(.5+meadowTone,0.,1.));
 -    `);
 -  };
 -  mat.customProgramCacheKey=()=> 'meadow-patches-v1';return mat;
 -}
 diff --git b/src/yard.js a/src/yard.js
-index 8d31072..9075b00 100644
+index f7528a4..9075b00 100644
 --- b/src/yard.js
 +++ a/src/yard.js
 @@ -3,14 +3,11 @@ import { bunkerContains } from './rumour-rules.js';
@@ -207,7 +207,13 @@ index 8d31072..9075b00 100644
  function groundMaterial(colors,tileSize,w,d) {
    let seed=1329;
    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-@@ -36,25 +33,24 @@ const gravel=['#b5a080','#d0bfa1','#8f826f','#bca98b','#e2ccb0'];
+@@ -31,30 +28,29 @@ function ground(group,x0,x1,z0,z1,colors,y,name,tile=3) {
+   g.name=name;g.rotation.x=-Math.PI/2;g.position.set((x0+x1)/2,y,(z0+z1)/2);
+   g.receiveShadow=true;group.add(g);return g;
+ }
+-const meadow=['#51753e','#63824a','#446b36','#5c7942','#7f9254'];
++const meadow=['#68864a','#819954','#56763f','#759049','#9b9e62'];
+ const gravel=['#b5a080','#d0bfa1','#8f826f','#bca98b','#e2ccb0'];
  export function buildYard() {
    if(!YARD)return;
    const sig=[!!G.field,!!G.field?.land,!!G.annex].join(':');
@@ -232,7 +238,7 @@ index 8d31072..9075b00 100644
    const group=new THREE.Group();group.name='Starter yard';scene.add(group);
    scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);
    const max=yardLayout(PLACE,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
--  meadowMaterial(ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4).material);
+-  meadowMaterial(ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',2.6).material);
 +  ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4);
    const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
 -  for(const r of yardSurfaces(y))ground(group,r.x0,r.x1,r.z0,r.z1,gravel,r.height,r.name,r.tile);

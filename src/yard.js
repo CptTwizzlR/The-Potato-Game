@@ -31,7 +31,7 @@ function ground(group,x0,x1,z0,z1,colors,y,name,tile=3) {
   g.name=name;g.rotation.x=-Math.PI/2;g.position.set((x0+x1)/2,y,(z0+z1)/2);
   g.receiveShadow=true;group.add(g);return g;
 }
-const meadow=['#68864a','#819954','#56763f','#759049','#9b9e62'];
+const meadow=['#51753e','#63824a','#446b36','#5c7942','#7f9254'];
 const gravel=['#b5a080','#d0bfa1','#8f826f','#bca98b','#e2ccb0'];
 export function buildYard() {
   if(!YARD)return;
@@ -52,7 +52,7 @@ function buildScenery(y){
   const group=new THREE.Group();group.name='Starter yard';scene.add(group);
   scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);
   const max=yardLayout(PLACE,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
-  meadowMaterial(ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4).material);
+  meadowMaterial(ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',2.6).material);
   const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
   for(const r of yardSurfaces(y))ground(group,r.x0,r.x1,r.z0,r.z1,gravel,r.height,r.name,r.tile);
   // Samma gräddvita emalj och olivgröna text som på skyltarna inne.

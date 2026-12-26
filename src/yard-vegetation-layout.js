@@ -35,7 +35,7 @@ export function vegetationPlan(y,{annex=null,field=null,landWidth=8,shedW=4,shed
   }
   const edges=yardBoundary(y),grass=[],clover=[],flowers=[];
   // Världskoordinater som frö: utbyggnader flyttar inte befintliga tuvor.
-  const step=.38, margin=4.5;
+  const step=.30, margin=4.5;
   for(let ix=Math.floor((y.x0-margin)/step);ix<=Math.ceil((y.x1+margin)/step);ix++)for(let iz=Math.floor((y.z0-margin)/step);iz<=Math.ceil((y.z1+margin)/step);iz++){
     const x=(ix+.12+hash(ix,iz,1)*.76)*step,z=(iz+.12+hash(ix,iz,2)*.76)*step;
     const owned=yardContains(y,x,z),outside=Math.min(...y.rects.map(r=>dist(r,x,z)));
@@ -45,13 +45,13 @@ export function vegetationPlan(y,{annex=null,field=null,landWidth=8,shedW=4,shed
     const edge=fenceDistance(edges,x,z),wild=clamp(1-Math.min(edge,h)/1.15,0,1),worn=clamp(Math.min(r,c)/.85,0,1),p=clamp(patch(x,z),0,1);
     const inField=field&&x>=y.field.x0&&x<=y.field.x1&&z>=y.field.z0&&z<=y.field.z1;
     const walk=inField?Math.min(worn,.45):worn;
-    if(hash(ix,iz,4)>(.50+.32*p+.14*wild)*(.4+.6*walk))continue;
-    const height=(.60+.56*hash(ix,iz,5)+p*.24+wild*.57)*(.4+.6*walk);
-    const item={x,z,height,width:.75+hash(ix,iz,6)*.58,rotation:hash(ix,iz,7)*Math.PI*2,tone:clamp(p*.65+hash(ix,iz,8)*.35,0,1)};
+    if(hash(ix,iz,4)>(.63+.25*p+.11*wild)*(.42+.58*walk))continue;
+    const height=(.51+.54*hash(ix,iz,5)+p*.24+wild*.48)*(.40+.60*walk);
+    const item={x,z,height,width:.85+hash(ix,iz,6)*.48,rotation:hash(ix,iz,7)*Math.PI*2,tone:clamp(p*.65+hash(ix,iz,8)*.35,0,1)};
     grass.push(item);
     if(!inField&&walk>.85&&owned){
-      if(hash(ix,iz,9)<.025+.075*wild*p)clover.push({...item,height:.7+hash(ix,iz,10)*.6});
-      if(hash(ix,iz,11)<.006+.024*wild*p)flowers.push({...item,height:.7+hash(ix,iz,12)*.6});
+      if(hash(ix,iz,9)<.012+.058*wild*p)clover.push({...item,height:.7+hash(ix,iz,10)*.6});
+      if(hash(ix,iz,11)<.004+.018*wild*p)flowers.push({...item,height:.7+hash(ix,iz,12)*.6});
     }
   }
   return {grass,clover,flowers};

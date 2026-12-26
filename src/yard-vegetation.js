@@ -1,12 +1,12 @@
 // Ett fåtal instansierade meshgrupper och vinduniform; inga objekt per strå.
 import * as THREE from 'three';
-import { M } from './engine.js';
+
 import { vegetationPlan } from './yard-vegetation-layout.js';
 let group=null;
 const wind={value:0};
 const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 function material(){
-  const m=M(0xffffff,{vertexColors:true,side:THREE.DoubleSide,roughness:1,metalness:0});
+  const m=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide});
   m.onBeforeCompile=s=>{
     s.uniforms.grassTime=wind;
     s.vertexShader='uniform float grassTime;\n'+s.vertexShader;
@@ -19,7 +19,7 @@ function material(){
       transformed.z+=bend*dot(normalize(instanceMatrix[2].xyz),worldWind);
     `);
   };
-  m.customProgramCacheKey=()=> 'yard-breeze-v1';return m;
+  m.customProgramCacheKey=()=> 'yard-breeze-lambert-v1';return m;
 }
 function builder(){
   const pos=[],col=[];
@@ -29,10 +29,10 @@ function builder(){
 }
 function bladeGeometry(){
   const {tri,geom}=builder();
-  const root=[.42,.51,.37],middle=[.72,.84,.53],tip=[1,.98,.69];
-  for(let i=0;i<7;i++){
-    const a=i*2.399963,dx=Math.cos(a),dz=Math.sin(a),w=.022+(i%3)*.008,h=.13+(i%4)*.042;
-    const bx=dx*(.015+i*.009),bz=dz*(.015+i*.009),lean=.045+(i%3)*.024;
+  const root=[.22,.31,.16],middle=[.56,.74,.37],tip=[.77,.91,.49];
+  for(let i=0;i<9;i++){
+    const a=i*2.399963,dx=Math.cos(a),dz=Math.sin(a),w=.019+(i%3)*.007,h=.10+(i%5)*.032;
+    const bx=dx*(.035+i*.011),bz=dz*(.035+i*.011),lean=.035+(i%3)*.028;
     const edge=(t,sign)=>[bx+dx*(lean*t*t)-dz*w*(1-t)*sign/2,h*t,bz+dz*(lean*t*t)+dx*w*(1-t)*sign/2];
     const l=edge(0,-1),r=edge(0,1),L=edge(.52,-1),R=edge(.52,1),u=edge(1,0);
     tri(l,r,L,root,root,middle);tri(r,R,L,root,middle,middle);tri(L,R,u,middle,middle,tip);
@@ -40,7 +40,7 @@ function bladeGeometry(){
   return geom();
 }
 function cloverGeometry(){
-  const {tri,geom}=builder(),leaf=[.20,.42,.12],light=[.43,.68,.19];
+  const {tri,geom}=builder(),leaf=[.07,.23,.055],light=[.15,.39,.09];
   for(let i=0;i<4;i++){
     const a=i*2.4,bx=Math.cos(a)*.10,bz=Math.sin(a)*.10,h=.042+(i%3)*.025;
     tri([0,0,0],[.008,0,0],[bx,h,bz],leaf);
@@ -52,7 +52,7 @@ function cloverGeometry(){
   return geom();
 }
 function flowerGeometry(){
-  const {tri,geom}=builder(),green=[.21,.40,.12],white=[.99,.96,.83],yellow=[1,.66,.08];
+  const {tri,geom}=builder(),green=[.09,.24,.055],white=[.89,.83,.62],yellow=[1,.66,.08];
   for(let n=0;n<3;n++){
     const a=n*2.4,bx=Math.cos(a)*.065,bz=Math.sin(a)*.065,h=.15+n*.044;
     const top=[bx,h,bz];tri([bx-.009,0,bz],[bx+.009,0,bz],top,green);tri([bx,0,bz-.009],[bx,0,bz+.009],top,green);
@@ -70,7 +70,7 @@ function instances(g,mat,list,name,tint){
   const m=new THREE.InstancedMesh(g,mat,list.length),o=new THREE.Object3D(),color=new THREE.Color();
   for(let i=0;i<list.length;i++){
     const v=list[i];o.position.set(v.x,-.032,v.z);o.scale.set(v.width,v.height,v.width);o.rotation.set(0,v.rotation,0);o.updateMatrix();m.setMatrixAt(i,o.matrix);
-    if(tint)color.setHex(0x507d35).lerp(new THREE.Color(0x99a84e),v.tone);else color.setHex(0xffffff);
+    if(tint)color.setHex(0x2d531e).lerp(new THREE.Color(0x64853b),v.tone);else color.setHex(0xffffff);
     m.setColorAt(i,color);
   }
   m.name=name;m.castShadow=false;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;
@@ -91,7 +91,7 @@ export function meadowMaterial(mat){
     s.fragmentShader='varying vec2 meadowXZ;\n'+s.fragmentShader;
     s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
       vec2 p=meadowXZ;float meadowTone=sin(p.x*.71+cos(p.y*.54)*1.7)*.23+sin(p.y*.94+p.x*.23)*.17+cos(p.x*1.6-p.y*1.2)*.10;
-      diffuseColor.rgb*=mix(vec3(.79,.88,.79),vec3(1.13,1.08,.88),clamp(.5+meadowTone,0.,1.));
+      diffuseColor.rgb*=mix(vec3(.69,.83,.70),vec3(1.10,1.05,.82),clamp(.5+meadowTone,0.,1.));
     `);
   };
   mat.customProgramCacheKey=()=> 'meadow-patches-v1';return mat;

@@ -426,6 +426,14 @@ Research som väcks av färdigheterna:
 
 - **Klart när:** Datorn har en Skills-vy med ett träd per station som man bläddrar mellan, med dolda noder och utan receptlinjer, och en Research-sida där projekt dyker upp när färdigheterna når sina nivåer, kostar pengar och tar tid. Gamla sparningar behåller det de redan låst upp.
 
+## Nästa fokus (Otto 2026-12-26)
+Prioriterad arbetslista. Bara den första punkten har fått klartecken att börja byggas nu.
+1. **Ljuddesign:** band, maskiner, fritös, kniv/skivning, övriga arbetsstationer, fotsteg på olika underlag, grusgångar, regn och kassaljud. Ljudet följer aktivitet och avstånd; egen volym och av/på i pausmenyn. Ingen ny musik i första etappen. Se Next 10.
+2. **Hemliga sidouppdrag:** The Lost Potato och The Inventor, upptäckter och konkreta uppdrag (se Idéer).
+3. **Stora produktionslinjer:** riktiga stora sammanhängande maskiner som producerar hela batcher kartonger, utöver de fristående stationerna och band/robotarmar.
+4. **Egna leveranser:** lasta skåpbilen och köra till olika försäljningsplatser (se Next 20).
+5. **Källaren:** utbyggnad till level 2 och 3 med bättre lokaler och plats för större utrustning. Exakt layout, krav och priser beslutas senare.
+
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.
 - **Särskilda farmingrobotar (late game)** (Otto 2026-12-25): Ta fram egna robottyper och 3D-modeller för odlingen, anpassade för arbetet mellan odlingsrutorna (t.ex. sättning, skötsel, skörd och transport av potatis). Fabrikens vanliga robotarmar räcker inte för detta. Ett konkret designförslag är små odlingsdrönare som flyger mellan rutorna och har en kort robotarm med gripklo för att plocka upp potatis. Specialrobotarna ska bli en senare, researchbaserad investering som kan ta över större delen av det manuella odlingsarbetet. Exakta modeller, funktioner, krav och priser beslutas senare. Ska fungera i både singleplayer och multiplayer.
@@ -591,3 +599,5 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-26: Odlingsrutorna får kupade jordrader, synliga såmärken, sammansatta potatisblad som växer och gulnar samt potatis som blottas vid skörd. Samma skörde- och sparlogik gäller för spelare och HD-01.
 
 - 2026-12-26: Bevattningssystemet får runda matarrör, kopplingar, pump och vridbara sprinklers. Vattenstrålar och droppar visas vid faktisk automatisk påfyllning; jordfukt, pris och forskningskrav är oförändrade.
+
+- 2026-12-26: Ljuddesign, första etappen: egenproducerade arbets-, maskin-, steg-, väder-, kassa- och paketljud med avstånd och stereoplats, individuell volym och av/på i pausmenyn. Inga ändringar i ekonomi eller sparningar. Dokumentärläge och musik är separata framtida beslut.

@@ -1,3 +1,4 @@
+import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
 import {FARM_GEAR} from './farming-rules.js';
 import { mailboxLayout } from './mailbox-rules.js';
 import {farmView} from './logic.js';
@@ -1161,19 +1162,19 @@ function repairHTML(s){
 // Esc/Options-menyn: sparning och omstart (flyttat från Finances, Otto 2026-12-13).
 function renderMenu() {
   if(session.coopRole){
-    if(sig==='coopPause')return;sig='coopPause';
+    const ns='coopPause:'+effectsVolume();if(sig===ns)return;sig=ns;
     const body=$('pBody');
     body.innerHTML='<h2>Multiplayer</h2><p class="dim">The factory keeps running while this menu is open.</p>'
-      +'<button class="wide" data-a="resume">Resume</button>';
+      +'<button class="wide" data-a="resume">Resume</button>'+audioMenuHTML();
     body.querySelector('h2').textContent=session.factoryName||'Multiplayer';
     session.mountCoopPause?.(body);
     return;
   }
-  const ns = JSON.stringify(['m', confirmReset, SLOT]);
+  const ns = JSON.stringify(['m', confirmReset, SLOT, effectsVolume()]);
   if (ns === sig) return; sig = ns;
   const body=$('pBody');
   body.innerHTML='<h2>Factory menu</h2><p class="dim">Progress autosaves in this browser.</p>'
-    +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>';
+    +'<button class="wide" data-a="resume">Resume</button><button class="wide" data-a="savenow">Save</button><button class="wide" data-a="slots">Save and exit to factories</button>'+audioMenuHTML();
   body.querySelector('h2').textContent=session.factoryName||'Factory menu';
 }
 const backroomTab={bench:'skills',computer:'market'};
@@ -1401,6 +1402,10 @@ export function initUI() {
     if (!b || !s) return;
     if(s==='rumour'){if(b.dataset.a==='rumourNext')advanceRumour();return;}
     const a = b.dataset.a, v = +b.dataset.v;
+    if(s==='menu'&&(a==='effectsVolume'||a==='effectsMute')){
+      if(a==='effectsMute')toggleEffects();else setEffectsVolume(effectsVolume()+v);
+      sig='';renderMenu();const focus=$('pBody').querySelector(`[data-a="${a}"]${a==='effectsVolume'?`[data-v="${v}"]`:''}:not(:disabled)`)||$('pBody').querySelector('[data-a=effectsMute]');focus?.focus({preventScroll:true});return;
+    }
     if(s.backroom){
       if(a==='cellarOrderAccept'&&s.backroom==='computer')act('cellarOrderAccept',{id:v});
       else if(a==='cellarOrderStage'&&s.backroom==='computer')act('cellarOrderStage',{id:v});

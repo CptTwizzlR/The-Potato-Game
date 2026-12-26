@@ -1,0 +1,527 @@
+diff --git b/src/coop.js a/src/coop.js
+index b4671ed..75a140b 100644
+--- b/src/coop.js
++++ a/src/coop.js
+@@ -10,7 +10,6 @@ import { scene, box, M, mat, cyl } from './engine.js';
+ import { FACTORY_GRID, PLACE, PREMISES_ID, ROOM_LEFT, ROOM_RIGHT, VARIETIES, alignGuestPremises } from './config.js';
+ import { YARD, recoverYardPosition } from './yard.js';
+ import { yardContains } from './yard-layout.js';
+-import { mailboxLayout, mailboxReach } from './mailbox-rules.js';
+ import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
+ import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
+ import { openRoomCode, savedJoinCode } from './coop-discovery.js';
+@@ -432,8 +431,7 @@ function guestOfficeAction(g,a,p){
+   const type=a.type, args=officeArgs(type,a.args);
+   const lab=labAction(type), experimental=type==='startResearch'&&researchById(args?.id)?.experimental;
+   const atBench=experimental&&prototypeTarget&&Math.hypot(p.x-prototypeTarget.sx,p.z-prototypeTarget.sz)<=2.35;
+-  const post=type==='pickParcels'&&mailboxLayout(PLACE);
+-  if(!args||!(post?mailboxReach(PLACE,p):lab?labReach(p):experimental?atBench:officeReach(p)))return fixtureNotice(g,post?'Go to the mailbox to collect deliveries.':lab?'Use the Seasoning Lab to do that.':experimental?'Use the Prototype Bench to do that.':'Use the office computer to do that.');
++  if(!args||!(lab?labReach(p):experimental?atBench:officeReach(p)))return fixtureNotice(g,lab?'Use the Seasoning Lab to do that.':experimental?'Use the Prototype Bench to do that.':'Use the office computer to do that.');
+   if(!(sellingOfficeAction(type)?a.basis===sellingOfficeVersion(G,args.id):validOfficeVersion(a.basis,lab?labVersion(G):officeVersion(G)))){
+     fixtureNotice(g,'The factory account or deliveries changed. Review the current office screen and try again.');
+     return;
+@@ -662,10 +660,9 @@ function dispatch(type, a) {
+   if (!guestActive()) return false;
+   if(coopOfficeActions.has(type)&&!(type==='plan'&&session.panel!=='office')){
+     const lab=labAction(type),atBench=type==='startResearch'&&session.panel?.prototypeBench;
+-    const post=type==='pickParcels'&&mailboxLayout(PLACE);
+     const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
+     const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line});
+-    if(!args||!(post?!session.panel&&session.target?.mailbox&&mailboxReach(PLACE,P):lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
++    if(!args||!(lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
+     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):sellingOfficeAction(type)?sellingOfficeVersion(G,args.id):type==='pickParcels'||atBench?officeVersion(G):session.coopOfficeVersion}};
+     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
+     return true;
+diff --git b/src/input.js a/src/input.js
+index 1707f4c..976dc7f 100644
+--- b/src/input.js
++++ a/src/input.js
+@@ -5,9 +5,8 @@ import { aimedGridPort, aimedGridArm, beginBuildMode, beginGridArm, editorKey, e
+ // Tangentbord och mus.
+ import { renderer } from './engine.js';
+ import { session } from './state.js';
+-import { openPanel, closePanel, advanceRumour, toast } from './ui.js';
++import { openPanel, closePanel, advanceRumour } from './ui.js';
+ import { P, orbit, jump, updateCamera } from './player.js';
+-import { mailboxTarget } from './mailbox-world.js';
+ import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
+ import { productOf } from './products.js';
+ import { knownParts } from './recipes.js';
+@@ -73,10 +72,6 @@ export function initInput() {
+     }
+     if (session.mode === 'tour') return;
+     const t = session.target;
+-    if(!session.panel&&t?.mailbox){
+-      if(e.code==='KeyE'||e.code==='PadX'||((e.code==='KeyQ'||e.code==='PadPick')&&!session.look&&(parcels().length||!carried()))){if(parcels().length)act('pickParcels');else toast('No deliveries waiting at the mailbox.');return;}
+-      if(e.code==='KeyF')return;
+-    }
+     if(!session.panel&&t?.backroom){
+       if(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'){openPanel(t);return;}
+       if(e.code==='KeyQ'||e.code==='PadPick')return;
+@@ -146,7 +141,7 @@ export function initInput() {
+       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
+       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
+     }
+-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom && !t.mailbox ? t : null; // stationen man står vid, om någon
++    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom ? t : null; // stationen man står vid, om någon
+     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
+     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
+     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
+@@ -200,7 +195,7 @@ export function initInput() {
+         const { count: total, taking } = transfer;
+         session.inventoryTransfer = total > 1 && (carried() - before) * (taking ? 1 : -1) === 1
+           ? { s: t, part, taking, code: e.code, total, n: 1, elapsed: 0 } : null;
+-      } else if (qk !== 'look' && t === 'office' && !mailboxTarget && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
++      } else if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
+       else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
+     }
+     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
+diff --git b/src/logic.js a/src/logic.js
+index 51a25c5..f96d76c 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -40,7 +40,6 @@ import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePo
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { FIELD, buildFarm, plots } from './farm.js';
+-import { mailboxLayout, mailboxReach, MAILBOX_PARCELS, dueDeliveries } from './mailbox-rules.js';
+ import { YARD, recoverYardPosition } from './yard.js';
+ import { yardContains } from './yard-layout.js';
+ import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
+@@ -2014,9 +2013,10 @@ export function forecast() {
+   return { perDay, daily, daysLeft, past };
+ }
+ export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
+-// Fysiska leveranser väntar vid brevlådan, med samma sparade orderposter och kapacitetsreservationer.
+-export const PARCEL_KINDS = MAILBOX_PARCELS;
+-export const deliveryLocation=()=>mailboxLayout(PLACE)?'mailbox':'office';
++// Utrustning som spelaren packar upp, inklusive robotarmar och fria banddelar, kommer som paket till kontoret
++// och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
++// Potatis, maskiner och lagerplatser levereras och ställs på plats som förut.
++export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'starterTool', 'gridArm', 'gridBeltPack'];
+ export const parcels = () => G.orders.filter((o) => o.arrived);
+ export function orderName(o) {
+   switch (o.kind) {
+@@ -2024,7 +2024,6 @@ export function orderName(o) {
+     case 'machine': return `${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine`;
+     case 'part': return `${o.n} × ${PARTS[o.part].n.toLowerCase()}`;
+     case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning${validBlendRatio(o.ratio)==null?'':` · ${o.ratio}/${100-o.ratio} blend`}` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
+-    case 'farmGear': return FARM_GEAR[o.m]?.n||'Farm equipment';
+     case 'seeds': return `${o.n} ${VARIETIES[o.v].n} seed potatoes`;
+     case 'carry': return CARRY[o.lv].n;
+     case 'pack': return BACKPACKS[o.lv].n;
+@@ -2041,23 +2040,19 @@ export function orderName(o) {
+   }
+ }
+ function deliver() {
+-  const {packages,building}=dueDeliveries(G.orders,G.time,!!mailboxLayout(PLACE));
+-  const destination=deliveryLocation();
+-  for(const o of packages){
+-    o.arrived=true;
+-    toast(`Delivered to the ${destination}: ${orderName(o)}. Collect with ${pad.active?padLabel('l2'):'Q'}.`);
++  const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
++  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) {
++    o.arrived = true;
++    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? padLabel('l2') : 'Q'} at the computer.`);
+   }
+-  G.orders=G.orders.filter(o=>!building.includes(o));
+-  if(building.length)applyOrders(building);
+-  else if(packages.length)save();
++  G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
++  applyOrders(due.filter((o) => !o.arrived));
+ }
+-// Paketen vid brevlådan: Q bekräftar mottagandet; utrustningen installeras och varorna läggs i lagret.
++// Paketen vid kontoret: Q tar dem och de hamnar i lagret eller används direkt.
+ function pickParcels(regularOnly=false) {
+   const ps = parcels().filter(o=>!regularOnly || (o.kind!=='gridArm' && o.kind!=='gridBeltPack'));
+   if (!ps.length) return;
+-  const regular=ps.filter(o=>o.kind!=='gridArm'&&o.kind!=='gridBeltPack'&&parcelCanInstall(o));
+-  const held=ps.filter(o=>o.kind!=='gridArm'&&o.kind!=='gridBeltPack'&&!regular.includes(o));
+-  if(held.length)toast('Some deliveries cannot be installed yet. They will remain at the mailbox.');
++  const regular = ps.filter((o) => o.kind !== 'gridArm' && o.kind !== 'gridBeltPack');
+   const unpacked = new Set(regular);
+   let arms = 0, blocked = false, beltTiles = 0;
+   for (const o of ps) {
+@@ -2070,32 +2065,21 @@ function pickParcels(regularOnly=false) {
+     }
+   }
+   G.orders = G.orders.filter((o) => !unpacked.has(o));
+-  if(regular.length)applyOrders(regular,false);
++  applyOrders(regular);
+   if (beltTiles) {
+     G.beltTiles = availableBeltTiles() + beltTiles;
+-    toast(`Unpacked ${beltTiles} conveyor tiles at the ${deliveryLocation()}. ${G.beltTiles} in stock.`);
++    toast(`Unpacked ${beltTiles} conveyor tiles at the office. ${G.beltTiles} in stock.`);
+   }
+-  if (arms) toast(`Unpacked ${arms === 1 ? 'a robot arm' : arms + ' robot arms'} inside the factory. Use Build Mode to move ${arms === 1 ? 'it' : 'them'}.`);
+-  if (blocked) toast('No room to unpack another arm inside the factory. Clear the area and collect your parcel again.');
++  if (arms) toast(`Unpacked ${arms === 1 ? 'a robot arm' : arms + ' robot arms'} by the office. Use Build Mode to move ${arms === 1 ? 'it' : 'them'}.`);
++  if (blocked) toast('No space to unpack another arm by the office. Clear the area and try again. Your parcel is still here.');
+   if (unpacked.size) save();
+ }
+-function parcelCanInstall(o){
+-  if(o.kind==='machine'){
+-    const s=lines[o.line]?.st[o.k];
+-    return !!s&&!!TIERS[o.tier]&&o.tier>s.data.tier&&!machineSpaceBlock(s.k,o.tier)
+-      &&(o.tier!==ROBOTICS_TIER||s.data.tier===ROBOTICS_TIER-1)
+-      &&!gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===o.line&&p.k===o.k));
+-  }
+-  if(o.kind==='farmGear')return !!G.field&&!!FARM_GEAR[o.m];
+-  return true;
+-}
+-function applyOrders(due,saveNow=true) {
++function applyOrders(due) {
+   for (const o of due) {
+     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
+     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
+     if (o.kind === 'srack') { installSpiceRack(o.id); toast(`Delivery: ${SPICE_RACKS[o.id].n.toLowerCase()} installed. The shelves hold ${spiceCap()} servings of seasoning.`); }
+     if (o.kind === 'annex') { G.annex = true; buildAnnex(); buildStorage(); buildSpiceRacks(); toast(`The ${ANNEX.n.toLowerCase()} is ready! The door is ${annexLocation()}. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks.`); }
+-    if(o.kind==='farmGear'&&G.field&&FARM_GEAR[o.m]){G.field[o.m]=true;buildFarm();toast(`${FARM_GEAR[o.m].n} installed at the field.`);}
+     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
+     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
+     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
+@@ -2153,7 +2137,7 @@ function applyOrders(due,saveNow=true) {
+       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
+     }
+   }
+-  if(saveNow)save();
++  save();
+ }
+ 
+ // ---------- export (Next 12) ----------
+@@ -4484,7 +4468,7 @@ export function act(type, a = {}) {
+       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
+     }
+     case 'deliver': deliver(); break;
+-    case 'pickParcels': if(mailboxLayout(PLACE)?mailboxReach(PLACE,P):!officeFurniture?.carried&&officeDistance(P)<=2.35)pickParcels(a.regularOnly===true); break;
++    case 'pickParcels': if(!officeFurniture?.carried)pickParcels(a.regularOnly===true); break;
+     case 'repairAction': repairAction(s,a); break;
+     case 'service': service(s, a.dt, a.refillTub ?? null); break;
+     case 'stopShakerRefill': stopShakerRefill(s); break;
+@@ -4665,7 +4649,7 @@ export function act(type, a = {}) {
+       if (block || G.money < c) { toast(block || `You need ${money(c)}.`); return false; }
+       spend('equipment', c);
+       G.orders.push({ kind: 'gridBeltPack', n: a.n, eta: G.time + DELIVERY.equipment });
+-      toast(`Ordered ${a.n} conveyor tiles. Unpack the parcel at the ${deliveryLocation()} when it arrives.`);
++      toast(`Ordered ${a.n} conveyor tiles. Unpack the parcel at the office when it arrives.`);
+       save(); return true;
+     }
+     case 'buyGridArm': {
+@@ -4674,7 +4658,7 @@ export function act(type, a = {}) {
+       if (block || G.money < c) { toast(block || `You need ${money(c)}.`); return false; }
+       spend('equipment', c);
+       G.orders.push({ kind: 'gridArm', eta: G.time + DELIVERY.equipment });
+-      toast(`Robot arm ordered. Unpack it at the ${deliveryLocation()} when it arrives.`);
++      toast('Robot arm ordered. Unpack it at the office when it arrives.');
+       save(); return true;
+     }
+     case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
+@@ -5161,11 +5145,8 @@ export function act(type, a = {}) {
+     }
+     case 'buyFarmMachine': {
+       const f=G.field,m=FARM_GEAR[a.m];
+-      if(!f||!m||f[a.m]||G.orders.some(o=>o.kind==='farmGear'&&o.m===a.m)||!hasResearch(m.research)||G.money<price(m.price))return;
+-      spend('equipment',price(m.price));
+-      if(mailboxLayout(PLACE)){G.orders.push({kind:'farmGear',m:a.m,eta:G.time+DELIVERY.equipment});toast(`Ordered: ${m.n}. Collect at the mailbox.`);}
+-      else{f[a.m]=true;buildFarm();toast(`${m.n} installed at the field.`);}
+-      save();break;
++      if(!f||!m||f[a.m]||!hasResearch(m.research)||G.money<price(m.price))return;
++      spend('equipment',price(m.price));f[a.m]=true;buildFarm();toast(`${m.n} installed at the field.`);save();break;
+     }
+     case 'buySeeds': {
+       const v = VARIETIES[a.v] ? a.v : 'russet', c = seedCost(v);
+diff --git b/src/mailbox-rules.js a/src/mailbox-rules.js
+deleted file mode 100644
+index 07c309a..0000000
+--- b/src/mailbox-rules.js
++++ /dev/null
+@@ -1,21 +0,0 @@
+-// Post- och paketplatsen är en fast del av starttomten, inte kundernas gång.
+-import { yardLayout } from './yard-layout.js';
+-export function mailboxLayout(place) {
+-  const y=yardLayout(place);
+-  if(!y)return null;
+-  const edge=y.pathX+y.pathWidth/2;
+-  const x=edge+1.35,z=y.base.z1-1.55;
+-  return {x,z,parcelX:x+1.42,parcelZ:z,sx:x+.71,sz:z-1.08};
+-}
+-export function mailboxReach(place,p,reach=2.15){
+-  const m=mailboxLayout(place);
+-  return !!m&&!!p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.hypot(p.x-m.sx,p.z-m.sz)<=reach&&p.z>=m.z-3.1;
+-}
+-// Byggarbeten är inga paket. Äldre lokaler utan gårdsplan behåller sin gamla leveranslogik.
+-export const LEGACY_PARCELS=['part','supply','seeds','carry','pack','tool','starterTool','gridArm','gridBeltPack'];
+-export const MAILBOX_PARCELS=[...LEGACY_PARCELS,'potatoes','machine','storage','srack','surf','farmGear'];
+-export const parcelKind=(kind,hasMailbox)=> (hasMailbox?MAILBOX_PARCELS:LEGACY_PARCELS).includes(kind);
+-export function dueDeliveries(orders,time,hasMailbox){
+-  const due=orders.filter(o=>!o.arrived&&o.eta<=time);
+-  return {packages:due.filter(o=>parcelKind(o.kind,hasMailbox)),building:due.filter(o=>!parcelKind(o.kind,hasMailbox))};
+-}
+diff --git b/src/mailbox-world.js a/src/mailbox-world.js
+deleted file mode 100644
+index 54a54c7..0000000
+--- b/src/mailbox-world.js
++++ /dev/null
+@@ -1,65 +0,0 @@
+-// Brevlåda med pakethylla, i samma emalj-/trästil som gårdens övriga skyltar.
+-import * as THREE from 'three';
+-import { scene,M,box,cyl,ctex } from './engine.js';
+-import { addCollider } from './collision.js';
+-import { mailboxLayout,mailboxReach } from './mailbox-rules.js';
+-import { PLACE } from './config.js';
+-export let mailboxTarget=null;
+-let packages=null,flag=null,shown='';
+-const card=M(0xbb9160,{roughness:.94,metalness:0}),tape=M(0xe4c897,{roughness:.89,metalness:0});
+-const sackMat=M(0xb89c67,{roughness:1,metalness:0}),wood=M(0x9c7650,{roughness:.95,metalness:0});
+-function plaque(parent,text,w,h,x,y,z){
+-  const tex=ctex(512,128,(c,W,H)=>{c.fillStyle='#efe4c9';c.fillRect(0,0,W,H);c.strokeStyle='#46533b';c.lineWidth=7;c.strokeRect(7,7,W-14,H-14);c.fillStyle='#46533b';c.font='700 54px "Barlow Condensed",sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(text,W/2,H/2);});
+-  const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));m.rotation.y=Math.PI;m.position.set(x,y,z);parent.add(m);return m;
+-}
+-export function buildMailbox(){
+-  if(mailboxTarget)return;
+-  const p=mailboxLayout(PLACE);if(!p)return;
+-  mailboxTarget={...p,mailbox:true};
+-  const group=new THREE.Group();group.name='Mailbox and deliveries';scene.add(group);
+-  const post=box(.16,.99,.16,wood,p.x,.5,p.z,group);post.castShadow=true;
+-  const body=M(0x58683f,{metalness:.22,roughness:.78}),door=M(0x6a7950,{metalness:.22,roughness:.72}),dark=M(0x374136,{roughness:.78}),red=M(0xb43b32,{roughness:.6,metalness:.2});
+-  const shape=new THREE.Shape();shape.moveTo(-.3,0);shape.lineTo(.3,0);shape.lineTo(.3,.25);shape.absarc(0,.25,.3,0,Math.PI,false);shape.lineTo(-.3,0);
+-  const geom=new THREE.ExtrudeGeometry(shape,{depth:.65,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.014,bevelThickness:.014,curveSegments:18});
+-  const shell=new THREE.Mesh(geom,body);shell.position.set(p.x,.92,p.z-.325);shell.castShadow=true;group.add(shell);
+-  box(.52,.026,.008,dark,p.x,1.22,p.z-.345,group);
+-  box(.42,.12,.02,door,p.x,1.11,p.z-.346,group);
+-  box(.10,.033,.055,dark,p.x,1.16,p.z-.37,group);
+-  plaque(group,'MAIL',.41,.10,p.x,1.04,p.z-.365);
+-  flag=new THREE.Group();flag.name='Delivery indicator';flag.position.set(p.x+.33,1.08,p.z+.12);group.add(flag);
+-  box(.035,.38,.034,red,0,.19,0,flag);box(.055,.105,.23,red,0,.34,-.10,flag);
+-  flag.rotation.x=-Math.PI/2;
+-  // Skylt och låg, torr pall för små och stora paket. Fri gång framför pallen.
+-  const padX=p.parcelX,padZ=p.parcelZ;
+-  for(let i=0;i<5;i++)box(1.62,.085,.20,wood,padX,.14,padZ+(i-2)*.21,group);
+-  for(const x of [-.6,0,.6])box(.13,.11,1.05,wood,padX+x,.05,padZ,group);
+-  box(.09,1.36,.09,wood,padX+.62,.68,padZ+.65,group);
+-  box(.09,1.36,.09,wood,padX-.62,.68,padZ+.65,group);
+-  box(1.48,.29,.06,body,padX,1.35,padZ+.65,group);
+-  plaque(group,'DELIVERIES',1.40,.25,padX,1.35,padZ+.61);
+-  addCollider(p.x-.35,p.x+.35,p.z-.4,p.z+.4,1.48);
+-  addCollider(padX-.84,padX+.84,padZ-.57,padZ+.73,.55);
+-  packages=new THREE.Group();packages.name='Mailbox packages';group.add(packages);
+-}
+-function removePackages(){
+-  while(packages.children.length){const p=packages.children[0];packages.remove(p);p.traverse(o=>o.geometry?.dispose());}
+-}
+-export function showMailboxParcels(orders){
+-  if(!packages)return;
+-  const arrived=orders.filter(o=>o.arrived);
+-  const sig=JSON.stringify(arrived.map(o=>[o.kind,o.n||0]));
+-  if(sig===shown)return;shown=sig;
+-  removePackages();flag.rotation.x=arrived.length?0:-Math.PI/2;
+-  for(let i=0;i<Math.min(arrived.length,8);i++){
+-    const o=arrived[i],x=mailboxTarget.parcelX+((i%3)-1)*.52,z=mailboxTarget.parcelZ+(Math.floor(i/3)%2)*.48-.24,y=.2+Math.floor(i/6)*.35;
+-    if(o.kind==='potatoes'){
+-      const m=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),sackMat);m.position.set(x,y+.22,z);m.scale.set(1,1.06,.92);m.castShadow=true;packages.add(m);
+-      cyl(.058,.095,.07,wood,x,y+.46,z,packages,8);
+-    }else{
+-      const h=(o.kind==='machine'||o.kind==='farmGear') ? .38 : .26;
+-      const b=box(.47,h,.43,card,x,y+h/2,z,packages);b.castShadow=true;
+-      box(.08,.003,.43,tape,x,y+h+.004,z,packages);
+-    }
+-  }
+-}
+-export const mailboxAim=(p)=>mailboxTarget&&mailboxReach(PLACE,p,1.95)?mailboxTarget:null;
+diff --git b/src/main.js a/src/main.js
+index 37eae5f..96fb3d7 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -17,7 +17,6 @@ import { buildPremises, buildLine, lines, showCartons, showParcels } from './wor
+ import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
+ import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
+ import { buildYard, YARD } from './yard.js';
+-import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
+ import { outdoorsAt } from './yard-layout.js';
+ import { buildStorage, updateStorage, storeTargets } from './storage.js';
+ import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets, inAnnex } from './storeroom.js';
+@@ -97,8 +96,7 @@ function tick(now) {
+   if (coopRole === 'guest') for (const l of lines) if (l) animateCoopMachinery(l, now);
+   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
+   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
+-  showParcels(mailboxTarget?0:G.orders.filter(o=>o.arrived).length);
+-  showMailboxParcels(G.orders); // samma paketbild hos värd och gäst
++  showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
+   for (const l of lines) if (l) for (const s of l.st) {
+     if(session.heldStation===s)continue;
+     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;
+diff --git b/src/player.js a/src/player.js
+index 5c57d12..f0ec817 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -27,7 +27,6 @@ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceR
+ import { loadModel, prepare } from './models.js';
+ import { plots, outdoorBounds } from './farm.js';
+ import { YARD } from './yard.js';
+-import { mailboxAim } from './mailbox-world.js';
+ import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
+ import { storeTargets, storageAimScore } from './storage.js';
+ import { closePanel } from './ui.js';
+@@ -489,7 +488,6 @@ export function updatePlayer(dt) {
+   if(cellar)target=cellar;
+   const admin=cellarAdminTarget(G,P);if(admin&&!cellar)target=admin;
+   if(aimedBunker(P))target=aimedBunker(P);
+-  const post=mailboxAim(P);if(post&&!cellar&&!admin)target=post;
+   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
+   updateCellarStations(can&&!session.panel?target:null);
+   updateCellarAdmin(can&&!session.panel?target:null);
+@@ -511,7 +509,7 @@ export function updatePlayer(dt) {
+   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
+   updateInventoryTransfer(dt, target, lk, can && session.started);
+   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
+-  const ps = can && session.started && target?.mailbox && !lk ? [target.sx, .018, target.sz] : can && session.started && target && target !== 'office' && !target.mailbox && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
++  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
+     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
+   sliceOutline.visible = sliceFocus || sackFocus;
+   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
+@@ -542,7 +540,7 @@ export function updatePlayer(dt) {
+     if(!activeFarmPress)activeFarmPress={i:target.i,token:++farmPressSerial};
+     act('farm',{...activeFarmPress,dt});
+   }
+-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.mailbox || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
++  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
+   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
+   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
+   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
+diff --git b/src/ui.js a/src/ui.js
+index b41857f..19cd321 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1,5 +1,4 @@
+ import {FARM_GEAR} from './farming-rules.js';
+-import { mailboxLayout } from './mailbox-rules.js';
+ import {farmView} from './logic.js';
+ import {wearLevel,conditionName} from './repair-rules.js';
+ import {repairView,repairPartName,repairBasis} from './logic.js';
+@@ -149,7 +148,7 @@ let pcTab = 'order', calendarOffset = 0;
+ const sub = { workshop: 'all', order: 'use', sales: 'daily' }; // underflikar
+ const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}" aria-pressed="${sub[tab] === id}">${n}</button>`).join('')}</div>`;
+ const intro = (t) => `<p class="intro">${t}</p>`;
+-const eta = (o) => { if (o.arrived) return mailboxLayout(PLACE)?'ready at the mailbox':'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
++const eta = (o) => { if (o.arrived) return 'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
+ 
+ let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
+ // Sorter man har nytta av: de som ingår i ägda recept.
+@@ -222,7 +221,7 @@ function tabOrder() {
+   const nDel = G.orders.length;
+   const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
+     ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']];
+-  let h = intro(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.');
++  let h = intro('Potatoes go straight to storage. Pick up equipment parcels at the office with Q.');
+   const starter = starterShopStep();
+   if (starter) {
+     const resupply = starterResupply(starter);
+@@ -267,10 +266,10 @@ function armOrderShop() {
+   const block = gridArmOrderBlock(), c = price(TRANSFER_ARMS.price);
+   const queued = G.orders.filter((o) => o.kind === 'gridArm');
+   const arrived = queued.filter((o) => o.arrived).length;
+-  const note = [arrived ? `${arrived} ready to unpack at the ${mailboxLayout(PLACE)?'mailbox':'office'}` : '', queued.length > arrived ? `${queued.length - arrived} on the way` : ''].filter(Boolean).join(' · ');
++  const note = [arrived ? `${arrived} ready to unpack at the office` : '', queued.length > arrived ? `${queued.length - arrived} on the way` : ''].filter(Boolean).join(' · ');
+   const action = `<button data-a="buyGridArm" ${block || G.money < c ? 'disabled' : ''}>Order robot arm · ${money(c)}</button>`;
+   return '<h3>Robotics</h3>' + shop([card('carton', 'Robot arm',
+-    mailboxLayout(PLACE)?'Collect the parcel at the mailbox. The arm is unpacked inside the factory; place it in Build Mode and program it afterwards.':'Unpack it by the office, place it in Build Mode and program it.',
++    'Delivered in a parcel to the office. Unpack it, place it in Build Mode, then program it at the arm.',
+     action, '', [block, note].filter(Boolean).join(' · '))]);
+ }
+ function beltOrderShop() {
+@@ -278,10 +277,10 @@ function beltOrderShop() {
+   const queued = G.orders.filter((o) => o.kind === 'gridBeltPack');
+   const pending = queued.reduce((sum, o) => sum + (o.arrived ? 0 : o.n), 0);
+   const ready = queued.reduce((sum, o) => sum + (o.arrived ? o.n : 0), 0);
+-  const status = [`${availableBeltTiles()} tiles in stock`, pending ? `${pending} on the way` : '', ready ? `${ready} ready to unpack at the ${mailboxLayout(PLACE)?'mailbox':'office'}` : ''].filter(Boolean).join(' · ');
++  const status = [`${availableBeltTiles()} tiles in stock`, pending ? `${pending} on the way` : '', ready ? `${ready} ready to unpack at the office` : ''].filter(Boolean).join(' · ');
+   return `<h3>Conveyor belts</h3><p class="dim">${status}${block ? ' · ' + block : ''}</p>` + shop(BELT_PACK_SIZES.map((n) => {
+     const c = beltPackPrice(n);
+-    return card('carton', `${n} conveyor tiles`, mailboxLayout(PLACE)?'Collect the parcel at the mailbox before building.':'Unpack the parcel at the office before building.',
++    return card('carton', `${n} conveyor tiles`, 'Unpack the parcel at the office before building.',
+       `<button data-a="buyGridBeltPack" data-v="${n}" ${block || G.money < c ? 'disabled' : ''}>Order ${n} tiles · ${money(c)}</button>`);
+   }));
+ }
+@@ -365,7 +364,7 @@ function orderList() {
+     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
+-    : ['supply', 'gridArm', 'gridBeltPack', 'starterTool', 'tool', 'surf', 'farmGear'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
++    : ['supply', 'gridArm', 'gridBeltPack', 'starterTool', 'tool', 'surf'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
+@@ -811,9 +810,9 @@ function farmBuy() {
+         `<button data-a="fshelter" ${G.money < shed ? 'disabled' : ''}>Build shed · ${money(shed)}</button>`, 'Farming', '', f.shelter ? 'own' : ''));
+   }
+   for(const [m,g] of Object.entries(FARM_GEAR)){
+-    const c=price(g.price),icon=m==='planter'||m==='harvester'?m:'field',pending=G.orders.find(o=>o.kind==='farmGear'&&o.m===m);
+-    cards.push(card(icon,g.n,g.d,f[m]?owned():pending?`<span class="lock">${eta(pending)}</span>`:!hasResearch(g.research)?researchRequired():
+-      `<button data-a="fmach" data-t="${m}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,'Farming','',f[m]?'own':''));
++    const c=price(g.price),icon=m==='planter'||m==='harvester'?m:'field';
++    cards.push(card(icon,g.n,g.d,f[m]?owned():!hasResearch(g.research)?researchRequired():
++      `<button data-a="fmach" data-t="${m}" ${G.money<c?'disabled':''}>Buy · ${money(c)}</button>`,'Farming','',f[m]?'own':''));
+   }
+   return cards.length ? shop(cards) : '<p class="dim">You have everything for the farm.</p>';
+ }
+@@ -1561,7 +1560,7 @@ function firstBagHint(l, q, e) {
+   if (loose.some((it) => it.stage === 0)) return `Pick up the potato from the floor with ${q}.`;
+   return potTotal() > 0
+     ? `1. Checking: use ${q} at the potato storage by the wall to take a Russet to the scale.`
+-    : parcels().some(o=>o.kind==='potatoes')&&mailboxLayout(PLACE) ? 'Your potatoes have arrived. Collect them at the mailbox by the gate.' : starterResupply('sell')
++    : starterResupply('sell')
+       ? 'No potatoes left. Order a replacement pack of 10 Russet potatoes under Ordering → Supplies.'
+       : 'Wait for the Russet delivery, then take a potato from storage by the wall.';
+ }
+@@ -1886,7 +1885,6 @@ export function shopAimPrompt(s, part) {
+ function promptText() {
+   const s = session.target;
+   if (session.panel || session.mode === 'tour') return '';
+-  if(s?.mailbox&&!session.look){const n=parcels().length;return n?`<b>Q</b> collect ${n} deliver${n===1?'y':'ies'}`:'No deliveries waiting';}
+   if(s?.backroom)return '<b>E</b> open '+s.name;
+   if(s?.cellar&&!session.look){
+     const r=cellarRec(G,s.i),part=s.part,d=extraDef(s.i);
+@@ -2000,7 +1998,7 @@ function stationPrompt(s) {
+     const drop = worst ? `<b>Q</b> put the ${stageName(worst)} on the floor <span class="dim">(${itemPct(worst)} %, the worst first)</span>` : '';
+     return n && !drop ? '<span class="dim">Look at something on the floor to pick it up</span>' : drop;
+   }
+-  if (s === 'office') { const n = mailboxLayout(PLACE)?0:parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
++  if (s === 'office') { const n = parcels().length; return n ? `<b>Q</b> pick up ${n} deliver${n > 1 ? 'ies' : 'y'} · <b>E</b> use the office computer` : '<b>E</b> use the office computer'; }
+   if (s.store) {
+     const u = STORAGE_UNITS[s.id], items = binItems(G, s.k), n = items.length, put = inventoryTransferAt(s, 'storeReturn').count, take = inventoryTransferAt(s, null).count;
+     const stock = `<span class="dim">${n} / ${u.cap}${n ? ` · ${binVarieties(items)}` : ' · Empty'}</span>`;
+@@ -2169,7 +2167,7 @@ function renderSideHud() {
+   const rows = os.map((o) => {
+     if (!orderT0.has(o)) orderT0.set(o, { t0: G.time, tot: Math.max(1, o.eta - G.time) });
+     const r = orderT0.get(o), f = o.arrived ? 1 : Math.min(1, Math.max(0, 1 - (o.eta - G.time) / r.tot));
+-    return `<div class="ord${o.arrived ? ' here' : ''}"><div><span>${orderName(o)}</span><em>${o.arrived ? (mailboxLayout(PLACE)?'at the mailbox':'at the office') : eta(o)}</em></div><div class="pb"><i style="width:${Math.round(f * 100)}%"></i></div></div>`;
++    return `<div class="ord${o.arrived ? ' here' : ''}"><div><span>${orderName(o)}</span><em>${o.arrived ? 'at the office' : eta(o)}</em></div><div class="pb"><i style="width:${Math.round(f * 100)}%"></i></div></div>`;
+   }).join('');
+   const orders = os.length ? `<div class="box side"><small>Deliveries</small>${rows}</div>` : '';
+   // Aktiva kartongordrar (Otto: tydligt så man inte missar): har X av Y, tid kvar, varning nära deadline.
+@@ -2196,7 +2194,6 @@ hudLayout.observe($('goal'));
+ 
+ function stationLabel(s) {
+   if (!s || session.look) return '';
+-  if(s.mailbox)return 'Mailbox & deliveries';
+   if (s === 'office') return 'Office';
+   if(s.backroom)return s.name;
+   if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';
+diff --git b/src/yard.js a/src/yard.js
+index d29677f..9075b00 100644
+--- b/src/yard.js
++++ a/src/yard.js
+@@ -1,4 +1,3 @@
+-import { buildMailbox } from './mailbox-world.js';
+ import { bunkerContains } from './rumour-rules.js';
+ // Spelbar gårdsplan – samma tomt för värd, gäst och Singleplayer.
+ import * as THREE from 'three';
+@@ -37,7 +36,7 @@ export function buildYard() {
+   if(sig===signState)return;
+   signState=sig;
+   YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+-  if(!built){built=true;buildScenery(YARD);buildMailbox();}
++  if(!built){built=true;buildScenery(YARD);}
+   buildBoundary(YARD);
+ }
+ function buildScenery(y){

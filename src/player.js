@@ -27,6 +27,7 @@ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceR
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { YARD } from './yard.js';
+import { mailboxAim } from './mailbox-world.js';
 import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
 import { storeTargets, storageAimScore } from './storage.js';
 import { closePanel } from './ui.js';
@@ -488,6 +489,7 @@ export function updatePlayer(dt) {
   if(cellar)target=cellar;
   const admin=cellarAdminTarget(G,P);if(admin&&!cellar)target=admin;
   if(aimedBunker(P))target=aimedBunker(P);
+  const post=mailboxAim(P);if(post&&!cellar&&!admin)target=post;
   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
   updateCellarStations(can&&!session.panel?target:null);
   updateCellarAdmin(can&&!session.panel?target:null);
@@ -509,7 +511,7 @@ export function updatePlayer(dt) {
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   updateInventoryTransfer(dt, target, lk, can && session.started);
   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
-  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
+  const ps = can && session.started && target?.mailbox && !lk ? [target.sx, .018, target.sz] : can && session.started && target && target !== 'office' && !target.mailbox && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus || sackFocus;
   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
@@ -540,7 +542,7 @@ export function updatePlayer(dt) {
     if(!activeFarmPress)activeFarmPress={i:target.i,token:++farmPressSerial};
     act('farm',{...activeFarmPress,dt});
   }
-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
+  else if (target && (target.store || target.spiceRack || target.bagShelf || target.mailbox || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {

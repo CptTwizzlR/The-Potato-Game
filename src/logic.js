@@ -40,6 +40,7 @@ import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePo
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
 import { FIELD, buildFarm, plots } from './farm.js';
+import { mailboxLayout, mailboxReach, MAILBOX_PARCELS, dueDeliveries } from './mailbox-rules.js';
 import { YARD, recoverYardPosition } from './yard.js';
 import { yardContains } from './yard-layout.js';
 import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
@@ -2013,10 +2014,9 @@ export function forecast() {
   return { perDay, daily, daysLeft, past };
 }
 export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
-// Utrustning som spelaren packar upp, inklusive robotarmar och fria banddelar, kommer som paket till kontoret
-// och ligger kvar i G.orders med arrived = true tills spelaren plockar upp dem med Q (Otto).
-// Potatis, maskiner och lagerplatser levereras och ställs på plats som förut.
-export const PARCEL_KINDS = ['part', 'supply', 'seeds', 'carry', 'pack', 'tool', 'starterTool', 'gridArm', 'gridBeltPack'];
+// Fysiska leveranser väntar vid brevlådan, med samma sparade orderposter och kapacitetsreservationer.
+export const PARCEL_KINDS = MAILBOX_PARCELS;
+export const deliveryLocation=()=>mailboxLayout(PLACE)?'mailbox':'office';
 export const parcels = () => G.orders.filter((o) => o.arrived);
 export function orderName(o) {
   switch (o.kind) {
@@ -2024,6 +2024,7 @@ export function orderName(o) {
     case 'machine': return `${TIERS[o.tier].n} ${STATIONS[o.k].name.toLowerCase()} machine`;
     case 'part': return `${o.n} × ${PARTS[o.part].n.toLowerCase()}`;
     case 'supply': return o.item === 'spice' ? `${FLAVORS[o.f].n} seasoning${validBlendRatio(o.ratio)==null?'':` · ${o.ratio}/${100-o.ratio} blend`}` : o.item === 'oil' ? 'Frying oil' : 'Oil filter';
+    case 'farmGear': return FARM_GEAR[o.m]?.n||'Farm equipment';
     case 'seeds': return `${o.n} ${VARIETIES[o.v].n} seed potatoes`;
     case 'carry': return CARRY[o.lv].n;
     case 'pack': return BACKPACKS[o.lv].n;
@@ -2040,19 +2041,23 @@ export function orderName(o) {
   }
 }
 function deliver() {
-  const due = G.orders.filter((o) => o.eta <= G.time && !o.arrived);
-  for (const o of due) if (PARCEL_KINDS.includes(o.kind)) {
-    o.arrived = true;
-    toast(`Delivered to the office: ${orderName(o)}. ${o.kind === 'gridArm' || o.kind === 'gridBeltPack' ? 'Unpack it' : 'Pick it up'} with ${pad.active ? padLabel('l2') : 'Q'} at the computer.`);
+  const {packages,building}=dueDeliveries(G.orders,G.time,!!mailboxLayout(PLACE));
+  const destination=deliveryLocation();
+  for(const o of packages){
+    o.arrived=true;
+    toast(`Delivered to the ${destination}: ${orderName(o)}. Collect with ${pad.active?padLabel('l2'):'Q'}.`);
   }
-  G.orders = G.orders.filter((o) => o.eta > G.time || o.arrived);
-  applyOrders(due.filter((o) => !o.arrived));
+  G.orders=G.orders.filter(o=>!building.includes(o));
+  if(building.length)applyOrders(building);
+  else if(packages.length)save();
 }
-// Paketen vid kontoret: Q tar dem och de hamnar i lagret eller används direkt.
+// Paketen vid brevlådan: Q bekräftar mottagandet; utrustningen installeras och varorna läggs i lagret.
 function pickParcels(regularOnly=false) {
   const ps = parcels().filter(o=>!regularOnly || (o.kind!=='gridArm' && o.kind!=='gridBeltPack'));
   if (!ps.length) return;
-  const regular = ps.filter((o) => o.kind !== 'gridArm' && o.kind !== 'gridBeltPack');
+  const regular=ps.filter(o=>o.kind!=='gridArm'&&o.kind!=='gridBeltPack'&&parcelCanInstall(o));
+  const held=ps.filter(o=>o.kind!=='gridArm'&&o.kind!=='gridBeltPack'&&!regular.includes(o));
+  if(held.length)toast('Some deliveries cannot be installed yet. They will remain at the mailbox.');
   const unpacked = new Set(regular);
   let arms = 0, blocked = false, beltTiles = 0;
   for (const o of ps) {
@@ -2065,21 +2070,32 @@ function pickParcels(regularOnly=false) {
     }
   }
   G.orders = G.orders.filter((o) => !unpacked.has(o));
-  applyOrders(regular);
+  if(regular.length)applyOrders(regular,false);
   if (beltTiles) {
     G.beltTiles = availableBeltTiles() + beltTiles;
-    toast(`Unpacked ${beltTiles} conveyor tiles at the office. ${G.beltTiles} in stock.`);
+    toast(`Unpacked ${beltTiles} conveyor tiles at the ${deliveryLocation()}. ${G.beltTiles} in stock.`);
   }
-  if (arms) toast(`Unpacked ${arms === 1 ? 'a robot arm' : arms + ' robot arms'} by the office. Use Build Mode to move ${arms === 1 ? 'it' : 'them'}.`);
-  if (blocked) toast('No space to unpack another arm by the office. Clear the area and try again. Your parcel is still here.');
+  if (arms) toast(`Unpacked ${arms === 1 ? 'a robot arm' : arms + ' robot arms'} inside the factory. Use Build Mode to move ${arms === 1 ? 'it' : 'them'}.`);
+  if (blocked) toast('No room to unpack another arm inside the factory. Clear the area and collect your parcel again.');
   if (unpacked.size) save();
 }
-function applyOrders(due) {
+function parcelCanInstall(o){
+  if(o.kind==='machine'){
+    const s=lines[o.line]?.st[o.k];
+    return !!s&&!!TIERS[o.tier]&&o.tier>s.data.tier&&!machineSpaceBlock(s.k,o.tier)
+      &&(o.tier!==ROBOTICS_TIER||s.data.tier===ROBOTICS_TIER-1)
+      &&!gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===o.line&&p.k===o.k));
+  }
+  if(o.kind==='farmGear')return !!G.field&&!!FARM_GEAR[o.m];
+  return true;
+}
+function applyOrders(due,saveNow=true) {
   for (const o of due) {
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
     if (o.kind === 'srack') { installSpiceRack(o.id); toast(`Delivery: ${SPICE_RACKS[o.id].n.toLowerCase()} installed. The shelves hold ${spiceCap()} servings of seasoning.`); }
     if (o.kind === 'annex') { G.annex = true; buildAnnex(); buildStorage(); buildSpiceRacks(); toast(`The ${ANNEX.n.toLowerCase()} is ready! The door is ${annexLocation()}. Room for ${ANNEX.slots} more storage units and ${ANNEX.spiceSlots} spice racks.`); }
+    if(o.kind==='farmGear'&&G.field&&FARM_GEAR[o.m]){G.field[o.m]=true;buildFarm();toast(`${FARM_GEAR[o.m].n} installed at the field.`);}
     if (o.kind === 'seeds') { G.seeds[o.v] = seedsOf(o.v) + o.n; toast(`Delivery: ${o.n} ${VARIETIES[o.v].n} seed potatoes`); }
     if (o.kind === 'pack') { G.equip.pack = Math.max(G.equip.pack || 0, o.lv); toast(`Delivery: ${BACKPACKS[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
     if (o.kind === 'carry') { G.equip.carry = Math.max(G.equip.carry, o.lv); toast(`Delivery: ${CARRY[o.lv].n.toLowerCase()}. You can carry ${carryCap()} at a time.`); }
@@ -2137,7 +2153,7 @@ function applyOrders(due) {
       toast(`Delivery: ${TIERS[o.tier].n} machine installed at ${s.d.name}`);
     }
   }
-  save();
+  if(saveNow)save();
 }
 
 // ---------- export (Next 12) ----------
@@ -4468,7 +4484,7 @@ export function act(type, a = {}) {
       toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
     }
     case 'deliver': deliver(); break;
-    case 'pickParcels': if(!officeFurniture?.carried)pickParcels(a.regularOnly===true); break;
+    case 'pickParcels': if(mailboxLayout(PLACE)?mailboxReach(PLACE,P):!officeFurniture?.carried&&officeDistance(P)<=2.35)pickParcels(a.regularOnly===true); break;
     case 'repairAction': repairAction(s,a); break;
     case 'service': service(s, a.dt, a.refillTub ?? null); break;
     case 'stopShakerRefill': stopShakerRefill(s); break;
@@ -4649,7 +4665,7 @@ export function act(type, a = {}) {
       if (block || G.money < c) { toast(block || `You need ${money(c)}.`); return false; }
       spend('equipment', c);
       G.orders.push({ kind: 'gridBeltPack', n: a.n, eta: G.time + DELIVERY.equipment });
-      toast(`Ordered ${a.n} conveyor tiles. Unpack the parcel at the office when it arrives.`);
+      toast(`Ordered ${a.n} conveyor tiles. Unpack the parcel at the ${deliveryLocation()} when it arrives.`);
       save(); return true;
     }
     case 'buyGridArm': {
@@ -4658,7 +4674,7 @@ export function act(type, a = {}) {
       if (block || G.money < c) { toast(block || `You need ${money(c)}.`); return false; }
       spend('equipment', c);
       G.orders.push({ kind: 'gridArm', eta: G.time + DELIVERY.equipment });
-      toast('Robot arm ordered. Unpack it at the office when it arrives.');
+      toast(`Robot arm ordered. Unpack it at the ${deliveryLocation()} when it arrives.`);
       save(); return true;
     }
     case 'buyPack': { // ryggsäck, går att ha samtidigt som korg eller låda
@@ -5145,8 +5161,11 @@ export function act(type, a = {}) {
     }
     case 'buyFarmMachine': {
       const f=G.field,m=FARM_GEAR[a.m];
-      if(!f||!m||f[a.m]||!hasResearch(m.research)||G.money<price(m.price))return;
-      spend('equipment',price(m.price));f[a.m]=true;buildFarm();toast(`${m.n} installed at the field.`);save();break;
+      if(!f||!m||f[a.m]||G.orders.some(o=>o.kind==='farmGear'&&o.m===a.m)||!hasResearch(m.research)||G.money<price(m.price))return;
+      spend('equipment',price(m.price));
+      if(mailboxLayout(PLACE)){G.orders.push({kind:'farmGear',m:a.m,eta:G.time+DELIVERY.equipment});toast(`Ordered: ${m.n}. Collect at the mailbox.`);}
+      else{f[a.m]=true;buildFarm();toast(`${m.n} installed at the field.`);}
+      save();break;
     }
     case 'buySeeds': {
       const v = VARIETIES[a.v] ? a.v : 'russet', c = seedCost(v);

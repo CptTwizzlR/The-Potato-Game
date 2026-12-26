@@ -3,11 +3,14 @@ import { bunkerContains } from './rumour-rules.js';
 import * as THREE from 'three';
 import { scene, M, box, cyl, ctex } from './engine.js';
 import { COL, collide } from './collision.js';
-import { PLACE, ANNEX, FARM_SITE } from './config.js';
+import { PLACE, ANNEX, FARM_SITE, FARM } from './config.js';
 import { G } from './state.js';
 import { yardLayout, yardBoundary, yardContains, nearestYardPoint } from './yard-layout.js';
+import { yardSurfaces } from './yard-vegetation-layout.js';
+import { rebuildYardVegetation, meadowMaterial } from './yard-vegetation.js';
+import { annexBox } from './storeroom.js';
 export let YARD = yardLayout(PLACE);
-let built=false, boundaryGroup=null, boundaryColliders=[], signState='';
+let built=false, boundaryGroup=null, boundaryColliders=[], signState='', vegetationState='';
 function groundMaterial(colors,tileSize,w,d) {
   let seed=1329;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -33,24 +36,25 @@ const gravel=['#b5a080','#d0bfa1','#8f826f','#bca98b','#e2ccb0'];
 export function buildYard() {
   if(!YARD)return;
   const sig=[!!G.field,!!G.field?.land,!!G.annex].join(':');
-  if(sig===signState)return;
-  signState=sig;
-  YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
-  if(!built){built=true;buildScenery(YARD);}
-  buildBoundary(YARD);
+  if(sig!==signState){
+    signState=sig;
+    YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+    if(!built){built=true;buildScenery(YARD);}
+    buildBoundary(YARD);
+  }
+  const f=G.field,vs=[sig,f?.plots?.length||0,!!f?.shelter,!!f?.planter,!!f?.harvester,!!f?.plantTool,!!f?.waterTool,!!f?.harvestTool].join(':');
+  if(vs!==vegetationState){
+    vegetationState=vs;
+    rebuildYardVegetation(scene,YARD,{annex:G.annex?annexBox():null,field:f,landWidth:FARM_SITE.width,shedW:FARM_SITE.shedW,shedD:FARM_SITE.shedD,plot:FARM.plot,gap:FARM.gap});
+  }
 }
 function buildScenery(y){
   const group=new THREE.Group();group.name='Starter yard';scene.add(group);
   scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);
   const max=yardLayout(PLACE,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
-  ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4);
+  meadowMaterial(ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4).material);
   const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
-  ground(group,a,b,y.hd+1.35,y.base.z1+2.6,gravel,-.012,'Customer gravel path',2);
-  ground(group,a,y.base.x1+14,y.base.z1+1.2,y.base.z1+4.0,gravel,-.020,'Country road',4);
-  const w=y.work;
-  ground(group,w.x-w.w/2,w.x+w.w/2,w.z-w.d/2,w.z+w.d/2,gravel,-.012,'Work yard gravel',2);
-  ground(group,b-.12,y.right+2.35,y.hd+.75,y.hd+2.35,gravel,-.010,'Service path',2);
-  ground(group,y.right+.55,y.right+2.35,w.z+w.d/2-.2,y.hd+2.35,gravel,-.011,'Work yard connection',2);
+  for(const r of yardSurfaces(y))ground(group,r.x0,r.x1,r.z0,r.z1,gravel,r.height,r.name,r.tile);
   // Samma gräddvita emalj och olivgröna text som på skyltarna inne.
   const plaque=ctex(512,128,(c,w,h)=>{
     c.fillStyle='#efe4c9';c.fillRect(0,0,w,h);

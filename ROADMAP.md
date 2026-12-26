@@ -430,7 +430,7 @@ Research som väcks av färdigheterna:
 Prioriterad arbetslista. Bara den första punkten har fått klartecken att börja byggas nu.
 1. **Ljuddesign:** band, maskiner, fritös, kniv/skivning, övriga arbetsstationer, fotsteg på olika underlag, grusgångar, regn och kassaljud. Ljudet följer aktivitet och avstånd; egen volym och av/på i pausmenyn. Ingen ny musik i första etappen. Se Next 10.
 2. **Hemliga sidouppdrag:** The Lost Potato och The Inventor, upptäckter och konkreta uppdrag (se Idéer).
-3. **Stora produktionslinjer:** riktiga stora sammanhängande maskiner som producerar hela batcher kartonger, utöver de fristående stationerna och band/robotarmar.
+3. **Stora produktionslinjer:** riktiga stora sammanhängande maskiner som producerar hela batcher kartonger, utöver de fristående stationerna och band/robotarmar. The Inventor ska senare låsa upp forskningen för bulkmodulerna. Spelaren bygger linjen modul för modul och kopplar IN och OUT med band; parallella maskiner hanterar flaskhalsar. Varje maskin har egna buffertar, förbrukning, el och slitage. Första isolerade prototypen finns på /bulk-preview/ i utvecklingsgrenen, utan att ändra spelets sparfiler; full integration och multiplayer återstår.
 4. **Egna leveranser:** lasta skåpbilen och köra till olika försäljningsplatser (se Next 20).
 5. **Källaren:** utbyggnad till level 2 och 3 med bättre lokaler och plats för större utrustning. Exakt layout, krav och priser beslutas senare.
 
@@ -444,7 +444,7 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
     3. **A Warning:** Släktingen varnar kryptiskt för brev märkta med ögat.
     4. **The Missing Ledger:** En gammal bokföring visar märkliga transaktioner.
     5. **The Lost Potato:** Släktingens brev leder till en gammal odlare och ett hemligt skattjaktsäventyr för att hitta en nästan försvunnen potatissort (se sidouppdrag nedan).
-    6. **The Inventor:** En märklig uppfinnare känner till släktingens experiment; ett hemligt prototypspår öppnas.
+    6. **The Inventor:** En märklig uppfinnare känner till släktingens experiment; ett hemligt prototypspår öppnas. Belöningen ska även låsa upp forskningen för de stora industriella bulkproduktionslinjerna när uppdraget byggs.
     7. **The Agreement:** Ett ofullständigt avtalsfragment, utan att avslöja hela sanningen.
     8. **The Watcher:** Ett brev med Zuul Molags sigill från en okänd avsändare.
     9. **One Last Payment:** Ett brev när bankskulden nästan är betald.

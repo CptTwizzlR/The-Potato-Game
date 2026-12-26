@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow"><title>The Potato Game · Industrial line prototype</title>
+  <link rel="stylesheet" href="../src/bulk-production.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><div class="logo">🥔</div><div><span class="overline">THE POTATO GAME / R&D</span><h1>Industrial Production Line</h1></div></div>
+    <div class="top-right"><span class="badge">EXPERIMENTAL PROTOTYPE</span><a class="back" href="../">Back to game ↗</a></div>
+  </header>
+  <div class="banner"><span><b>Production lab</b> · Independent test factory. The Inventor unlock and multiplayer will come later.</span><span>Test funds and supplies only · no game saves changed</span></div>
+  <main>
+    <section class="summary" aria-label="Production statistics">
+      <article><span>TEST BUDGET</span><strong id="cash">$18,000</strong></article>
+      <article><span>RAW LOADED</span><strong id="loaded">0</strong><small>portions</small></article>
+      <article><span>FINISHED</span><strong id="finished">0</strong><small>cartons</small></article>
+      <article><span>COLLECTED</span><strong id="collected">0</strong><small>cartons</small></article>
+      <article><span>BOTTLENECK</span><strong id="bottleneck">Frying</strong><small id="rate">≈ 0 cartons/min</small></article>
+    </section>
+    <div class="layout">
+      <section class="factory panel">
+        <div class="factory-top"><div><span class="overline">FACTORY HALL / 13 × 5 SECTORS</span><h2>Production floor</h2></div><div class="view-controls"><button id="viewToggle" title="Switch between 3D and top-down grid">Grid view</button><button id="turnLeft" aria-label="Rotate left">↶</button><button id="turnRight" aria-label="Rotate right">↷</button><button id="zoomIn" aria-label="Zoom in">＋</button><button id="zoomOut" aria-label="Zoom out">−</button></div></div>
+        <div class="viewport" id="viewport"><canvas id="factoryCanvas" aria-label="Interactive 3D production line"></canvas><div id="gridView" hidden aria-label="Factory grid"></div><div class="overlay"><span class="state" id="lineState">● PAUSED</span><span id="modeHint">Select a module to inspect it.</span></div></div>
+        <div class="transport">
+          <button id="run" class="primary">▶ Start line</button>
+          <div class="speeds" aria-label="Simulation speed"><button data-speed="1" class="active">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button></div>
+          <button id="load">Load 48 potatoes</button>
+          <button id="collect">Collect cartons</button>
+          <button id="sell">Sell collected</button>
+        </div>
+        <div class="build-tools"><button id="build" class="gold">▦ Build mode</button><button id="doubleFryer">＋ Parallel fryer</button><select id="moduleType" aria-label="Choose module"><option value="">Add module…</option></select><button id="cancel" hidden>Cancel action</button><button id="reset" class="quiet">Reset lab</button></div>
+        <div class="feedback" aria-live="polite" id="feedback">Load raw potatoes and start the line. Follow the flow, then add a second fryer to compare throughput.</div>
+      </section>
+      <aside class="inspector panel">
+        <div class="panel-top"><span class="overline">MODULE INSPECTOR</span><h2 id="moduleName">Bulk intake</h2><span id="moduleTag" class="module-status">Waiting for input</span></div>
+        <div id="moduleStats"></div>
+        <div id="moduleActions" class="module-actions">
+          <button id="toggleMachine">Stop module</button>
+          <button id="service">Service</button>
+          <button id="move" class="building">Move</button>
+          <button id="connect" class="building">Connect OUT</button>
+          <button id="remove" class="building danger">Remove</button>
+        </div>
+        <div class="connections"><h3>Connected belts</h3><div id="connections"></div></div>
+        <div class="pipeline"><h3>Production stages</h3><div id="stages"></div></div>
+      </aside>
+    </div>
+    <section class="panel resources"><div class="panel-top"><span class="overline">FACTORY STOCK</span><h2>Consumables &amp; maintenance</h2><p>Each module reserves supplies when its batch begins. Click a supply to replenish it.</p></div><div id="stock" class="stocks"></div></section>
+  </main>
+  <footer>Concept prototype only. Capacities and prices are provisional; 12 bags fill a carton. Belts transport finite loads; production stops when outputs are full.</footer>
+  <script type="module" src="../src/bulk-production-ui.js"></script>
+</body></html>

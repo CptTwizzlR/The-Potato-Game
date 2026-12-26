@@ -38,3 +38,12 @@ try {
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
+
+// Fristående testlabb på en egen URL. Ingen ingång läggs till i main eller Admin Playtest.
+await build({
+  root: join(root, 'bulk-preview'),
+  configFile: false,
+  publicDir: false,
+  base: '/bulk-preview/',
+  build: { outDir: join(dist, 'bulk-preview'), emptyOutDir: true, chunkSizeWarningLimit: 1200 },
+});

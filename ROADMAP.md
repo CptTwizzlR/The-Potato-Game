@@ -443,13 +443,16 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
     2. **An Old Photograph:** Ett gammalt fotografi visar släktingen och en okänd person.
     3. **A Warning:** Släktingen varnar kryptiskt för brev märkta med ögat.
     4. **The Missing Ledger:** En gammal bokföring visar märkliga transaktioner.
-    5. **The Lost Potato:** En ledtråd till en ovanlig, nästan försvunnen potatissort öppnar ett hemligt odlings-/produktspår.
+    5. **The Lost Potato:** Släktingens brev leder till en gammal odlare och ett hemligt skattjaktsäventyr för att hitta en nästan försvunnen potatissort (se sidouppdrag nedan).
     6. **The Inventor:** En märklig uppfinnare känner till släktingens experiment; ett hemligt prototypspår öppnas.
     7. **The Agreement:** Ett ofullständigt avtalsfragment, utan att avslöja hela sanningen.
     8. **The Watcher:** Ett brev med Zuul Molags sigill från en okänd avsändare.
     9. **One Last Payment:** Ett brev när bankskulden nästan är betald.
     10. **Paid in Full?:** Efter bankens bekräftelse på att $10 miljoner betalats kan spelaren läsa det förseglade avtalet och upptäcka vem Zuul Molag är och vad släktingen gick med på.
   - **Spelupplägg:** Flera brev leder till verkliga upptäckter och uppgifter (t.ex. hitta en nyckel eller ett dokument, eller prata med en NPC), inte enbart notiser eller tio fasta skuldtrösklar. Brevlådan blir brevplatsen; exakta progressionskrav och brevtexter beslutas när berättelsespåret byggs. Spara leverans-, läs- och queststatus per fabrik, gemensamt i multiplayer; undvik dubbla brev och avslöjanden av kommande steg. Inga nya obligatoriska tutorialmål; Potato Vodka-/Rumour-spåret är valfritt och ska inte vara ett krav för arvets berättelse. Den befintliga Rumour-gaten (Field Shed + 500 sålda chipspåsar + chans vid kundbesök) ändras inte. Ingen automatisk ny skuld vid payoff; slutbeslut/post-game utformas senare.
+- **The Lost Potato – hemligt äventyr** (Otto 2026-12-26; idé, inte byggstart): Ett frivilligt sidouppdrag i Indiana Jones-anda, kopplat till arvets femte brev. Brevet från släktingen nämner en gammal odlare som vet mer. Efter brevet kan odlaren dyka upp som NPC/kund och inleda en skattjakt, snarare än att bara ge bort sättpotatisar. Utforska, följ gamla kartor och ledtrådar, lös gåtor och hitta ett gömt fynd av sättpotatisar. Exakta miljöer, gåtor, villkor och questordning beslutas senare.
+  - **Belöning:** En nästan utdöd premiumsort (arbetsnamn: Golden Heirloom) med högre kvalitetspotential och försäljningspris än vanliga sorter, men längre odlingstid. Sorten blir en anledning att investera i Farming även senare. Den går inte att köpa från ordinarie leverantörer; spelaren måste odla och föröka den själv. Exakta balansvärden beslutas vid playtest.
+  - **Spelregler vid framtida implementation:** Avslöja inte sorten, uppdraget eller förutsättningarna i Research/Ordering före upptäckten. Questfyndet ger separat rätt att plantera sorten utan att låsa upp leverantörsköp. Säkerställ en möjlighet att återhämta sig från en misslyckad första odling utan att få obegränsat med gratis utsäde. Queststatus, fynd och odling sparas per fabrik och synkas i multiplayer; även gäster ska kunna delta. Bevara övriga sorter och progression.
 - **Mystiska kunduppdrag** (Otto 2026-12-17): En NPC eller butikskund kan inleda ett samtal och ge spelaren ett sidouppdrag. Dialogen är kryptisk och ger en ledtråd snarare än att förklara vad uppdraget egentligen handlar om.
 
 ## Inte med (förslag, Otto bekräftar)

@@ -45,13 +45,21 @@ export function farmAccuracy(p,target,width){
  if(p<.34)return null;
  return clamp(1-Math.max(0,Math.abs(p-target)-width)/.48);
 }
+// Samma vattenmängd som tidigare; returen markerar en faktisk automatisk påfyllning.
+export const IRRIGATION_VISUAL_SECONDS=4;
+export const irrigationAge=(d,time)=>{
+ const age=time-d?.irrigatedAt;
+ return d?.v&&(d.g??0)<1&&Number.isFinite(d.irrigatedAt)&&age>=0&&age<IRRIGATION_VISUAL_SECONDS?age:null;
+};
 export function cropTick(d,dt,weather,grow,irrigated){
  const change=weather==='rain'?(moisture(d)<.86?.003:0):weather==='heat'?-0.0032:weather==='snow'||weather==='frost'?-0.0004:-0.0016;
  d.moisture=clamp(moisture(d)+change*dt);
- if(irrigated&&d.moisture<.48)d.moisture=.72;
+ const refilled=!!irrigated&&d.moisture<.48;
+ if(refilled)d.moisture=.72;
  const dry=d.moisture<.24, wet=d.moisture>.91;
  d.stress=clamp(stress(d)+(dry||wet?.0022:0)*dt);
  d.g=clamp((d.g||0)+grow*dt*(dry||wet?.58:1));
+ return refilled;
 }
 export function harvestResult(base,d,accuracy,clean=false,saveSeed=false){
  const planting=Number.isFinite(d.plantQuality)?d.plantQuality:1;

@@ -35,3 +35,19 @@ test('Harvest Drone uses a shared timed round trip and carries cargo only after 
  const returned=droneFlight(job,home,plot,17);assert.equal(returned.x,home.x);assert.equal(returned.z,home.z);assert.equal(returned.carry,false);assert.ok(Math.abs(returned.yaw)<1e-8);
  f.plots[0].v=null;assert.equal(droneJobValid(f,job),false);
 });
+
+test('automatic refill signals a short synchronized visual without changing water amounts',async()=>{
+ const {irrigationAge,IRRIGATION_VISUAL_SECONDS}=await import('../src/farming-rules.js');
+ const d={v:'russet',g:.2,moisture:.479},wet={v:'russet',g:.2,moisture:.8};
+ assert.equal(cropTick(d,.05,'heat',.005,true),true);assert.equal(d.moisture,.72);
+ assert.equal(cropTick(d,.05,'heat',.005,true),false);
+ assert.equal(cropTick(wet,.05,'heat',.005,true),false);
+ assert.equal(irrigationAge(d,10),null);
+ d.irrigatedAt=10;assert.equal(irrigationAge(d,10.5),.5);
+ assert.equal(irrigationAge(d,10+IRRIGATION_VISUAL_SECONDS),null);
+ assert.equal(irrigationAge({...d,v:null},10.5),null);
+ assert.equal(irrigationAge({...d,g:1},10.5),null);
+ assert.equal(irrigationAge({...d,irrigatedAt:null},.5),null);
+ assert.equal(irrigationAge({...d,irrigatedAt:11},10.5),null);
+ assert.equal(irrigationAge(JSON.parse(JSON.stringify(d)),10.5),.5);
+});

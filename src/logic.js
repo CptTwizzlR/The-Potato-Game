@@ -2194,7 +2194,7 @@ const farmRoom=n=>potTotal()+incomingPotatoes()+n<=storageCap();
 function plant(i,accuracy=1,variety=null){
  const d=G.field?.plots[i],v=variety||plantVariety(d);
  if(!d||d.v||!v||!seedsOf(v)||!canPlant())return false;
- G.seeds[v]--;Object.assign(d,{v,at:G.time,g:0,moisture:.65,stress:0,plantQuality:accuracy,leftovers:null,prepared:false,choice:null,twin:false,saveSeed:false,clean:false,work:null});
+ G.seeds[v]--;Object.assign(d,{v,at:G.time,g:0,moisture:.65,stress:0,plantQuality:accuracy,leftovers:null,prepared:false,choice:null,twin:false,saveSeed:false,clean:false,work:null,irrigatedAt:null});
  return true;
 }
 function harvest(i,accuracy=1,automatic=false){
@@ -2204,7 +2204,7 @@ function harvest(i,accuracy=1,automatic=false){
  if(!farmRoom(result.kept)){toast('Storage is full. Make room before you harvest.');return false;}
  if(result.kept){addPotatoes(v,result.kept,result.q);G.grown=(G.grown||0)+result.kept;}
  if(result.seed||(!automatic&&sk('seedsaver')))G.seeds[v]=seedsOf(v)+result.seed+(!automatic?(sk('seedsaver')||0):0);
- Object.assign(d,{v:null,g:0,work:null,saveSeed:false,clean:false,leftovers:result.missed?{v,n:result.missed,q:result.q}:null});
+ Object.assign(d,{v:null,g:0,work:null,irrigatedAt:null,saveSeed:false,clean:false,leftovers:result.missed?{v,n:result.missed,q:result.q}:null});
  if(!automatic)toast(`Harvested ${result.kept} potatoes${result.missed?' · '+result.missed+' missed':''}${result.seed?' · one seed saved':''}.`);
  return true;
 }
@@ -2275,7 +2275,10 @@ function farmAuto(dt){
  const f=G.field;if(!f)return;
  for(const d of f.plots){
    if(d.work&&G.time-d.work.at>2){d.finished=[d.work.pid,d.work.token];d.work=null;}
-   if(d.v&&growth(d)<1){d.g=growth(d);cropTick(d,dt,weatherOf(),growSeason()/growTime(),!!f.irrigation);}
+   if(d.v&&growth(d)<1){
+     d.g=growth(d);
+     if(cropTick(d,dt,weatherOf(),growSeason()/growTime(),!!f.irrigation))d.irrigatedAt=G.time;
+   }
  }
  for(const [key,m,fn,want] of [['planter',FARM.planter,i=>plant(i,.91),d=>!d.v&&!d.work]]){
    if(!f[key])continue;

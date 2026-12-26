@@ -1,5 +1,6 @@
 import {droneJobValid} from './farming-rules.js';
 import {createFarmPlot,updateFarmPlot} from './farm-plants.js';
+import {makeIrrigation,animateIrrigation,disposeIrrigation} from './farm-irrigation.js';
 import {makeHarvestDrone,animateHarvestDrone} from './farm-drone.js';
 // Potatisfältet utanför ytterdörren (Next 8): gräsyta, staket, rutor med plantor och maskiner.
 // Bara utseende och mål för spelaren. Spelstatus (G.field) ändras i logic.js.
@@ -139,19 +140,11 @@ export function buildFarm() {
     if(PLACE.shopDivider)addCollider(x-.50,x+.50,z-.42,z+.42);
     FIELD.harvesterBot=makeHarvestDrone();scene.add(FIELD.harvesterBot);
   }
-  if(FIELD.irrigation&&FIELD.irrigation.userData.count!==G.field.plots.length){
-    scene.remove(FIELD.irrigation);FIELD.irrigation.traverse(o=>o.geometry?.dispose());FIELD.irrigation=null;
+  if(FIELD.irrigation&&(!G.field.irrigation||FIELD.irrigation.userData.count!==plots.length)){
+    scene.remove(FIELD.irrigation);disposeIrrigation(FIELD.irrigation);FIELD.irrigation=null;
   }
-  if(G.field.irrigation&&!FIELD.irrigation){
-    const g=new THREE.Group();g.name='Field irrigation';scene.add(g);FIELD.irrigation=g;g.userData.count=G.field.plots.length;
-    const pipe=M(0x386075),joint=M(0x8caeb2);
-    const start=plotPos(0),last=plotPos(G.field.plots.length-1);
-    box(.08,.08,last.z-start.z+2.2,pipe,start.x-1.08,.12,(start.z+last.z)*.5,g);
-    for(let i=0;i<G.field.plots.length;i++){
-      const p=plotPos(i);
-      if(i%3===0)box(FARM.plot*3+FARM.gap*2,.07,.07,pipe,p.x+2.35,.13,p.z-1.06,g);
-      cyl(.06,.08,.28,joint,p.x,.16,p.z-1.06,g);
-    }
+  if(G.field.irrigation&&!FIELD.irrigation&&plots.length){
+    FIELD.irrigation=makeIrrigation(plots);scene.add(FIELD.irrigation);
   }
   for(const [id,color,offset] of [['plantTool',0xc3ac77,0],['waterTool',0x448ca9,.6],['harvestTool',0xb7b8b2,1.2]]){
     if(!G.field[id]||FIELD[id])continue;
@@ -192,6 +185,7 @@ export function updateFarmVisuals(growth) {
   for(const p of plots){
     const d=G.field.plots[p.i];updateFarmPlot(p,d,d?.v?growth(d):0,job,time,p.i);
   }
+  animateIrrigation(FIELD.irrigation,G.field,time);
   for(const id of ['planter']){
     const b=FIELD[id+'Bot'];if(!b)continue;
     const n=G.field[id+'At'],until=G.field[id+'Until'];b.visible=Number.isInteger(n)&&until>G.time&&!!plots[n];

@@ -188,8 +188,10 @@ const starterShed = {
     { x: -4.85, z: 3.70, front: true }, { x: 7.1, z: 3.13, front: false }, { x: -4.80, z: 1.64, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
-  // Lasthyllan står mellan kontorsdatorn och kartongbordet, öppen mot arbetsgången.
-  bagShelfAisle: { x: 7.20, z: -1.98, turned: true },
+  // Lasthyllan står med ryggen mot högerväggen, mellan kontorsdatorn och kartongbordet (Otto 2026-12-28).
+  bagShelfAisle: { x: 8.18, z: -1.98, turned: true },
+  // Kaffebordet har flyttat längs samma vägg, till kontorsdatorn.
+  sideTable: { x: 8.18, z: -0.40, facing: 3 },
   // Behåll utrymmet för äldre fabriker där en spelare har byggt i den nya nischen.
   bagShelf: { x: -6.75, z: 6.47 }, rent: 25, slots: 6, price: 0,
 };
@@ -198,6 +200,8 @@ export const PREMISES = {
   starter_extended: {
     ...starterShed, name: 'Extended wooden shed', next: 'workshop', w: starterShed.w + 8,
     previousFootprint: { w: 27, d: 15 },
+    // Högerväggen är öppnad här, så hyllan står kvar fritt i gången och kaffebordet vid den nya gaveln.
+    bagShelfAisle: { x: 7.20, z: -1.98, turned: true }, sideTable: null,
     opening: { x: starterShed.x0 + starterShed.w, half: starterShed.d / 2 - 1.25, top: 3.95 },
     price: SHED_EXPANSION.price, d1: 'Open the end wall and extend the same room. Makes space for a used slicer.',
   },

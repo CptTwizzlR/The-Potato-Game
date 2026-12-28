@@ -5,61 +5,63 @@
 // Research: företagets projekt, dolda tills en färdighet når rätt nivå.
 // Bara ritning och vy här; upplåsning och projekt sker via act() i logic.js.
 import { G, session } from './state.js';
-import { SKILLS, SKILL, SKILL_NODES, SKILL_VIEW as V, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
+import { SKILLS, SKILL, SKILL_NODES, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
 import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
 import { price, act } from './logic.js';
 import { thumb } from './thumbs.js';
+import { GRAPH, BRANCHES, constellationLayout, constellationIcon } from './skill-constellation.js';
 
 let cur = 0; // vilket träd som visas (index i SKILL_ORDER)
 let sel = null; // vald nod, eller 'root'
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
-// Nodernas plats: roten överst i mitten, fart till vänster, kvalitet till höger, en rad per steg nedåt.
-const W = V.dx * 2, H = V.dy * 2 + V.h + 12;
-const pos = (n) => ({ x: W / 2 + (n.br ? 0.5 : -0.5) * V.dx - V.w / 2, y: 6 + (n.par ? 2 : 1) * V.dy });
-const ROOT = { x: W / 2 - V.w / 2, y: 6 };
-
-// Ett träd som HTML. ghost = grannträdet i kanten: bara former, inga knappar.
-function treeOf(s, ghost) {
-  const nodes = SKILL_NODES.filter((n) => n.skill === s && nodeVisible(n));
-  const farm=s==='farm', repair = s === 'repair', wash = s === 'wash', bag = s === 'bag', peel = s === 'peel', season = s === 'season', fry = s === 'fry', slicing = s === 'slice' || peel || season || fry || wash || bag || repair || farm, w = slicing ? V.dx * 3 : W, gap = 69, top = 108;
-  const hgt = slicing ? top + 3 * gap + V.h + 12 : s === 'sell' ? H + 32 : H;
-  const root = slicing ? { x: (w - V.w) / 2, y: 6 } : ROOT;
-  const xy = s === 'sell' ? n=>{ const p=pos(n);return {...p,y:p.y+32}; } : !slicing ? pos : (n) => ({ x: (n.br + .5) * V.dx - V.w / 2, y: top + n.row * gap });
-  let svg = `<svg class="tlines" width="${w}" height="${hgt}">`;
-  for (const n of nodes) {
-    const a = n.par ? xy(SKILL_NODES.find((x) => x.id === n.par)) : root, b = xy(n);
-    const x1 = a.x + V.w / 2, y1 = a.y + V.h, x2 = b.x + V.w / 2, y2 = b.y, m = (y1 + y2) / 2;
-    const sidestep = slicing && n.par && y2 - y1 > gap - V.h;
-    const edge = x1 + V.w / 2 + 5 + (n.row === 3 && n.br === 0 ? 6 : 0);
-    const path = sidestep ? `M${x1},${y1} V${y1+7} H${edge} V${y2-7} H${x2} V${y2}` : `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`;
-    svg += `<path class="tl${hasNode(n.id) ? ' own' : ''}${!ghost && sel === n.id ? ' hi' : ''}" d="${path}"/>`;
+// En personlig färdighetskarta: inga framtida noder eller namn exponeras.
+let camera={x:0,y:0,zoom:1};
+const resetSkillCamera=()=>{camera={x:0,y:0,zoom:1};};
+const cameraStyle=()=>`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
+function updateSkillCamera() {
+  const c=document.querySelector('.skillMapCanvas');
+  if(c)c.style.transform=cameraStyle();
+}
+export function skillZoom(delta){
+  if(delta===0)resetSkillCamera();
+  else camera.zoom=Math.max(.85,Math.min(2,camera.zoom+delta*.15));
+  updateSkillCamera();
+}
+function treeOf(s) {
+  const nodes=SKILL_NODES.filter(n=>n.skill===s&&nodeVisible(n));
+  const map=constellationLayout(SKILL_NODES,s);
+  const knownIds=new Set(nodes.map(n=>n.id));
+  const pt=(p)=>`left:${p.x/GRAPH.w*100}%;top:${p.y/GRAPH.h*100}%`;
+  let lines='', points='';
+  const nodeButton=(id,p,state,n)=>{
+    const known=!n||nodeKnown(n), label=!n?SKILLS[s].n:known?n.n:'Unknown skill';
+    return `<button class="skillOrb ${state}${sel===id?' chosen':''}" data-a="tnode" data-t="${id}" style="${pt(p)}" aria-label="${esc(label)}, ${state==='own'?'unlocked':state==='open'?'available':state==='root'?'skill overview':'locked'}" title="${esc(label)}" aria-pressed="${sel===id}">${constellationIcon(s,n,known)}${state==='own'?'<span class="orbTick">✓</span>':''}${state==='open'?'<span class="orbDot"></span>':''}</button>`;
+  };
+  for(const n of nodes){
+    const p=map.get(n.id), a=n.par?map.get(n.par):GRAPH.root;
+    if(!p||!a)continue;
+    const own=hasNode(n.id), open=!own&&!nodeBlock(n), state=own?'own':open?'open':'locked';
+    if(!n.par||knownIds.has(n.par))lines+=`<line class="${state}${sel===n.id?' chosen':''}" x1="${a.x}" y1="${a.y}" x2="${p.x}" y2="${p.y}"/>`;
+    if(n.extraNode&&knownIds.has(n.extraNode)){
+      const extra=map.get(n.extraNode);
+      if(extra)lines+=`<line class="extra ${hasNode(n.extraNode)&&own?'own':'locked'}" x1="${extra.x}" y1="${extra.y}" x2="${p.x}" y2="${p.y}"/>`;
+    }
+    points+=nodeButton(n.id,p,state,n);
   }
-  svg += '</svg>';
-  const box = (id, p, cls, b, small) => ghost ? `<div class="tn ${cls}" style="left:${p.x}px;top:${p.y}px;width:${V.w}px;height:${V.h}px"><b>${b}</b></div>`
-    : `<button class="tn ${cls}${sel === id ? ' sel' : ''}" data-a="tnode" data-t="${id}" style="left:${p.x}px;top:${p.y}px;width:${V.w}px;height:${V.h}px"><b>${b}</b><small>${small}</small></button>`;
-  const li = levelInfo(s);
-  let h = box('root', root, 'root', esc(SKILLS[s].n), `level ${li.lvl}`);
-  if (s === 'sell') {
-    h += ['Shop','Wholesale'].map((label,br)=>`<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}</div>`).join('');
-  }
-  if (slicing) {
-    const hasTools = nodes.some((n) => n.br === 2);
-    h += (farm ? ['Planting','Crop Care','Harvest'] : repair ? ['Diagnostics','Repair Technique','Maintenance'] : wash ? ['Brush Technique','Rinse Technique','Inspection'] : bag ? ['Filling','Sealing','Cartons'] : fry ? ['Basket Technique','Timing','Oil Care'] : season ? ['Rescue the Batch','Tool Technique','Blend Flavours'] : [peel ? 'Grip' : 'Knife Technique', 'Precision', 'Hand Tools']).map((label, br) => `<div class="sliceBranch" style="left:${br*V.dx}px;width:${V.dx}px">${label}${br === 2 && !hasTools && !season && !fry && !wash && !bag && !repair && !farm ? `<small>Install a ${peel?'Crank Peeler':'Lever Slicer'}</small>` : ''}</div>`).join('');
-  }
-  for (const n of nodes) {
-    const known = nodeKnown(n), own = hasNode(n.id), open = !own && !nodeBlock(n);
-    h += box(n.id, xy(n), own ? 'own' : open ? 'open' : 'locked', known ? esc(n.n) : '???', own ? '✓ unlocked' : known ? `${n.pts} point${n.pts > 1 ? 's' : ''}` : 'keep working');
-  }
-  return `<div class="skt" style="width:${w}px;height:${hgt}px">${svg}${h}</div>`;
+  const labels=BRANCHES[s].map((n,i)=>{
+    const sign=BRANCHES[s].length===2?(i===0?-1:1):i-1;
+    return `<span class="skillBranch" style="left:${50+sign*31}%">${n}</span>`;
+  }).join('');
+  return `<div class="skillMapCanvas" style="transform:${cameraStyle()}">${labels}<svg class="skillLinks" viewBox="0 0 ${GRAPH.w} ${GRAPH.h}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodeButton('root',GRAPH.root,'root',null)}${points}<span class="skillRootLabel" style="${pt({x:GRAPH.root.x,y:GRAPH.root.y+37})}">${esc(SKILLS[s].n)} · LV ${levelInfo(s).lvl}</span></div>`;
 }
 
 function infoHTML(s) {
   const li = levelInfo(s);
   if (!sel || sel === 'root') {
     return `<h4>${SKILLS[s].n}</h4><p class="dim">${SKILLS[s].d}. ${s === 'farm' ? 'Planting, tending and harvesting earns Farming XP. Personal techniques improve yields and quality; equipment is unlocked through Research.' : s === 'repair' ? 'Servicing and repairing worn equipment earns experience. Learn diagnostics, fitting techniques and preventive maintenance.' : s === 'sell' ? 'Serving customers and delivering wholesale orders earns Selling experience. Shop skills help you handle stock; Wholesale skills help you plan orders.' : `Doing the work gives experience. Every level makes it ${Math.round(SKILL.speed * 100)} % faster and adds progress to your player level.`}</p>` +
-      '<p class="dim">Click a box to see what it does, click it again to unlock it. New boxes show up as you get better.</p>';
+      '<p class="dim">Select a node to inspect its technique. Unlock available skills with your skill points. New nodes appear as you progress.</p>';
   }
   const n = SKILL_NODES.find((x) => x.id === sel);
   if (!n) return '';
@@ -70,23 +72,25 @@ function infoHTML(s) {
 }
 
 export function skillsHTML() {
-  const N = SKILL_ORDER.length, s = SKILL_ORDER[cur], prev = SKILL_ORDER[(cur + N - 1) % N], next = SKILL_ORDER[(cur + 1) % N];
+  const N = SKILL_ORDER.length, s = SKILL_ORDER[cur];
   if (sel && sel !== 'root' && !SKILL_NODES.some((n) => n.id === sel && n.skill === s && nodeVisible(n))) sel = null;
   const li = levelInfo(s), pct = li.next ? Math.round((li.into / li.next) * 100) : 100, can = canUnlockIn(s), main = mainLevelInfo();
   // Tydlig rad med totalt antal skill points (Ottos önskemål)
   const tot = pointsLeft();
   let h = `<div class="skpts playerProgress${tot ? ' has' : ''}">
-    <div><b>Player level ${main.level}</b><span>Skill points: <strong>${tot}</strong></span></div>
+    <div><b>Player level ${main.level}</b><span class="availableSkillPoints">Available skill points: <strong>${tot}</strong></span></div>
     <div class="xpbar" role="progressbar" aria-label="Progress to next player level" aria-valuenow="${main.max ? main.perLevel : main.into}" aria-valuemin="0" aria-valuemax="${main.perLevel}"><i style="width:${main.max?100:(main.into/main.perLevel)*100}%"></i></div>
     <small>${main.max?'Max player level':`${main.into} / ${main.perLevel} skill levels to Player level ${main.level+1}`}</small>
   </div>`;
   // färdigheterna som en rad överst: var man är, och var det finns något att låsa upp
   h += '<div class="skdots">' + SKILL_ORDER.map((k, i) => { const c = canUnlockIn(k); return `<button data-a="skgo" data-v="${i}" class="${i === cur ? 'on' : ''}">${SKILLS[k].n}${c ? ` <i class="badge">${c}</i>` : ''}</button>`; }).join('') + '</div>';
-  h += `<div class="skview"><div class="skghost l">${treeOf(prev, true)}<span>${SKILLS[prev].n}</span></div><button class="skarrow" data-a="skstep" data-v="-1" title="Previous skill (A or ←)">◀</button>` +
-    `<div class="skmain${s === 'slice' || s === 'peel' || s === 'season' || s === 'fry' || s === 'wash' || s === 'bag' ? ' sliceSkills' : ''}">${treeOf(s)}</div><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">▶</button><div class="skghost r">${treeOf(next, true)}<span>${SKILLS[next].n}</span></div>` +
-    `<div class="tinfo skinfo">${infoHTML(s)}</div></div>`;
-  h += `<div class="skfoot"><b>${SKILLS[s].n}</b> <span class="dim">level ${li.lvl}</span><div class="xpbar"><i style="width:${pct}%"></i></div>` +
-    `<small class="dim">${li.next ? `${fmt(li.into)} / ${fmt(li.next)} XP` : 'Max level'} · ${can ? `<span class="ok">${can} can be unlocked</span>` : 'nothing to unlock right now'}</small></div>`;
+  const selected=SKILL_NODES.find(n=>n.id===sel), selectedKnown=!selected||nodeKnown(selected);
+  const all=SKILL_NODES.filter(n=>n.skill===s&&!n.legacy), unlocked=all.filter(n=>hasNode(n.id)).length;
+  h += `<div class="skview skillConstellation"><section class="skillMap"><header class="skillMapHead"><div><small>PERSONAL TECHNIQUES</small><h3>${SKILLS[s].n}</h3></div><div class="skillMapProgress"><b>${unlocked} / ${all.length}</b><small>MASTERED</small></div></header>
+    <div class="skillViewport" aria-label="${SKILLS[s].n} skill graph">${treeOf(s)}</div>
+    <footer class="skillMapFooter"><div class="skillLegend"><span><i class="legendOwn"></i> Unlocked</span><span><i class="legendOpen"></i> Available</span><span><i class="legendLocked"></i> Locked</span></div><div class="skillZoom"><button data-skill-zoom="-1" aria-label="Zoom out">−</button><button data-skill-zoom="0" aria-label="Reset view">⌂</button><button data-skill-zoom="1" aria-label="Zoom in">+</button></div></footer>
+    </section><aside class="skillDetail"><div class="skillDetailArt">${constellationIcon(s,selected,selectedKnown)}</div><small class="skillDetailKicker">${selected?'SELECTED TECHNIQUE':'SKILL OVERVIEW'}</small><div class="tinfo skinfo">${infoHTML(s)}</div><div class="skillStatus"><div><b>Level ${li.lvl}</b><small>${li.next ? `${fmt(li.into)} / ${fmt(li.next)} XP` : 'Max level'}</small></div><div class="xpbar"><i style="width:${pct}%"></i></div><small>${can?`${can} available to unlock`:'Keep working to reveal new techniques'}</small></div><nav class="skillNavigate"><button class="skarrow" data-a="skstep" data-v="-1" title="Previous skill (A or ←)">‹</button><small>${cur+1} OF ${N}</small><button class="skarrow" data-a="skstep" data-v="1" title="Next skill (D or →)">›</button></nav>
+    </aside></div><small class="skillMapHelp">Drag to move · Scroll or use + / − to zoom · Select a node for details</small>`;
   return h;
 }
 // Signatur för omritning: vald nod och vilket träd som visas.
@@ -98,8 +102,8 @@ export function skillClick(id) {
   }
   sel = id;
 }
-export function skillStep(d) { const N = SKILL_ORDER.length; cur = (cur + d + N) % N; sel = null; }
-export function skillGo(i) { cur = i; sel = null; }
+export function skillStep(d) { const N = SKILL_ORDER.length; cur = (cur + d + N) % N; sel = null; resetSkillCamera(); }
+export function skillGo(i) { cur = i; sel = null; resetSkillCamera(); }
 
 // ---------- Research ----------
 const RESEARCH_GROUPS = SKILL_ORDER.filter((skill) => RESEARCH.some((r) => r.skill === skill));
@@ -307,6 +311,32 @@ export const researchReady = () => !research().active && RESEARCH.some((r) => !r
 
 // Tangentbordet: A/D eller pilarna bläddrar mellan träden när Skills-vyn är öppen.
 export function initTree() {
+  // Kameran är lokal UI-status, aldrig en del av sparning eller multiplayer.
+  document.addEventListener('click',e=>{
+    const b=e.target.closest?.('[data-skill-zoom]');
+    if(b){e.preventDefault();e.stopPropagation();skillZoom(+b.dataset.skillZoom);}
+  },true);
+  let drag=null;
+  document.addEventListener('pointerdown', e=>{
+    const v=e.target.closest?.('.skillViewport');
+    if(!v||e.target.closest('button')||e.button!==0)return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,v,ox:camera.x,oy:camera.y};
+    v.setPointerCapture(e.pointerId); v.classList.add('dragging');
+  });
+  document.addEventListener('pointermove', e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    camera.x=Math.max(-drag.v.clientWidth,Math.min(drag.v.clientWidth,drag.ox+e.clientX-drag.x));
+    camera.y=Math.max(-drag.v.clientHeight,Math.min(drag.v.clientHeight,drag.oy+e.clientY-drag.y));
+    updateSkillCamera();
+  });
+  const endDrag=e=>{if(drag?.id===e.pointerId){drag.v.classList.remove('dragging');drag=null;}};
+  document.addEventListener('pointerup',endDrag);
+  document.addEventListener('pointercancel',endDrag);
+  document.addEventListener('wheel',e=>{
+    if(!e.target.closest?.('.skillViewport'))return;
+    e.preventDefault();skillZoom(e.deltaY<0?1:-1);
+  },{passive:false});
+
   addEventListener('resize', () => keepResearchGroupVisible(document.querySelector('#panel.pcResearch .rsGroups')));
   addEventListener('keydown', (e) => {
     if (e.repeat) return;

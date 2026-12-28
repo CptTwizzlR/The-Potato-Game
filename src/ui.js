@@ -889,7 +889,7 @@ function tabSupply() {
 const secs = (t) => { t = Math.max(0, Math.ceil(t)); return t >= 60 ? `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}` : `${t} s`; };
 // Next 29: Skills (personliga, ett träd per färdighet) och Research (företagets projekt), se tree.js.
 function tabRnd() {
-  return intro('Get better by doing the work. Each level gives a point to spend in that skill\'s own tree. Browse the trees with ◀ ▶, A and D or the arrow keys.') + skillsHTML();
+  return intro('Get better by doing the work. Every five skill levels earn one player level and one skill point. Browse the skill maps with ◀ ▶, A and D or the arrow keys.') + skillsHTML();
 }
 function tabResearch() {
   return researchHTML();

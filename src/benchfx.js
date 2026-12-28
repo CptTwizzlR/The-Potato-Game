@@ -4,7 +4,7 @@ import { fryTechniqueView, raisedCartonBag, washPct } from './logic.js';
 import { starterToolActive } from './config.js';
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
-import { stationLabel } from './workbench.js';
+import { stationLabel, workBench } from './workbench.js';
 import { PEEL } from './peeling-techniques.js';
 import { cutProgress, peelProgress, peelRemainder, POTATO } from './potato.js';
 import { CHECK_SCALE, BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
@@ -15,7 +15,7 @@ export { PASE_STEPS, paseStep } from './baggingfx.js';
 import * as THREE from 'three';
 import { M, mat, box, cyl, ctex, scene } from './engine.js';
 import { emit, pm } from './particles.js';
-import { FLAVORS, CARTON, TOOLS, UNSALTED } from './config.js';
+import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G, session } from './state.js';
 import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
@@ -756,4 +756,60 @@ function animateInspect(s, dt) {
     f.it.g.rotation.x += dt * 8;
     if (k >= 1) { scene.remove(f.it.g); s.toss.splice(i, 1); }
   }
+}
+
+// Katalogen använder exakt samma bänk och verktygsbyggare som den fysiska stationen.
+// Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
+export function manualStationPreview(id,level=2) {
+  const k=STATIONS.findIndex(d=>d.id===id);
+  if(k<0||k>5||![2,3,4].includes(level))return null;
+  const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
+  const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:true,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+  buildTools(s,FLAVORS[0].c);
+  if(s.handG)for(const o of s.handG)o.visible=!has;
+  showStarterUpgrade(s,s.tool);
+  if(s.ht)s.ht.g.visible=has;
+  if(id==='in'){
+    s.insG.brush.position.set(-.25,.993,1.04);
+    s.insG.stream.visible=false;
+    s.insG.platform.scale.x=level===2?1.2:1;
+    s.ht.g.visible=true; s.ht.g.scale.x=level===4?1.9:1;
+  }else if(id==='skal'){
+    s.ht.g.visible=false;
+    for(const [i,m] of s.peelerModels.entries())m.g.visible=has&&i===lv;
+    s.peelerBench.g.visible=!has;
+    s.peelScrap.visible=!has;
+  }else if(id==='skiv'){
+    for(const [i,m] of s.leverModels.entries()){
+      m.g.visible=has&&i===lv;
+      m.arm.rotation.x=-.55; m.grid.position.y=PRESS_Y+.286;
+    }
+  }else if(id==='fry'){
+    const T=s.tool,nb=has?(lv?TOOLS.fry.up[lv-1].batch:TOOLS.fry.batch):1;
+    T.p.position.x=FRY_SHIFT;T.p.scale.x=FRY_SCALE_X;
+    if(T.body)T.body.scale.x=has?(lv?1:.89):.78;
+    T.g.visible=!has;T.g.position.x=FRY_SHIFT;
+    for(const [i,b] of T.small.entries()){b.g.visible=has&&i<nb;b.g.position.x=fryBasketX(i,nb);}
+  }else if(id==='krydd'){
+    s.tool.g.visible=s.tool.bowl.visible=false; s.ht.g.visible=false;
+    const w=s.seasonWorkspace;
+    w.g.visible=true; w.jar.visible=false;
+    const bowlIndex=has?(lv?2:1):0,shakerIndex=lv?2:1;
+    for(const [i,b] of w.bowls.entries())b.visible=i===bowlIndex;
+    for(const [i,H] of w.shakers.entries()){
+      H.g.visible=i===shakerIndex;
+      H.bands.forEach((b,j)=>{
+        b.visible=true;b.material.color.set(j===0?'#e5e6ee':j===1?'#e8b482':'#d7c890');
+        b.scale.y=.8;b.position.y=.026+(H.h-.062)*b.scale.y/2;
+      });
+    }
+  }else if(id==='pase'){
+    s.tool.holder.visible=false;
+    s.ht.rows[1].visible=has&&lv===1;
+    for(const bar of s.ht.bars)bar.rotation.x=-.6;
+  }
+  workBench(s,g);
+  // Box3 räknar annars även osynliga alternativ. De tas bort enbart från butikens instans.
+  const prune=p=>{for(const c of [...p.children]){if(!c.visible)p.remove(c);else prune(c);}};
+  prune(g);g.name=id+' catalog station level '+level;return g;
 }

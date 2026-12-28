@@ -549,3 +549,19 @@
 #panel.pc .researchMap .skillLegend,#panel.pc .researchMap .researchMapHelp{color:#c1d9e3}
 #panel.pc .researchMap .skillZoom button{background:#244b64;border-color:#547d96;color:#f0e5cf}
 #panel.pc .researchMap .skillZoom button:hover{background:#356784;color:#fff4d8}
+
+/* Beställningar: nivå och kategori först. En låst teknik har aldrig en produktbild. */
+#panel.pc .pcEquipment .pcLockedEquipment{border-style:dashed;background:#f1e4cc}
+#panel.pc .pcEquipment .pcLockedEquipment .pimg{display:grid;place-items:center;background:repeating-linear-gradient(0deg,#63808116 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,#63808116 0 1px,transparent 1px 14px),#e3ddc9;border-color:#c5b797}
+#panel.pc .equipmentMystery{display:flex;flex-direction:column;align-items:center;gap:7px;opacity:.75}
+#panel.pc .equipmentMystery .pcLock{width:26px;height:26px;display:inline-block;transform:scale(1.35);margin:7px}
+#panel.pc .equipmentMystery small{font-size:9px!important;letter-spacing:.085em;font-weight:800;color:#6b705f!important;white-space:nowrap}
+#panel.pc .pcEquipment .pcLockedEquipment .pfoot .lock{display:inline-block;padding:4px 8px;border:1px solid #bb9471;border-radius:8px;color:#794e25;background:#f8e6c6;font-weight:800}
+#panel.pc .pcEquipment .tabs.sub:has([data-k=machine]){margin:8px 0 12px;background:#fff2da;border-color:#d6b68b}
+#panel.pc .pcEquipment .tabs.sub:has([data-k=machine]) button{flex:0 1 auto}
+#panel.pc .pcEquipment .workshopTitle{margin:8px 0 6px}
+/* Beställningar behöver inte visa väder och råvaruindex när man köper utrustning. */
+#panel.pc:has(.pcCatalogue) .pcSeason,#panel.pc:has(.pcCatalogue) .pcIndex{display:none}
+#panel.pc:has(.pcCatalogue) .intro{margin:4px 0 6px!important;padding:5px 9px;font-size:12px}
+#panel.pc .pcCatalogue>.tabs.sub{margin:5px 0 12px}
+#panel.pc .pcCatalogue>h3{margin-top:8px}

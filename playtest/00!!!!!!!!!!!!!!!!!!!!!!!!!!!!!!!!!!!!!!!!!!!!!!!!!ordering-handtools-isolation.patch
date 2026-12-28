@@ -1,0 +1,514 @@
+diff --git b/src/benchfx.js a/src/benchfx.js
+index a1a6355..0279c33 100644
+--- b/src/benchfx.js
++++ a/src/benchfx.js
+@@ -4,7 +4,7 @@ import { fryTechniqueView, raisedCartonBag, washPct } from './logic.js';
+ import { starterToolActive } from './config.js';
+ import { stationPoint, stationYaw } from './station-space.js';
+ import { trayLayout, trayCell } from './station-space.js';
+-import { stationLabel, workBench } from './workbench.js';
++import { stationLabel } from './workbench.js';
+ import { PEEL } from './peeling-techniques.js';
+ import { cutProgress, peelProgress, peelRemainder, POTATO } from './potato.js';
+ import { CHECK_SCALE, BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
+@@ -15,7 +15,7 @@ export { PASE_STEPS, paseStep } from './baggingfx.js';
+ import * as THREE from 'three';
+ import { M, mat, box, cyl, ctex, scene } from './engine.js';
+ import { emit, pm } from './particles.js';
+-import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
++import { FLAVORS, CARTON, TOOLS, UNSALTED } from './config.js';
+ import { recipeById, potStock, lineRecipe } from './recipes.js';
+ import { G, session } from './state.js';
+ import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
+@@ -757,59 +757,3 @@ function animateInspect(s, dt) {
+     if (k >= 1) { scene.remove(f.it.g); s.toss.splice(i, 1); }
+   }
+ }
+-
+-// Katalogen använder exakt samma bänk och verktygsbyggare som den fysiska stationen.
+-// Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
+-export function manualStationPreview(id,level=2) {
+-  const k=STATIONS.findIndex(d=>d.id===id);
+-  if(k<0||k>5||![2,3,4].includes(level))return null;
+-  const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
+-  const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:true,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+-  buildTools(s,FLAVORS[0].c);
+-  if(s.handG)for(const o of s.handG)o.visible=!has;
+-  showStarterUpgrade(s,s.tool);
+-  if(s.ht)s.ht.g.visible=has;
+-  if(id==='in'){
+-    s.insG.brush.position.set(-.25,.993,1.04);
+-    s.insG.stream.visible=false;
+-    s.insG.platform.scale.x=level===2?1.2:1;
+-    s.ht.g.visible=true; s.ht.g.scale.x=level===4?1.9:1;
+-  }else if(id==='skal'){
+-    s.ht.g.visible=false;
+-    for(const [i,m] of s.peelerModels.entries())m.g.visible=has&&i===lv;
+-    s.peelerBench.g.visible=!has;
+-    s.peelScrap.visible=!has;
+-  }else if(id==='skiv'){
+-    for(const [i,m] of s.leverModels.entries()){
+-      m.g.visible=has&&i===lv;
+-      m.arm.rotation.x=-.55; m.grid.position.y=PRESS_Y+.286;
+-    }
+-  }else if(id==='fry'){
+-    const T=s.tool,nb=has?(lv?TOOLS.fry.up[lv-1].batch:TOOLS.fry.batch):1;
+-    T.p.position.x=FRY_SHIFT;T.p.scale.x=FRY_SCALE_X;
+-    if(T.body)T.body.scale.x=has?(lv?1:.89):.78;
+-    T.g.visible=!has;T.g.position.x=FRY_SHIFT;
+-    for(const [i,b] of T.small.entries()){b.g.visible=has&&i<nb;b.g.position.x=fryBasketX(i,nb);}
+-  }else if(id==='krydd'){
+-    s.tool.g.visible=s.tool.bowl.visible=false; s.ht.g.visible=false;
+-    const w=s.seasonWorkspace;
+-    w.g.visible=true; w.jar.visible=false;
+-    const bowlIndex=has?(lv?2:1):0,shakerIndex=lv?2:1;
+-    for(const [i,b] of w.bowls.entries())b.visible=i===bowlIndex;
+-    for(const [i,H] of w.shakers.entries()){
+-      H.g.visible=i===shakerIndex;
+-      H.bands.forEach((b,j)=>{
+-        b.visible=true;b.material.color.set(j===0?'#e5e6ee':j===1?'#e8b482':'#d7c890');
+-        b.scale.y=.8;b.position.y=.026+(H.h-.062)*b.scale.y/2;
+-      });
+-    }
+-  }else if(id==='pase'){
+-    s.tool.holder.visible=false;
+-    s.ht.rows[1].visible=has&&lv===1;
+-    for(const bar of s.ht.bars)bar.rotation.x=-.6;
+-  }
+-  workBench(s,g);
+-  // Box3 räknar annars även osynliga alternativ. De tas bort enbart från butikens instans.
+-  const prune=p=>{for(const c of [...p.children]){if(!c.visible)p.remove(c);else prune(c);}};
+-  prune(g);g.name=id+' catalog station level '+level;return g;
+-}
+diff --git b/src/grid-arm-view.js a/src/grid-arm-view.js
+index 4c46a41..b5c1ecd 100644
+--- b/src/grid-arm-view.js
++++ a/src/grid-arm-view.js
+@@ -36,7 +36,7 @@ function tubeAt(parent,y,mat,rad=.08) {
+ }
+ 
+ // Den nedre cylinderbasen står på en egen platta, aldrig över själva bandet.
+-function rack(record,parent=scene) {
++function rack(record) {
+   const { pick, drop } = record;
+   const dx = drop[0]-pick[0], dz=drop[2]-pick[1];
+   const d = Math.hypot(dx,dz);
+@@ -45,7 +45,7 @@ function rack(record,parent=scene) {
+   const root = new THREE.Group();
+   root.name = `Grid transfer arm ${record.id}`;
+   root.position.set(base[0],0,base[1]);
+-  parent?.add(root);
++  scene.add(root);
+   box(.63,.09,.63,iron,0,.045,0,root);
+   for(const x of [-.235,.235]) for(const z of [-.235,.235])
+     cyl(.041,.045,.034,steel,x,.106,z,root,6);
+@@ -120,11 +120,6 @@ function rack(record,parent=scene) {
+   return { root, place, parked, pilot, key: record.key };
+ }
+ 
+-// Fristående katalogmodell: samma armrigg, utan registrering i spelscenen.
+-export function gridArmPreview(){
+-  return rack({id:'catalogue',base:[0,0],pick:[0,-.8],drop:[.6,.9,.4],sensor:false,key:'catalogue'},null).root;
+-}
+-
+ export function showGridArm(id, visible, point) {
+   const view=views.get(id);if(!view)return;
+   view.root.visible=visible;if(point)view.root.position.set(point[0],0,point[1]);
+diff --git b/src/grid-belts.js a/src/grid-belts.js
+index d0e18d5..ff566ec 100644
+--- b/src/grid-belts.js
++++ a/src/grid-belts.js
+@@ -76,10 +76,10 @@ const arrowGeo=()=>{
+   shape.lineTo(.11,.13);shape.lineTo(.11,.06);shape.lineTo(-.12,.06);shape.closePath();
+   const g=new THREE.ShapeGeometry(shape);g.rotateX(-Math.PI/2);return g;
+ };
+-export function mountGridBelt(rec,preview=false){
++export function mountGridBelt(rec){
+   materials();
+   const root=new THREE.Group(), cols=[];
+-  root.name=`Grid Conveyor ${rec.id}`; if(!preview)scene.add(root);
++  root.name=`Grid Conveyor ${rec.id}`; scene.add(root);
+   for(const [[a,c],[b,d]] of runs(rec.path)){
+     const horizontal=a!==b, span=Math.hypot(b-a,d-c), x=(a+b)/2,z=(c+d)/2;
+     const w=horizontal?span+C.beltWidth:C.beltWidth, dep=horizontal?C.beltWidth:span+C.beltWidth;
+@@ -96,11 +96,10 @@ export function mountGridBelt(rec,preview=false){
+       o.position.set(a+nx*i,Y+.002,c+nz*i);o.rotation.y=-Math.atan2(nz,nx);root.add(o);
+       if(Math.round(i*10)%2===0)box(.17,Y-.17,.17,mat.dark,a+nx*i,(Y-.17)/2,c+nz*i,root);
+     }
+-    const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);if(!preview)COL.push(col);
++    const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);COL.push(col);
+   }
+   const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
+-  markBeltEnds(root,rec.path,undefined,preview);
+-  if(preview)return root;
++  markBeltEnds(root,rec.path);
+   // Readiness still drives gameplay, but doesn't paint a second ring on the floor.
+   const end={visible:false};
+   const b={rec,root,cols,end,queue:[],ports:[
+@@ -110,10 +109,6 @@ export function mountGridBelt(rec,preview=false){
+   rec.path.forEach((p,i)=>beltCells.set(tileKey(p),{belt:b,d:meter(i)}));
+   return b;
+ }
+-// Samma moduler och portar som de färdiga rutnätsbanden, aldrig ett byggt band i G.
+-export function gridBeltPreview(){
+-  return mountGridBelt({id:'catalogue',path:Array.from({length:7},(_,i)=>[i-3,0])},true);
+-}
+ export function unmountGridBelt(b){
+   scene.remove(b.root);
+   b.root.traverse(o=>{
+diff --git b/src/office.css a/src/office.css
+index d32864c..35cb5d2 100644
+--- b/src/office.css
++++ a/src/office.css
+@@ -549,19 +549,3 @@
+ #panel.pc .researchMap .skillLegend,#panel.pc .researchMap .researchMapHelp{color:#c1d9e3}
+ #panel.pc .researchMap .skillZoom button{background:#244b64;border-color:#547d96;color:#f0e5cf}
+ #panel.pc .researchMap .skillZoom button:hover{background:#356784;color:#fff4d8}
+-
+-/* Beställningar: nivå och kategori först. En låst teknik har aldrig en produktbild. */
+-#panel.pc .pcEquipment .pcLockedEquipment{border-style:dashed;background:#f1e4cc}
+-#panel.pc .pcEquipment .pcLockedEquipment .pimg{display:grid;place-items:center;background:repeating-linear-gradient(0deg,#63808116 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,#63808116 0 1px,transparent 1px 14px),#e3ddc9;border-color:#c5b797}
+-#panel.pc .equipmentMystery{display:flex;flex-direction:column;align-items:center;gap:7px;opacity:.75}
+-#panel.pc .equipmentMystery .pcLock{width:26px;height:26px;display:inline-block;transform:scale(1.35);margin:7px}
+-#panel.pc .equipmentMystery small{font-size:9px!important;letter-spacing:.085em;font-weight:800;color:#6b705f!important;white-space:nowrap}
+-#panel.pc .pcEquipment .pcLockedEquipment .pfoot .lock{display:inline-block;padding:4px 8px;border:1px solid #bb9471;border-radius:8px;color:#794e25;background:#f8e6c6;font-weight:800}
+-#panel.pc .pcEquipment .tabs.sub:has([data-k=machine]){margin:8px 0 12px;background:#fff2da;border-color:#d6b68b}
+-#panel.pc .pcEquipment .tabs.sub:has([data-k=machine]) button{flex:0 1 auto}
+-#panel.pc .pcEquipment .workshopTitle{margin:8px 0 6px}
+-/* Beställningar behöver inte visa väder och råvaruindex när man köper utrustning. */
+-#panel.pc:has(.pcCatalogue) .pcSeason,#panel.pc:has(.pcCatalogue) .pcIndex{display:none}
+-#panel.pc:has(.pcCatalogue) .intro{margin:4px 0 6px!important;padding:5px 9px;font-size:12px}
+-#panel.pc .pcCatalogue>.tabs.sub{margin:5px 0 12px}
+-#panel.pc .pcCatalogue>h3{margin-top:8px}
+diff --git b/src/thumbs.js a/src/thumbs.js
+index ecc32e5..08e3d93 100644
+--- b/src/thumbs.js
++++ a/src/thumbs.js
+@@ -10,9 +10,6 @@ import { loadModel, prepare, potatoMat, potatoMesh } from './models.js';
+ import { partMesh } from './machines.js';
+ import { buildPeelerMachine } from './peeler-machines.js';
+ import { buildMachineFamily } from './machine-families.js';
+-import { manualStationPreview } from './benchfx.js';
+-import { gridArmPreview } from './grid-arm-view.js';
+-import { gridBeltPreview } from './grid-belts.js';
+ import { PARTS, VARIETIES, STATIONS, TIERS } from './config.js';
+ import { potatoSack, wovenBasket } from './inventoryfx.js';
+ 
+@@ -150,6 +147,43 @@ function packer() {
+   box(0.5, 0.02, 0.05, M(0x9c7a48), 0.75, 0.31, 0, g); c.castShadow = false;
+   return g;
+ }
++// Butikskorten för de första manuella uppgraderingarna visar rätt redskap.
++function starterTool(id) {
++  if (id === 'krydd') return shaker(0xe4dbba);
++  if (id === 'fry') return handTool(id);
++  const g = new THREE.Group(), grip = M(id === 'skiv' ? 0x944c2d : 0x44634d);
++  if (id === 'in') {
++    box(.48,.1,.4,grip,0,.05,0,g);
++    box(.55,.029,.44,mat.steel,0,.116,-.02,g);
++    box(.27,.055,.02,mat.dark,0,.07,.208,g);
++    box(.18,.028,.005,M(0x82c4a0),0,.072,.221,g);
++  } else if (id === 'skiv') {
++    box(.77,.047,.45,wood,0,.045,0,g);
++    box(.38,.022,.15,mat.steel,-.08,.085,0,g);
++    box(.225,.055,.072,grip,.22,.102,.03,g);
++    for (const x of [.16,.23,.30]) cyl(.01,.01,.003,mat.steel,x,.131,.03,g,10);
++  } else if (id === 'skal') {
++    box(.27,.07,.092,grip,.13,.06,0,g);
++    for (const z of [-.055,.055]) box(.16,.02,.025,mat.steel,-.07,.06,z,g);
++    box(.041,.02,.135,mat.steel,-.155,.06,0,g);
++    box(.025,.01,.09,mat.dark,-.16,.071,0,g);
++  } else if (id === 'pase') {
++    const cup = new THREE.Mesh(new THREE.SphereGeometry(.20,18,8,0,Math.PI*2,Math.PI*.5,Math.PI*.5),mat.steel);
++    cup.scale.set(1.11,.47,1.18); cup.position.set(-.12,.105,0); g.add(cup);
++    box(.30,.041,.067,grip,.19,.108,0,g);
++  }
++  g.rotation.y = -.25;
++  return g;
++}
++function handTool(id) {
++  const g = new THREE.Group();
++  if (id === 'in') { cyl(0.32, 0.26, 0.28, M(0x9aa3ad, { metalness: 0.6 }), 0, 0.14, 0, g, 20); cyl(0.29, 0.29, 0.02, M(0x6fa7c8), 0, 0.25, 0, g, 20); }
++  else if (id === 'fry') { const w = M(0xb8bec4, { metalness: 0.7, roughness: 0.4, wireframe: true }); box(0.5, 0.22, 0.4, w, 0, 0.11, 0, g); box(0.5, 0.03, 0.03, mat.dark, 0.45, 0.22, 0, g); }
++  else if (id === 'skiv') { box(0.6, 0.06, 0.35, wood, 0, 0.03, 0, g); const l = box(0.06, 0.06, 0.55, mat.steel, 0.2, 0.25, 0, g); l.rotation.x = -0.5; box(0.3, 0.02, 0.3, mat.steel, -0.1, 0.08, 0, g); }
++  else if (id === 'pase') { box(0.4, 0.08, 0.3, mat.steel, 0, 0.04, 0, g); box(0.3, 0.02, 0.25, mat.dark, 0, 0.09, 0, g); box(0.35, 0.1, 0.08, red, 0, 0.3, -0.12, g); }
++  else { cyl(0.2, 0.2, 0.4, M(0x9aa3ad, { metalness: 0.6 }), 0, 0.3, 0, g, 18).rotation.z = Math.PI / 2; box(0.05, 0.3, 0.05, mat.steel, 0.25, 0.3, 0, g); box(0.18, 0.04, 0.04, mat.dark, 0.32, 0.45, 0, g); for (const x of [-0.15, 0.15]) box(0.04, 0.1, 0.3, mat.steel, x, 0.05, 0, g); }
++  return g;
++}
+ function field(rows = 4) {
+   const g = new THREE.Group();
+   box(1.6, 0.06, 1.2, soil, 0, 0.03, 0, g);
+@@ -236,13 +270,10 @@ export async function makeThumbs(onDone) {
+     shot('spice', shaker(0xd94f2b)); shot('oil', oilCan()); shot('filter', filter()); shot('seeds', seeds());
+     for (const id of Object.keys(PARTS)) { const g = partMesh(id, M(0xb8bec4, { metalness: 0.7, roughness: 0.35 })); g.rotation.x = -0.4; shot('part:' + id, g, 0.3); }
+     shot('surf', (() => { const g = new THREE.Group(); box(0.9, 0.04, 0.55, mat.steel, 0, 0.88, 0, g); for (const a of [-0.4, 0.4]) for (const b of [-0.22, 0.22]) box(0.04, 0.86, 0.04, mat.wood, a, 0.43, b, g); for (let i = 0; i < 6; i++) potato(g, i, -0.3 + (i % 3) * 0.3, 0.96, i < 3 ? -0.1 : 0.12, 0.9); return g; })());
+-    shot('belt', beltLine()); shot('grid-arm',gridArmPreview(),.51,1.05); shot('grid-belt',gridBeltPreview(),.46,1.04); shot('packer', packer()); shot('line', newLine());
++    shot('belt', beltLine()); shot('packer', packer()); shot('line', newLine());
+     for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) {
+-      shot('starter:'+id,manualStationPreview(id,2),.36,1.03);
+-      shot('tool:'+id+':0',manualStationPreview(id,3),.36,1.03);
+-      shot('tool:'+id+':1',manualStationPreview(id,4),.36,1.03);
+-      IMG['tool:'+id]=IMG['tool:'+id+':0'];
+-      await new Promise(resolve=>setTimeout(resolve,0));
++      shot('tool:' + id, handTool(id));
++      shot('starter:' + id, starterTool(id));
+     }
+     shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', (await loadModel('harvest-drone').catch(()=>null))?.scene.clone(true) || tractor('harvester'));
+     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));
+diff --git b/src/ui.js a/src/ui.js
+index c74c554..5c6263f 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -62,7 +62,6 @@ import { EVENTS, SHED_DEED, loanMoney } from './config.js';
+ import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
+ import { orderBuyerOpen, wholesaleOpen } from './sales.js';
+ import { STARTER_TOOLS, manualStationLevel } from './config.js';
+-import { stationUpgradeOffer, handToolOffer, showsEquipmentImage } from './ordering-ui-rules.js';
+ import { starterToolPending } from './logic.js';
+ 
+ const $ = (id) => document.getElementById(id);
+@@ -149,7 +148,7 @@ function lockUnavailableCoopOfficeControls(el){
+   }
+ }
+ let pcTab = 'order', calendarOffset = 0;
+-const sub = { workshop: 'upgrades', machine: 'skiv', order: 'use', sales: 'daily' }; // underflikar
++const sub = { workshop: 'all', order: 'use', sales: 'daily' }; // underflikar
+ const subTabs = (tab, list) => `<div class="seg tabs sub">${list.map(([id, n]) => `<button data-a="sub" data-k="${tab}" data-t="${id}" class="${sub[tab] === id ? 'on' : ''}" aria-pressed="${sub[tab] === id}">${n}</button>`).join('')}</div>`;
+ const intro = (t) => `<p class="intro">${t}</p>`;
+ const eta = (o) => { if (o.arrived) return mailboxLayout(PLACE)?'ready at the mailbox':'waiting at the office'; const t = Math.max(0, Math.ceil(o.eta - G.time)); return t >= 60 ? `${Math.floor(t / 60)} min ${t % 60} s` : `${t} s`; };
+@@ -159,7 +158,7 @@ let buyVar = 'russet'; // vald potatissort i inköpsfliken (lokalt)
+ const usefulVarieties = () => Object.keys(VARIETIES).filter((v) => partOpen('variety', v));
+ // Webbshop (Otto 2026-12-13): produktkort med bild, namn, pris och köpknapp.
+ const owned = () => '<span class="ok">✓ Owned</span>';
+-const card = (img, name, desc, foot, tag = '', note = '', cls = '') => `<div class="pcard ${cls}${img===null?' pcLockedEquipment':''}">${tag ? `<em class="tag">${tag}</em>` : ''}<div class="pimg">${img===null?'<span class="equipmentMystery" aria-hidden="true"><i class="pcLock"></i><small>NOT UNLOCKED</small></span>':thumb(img)}</div><div class="pinfo"><b>${name}</b><small>${desc}</small>${note ? `<small class="note">${note}</small>` : ''}<div class="pfoot">${foot}</div></div></div>`;
++const card = (img, name, desc, foot, tag = '', note = '', cls = '') => `<div class="pcard ${cls}">${tag ? `<em class="tag">${tag}</em>` : ''}<div class="pimg">${thumb(img)}</div><div class="pinfo"><b>${name}</b><small>${desc}</small>${note ? `<small class="note">${note}</small>` : ''}<div class="pfoot">${foot}</div></div></div>`;
+ const art = (img, cls = '') => `<div class="pcArt ${cls}">${thumb(img)}</div>`;
+ const countTag = (value) => `<span class="pcCount">${value}</span>`;
+ const shop = (cards) => `<div class="shop">${cards.join('')}</div>`;
+@@ -225,8 +224,7 @@ function tabOrder() {
+   const nDel = G.orders.length;
+   const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
+     ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']];
+-  const equipment=sub.order==='keep';
+-  let h = intro(equipment?(mailboxLayout(PLACE)?'Equipment delivery: collect parcels at the mailbox with Q.':'Equipment delivery: collect parcels at the office with Q.'):(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.'));
++  let h = intro(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.');
+   const starter = starterShopStep();
+   if (starter) {
+     const resupply = starterResupply(starter);
+@@ -247,14 +245,12 @@ function tabOrder() {
+   if (sub.order === 'del') return h + '<h3>Deliveries</h3>' + orderList();
+   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + partsTable() + seedBuy();
+   // Filtren påverkar bara vyn. Startuppdraget använder sin egen begränsade butik ovan.
+-  h += '<div class="pcEquipment pcCatalogue" aria-label="Equipment catalogue">';
+-  h += subTabs('workshop', [['upgrades','Station upgrades'],['handtools','Hand tools'],['machines','Machines'],['automation','Automation'],['gear','Carrying & storage'],['site','Expansion']]);
+-  const show=group=>sub.workshop===group;
+-  if(show('gear'))h+=equipTable()+storageUnits();
+-  if(show('upgrades'))h+=stationUpgradeShop()+surfShop();
+-  if(show('handtools'))h+=handToolShop();
+-  if(show('machines'))h+=lineShop();
+-  if(show('automation'))h+=armOrderShop()+beltOrderShop();
++  h += '<div class="pcEquipment"><h3 class="workshopTitle">Workshop</h3>';
++  h += subTabs('workshop', [['all', 'All'], ['gear', 'Carrying & storage'], ['tools', 'Tools'], ['machines', 'Machines'], ['site', 'Expansion']]);
++  const show = group => sub.workshop === 'all' || sub.workshop === group;
++  if (show('gear')) h += equipTable() + storageUnits();
++  if (show('tools')) h += toolShop() + surfShop();
++  if (show('machines')) h += armOrderShop() + beltOrderShop() + lineShop();
+   if (!show('site')) return h + '</div>';
+   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
+   const big = [];
+@@ -274,9 +270,8 @@ function armOrderShop() {
+   const queued = G.orders.filter((o) => o.kind === 'gridArm');
+   const arrived = queued.filter((o) => o.arrived).length;
+   const note = [arrived ? `${arrived} ready to unpack at the ${mailboxLayout(PLACE)?'mailbox':'office'}` : '', queued.length > arrived ? `${queued.length - arrived} on the way` : ''].filter(Boolean).join(' · ');
+-  const discovered=hasResearch('robotic_handling');
+-  const action = discovered?`<button data-a="buyGridArm" ${block || G.money < c ? 'disabled' : ''}>Order robot arm · ${money(c)}</button>`:researchRequired();
+-  return '<h3>Robot arms</h3>' + shop([card(discovered?'grid-arm':null, discovered?'Robot arm':'Robot arm technology',
++  const action = `<button data-a="buyGridArm" ${block || G.money < c ? 'disabled' : ''}>Order robot arm · ${money(c)}</button>`;
++  return '<h3>Robotics</h3>' + shop([card('carton', 'Robot arm',
+     mailboxLayout(PLACE)?'Collect the parcel at the mailbox. The arm is unpacked inside the factory; place it in Build Mode and program it afterwards.':'Unpack it by the office, place it in Build Mode and program it.',
+     action, '', [block, note].filter(Boolean).join(' · '))]);
+ }
+@@ -286,10 +281,9 @@ function beltOrderShop() {
+   const pending = queued.reduce((sum, o) => sum + (o.arrived ? 0 : o.n), 0);
+   const ready = queued.reduce((sum, o) => sum + (o.arrived ? o.n : 0), 0);
+   const status = [`${availableBeltTiles()} tiles in stock`, pending ? `${pending} on the way` : '', ready ? `${ready} ready to unpack at the ${mailboxLayout(PLACE)?'mailbox':'office'}` : ''].filter(Boolean).join(' · ');
+-  if(!hasResearch('conveyor_belts'))return '<h3>Conveyor belts</h3>'+shop([card(null,'Conveyor belt technology',block,researchRequired(),'','')]);
+   return `<h3>Conveyor belts</h3><p class="dim">${status}${block ? ' · ' + block : ''}</p>` + shop(BELT_PACK_SIZES.map((n) => {
+     const c = beltPackPrice(n);
+-    return card('grid-belt', `${n} conveyor tiles`, mailboxLayout(PLACE)?'Collect the parcel at the mailbox before building.':'Unpack the parcel at the office before building.',
++    return card('carton', `${n} conveyor tiles`, mailboxLayout(PLACE)?'Collect the parcel at the mailbox before building.':'Unpack the parcel at the office before building.',
+       `<button data-a="buyGridBeltPack" data-v="${n}" ${block || G.money < c ? 'disabled' : ''}>Order ${n} tiles · ${money(c)}</button>`);
+   }));
+ }
+@@ -519,46 +513,31 @@ function tabFin() {
+   return h + '<p class="dim">Saving and starting over are in the menu (Esc, or Menu / Options on the controller).</p>';
+ }
+ 
+-// Nivå 2 är en vanlig stationsuppgradering; specialverktyg säljs i en separat kategori.
++// Handverktyg (Otto: före maskinerna i shoppen)
+ const researchRequired=(label='')=>`<span class="lock">${label ? label + ': ' : ''}Research required</span>`;
+-function stationUpgradeShop(){
+-  let h='<h3>Station upgrades · Level 2</h3><p class="dim">Improve the six basic workstations. These upgrades do not require research.</p>';
+-  for(const l of lines){
+-    if(!l)continue;
+-    if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
+-    h+=shop(l.st.filter(s=>STARTER_TOOLS[s.d.id]).map(s=>{
+-      const level=manualStationLevel(s),T=STARTER_TOOLS[s.d.id],pend=starterToolPending(s)|| (level===1?toolPending(s):null);
+-      const state=stationUpgradeOffer({level,pending:!!pend}),c=price(T.price);
+-      const foot=state==='owned'?'<span class="ok">✓ Level 2 completed</span>':state==='pending'?`<span class="dim">On its way · ${eta(pend)}</span>`:`<button data-a="starterTool" data-l="${l.i}" data-k="${s.k}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`;
+-      return card('starter:'+s.d.id,T.n+' · Lv. 2',T.d,foot,s.d.name,s.data.tier?'Machine installed':level>=2?'Basic upgrade completed':'Level 1: starter equipment',level>=2?'own':'');
+-    }));
+-  }
+-  return h;
+-}
+-function handToolShop(){
+-  let h='<h3>Hand tools · Levels 3 &amp; 4</h3><p class="dim">Specialised manual equipment. Upgrade your workstation to Level 2 and complete the matching research to reveal a tool. Hand tools are not required to buy machines.</p>';
+-  for(const l of lines){
+-    if(!l)continue;
+-    if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
+-    h+=shop(l.st.filter(s=>TOOLS[s.d.id]).map(s=>{
+-      const level=manualStationLevel(s),tl=s.data.tool,current=tl?toolDef(s):null,next=nextTool(s);
+-      const starterPending=starterToolPending(s),pending=toolPending(s),unlock=next?toolResearchRequirement(s):null;
+-      const state=handToolOffer({level,starterPending:!!starterPending,toolPending:!!pending,next:!!next,researchBlocked:!!unlock});
+-      const targetLevel=next?Math.max(3,level+1):level;
+-      const fix=tl&&tl.w>=.05&&(state==='owned'||state==='research-required')
+-        ?`<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money<toolFixCost(s)?'disabled':''}>New parts ${money(toolFixCost(s))}</button>`:'';
+-      const note=s.data.tier?'Machine installed · manual equipment stored':current?`Current: ${current.n} · Lv. ${level} · ${Math.round(tl.w*100)}% worn`:`Station level ${level}`;
+-      if(!showsEquipmentImage(state)){
+-        const upgrade=state==='upgrade-required'||state==='waiting-upgrade';
+-        const desc=upgrade?'Complete the Level 2 station upgrade first.':`Level ${targetLevel} hand tool. Discover the technology in Research.`;
+-        const foot=state==='waiting-upgrade'?`<span class="dim">Level 2 on its way · ${eta(starterPending)}</span>`:upgrade?'<span class="lock">Level 2 required</span>':researchRequired();
+-        return card(null,s.d.name+' hand tools',desc,foot+fix,s.d.name,note);
++function toolShop() {
++  let h = '<h3>Station upgrades</h3><p class="dim">Level 1 starts with basic equipment. Level 2 improves the same hand work. Levels 3 and 4 use researched hand tools. Research new equipment before ordering it. Hand tools are not required to buy a machine.</p>';
++  for (const l of lines) {
++    if (!l) continue;
++    if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
++    h += shop(l.st.filter((s) => TOOLS[s.d.id]).map((s) => {
++      const level = manualStationLevel(s), tl = s.data.tool;
++      const current = tl ? toolDef(s) : s.data.starterTool ? STARTER_TOOLS[s.d.id] : null;
++      const next = level === 1 ? STARTER_TOOLS[s.d.id] : nextTool(s);
++      const pending = starterToolPending(s) || toolPending(s), T = next || current;
++      if (!T) return '';
++      const unlock = level >= 2 && next ? toolResearchRequirement(s) : null;
++      let foot = '';
++      if (pending) foot = `<span class="dim">On its way · ${eta(pending)}</span>`;
++      else if (unlock) foot = researchRequired();
++      else if (next) {
++        const c = price(next.price), kind = level === 1 ? 'starterTool' : 'tool';
++        foot = `<button data-a="${kind}" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>🛒 ${money(c)}</button>`;
+       }
+-      const T=state==='owned'?current:next||current;if(!T)return '';
+-      const imageLv=state==='owned'?(tl?.lv||0):Math.max(0,targetLevel-3);
+-      const c=price(T.price);
+-      const foot=state==='owned'?owned():state==='pending'?`<span class="dim">On its way · ${eta(pending)}</span>`:`<button data-a="tool" data-l="${l.i}" data-k="${s.k}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`;
+-      return card('tool:'+s.d.id+':'+imageLv,`${T.n} · Lv. ${targetLevel}`,T.d,foot+fix,s.d.name,note,state==='owned'?'own':'');
++      if (tl && tl.w >= 0.05 && (!next || unlock)) { const fc = toolFixCost(s); foot += `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < fc ? 'disabled' : ''}>New parts ${money(fc)}</button>`; }
++      if (!foot) foot = owned();
++      const ownedInfo = s.data.tier ? 'Machine installed' : current ? `Level ${level}: ${current.n}${tl ? ` · ${Math.round(tl.w * 100)} % worn` : ''}` : 'Level 1: starter equipment';
++      return card((level === 1 ? 'starter:' : 'tool:') + s.d.id, `${T.n} · Lv. ${level + Number(!!next)}`, T.d, foot, s.d.name, ownedInfo, !next ? 'own' : '');
+     }));
+   }
+   return h;
+@@ -583,38 +562,46 @@ function surfShop() {
+   return h;
+ }
+ function lineShop() {
+-  if(G.premises===SHED_EXPANSION.from)return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>';
+-  const stationTabs=PLACE.opening?[[STATIONS[2].id,STATIONS[2].name]]:STATIONS.slice(0,6).map(d=>[d.id,d.name]);
+-  if(!PLACE.opening){if(lines.some(l=>l&&productOf(l.i)!=='chips'))stationTabs.push([STATIONS[6].id,STATIONS[6].name]);stationTabs.push(['dispatch','Dispatch']);}
+-  if(!stationTabs.some(([id])=>id===sub.machine))sub.machine=stationTabs[0][0];
+-  let h='<h3>Machines</h3><p class="dim">Choose a station. Each model below shows the actual machine tier you will order.</p>'+subTabs('machine',stationTabs);
+-  for(const l of lines){
+-    if(!l)continue;
+-    if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
+-    if(sub.machine==='dispatch'){
+-      const tier=l.st[5].data.tier,lp=G.lines[l.i].packer,pc=price(CARTON.packerCost),packerProject=packerResearchRequirement();
+-      h+=shop([...(productOf(l.i)==='chips'?[card('m:salj:'+(tier||1),'Dispatch loader',tier?`${TIERS[tier].n} · matches the Bagging machine`:'Included with an automatic Bagging machine','<small class="dim">Loads outbound cartons. Counter sales and shipping from the office work as before.</small>')]:[]),card(!lp&&packerProject?null:'packer',lp||!packerProject?'Carton packer':'Carton packing equipment',lp||!packerProject?'Packs a carton when 12 bags of one recipe are on the chips shelf':'Discover this equipment through Research.',lp?owned():packerProject?researchRequired():`<button data-a="packer" data-l="${l.i}" ${G.money<pc?'disabled':''}>Order · ${money(pc)}</button>`,'','',lp?'own':'')]);
++  if (G.premises === SHED_EXPANSION.from) {
++    return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>';
++  }
++  let h = `<h3>Machines</h3><p class="dim">Installed at the station about ${DELIVERY.machine} seconds after you order. A machine can break each time it handles a potato: ${TIERS.slice(1).filter((t,i)=>i!==3||hasResearch('robotic_handling')).map((t) => `${t.n.toLowerCase()} about 1 in ${Math.round(1 / t.brk)}`).join(', ')}. Hand work never breaks.</p>`;
++  for (const l of lines) {
++    if (!l) continue;
++    if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
++    const cards = l.st.filter(s => PLACE.opening ? s.k === 2 : s.k !== 6 || productOf(l.i) !== 'chips').map((s) => {
++      const t = s.data.tier, lv = s.data.lvl, pend = pendingMachine(l.i, s.k);
++      const now = t ? `${TIERS[t].n}, speed ${lv + 1}${s.broken ? ' · broken' : ''}` : 'Done by hand now';
++      let foot;
++      if (pend) foot = `<span class="dim">${TIERS[pend.tier].n} on its way · ${eta(pend)}</span>`;
++      else {
++        foot = TIERS.map((_,k)=>k).filter((k) => k > t).map((k) => {
++          const c = price(buyCost(s.k, k)), block = machineSpaceBlock(s.k, k);
++          if (block) return k === 1 && s.k === 2 ? `<small class="dim">${block}</small>` : '';
++          const researchLock=machineResearchRequirement(s.k,k);
++          if(researchLock)return k===4?'':researchRequired(TIERS[k].n);
++          if (k === 4 && t < 3) return '<small class="dim">Robotics requires the Industrial machine at this station.</small>';
++          return `<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="${TIERS[k].d} · breaks about 1 in ${Math.round(1 / TIERS[k].brk)} potatoes" ${G.money < c ? 'disabled' : ''}>${TIERS[k].n} ${money(c)}</button>`;
++        }).join('');
++        if (t && lv < MAX_LEVEL) { const c = price(upgradeCost(s.k, t, lv)); foot += `<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money < c ? 'disabled' : ''}>Speed ${lv + 2} · ${money(c)}</button>`; }
++        if (!foot) foot = t ? owned() : '<small class="dim">Requires a Workshop</small>';
++      }
++      return card('m:' + s.d.id + ':' + (t || 1), `${s.k + 1}. ${s.d.name}`, now, foot, '', '', t ? 'own' : '');
++    });
++    if (PLACE.opening) {
++      h += shop(cards) + '<p class="dim">Load the slicer by hand. Other machines and conveyor belts need a Workshop.</p>';
+       continue;
+     }
+-    const s=l.st.find(s=>s.d.id===sub.machine);
+-    if(!s)continue;
+-    const t=s.data.tier,lv=s.data.lvl,pend=pendingMachine(l.i,s.k),cards=[];
+-    if(t){
+-      const fix=!pend&&lv<MAX_LEVEL?`<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money<price(upgradeCost(s.k,t,lv))?'disabled':''}>Speed ${lv+2} · ${money(price(upgradeCost(s.k,t,lv)))}</button>`:'';
+-      cards.push(card('m:'+s.d.id+':'+t,TIERS[t].n+' · Installed',`Speed ${lv+1}${s.broken?' · Broken':''}`,owned()+fix,s.d.name,'','own'));
+-    }
+-    if(pend)cards.push(card('m:'+s.d.id+':'+pend.tier,TIERS[pend.tier].n+' machine',TIERS[pend.tier].d,`<span class="dim">On its way · ${eta(pend)}</span>`,s.d.name));
+-    else for(let k=t+1;k<TIERS.length;k++){
+-      const c=price(buyCost(s.k,k)),block=machineSpaceBlock(s.k,k);
+-      if(block){if(k===1&&s.k===2)cards.push(card(null,TIERS[k].n+' machine',block,'<span class="lock">Space required</span>',s.d.name));continue;}
+-      const unlock=machineResearchRequirement(s.k,k);
+-      if(unlock){if(k!==4)cards.push(card(null,TIERS[k].n+' machine','Research the equipment before ordering.',researchRequired(),s.d.name));continue;}
+-      if(k===4&&t<3){cards.push(card(null,TIERS[k].n+' machine','Install the Industrial machine at this station first.','<span class="lock">Industrial required</span>',s.d.name));continue;}
+-      cards.push(card('m:'+s.d.id+':'+k,TIERS[k].n+' machine',TIERS[k].d,`<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="Breaks about 1 in ${Math.round(1/TIERS[k].brk)} potatoes" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,s.d.name));
++    if(productOf(l.i)==='chips'){
++      const tier=l.st[5].data.tier;
++      cards.push(card('m:salj:'+(tier||1),'Dispatch loader',tier?`${TIERS[tier].n} · matches the Bagging machine`:'Included with an automatic Bagging machine',
++        '<small class="dim">Loads outbound cartons. Counter sales and shipping from the office work as before.</small>'));
+     }
+-    h+=cards.length?shop(cards):'<p class="dim">No machines available for this station yet.</p>';
++    const lp = G.lines[l.i].packer, pc = price(CARTON.packerCost), packerProject=packerResearchRequirement();
++    cards.push(card('packer', 'Carton packer', 'Packs a carton when 12 bags of one recipe are on the chips shelf',
++      lp ? owned() : packerProject?researchRequired():`<button data-a="packer" data-l="${l.i}" ${G.money < pc ? 'disabled' : ''}>🛒 ${money(pc)}</button>`, '', '', lp ? 'own' : ''));
++    h += shop(cards);
+   }
+-  if(PLACE.opening)h+='<p class="dim">Load the slicer by hand. Other machines need a Workshop.</p>';
+   return h;
+ }
+ function gridLogistics(){
+@@ -1053,7 +1040,7 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1066,7 +1053,7 @@ function renderOffice() {
+   const pts = pointsLeft(me());
+   // Fast skärmstorlek (Otto): bara innehållet scrollar. Skrollrutan behålls mellan omritningar
+   // (byts den ut tappar webbläsaren pågående mjukskroll och skrollen "fastnar").
+-  const key = pcTab + (sub[pcTab] || '') + (pcTab === 'order' && sub.order === 'keep' ? sub.workshop + (sub.workshop==='machines'?sub.machine:'') : '');
++  const key = pcTab + (sub[pcTab] || '') + (pcTab === 'order' && sub.order === 'keep' ? sub.workshop : '');
+   $('panel').classList.toggle('pcResearch', pcTab === 'research');
+   const title = TABS.find(([id]) => id === pcTab)[1];
+   const top = `<header class="pcHead"><div class="pcIdentity"><small>${session.coopRole?'Shared factory computer':'The Potato Game · Potatozon.com'}</small><h2>${title}</h2><p>${PLACE.name} · Day ${gameDay()}</p></div><div class="pcWallet"><i aria-hidden="true">$</i><div><small>Balance</small><strong>${money(G.money)}</strong></div></div></header><div class="pcSeason">${seasonLine()}</div>${indexStrip()}` +
+@@ -1454,7 +1441,7 @@ export function initUI() {
+     if (a === 'caltoday') calendarOffset = 0;
+     if (a === 'sub') {
+       sub[b.dataset.k] = b.dataset.t;
+-      if (b.dataset.k === 'order') sub.workshop = 'upgrades';
++      if (b.dataset.k === 'order') sub.workshop = 'all';
+     }
+     if (a === 'startdeed') act('startShedDeed');
+     if (a === 'paydeed') act('payShedDeed', { amount: v, full: b.dataset.t === 'full' });

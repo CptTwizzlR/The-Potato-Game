@@ -2079,7 +2079,7 @@ function stationPrompt(s) {
   }
   if(s.data.repairJob)return '<b>Service in progress</b> · open station info to continue or cancel.';
   // Next 15: krydda och olja
-  const sk = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
+  const need = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
   if (s.k === 4 && !spiceOk(s) && (!s.busy || isAuto(s))) { // tom trumma: chipsen blir osaltade, men linjen går
     const f = refillFlavor(s);
     const re = unsalted ? `, then put the ${unsalted} unsalted back in to season them` : '';
@@ -2091,8 +2091,8 @@ function stationPrompt(s) {
   }
   const wear = s.k === 3 ? s.data.oil || 0 : 0;
   const oilTxt = s.k === 3 ? ` <span class="${wear > CONSUME.oilBad ? 'bad' : 'dim'}">· oil ${Math.round(wear * 100)} % worn</span>` : '';
-  const svc = sk === 'oil' ? `${sep}<b>Hold E</b> change the oil${oilTxt}${s.svc ? sbar : ''}` : sk === 'filter' ? `${sep}<b>Hold E</b> filter the oil${oilTxt}${s.svc ? sbar : ''}`
-    : sk === 'refill' ? `${sep}${refillTxt(s)}${s.svc ? sbar : ''}` : s.k === 3 && wear > CONSUME.oilBad ? `${sep}Worn oil, buy more at the office${oilTxt}` : '';
+  const svc = need === 'oil' ? `${sep}<b>Hold E</b> change the oil${oilTxt}${s.svc ? sbar : ''}` : need === 'filter' ? `${sep}<b>Hold E</b> filter the oil${oilTxt}${s.svc ? sbar : ''}`
+    : need === 'refill' ? `${sep}${refillTxt(s)}${s.svc ? sbar : ''}` : s.k === 3 && wear > CONSUME.oilBad ? `${sep}Worn oil, buy more at the office${oilTxt}` : '';
   if (isAuto(s)) { // maskin: IN- och OUT-bord utan band
     let q = '';
     if (!belt && s.out.length && room) q = `${sep}<b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>`;

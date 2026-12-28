@@ -1,5 +1,6 @@
 import { setStage } from "./items.js";
-import { fryTechniqueView, raisedCartonBag } from './logic.js';
+import { pctColor } from './washing-rules.js';
+import { fryTechniqueView, raisedCartonBag, washPct } from './logic.js';
 import { starterToolActive } from './config.js';
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
@@ -673,8 +674,18 @@ export function animatePack(line, dt) {
 function drawScale(tex, txt) {
   const c = tex.image, g = c.getContext('2d');
   g.fillStyle = '#0d1a10'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#43e07a'; g.font = '700 34px monospace'; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.fillStyle = '#43e07a'; g.font = `700 ${Math.round(c.height * .71)}px monospace`; g.textAlign = 'right'; g.textBaseline = 'middle';
   g.fillText(txt, c.width - 10, c.height / 2 + 2);
+  tex.needsUpdate = true;
+}
+// Kvaliteten på vågen: siffran i sin färg och en skala från rött till grönt med en markör.
+function drawQuality(tex, pct) {
+  const c = tex.image, g = c.getContext('2d'), W = c.width, H = c.height, x0 = W * .06, w = W * .88;
+  g.fillStyle = '#0d1a10'; g.fillRect(0, 0, W, H);
+  g.fillStyle = pctColor(pct); g.font = `700 ${Math.round(H * .66)}px monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`${pct} %`, W / 2, H * .37);
+  for (let i = 0; i <= 100; i++) { g.fillStyle = pctColor(i); g.fillRect(x0 + w * i / 101, H * .76, w / 101 + .6, H * .15); }
+  g.fillStyle = '#ffffff'; g.fillRect(x0 + w * (pct + .5) / 101 - W * .012, H * .70, W * .024, H * .27);
   tex.needsUpdate = true;
 }
 function buildInspect(s, p) {
@@ -682,7 +693,7 @@ function buildInspect(s, p) {
   // vågen mitt på bordet
   box(.34,.055,.30,M(0xe8e4da),0,.9475,1.14,g);
   const platform = box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
-  const tex = ctex(128, 48, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
+  const tex = ctex(256, 96, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
   const disp = new THREE.Mesh(new THREE.PlaneGeometry(.2,.074), new THREE.MeshBasicMaterial({ map: tex }));
   box(.215,.082,.046,mat.dark,0,.965,1.301,g).rotation.x=-.58;
   disp.position.set(0,.98,1.322); disp.rotation.x=-.58; g.add(disp);
@@ -717,6 +728,9 @@ function animateInspect(s, dt) {
     const wide=(s.data.tool?.lv??0)>0;
     s.ht.g.scale.x=wide?1.9:1;
   }
+  // Färdigtvättad: kvalitet i procent. Medan man tvättar: vikten i gram.
+  const pct = w?.checked ? washPct(s,it) : null;
+  if (pct !== null && I.w !== `q${pct}`) { I.w = `q${pct}`; drawQuality(I.tex, pct); }
   if (it) {
     it.g.visible = true;
     const signature=w&&[Math.ceil(w.clumps*9),Math.ceil(w.loose*19),Math.ceil(w.underside*22)].join();
@@ -728,7 +742,7 @@ function animateInspect(s, dt) {
       it.g.rotation.x=w?.angle&&rinsing?-.45:0;
     }
     const shown = Math.round(it.w * Math.min(1, s.prog * 3)); // vågen räknar upp
-    if (shown !== I.w) { I.w = shown; drawScale(I.tex, `${shown} g`); }
+    if (pct === null && shown !== I.w) { I.w = shown; drawScale(I.tex, `${shown} g`); }
   } else if (I.w !== 0) { I.w = 0; drawScale(I.tex, '0 g'); }
   // kasserade potatisar flyger i en båge ned i hinken
   for (let i = s.toss.length - 1; i >= 0; i--) {

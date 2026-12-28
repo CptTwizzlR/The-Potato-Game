@@ -11,6 +11,8 @@ export function washRecord(w) {
 }
 export const soil = (w) => w ? .42*w.clumps + .38*w.loose + .20*w.underside : 0;
 export const washQuality = (w) => 1 - .22*soil(w);
+// Kvalitetsskalan på vågen (Otto 2026-12-28): 0 % rött, orange, gult, 100 % grönt. Varje procent får en egen färg.
+export const pctColor = (pct) => `hsl(${(Math.max(0,Math.min(100,pct))*1.2).toFixed(1)}, 85%, 52%)`;
 export const washPhase = (w) => w?.checked ? 'check' : !w || w.clumps>0 ? 'brush' : 'rinse';
 export function brush(w, amount, spot=false) {
   const removed = Math.min(w.clumps,amount*(spot?1.35:1));

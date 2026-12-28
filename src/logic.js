@@ -13,7 +13,7 @@ import { counterTerms, wholesaleStock } from './selling-techniques.js';
 import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
 import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
-import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
+import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning, canStartSeasoningDose, releaseSeasoningDose } from './seasoning-rules.js';
 import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
 import { beltPathWire, beltPathFromWire, cargoWire, cargoFromWire } from './grid-coop-wire.js';
 import { safeRecipeName } from './coop-office.js';
@@ -2442,8 +2442,8 @@ function seasoningTap(s,a){
   // Ta emot trycket på värdens tidslinje; klienten ändrar aldrig resultat eller tid.
   round.hits=seasoningHit(round.elapsed/round.duration,round.points,round.width,round.hits);
 }
-function startSeasoningRound(s, edge=false){
-  if(!timedSeasoning(s)||!s.busy||s.svcPid)return null;
+function startSeasoningRound(s){
+  if(!timedSeasoning(s)||!s.busy||s.svcPid||!canStartSeasoningDose(s.seasoningRound,session.pid))return;
   const n=1+s.more.length;
   if(tubOf(s).n<n||outCap(s)-outCount(s)<n)return null;
   if(!s.seasoningRound){
@@ -2451,17 +2451,14 @@ function startSeasoningRound(s, edge=false){
     const other=s.seasonBlendWanted?seasoningPartner(s):-1;
     const t=toolOf(s), dur=s.d.hold*stepTime(s.k,busyR(s))*(t?toolDef(s).time*n/toolSpeed(s):1);
     const remote=!!session.coopRole && session.pid!=='p1';
-    s.seasoningRound={pid:session.pid,phase:'dose',held:false,edgeHeld:false,sel:s.data.sel,elapsed:0,idle:0,taps:0,hits:[],doses:[],
+    s.seasoningRound={pid:session.pid,phase:'dose',edgeHeld:false,sel:s.data.sel,elapsed:0,idle:0,taps:0,hits:[],doses:[],
       rate:.70/dur, duration:remote?2.45:SEASONING.sweepSecs,
       points:sk('two_pass_sweep')&&s.seasonTwoPass?SEASONING.twoZones:SEASONING.zones,
       width:(sk('even_sweep')?SEASONING.evenWindow:SEASONING.window)+(remote ? .026 : 0),
       separate:!!sk('separate_doses'),blend:other===-1?null:{other}};
   }
   const r=s.seasoningRound;
-  if(r.pid!==session.pid||r.phase==='sweep')return null;
-  if(r.phase==='dose2')r.phase='dose';
-  if(edge)r.edgeHeld=true;
-  return r;
+  r.phase='dose';r.edgeHeld=true;
 }
 export function abortSeasoningRound(s,pid){
   if(!s?.seasoningRound || (pid && s.seasoningRound.pid!==pid))return;
@@ -2476,15 +2473,12 @@ function tickSeasoningRound(s,dt){
     return;
   }
   if(r.phase==='dose'&&r.edgeHeld){
-    s.wt=.12;s.prog=Math.min(1,s.prog+dt*r.rate);
+    s.wt=.12;if(r.pid===session.pid)P.stamp=P.stamp||.25;
+    s.prog=Math.min(1,s.prog+dt*r.rate);
     if(s.prog>=1){r.idle+=dt;if(r.idle>8)abortSeasoningRound(s);}
     return;
   }
-  if(r.phase==='dose' && !r.held){
-    r.doses.push(s.prog);
-    if(r.blend && r.separate && r.doses.length===1){s.prog=0;r.idle=0;r.phase='dose2';if(r.pid===session.pid&&!r.warned)toast('Now hold and release to add the second seasoning.');r.warned=true;}
-    else { r.phase='sweep';r.elapsed=0; }
-  } else if(r.phase==='sweep'){
+  if(r.phase==='sweep'){
     r.elapsed+=dt;
     if(r.elapsed>=r.duration || r.taps>=r.points.length){
       const n=1+s.more.length;
@@ -2508,7 +2502,6 @@ function tickSeasoningRound(s,dt){
       toast(`Seasoned · ${seasoningAmount(dose).score}% dose · ${coverage}% coverage`);save();return;
     }
   }
-  r.held=false;
 }
 // Next 23: en ny upptäckt hamnar i trädet på datorn. Vissa ger en bonus (DISCOVERY i config).
 function discover(r) {
@@ -3443,19 +3436,13 @@ function work(s, dt) {
   }
   if (!canWork(s)) { if (!aimedSeasoning(s)) service(s, dt); return; }
   if (aimedSeasoning(s)) {
+    if(timedSeasoning(s))return; // Minispelet startar endast vid en ny tryckkant.
     const n = 1 + s.more.length;
     // En hel sats ska få samma smak, även om Spice saver skulle räcka längre.
     if (tubOf(s).n < n || outCap(s) - outCount(s) < n) return;
     const t = toolOf(s), dur = s.d.hold * stepTime(s.k, busyR(s)) * (t ? toolDef(s).time * n / toolSpeed(s) : 1);
     P.stamp = P.stamp || 0.25;
     s.wt = 0.12;
-    if(timedSeasoning(s)){
-      const r=startSeasoningRound(s);
-      if(!r)return;
-      r.held=true;
-      s.prog=Math.min(1,s.prog+dt*r.rate);
-      return;
-    }
     s.prog = Math.min(1, s.prog + dt * workSpeed() * skillSpeed('season') / dur);
     if (s.prog >= 1) { finishBatch(s, true); save(); }
     return;
@@ -4025,7 +4012,7 @@ const poseItem = (it) => {
 function seasoningPose(s){
   const r=s.seasoningRound;
   return r?{pid:r.pid,phase:r.phase,elapsed:r.elapsed,duration:r.duration,points:r.points,
-    width:r.width,hits:r.hits,taps:r.taps,rate:r.rate,held:r.edgeHeld||r.held,doses:r.doses}:null;
+    width:r.width,hits:r.hits,taps:r.taps,rate:r.rate,held:r.edgeHeld,doses:r.doses}:null;
 }
 const stationPose = (s) => ({
   ...(aimedChecking(s)?{ washing:s.washPid&&performance.now()<s.washUntil?s.washPid:null }:{}),
@@ -4439,12 +4426,16 @@ export function act(type, a = {}) {
     case 'seasoningDoseStart': {
       if(!timedSeasoning(s)||!aimedWork(seasoningPart(s,a)))break;
       if(s.seasoningRound?.phase==='sweep')seasoningTap(s,a);
-      else startSeasoningRound(s,true);
+      else startSeasoningRound(s);
       break;
     }
     case 'seasoningDoseEnd': {
       const r=s?.seasoningRound;
-      if(r?.phase==='dose' && r.pid===session.pid)r.edgeHeld=false;
+      if(releaseSeasoningDose(r,session.pid,s?.prog)==='dose2'){
+        s.prog=0;
+        if(!r.warned)toast('Now hold and release to add the second seasoning.');
+        r.warned=true;
+      }
       break;
     }
     case 'seasoningTap': seasoningTap(s,a);break;

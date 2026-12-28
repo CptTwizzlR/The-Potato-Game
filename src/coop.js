@@ -651,7 +651,7 @@ function dispatch(type, a) {
   if (!connected || closing || hostSuspended || committedMove) return false;
   if (remoteAct) return actorActions.has(type)||fixtureMoves.has(type)||gridMoves.has(type)||officeRemote===type;
   // A hidden host has no local controls; automatic world work and signed guest actions still run.
-  if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
+  if (document.hidden) return coopRole==='host' && coopCanSimulate() && (hostWorld.has(type) || type==='seasoningDoseEnd');
   if (coopRole === 'host') {
     if (guestHeld.has(type)) {
       if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)||!washActorFree(a.s)||!bagActorFree(a.s)) return false;

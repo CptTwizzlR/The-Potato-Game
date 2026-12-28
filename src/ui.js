@@ -1546,6 +1546,7 @@ function firstBagHint(l, q, e) {
   for (let k = 5; k >= 1; k--) {
     const s = l.st[k], title = `${k+1}. ${name[k]}:`;
     if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
+    if (s.hung.length) return `${title} aim at the basket and press ${q} to empty it onto OUT.`;
     if (s.busy || s.pin?.length || s.inQ.length) {
       if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
       if (k === 1 && s.peelMask) return `${title} release and hold ${e} again to clean the remaining skin.`;
@@ -1655,6 +1656,10 @@ export function fryingAimPrompt(s, part) {
     const split=v&&v.immersed<n?` · ${v.immersed}/${n} in the oil`:'';
     return `${label} <span style="color:#${fryColor(time, ideal).getHexString()}">${time.toFixed(1)} s</span>${split}${bubble}${actions}${fryBar(time, ideal, fryZone(s))}`;
   }
+  if (s.hung.length) {
+    const pct = ` <span class="dim">(${s.hung.map(it => `${itemPct(it)} %`).join(', ')})</span>`;
+    return fryOutFull(s) ? `The chips are resting in the basket. Collect from OUT to make room${pct}` : `<b>Q</b> empty the basket onto the OUT tray${pct}`;
+  }
   if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
   const worn = Math.round((s.data.oil || 0) * 100);
   const kind = serviceKind(s);
@@ -1667,7 +1672,6 @@ export function fryingAimPrompt(s, part) {
   const count = ` <span class="dim">(${n}/${cap} loaded)</span>`;
   const load = fit && n < cap ? '<b>Q</b> fill one basket' : !n ? `Bring a ${title} and press Q to fill a basket` : '';
   if (!n) return load + count + oil + guidance + skim;
-  if (fryOutFull(s)) return `${load ? load + ' · ' : ''}OUT is full. Collect chips before lowering ${basket}${count}`;
   return `${load ? load + ' · ' : ''}<b>Hold E</b> to lower ${basket}${count}${toolWear(s)}${v?.canShake?` · ${left} shake`:''}${mode}`;
 }
 
@@ -2150,7 +2154,6 @@ function stationPrompt(s) {
     const nb = toolBatch(s), n = 1 + s.more.length, more = nb > 1 && n < nb && fit ? `${sep}<b>Q</b> fill another basket <span class="dim">(${n}/${nb})</span>` : nb > 1 ? ` <span class="dim">(${n}/${nb} baskets)</span>` : '';
     return s.frying
       ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdealAt(s, s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdealAt(s, s.busy.r), fryZone(s))}`
-      : fryOutFull(s) ? `OUT is full. Collect chips before lowering the basket${nb > 1 ? 's' : ''}${more}${tail}`
       : `<b>Hold E</b> to lower the basket${nb > 1 ? 's' : ''} into the oil${more}${tail}`;
   }
   if (s.d.id === 'pase' && s.busy && !belt && productOf(s.line.i) === 'chips') { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }

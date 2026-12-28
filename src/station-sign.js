@@ -44,3 +44,12 @@ export function mountFixturePlaque(group,title,{x=0,y,z,yaw=0,pitch=0,width=1,he
   }
   return plaque;
 }
+
+// Samma namnskyltshöjd som stationerna i startskjulet, men på möbelns
+// egna bakre stolpar. Tillhör möbelns grupp och följer därför även flytt/rotation.
+export function mountFixtureStationSign(group,title,{baseY,z,width,material,yaw=0,caption='',twoSided=false,postOffset=width*.44}){
+  const y=2.62, height=width*.305, lower=y-height/2;
+  for(const x of [-postOffset,postOffset])
+    box(.045,lower-baseY+.06,.045,material,x,(baseY+lower+.06)/2,z,group);
+  return mountFixturePlaque(group,title,{y,z,width,height,yaw,caption,twoSided});
+}

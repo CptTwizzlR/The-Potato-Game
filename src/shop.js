@@ -9,7 +9,7 @@ import { PLACE, SHOP } from './config.js';
 import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
 import { shopStockOffset } from './handstations.js';
 import { mountFurniture } from './furniture.js';
-import { mountFixturePlaque } from './station-sign.js';
+import { mountFixturePlaque, mountFixtureStationSign } from './station-sign.js';
 import { displayPlacementProblem } from './shop-customer-path.js';
 
 const FONT = '"Barlow Condensed",sans-serif';
@@ -140,7 +140,6 @@ function displayShelf(g, S) {
       box(.106, .09, .106, trim, px, .055, pz, bay);
     }
     for (const y of ys) box(.045, .12, d - .07, olive, px, y + .02, z, bay);
-    box(.062, .14, .029, olive, x + .59 * sx, top + .037, z, bay);
   }
   box(w, .068, d, displayFinish, x, top - .015, z, bay);
   for (const y of ys) {
@@ -152,7 +151,7 @@ function displayShelf(g, S) {
       for (const sx of [-1, 1]) box(.018, .013, .013, pin, x + sx * (w / 2 - .14), y + .028, pz + sz * .014, bay);
     }
   }
-  mountFixturePlaque(bay,'Potato Chips',{y:top+.22,z:0,width:1.32,twoSided:true});
+  mountFixtureStationSign(bay,'Potato Chips',{baseY:top,z:0,width:1.48,material:olive,twoSided:true});
 }
 
 // Påfyllningsbordet har ett eget ankare; kunderna går fortfarande till den fasta chipshyllan.
@@ -179,7 +178,7 @@ function shelf(line) {
     for(const a of [-1,1])for(const b of [-1,1])box(.06,S.top+.02,.06,dark,a*(S.w/2-.03),(S.top+.02)/2,b*(S.d/2-.03),bay);
     box(S.w,S.top,.03,dark,0,S.top/2,S.d/2-.015,bay);
     for(const y of S.ys)box(S.w,.05,.015,varnish,0,y+.045,-S.d/2+.008,bay);
-    mountFixturePlaque(bay,'Potato Chips',{y:S.top+.22,z:0,width:1.30,twoSided:true});
+    mountFixtureStationSign(bay,'Potato Chips',{baseY:S.top,z:0,width:1.48,material:dark,twoSided:true});
   }
   line.shopDisplay=mountFurniture(line,{fixtureId:'chips-display-'+line.i,name:'Chip Shelf',shopDisplay:true,
     group:bay,home:{x,z,facing:PLACE.salesWall?2:0},reach:-.85,width:S.w,depth:S.d,height:2.32,

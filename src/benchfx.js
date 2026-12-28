@@ -431,7 +431,8 @@ function fry(s, T, dt, precise) {
   const multi = !!(s.data.tool && !s.data.tier), lv = multi ? s.data.tool.lv || 0 : 0;
   const nb = multi ? (lv ? TOOLS.fry.up[lv - 1].batch : TOOLS.fry.batch) : 0;
   T.g.visible = !multi;
-  const its = multi ? (s.busy ? [s.busy, ...(s.more || [])] : precise ? [] : [s.ready, ...(s.rdy || [])].filter(Boolean)) : [];
+  const loaded = [...s.hung, ...(s.busy ? [s.busy, ...(s.more || [])] : [])]; // lyfta färdiga korgar först, sedan de som väntar
+  const its = multi ? (loaded.length ? loaded : precise ? [] : [s.ready, ...(s.rdy || [])].filter(Boolean)) : [];
   T.small.forEach((b, i) => {
     b.g.visible = multi && i < nb;
     if (!b.g.visible) return;
@@ -446,7 +447,7 @@ function fry(s, T, dt, precise) {
       it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT + x * FRY_SCALE_X : x,b.y+.005,FRY.z));
     }
   });
-  const down = !!(s.frying && !s.fryCheck) || !!s.fryRedip, it = multi ? null : s.busy || (precise ? null : s.ready);
+  const down = !!(s.frying && !s.fryCheck) || !!s.fryRedip, it = multi ? null : loaded[0] || (precise ? null : s.ready);
   const shift=precise&&s.fryShake>0?Math.sin(s.fryShake*50)*.027:0;
   if(precise)T.g.position.x=FRY_SHIFT+shift;
   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);

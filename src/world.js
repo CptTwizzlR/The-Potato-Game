@@ -755,7 +755,7 @@ function makeStation(line, k) {
     busy: null, t: 0, prog: 0, frying: false, repair: 0, done: 0, sp: [], mg: null,
     broken: !!G.lines[line.i].st[k].broken, part: G.lines[line.i].st[k].broken || null, open: false, // haveri sparas i data.broken
     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
-    inQ: [], out: [], more: [], rdy: [], insp: [], toss: [], back: [], pin: [], // pin = IN-ytan vid handarbete (Otto) // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
+    inQ: [], out: [], more: [], rdy: [], hung: [], insp: [], toss: [], back: [], pin: [], // hung = färdigt i fritösens lyfta korg, pin = IN-ytan vid handarbete (Otto) // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
     inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
   placeStation(s);

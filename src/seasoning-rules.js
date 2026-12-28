@@ -77,3 +77,18 @@ export function scoopSeasoning(stock,f,count) {
   stock.spice[f]=total-n;
   return {f,n,...(ratio==null?{}:{ratio})};
 }
+
+// En ny dos börjar bara på en tryckkant. En köad ingrediens eller en
+// gammal hållsignal har ingen väg till den här övergången.
+export const canStartSeasoningDose = (round, pid) => !round || (round.pid === pid && round.phase === 'dose2');
+export function releaseSeasoningDose(round, pid, progress) {
+  if (!round || round.pid !== pid || round.phase !== 'dose' || !round.edgeHeld) return null;
+  round.edgeHeld = false;
+  round.doses.push(progress);
+  if (round.blend && round.separate && round.doses.length === 1) {
+    round.phase = 'dose2'; round.idle = 0;
+  } else {
+    round.phase = 'sweep'; round.elapsed = 0;
+  }
+  return round.phase;
+}

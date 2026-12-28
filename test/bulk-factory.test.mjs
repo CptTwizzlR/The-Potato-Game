@@ -36,11 +36,14 @@ test('Nio beställda moduler, inte en färdig testlinje, producerar 8 riktiga ka
  const loaded=normalizeFactoryBulk(JSON.parse(JSON.stringify(s)));
  assert.equal(loaded.nodes.length,9);assert.equal(loaded.collected,8);assert.ok(audit(loaded).balanced);
 });
-test('Inventor krävs, nod och maskinbutik är dolda för vanliga sparningar',()=>{
- const g={premises:'hall',research:{done:[BULK_RESEARCH]},bulk:newFactoryBulk()};
- assert.equal(bulkKnown(g),false);assert.equal(!!bulkUnlocked(g),false);
- g.inventor={bulkBlueprint:true};assert.ok(bulkKnown(g));assert.ok(bulkUnlocked(g));
+test('Bulk kräver Factory Hall och Industrial Line Design tills framtida Inventor-uppdrag är byggt',()=>{
+ const g={premises:'hall',research:{done:[]},bulk:newFactoryBulk()};
+ assert.equal(bulkKnown(g),false);assert.equal(bulkUnlocked(g),false);
+ g.research.done.push('industrial_line_design');assert.ok(bulkKnown(g));assert.equal(bulkUnlocked(g),false);
+ g.research.done.push(BULK_RESEARCH);assert.ok(bulkUnlocked(g));
  g.premises='workshop';assert.equal(bulkUnlocked(g),false);
+ // Behåll en redan sparad blueprint från äldre testfabriker.
+ g.premises='hall';g.research.done=[BULK_RESEARCH];g.inventor={bulkBlueprint:true};assert.ok(bulkUnlocked(g));
 });
 test('En extra roterad fritös byggs som verklig parallellgren utan att korsande band överlappar',()=>{
  const s=seed();s.inventory.fry=2;

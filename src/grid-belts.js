@@ -76,10 +76,10 @@ const arrowGeo=()=>{
   shape.lineTo(.11,.13);shape.lineTo(.11,.06);shape.lineTo(-.12,.06);shape.closePath();
   const g=new THREE.ShapeGeometry(shape);g.rotateX(-Math.PI/2);return g;
 };
-export function mountGridBelt(rec){
+export function mountGridBelt(rec,preview=false){
   materials();
   const root=new THREE.Group(), cols=[];
-  root.name=`Grid Conveyor ${rec.id}`; scene.add(root);
+  root.name=`Grid Conveyor ${rec.id}`; if(!preview)scene.add(root);
   for(const [[a,c],[b,d]] of runs(rec.path)){
     const horizontal=a!==b, span=Math.hypot(b-a,d-c), x=(a+b)/2,z=(c+d)/2;
     const w=horizontal?span+C.beltWidth:C.beltWidth, dep=horizontal?C.beltWidth:span+C.beltWidth;
@@ -96,10 +96,11 @@ export function mountGridBelt(rec){
       o.position.set(a+nx*i,Y+.002,c+nz*i);o.rotation.y=-Math.atan2(nz,nx);root.add(o);
       if(Math.round(i*10)%2===0)box(.17,Y-.17,.17,mat.dark,a+nx*i,(Y-.17)/2,c+nz*i,root);
     }
-    const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);COL.push(col);
+    const col=[x-w/2,x+w/2,z-dep/2,z+dep/2];col.height=Y+.04;cols.push(col);if(!preview)COL.push(col);
   }
   const [sx,sz]=point(rec.path[0]),[ex,ez]=point(rec.path.at(-1));
-  markBeltEnds(root,rec.path);
+  markBeltEnds(root,rec.path,undefined,preview);
+  if(preview)return root;
   // Readiness still drives gameplay, but doesn't paint a second ring on the floor.
   const end={visible:false};
   const b={rec,root,cols,end,queue:[],ports:[
@@ -108,6 +109,10 @@ export function mountGridBelt(rec){
   byBelt.set(rec.id,b);
   rec.path.forEach((p,i)=>beltCells.set(tileKey(p),{belt:b,d:meter(i)}));
   return b;
+}
+// Samma moduler och portar som de färdiga rutnätsbanden, aldrig ett byggt band i G.
+export function gridBeltPreview(){
+  return mountGridBelt({id:'catalogue',path:Array.from({length:7},(_,i)=>[i-3,0])},true);
 }
 export function unmountGridBelt(b){
   scene.remove(b.root);

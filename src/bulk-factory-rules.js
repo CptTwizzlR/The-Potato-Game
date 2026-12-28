@@ -10,8 +10,10 @@ export const bulkCellAt=(x,z)=>[Math.round(x/GRID.cell+(GRID.cols-1)/2),Math.rou
 export const validBulkCell=p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&Number.isInteger(p[1])&&p[0]>=0&&p[0]<GRID.cols&&p[1]>=0&&p[1]<GRID.rows;
 export const newFactoryBulk=()=>({...createEmptyProduction(),integrated:true,inventory:{},beltStock:0});
 export const inventorDiscovered=G=>G.inventor?.bulkBlueprint===true;
-export const bulkUnlocked=G=>G.premises==='hall'&&inventorDiscovered(G)&&G.research?.done?.includes(BULK_RESEARCH);
-export const bulkKnown=G=>inventorDiscovered(G)||!!G.bulk?.nodes?.length||!!Object.values(G.bulk?.inventory||{}).some(Boolean);
+// Provisorisk forskningsväg i väntan på det framtida Inventor-uppdraget.
+export const bulkResearchReady=G=>G.premises==='hall'&&!!G.research?.done?.includes('industrial_line_design');
+export const bulkUnlocked=G=>G.premises==='hall'&&!!G.research?.done?.includes(BULK_RESEARCH)&&(bulkResearchReady(G)||inventorDiscovered(G));
+export const bulkKnown=G=>bulkResearchReady(G)||inventorDiscovered(G)||!!G.bulk?.nodes?.length||!!Object.values(G.bulk?.inventory||{}).some(Boolean);
 const number=(n,max=1e9)=>Number.isFinite(n)&&n>=0&&n<=max;
 export function normalizeFactoryBulk(value){
   if(!value||!value.integrated)return newFactoryBulk();

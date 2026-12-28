@@ -148,8 +148,8 @@ export function showBulkPort(n,side,neighbor=null){
   const [x,z]=worldBulkCell([n.x,n.z]),pulse=pulses[side];
   let dx,dz;
   if(neighbor){dx=Math.sign(neighbor[0]-n.x)*1.44;dz=Math.sign(neighbor[1]-n.z)*1.44;}
-  else{const a=(n.facing||0)*Math.PI/2;dx=(side==='in'?-.80:.80)*Math.cos(a)+1.12*Math.sin(a);dz=-(side==='in'?-.80:.80)*Math.sin(a)+1.12*Math.cos(a);}
-  pulse.group.position.set(x+dx,neighbor?1.275:1.43,z+dz);
+  else{const a=(n.facing||0)*Math.PI/2;const sx=side==='in'?-1.44:1.44;dx=sx*Math.cos(a);dz=-sx*Math.sin(a);}
+  pulse.group.position.set(x+dx,1.275,z+dz);
   pulse.group.scale.setScalar(1.7);pulse.group.visible=true;animateAimPulse(pulse,performance.now()/1000);
 }
 export function bulkPlayHint(n){

@@ -1,0 +1,72 @@
+diff --git b/src/shop.js a/src/shop.js
+index 9094b9c..004dc43 100644
+--- b/src/shop.js
++++ a/src/shop.js
+@@ -10,5 +10,5 @@ import { shopPoint, shopYaw, shopBounds } from './shop-space.js';
+ import { shopStockOffset } from './handstations.js';
+ import { mountFurniture } from './furniture.js';
+-import { mountFixturePlaque, mountFixtureStationSign } from './station-sign.js';
++import { mountFixturePlaque } from './station-sign.js';
+ import { displayPlacementProblem } from './shop-customer-path.js';
+
+@@ -141,4 +141,5 @@ function displayShelf(g, S) {
+     }
+     for (const y of ys) box(.045, .12, d - .07, olive, px, y + .02, z, bay);
++    box(.062, .14, .029, olive, x + .59 * sx, top + .037, z, bay);
+   }
+   box(w, .068, d, displayFinish, x, top - .015, z, bay);
+@@ -152,5 +153,5 @@ function displayShelf(g, S) {
+     }
+   }
+-  mountFixtureStationSign(bay,'Potato Chips',{baseY:top,z:0,width:1.48,material:olive,twoSided:true});
++  mountFixturePlaque(bay,'Potato Chips',{y:top+.22,z:0,width:1.32,twoSided:true});
+ }
+
+@@ -179,5 +180,5 @@ function shelf(line) {
+     box(S.w,S.top,.03,dark,0,S.top/2,S.d/2-.015,bay);
+     for(const y of S.ys)box(S.w,.05,.015,varnish,0,y+.045,-S.d/2+.008,bay);
+-    mountFixtureStationSign(bay,'Potato Chips',{baseY:S.top,z:0,width:1.48,material:dark,twoSided:true});
++    mountFixturePlaque(bay,'Potato Chips',{y:S.top+.22,z:0,width:1.30,twoSided:true});
+   }
+   line.shopDisplay=mountFurniture(line,{fixtureId:'chips-display-'+line.i,name:'Chip Shelf',shopDisplay:true,
+diff --git b/src/station-sign.js a/src/station-sign.js
+index 3208e8a..9a6e798 100644
+--- b/src/station-sign.js
++++ a/src/station-sign.js
+@@ -45,11 +45,2 @@ export function mountFixturePlaque(group,title,{x=0,y,z,yaw=0,pitch=0,width=1,he
+   return plaque;
+ }
+-
+-// Samma namnskyltshöjd som stationerna i startskjulet, men på möbelns
+-// egna bakre stolpar. Tillhör möbelns grupp och följer därför även flytt/rotation.
+-export function mountFixtureStationSign(group,title,{baseY,z,width,material,yaw=0,caption='',twoSided=false,postOffset=width*.44}){
+-  const y=2.62, height=width*.305, lower=y-height/2;
+-  for(const x of [-postOffset,postOffset])
+-    box(.045,lower-baseY+.06,.045,material,x,(baseY+lower+.06)/2,z,group);
+-  return mountFixturePlaque(group,title,{y,z,width,height,yaw,caption,twoSided});
+-}
+diff --git b/src/world.js a/src/world.js
+index d92f05b..d3432e5 100644
+--- b/src/world.js
++++ a/src/world.js
+@@ -1,4 +1,4 @@
+ import { mountSeasoningLab } from './seasoning-lab.js';
+-import { mountFixturePlaque, mountFixtureStationSign, stationSignTexture } from './station-sign.js';
++import { mountFixturePlaque, stationSignTexture } from './station-sign.js';
+ import { floorLevel } from './config.js';
+ import { flooringTexture } from './flooring.js';
+@@ -583,5 +583,5 @@ export function buildLine(i) {
+   }
+   line.cartonMat = cardboard;
+-  mountFixtureStationSign(table,'Carton Packing',{baseY:.88,z:-.38,width:1.38,postOffset:.62,material:mat.wood,caption:'Sales · Orders or Export'});
++  mountFixturePlaque(table,'Carton Packing',{x:.26,y:1.15,z:.41,width:.75,caption:'Sales · Orders or Export'});
+
+   lines[i] = line;
+@@ -619,5 +619,6 @@ function buildBagShelf(line) {
+   for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, a, 0.725, b, shelf);
+   box(1.7, 0.6, 0.02, mat.wood, 0, 1.15, 0.25, shelf);
+-  mountFixtureStationSign(shelf,'Bag Shelf',{baseY:1.45,z:.22,width:1.48,postOffset:.65,material:mat.wood,yaw:Math.PI,twoSided:true});
++  mountFixturePlaque(shelf,'Bag Shelf',{y:1.6,z:.20,yaw:Math.PI,width:.85,twoSided:true});
++  if (PLACE.shopDivider) box(0.055, 0.28, 0.035, mat.wood, 0, 1.47, 0.23, shelf);
+   const reach = PLACE.shopDivider ? 1.32 : 0.85;
+   shelf.add(ring(0, -reach, 0.49));

@@ -1,4 +1,4 @@
-import {inventorDiscovered} from './bulk-factory-rules.js';
+import {inventorDiscovered,bulkResearchReady} from './bulk-factory-rules.js';
 import { surveyVisible, oldVodkaBusiness } from './rumour-rules.js';
 // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
 // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
@@ -112,6 +112,7 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
 // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
 export function researchNodeExposed(r, state = research()) {
   if(r.hiddenInventor&&!inventorDiscovered(G))return false;
+  if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
   if(r.secretSurvey && !surveyVisible(G))return false;
   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
@@ -120,6 +121,7 @@ export function researchNodeExposed(r, state = research()) {
 export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
 export function researchKnownAt(r, state, atLevel) {
   if(r.hiddenInventor)return inventorDiscovered(G)&&G.premises==='hall'&&equipmentParentMet(r,state);
+  if(r.bulkHallProject)return savedResearch(r,state)||bulkResearchReady(G);
   if(r.secretSurvey)return surveyVisible(G);
   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;

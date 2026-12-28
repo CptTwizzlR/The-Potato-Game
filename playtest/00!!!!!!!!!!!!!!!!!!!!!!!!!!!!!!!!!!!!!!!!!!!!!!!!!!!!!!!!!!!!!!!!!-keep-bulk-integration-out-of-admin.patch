@@ -36,10 +36,10 @@ index 0621981..0000000
 -}
 diff --git b/src/bulk-factory-rules.js a/src/bulk-factory-rules.js
 deleted file mode 100644
-index 3cbe7aa..0000000
+index bb94ac9..0000000
 --- b/src/bulk-factory-rules.js
 +++ /dev/null
-@@ -1,86 +0,0 @@
+@@ -1,88 +0,0 @@
 -import {GRID,MACHINES,STOCK,CASE,createEmptyProduction,act as productionAct,connectionProblem,connectionPath,audit} from './bulk-production.js';
 -// Samma golvrutnät som alla andra byggobjekt: 15 x .25 m per stor maskinplats.
 -export const BULK_RESEARCH='bulk_production';
@@ -52,8 +52,10 @@ index 3cbe7aa..0000000
 -export const validBulkCell=p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&Number.isInteger(p[1])&&p[0]>=0&&p[0]<GRID.cols&&p[1]>=0&&p[1]<GRID.rows;
 -export const newFactoryBulk=()=>({...createEmptyProduction(),integrated:true,inventory:{},beltStock:0});
 -export const inventorDiscovered=G=>G.inventor?.bulkBlueprint===true;
--export const bulkUnlocked=G=>G.premises==='hall'&&inventorDiscovered(G)&&G.research?.done?.includes(BULK_RESEARCH);
--export const bulkKnown=G=>inventorDiscovered(G)||!!G.bulk?.nodes?.length||!!Object.values(G.bulk?.inventory||{}).some(Boolean);
+-// Provisorisk forskningsväg i väntan på det framtida Inventor-uppdraget.
+-export const bulkResearchReady=G=>G.premises==='hall'&&!!G.research?.done?.includes('industrial_line_design');
+-export const bulkUnlocked=G=>G.premises==='hall'&&!!G.research?.done?.includes(BULK_RESEARCH)&&(bulkResearchReady(G)||inventorDiscovered(G));
+-export const bulkKnown=G=>bulkResearchReady(G)||inventorDiscovered(G)||!!G.bulk?.nodes?.length||!!Object.values(G.bulk?.inventory||{}).some(Boolean);
 -const number=(n,max=1e9)=>Number.isFinite(n)&&n>=0&&n<=max;
 -export function normalizeFactoryBulk(value){
 -  if(!value||!value.integrated)return newFactoryBulk();
@@ -128,7 +130,7 @@ index 3cbe7aa..0000000
 -}
 diff --git b/src/bulk-factory-world.js a/src/bulk-factory-world.js
 deleted file mode 100644
-index 9173cca..0000000
+index 3696052..0000000
 --- b/src/bulk-factory-world.js
 +++ /dev/null
 @@ -1,160 +0,0 @@
@@ -282,8 +284,8 @@ index 9173cca..0000000
 -  const [x,z]=worldBulkCell([n.x,n.z]),pulse=pulses[side];
 -  let dx,dz;
 -  if(neighbor){dx=Math.sign(neighbor[0]-n.x)*1.44;dz=Math.sign(neighbor[1]-n.z)*1.44;}
--  else{const a=(n.facing||0)*Math.PI/2;dx=(side==='in'?-.80:.80)*Math.cos(a)+1.12*Math.sin(a);dz=-(side==='in'?-.80:.80)*Math.sin(a)+1.12*Math.cos(a);}
--  pulse.group.position.set(x+dx,neighbor?1.275:1.43,z+dz);
+-  else{const a=(n.facing||0)*Math.PI/2;const sx=side==='in'?-1.44:1.44;dx=sx*Math.cos(a);dz=-sx*Math.sin(a);}
+-  pulse.group.position.set(x+dx,1.275,z+dz);
 -  pulse.group.scale.setScalar(1.7);pulse.group.visible=true;animateAimPulse(pulse,performance.now()/1000);
 -}
 -export function bulkPlayHint(n){
@@ -405,19 +407,20 @@ index 8f05dcb..0000000
 -if(import.meta.env.DEV||import.meta.env.VITE_BULK_BUILD_PREVIEW==='1'){const b=$('realBuild');b.hidden=false;b.onclick=async()=>{b.disabled=true;try{const {launchBulkBuildPreview}=await import('./bulk-build-preview-launch.js');await launchBulkBuildPreview();}catch(e){b.disabled=false;notify({ok:false,message:e.message});}};}
 diff --git b/src/bulk-production-view.js a/src/bulk-production-view.js
 deleted file mode 100644
-index 9f49720..0000000
+index 003a553..0000000
 --- b/src/bulk-production-view.js
 +++ /dev/null
-@@ -1,211 +0,0 @@
+@@ -1,280 +0,0 @@
 -import * as T from 'three';
 -import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 -import { GRID, MACHINES, CASE } from './bulk-production.js';
 -
--// Separat, lätt Three.js-scen för att prova de stora maskinernas former och materialflöde.
+-// Gemensamma modeller för Factory Hall och bulklabbet.
 -const step=GRID.cell, X=x=>(x-(GRID.cols-1)/2)*step, Z=z=>(z-(GRID.rows-1)/2)*step;
 -const color=(c,rough=.52,metal=.12)=>{const m=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal*.65});m.color.convertSRGBToLinear();return m;};
 -const paint=color(0x677645),dark=color(0x283733),steel=color(0xa6bab8,.42,.55),ivory=color(0xe4d7b4),rubber=color(0x202827,.87),
 -  yellow=color(0xf1bc47),rust=color(0xa86c37),pot=color(0xb78a52),peeled=color(0xe6ca8b),chip=color(0xf1b83e),bag=color(0xe6aa40),card=color(0xb58959),
+-  frame=color(0x43504a,.62,.35),trim=color(0x9ca26b),oil=color(0x996c24,.31,.25),clearBlue=color(0x6da9b9,.32,.28),
 -  floor=color(0x8c9185,.92),wall=color(0x485b50),glass=color(0x3f6977,.26,.23),water=color(0x77cde1,.3,.2);
 -const boxG=new T.BoxGeometry(1,1,1),cylG=new T.CylinderGeometry(1,1,1,24),ballG=new T.SphereGeometry(1,12,8),rounds=new Map();
 -const glowing=(c)=>{const m=new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.25,roughness:.5});m.color.convertSRGBToLinear();m.emissive.convertSRGBToLinear();return m;};
@@ -445,7 +448,15 @@ index 9f49720..0000000
 -  rounded(g,paint,0,h*.53,0,w,h*.90,d,.15);rounded(g,steel,0,h*.96,0,w+.08,.14,d+.08,.055);
 -  rounded(g,dark,0,.15,0,w*.85,.24,d*.85,.05);
 -  for(const s of [-1,1])for(const t of [-1,1])cyl(g,steel,s*(w/2-.16),.1,t*(d/2-.14),.12,.2);
--  for(let i=0;i<5;i++)box(g,dark,-w*.22,.28+i*.08,d*.5+.015,.55,.033,.026);
+-  // Enhetligt chassi: servicepanel, fästen och gul säkerhetslist.
+-  box(g,frame,-.37,.67,d/2+.028,1.52,.62,.055);
+-  rounded(g,paint,-.37,.67,d/2+.056,1.41,.54,.035,.025);
+-  box(g,steel,-.78,.67,d/2+.092,.17,.045,.055);
+-  for(const s of [-1,1])for(const t of [-1,1])cyl(g,steel,-.37+s*.64,.67+t*.22,d/2+.069,.033,.025).rotation.x=Math.PI/2;
+-  for(let i=0;i<5;i++)box(g,dark,.78,.28+i*.08,d*.5+.03,.55,.03,.025);
+-  box(g,yellow,0,h*.88,d/2+.06,w*.92,.05,.05);
+-  for(const s of [-1,1]){box(g,frame,s*(w/2+.01),.68,0,.052,.90,d*.72);box(g,steel,s*(w/2+.04),.68,0,.03,.73,d*.60);}
+-
 -}
 -function dial(g,x,y,z){rounded(g,dark,x,y,z,.48,.42,.10,.04);box(g,glowing(0x5baab0),x,y+.06,z+.06,.32,.13,.02);for(let i=0;i<3;i++)box(g,i===0?yellow:steel,x+(i-1)*.12,y-.09,z+.06,.07,.07,.02);}
 -function pipe(g,x,y,z,w,h){cyl(g,steel,x,y+h/2,z,w,h);cyl(g,steel,x,y+h,z,w*1.25,.12);}
@@ -465,39 +476,71 @@ index 9f49720..0000000
 -  const a=new T.Mesh(new T.PlaneGeometry(w,d),contactMat);a.rotation.x=-Math.PI/2;a.position.y=.025;g.add(a);
 -}
 -export function buildNode(n){
--  const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1.13);const moving=[];contactShadow(g);
+-  const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1);const moving=[];contactShadow(g);
 -  const base=()=>casing(g);
 -  if(n.kind==='intake'){
 -    base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
 -    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
--  } else if(n.kind==='wash'||n.kind==='season'){
--    base();const drum=new T.Group();drum.position.set(0,1.79,0);g.add(drum);
--    cyl(drum,steel,0,0,0,.80,2.1).rotation.z=Math.PI/2;
--    for(const s of [-1,1])cyl(drum,dark,s*1.02,0,0,.85,.13).rotation.z=Math.PI/2;
--    for(let i=0;i<8;i++){const a=i*Math.PI/4;box(drum,steel,0,.78*Math.cos(a),.78*Math.sin(a),1.85,.052,.09).rotation.x=a;}
--    moving.push([drum,'x',.65]);rounded(g,dark,0,1.79,.78,1.6,.67,.10,.03);
--    rounded(g,glass,0,1.79,.84,1.47,.56,.05,.04);pieces(g,n.kind==='wash'?peeled:chip,0,1.63,.93,n.kind==='wash'?'whole':'round',6);
--    if(n.kind==='wash'){pipe(g,-.66,2.45,-.22,.12,.55);pipe(g,.66,2.45,-.22,.12,.55);box(g,water,0,2.91,-.22,1.3,.14,.14);}
--    else{cyl(g,steel,0,2.82,-.20,.32,.37);cyl(g,ivory,0,3.00,-.20,.37,.09);}
+-  } else if(n.kind==='wash'){
+-    base();
+-    // Öppet sköljkar, borstvalsar och synligt överliggande vattenrör.
+-    rounded(g,steel,0,1.43,0,2.38,.50,1.94,.075);box(g,clearBlue,0,1.70,0,2.10,.055,1.67);
+-    for(const z of [-.50,.50]){
+-      const axle=new T.Group();axle.position.set(0,1.86,z);g.add(axle);
+-      cyl(axle,frame,0,0,0,.21,1.95).rotation.z=Math.PI/2;
+-      for(let j=0;j<8;j++){const a=j*Math.PI/4;box(axle,steel,0,.205*Math.cos(a),.205*Math.sin(a),1.90,.035,.05).rotation.x=a;}
+-      moving.push([axle,'x',.85]);
+-    }
+-    for(const x of [-.92,.92])pipe(g,x,1.6,-.68,.09,1.28);
+-    box(g,steel,0,2.85,-.68,1.9,.12,.12);
+-    for(let i=0;i<6;i++)cyl(g,clearBlue,-.77+i*.31,2.76,-.68,.038,.15);
+-    pieces(g,pot,0,1.81,0,'whole',6);box(g,steel,.86,1.97,.91,.12,.48,.12);dial(g,.86,2.15,1.03);
+-  } else if(n.kind==='season'){
+-    base();
+-    // Lutande roterande kryddtrumma med två doseringsbehållare.
+-    const cradle=new T.Group();cradle.position.set(0,1.93,-.03);cradle.rotation.z=-.13;g.add(cradle);
+-    const drum=new T.Group();cradle.add(drum);
+-    cyl(drum,steel,0,0,0,.80,2.12).rotation.z=Math.PI/2;
+-    for(const x of [-1.03,1.03])cyl(drum,dark,x,0,0,.85,.14).rotation.z=Math.PI/2;
+-    for(let j=0;j<8;j++){const a=j*Math.PI/4;box(drum,trim,0,.802*Math.cos(a),.802*Math.sin(a),1.75,.038,.09).rotation.x=a;}
+-    moving.push([drum,'x',.65]);rounded(g,glass,0,1.90,.80,1.28,.54,.07,.045);
+-    cyl(g,steel,-.52,2.95,-.14,.42,.55);cyl(g,ivory,-.52,3.27,-.14,.46,.12);
+-    cyl(g,steel,.48,2.96,-.14,.30,.49);cyl(g,yellow,.48,3.23,-.14,.34,.12);
+-    tray(g,0,1.2,.92,1.7,.58);pieces(g,chip,0,1.30,1.0,'round',6);
 -  } else if(n.kind==='peel'){
--    base();rounded(g,steel,0,2.05,0,2.30,1.65,1.95,.16);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,2.88,-.25,.19,.28);
+-    base();
+-    // Lodrät skaltrumma, servicepanel och avfallsrör.
+-    cyl(g,steel,0,2.02,-.08,.96,1.65);cyl(g,paint,0,2.88,-.08,1.01,.24);
+-    for(let j=0;j<4;j++)cyl(g,frame,0,1.41+j*.40,-.08,.986,.042);
+-    box(g,frame,0,2.06,0,1.6,1.17,1.9);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,3.0,-.25,.19,.34);box(g,rust,.57,1.25,1.10,.47,.21,.46);
 -  } else if(n.kind==='slice'){
 -    base();rounded(g,steel,0,2.04,0,2.12,1.53,1.9,.13);rounded(g,dark,0,1.93,.98,1.56,1.14,.11,.08);
--    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.08,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
--    tray(g,0,1.20,1.18,1.68,.7);pieces(g,peeled,0,1.29,1.20,'round');
+-    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.02,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
+-    tray(g,0,1.20,1.04,1.68,.62);pieces(g,peeled,0,1.29,1.04,'round');
+-    box(g,frame,0,2.88,0,1.75,.25,1.76);box(g,yellow,0,2.80,.96,1.78,.08,.05);
+-    for(const x of [-.77,.77])box(g,steel,x,1.94,1.1,.10,1.12,.1);
 -  } else if(n.kind==='fry'){
--    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,glowing(0xb76318),0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
+-    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,oil,0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
 -    for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.05,2.07,t*.82,.10,1.02,.10);
 -    rounded(g,steel,0,2.68,0,2.5,.46,2.0,.13);pipe(g,0,2.9,-.35,.24,.63);box(g,glowing(0xe89c38),0,2.42,.58,1.96,.07,.12);
+-    for(let x=-.76;x<=.77;x+=.19)box(g,steel,x,1.8,0,.027,.12,1.6);
+-    for(const z of [-.60,0,.60])box(g,steel,0,1.8,z,1.9,.12,.027);
+-    for(const x of [-.80,.80]){pipe(g,x,2.88,-.53,.1,.38);box(g,yellow,x,1.91,.92,.19,.09,.04);}
 -  } else if(n.kind==='pack'){
 -    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*.99,1.98,t*.79,.12,1.5,.12);
 -    rounded(g,steel,0,2.8,0,2.3,.40,1.90,.12);
 -    cyl(g,steel,0,3.16,0,.42,.56);
 -    cyl(g,dark,0,2.34,0,.24,.67);
+-    // Filmrulle, formningsrör och svetsbackar.
+-    const reel=new T.Group();reel.position.set(.66,2.18,-.56);g.add(reel);cyl(reel,bag,0,0,0,.36,.78).rotation.z=Math.PI/2;
+-    for(const x of [-.39,.39])cyl(reel,steel,x,0,0,.38,.07).rotation.z=Math.PI/2;
+-    moving.push([reel,'x',.45]);box(g,steel,0,1.87,.05,.74,.15,.25);box(g,yellow,0,1.78,.22,.71,.075,.05);
 -    tray(g,0,1.22,.55,2.1,1.18);pieces(g,bag,0,1.45,.70,'bag',7);
 -  } else if(n.kind==='carton'){
 -    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.0,1.96,t*.78,.10,1.6,.10);
 -    box(g,steel,0,2.79,0,2.15,.18,1.85);
+-    for(const x of [-.9,.9]){box(g,glass,x,2.09,0,.08,1.23,1.77);box(g,yellow,x,1.61,.91,.11,.08,.1);}
+-    const tape=new T.Group();tape.position.set(0,2.52,.20);g.add(tape);cyl(tape,rust,0,0,0,.22,.14).rotation.z=Math.PI/2;moving.push([tape,'x',.8]);
 -    for(const s of [-1,1])box(g,steel,s*.72,2.38,0,.17,.62,.17);
 -    rounded(g,card,0,1.55,0,.91,.68,.77,.035);box(g,rust,0,1.90,0,.10,.04,.77);
 -    tray(g,0,1.22,1.14,1.6,.65);rounded(g,card,0,1.53,1.15,.70,.57,.53,.03);
@@ -511,14 +554,32 @@ index 9f49720..0000000
 -    }
 -  }
 -  if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
+-  // Standardiserade dockplattor i transportbandets höjd. Valfri sida
+-  // kan anslutas, så rotation låser inte fabrikens vägval.
+-  for(let side=0;side<4;side++){
+-    const dock=new T.Group();dock.rotation.y=side*Math.PI/2;g.add(dock);
+-    box(dock,steel,0,1.075,1.33,.89,.16,.34);
+-    box(dock,rubber,0,1.18,1.34,.73,.05,.30);
+-    if(n.kind==='dispatch'){
+-      // Lastning på pallens rullbana; inga svävande dockor. Två ben
+-      // utanför kartongernas lagringsyta.
+-      for(const x of [-.35,.35])box(dock,frame,x,.53,1.31,.10,1.02,.12);
+-    }else{
+-      box(dock,frame,0,.98,1.10,.58,.13,.32);
+-    }
+-    for(const x of [-.42,.42])box(dock,yellow,x,1.22,1.33,.06,.10,.34);
+-  }
+-
 -  const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
--  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.72,0);g.add(label);
+-  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.56,0);g.add(label);
 -
 -  const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
 -  return {g,moving,lamp,highlight,light,n};
 -}
 -export function beltPoint(path,progress){
--  const f=Math.max(0,Math.min(.99999,progress))*(path.length-1),i=Math.floor(f),p=path[i],q=path[i+1];
+-  // Godset börjar och slutar vid de fysiska dockorna, inte inne i maskinerna.
+-  const len=step*(path.length-1),distance=1.44+Math.max(0,Math.min(1,progress))*(len-2*1.44);
+-  const f=distance/step,i=Math.min(Math.floor(f),path.length-2),p=path[i],q=path[i+1];
 -  return new T.Vector3(T.MathUtils.lerp(X(p[0]),X(q[0]),f-i),1.25,T.MathUtils.lerp(Z(p[1]),Z(q[1]),f-i));
 -}
 -export function makeBelt(e){
@@ -531,13 +592,23 @@ index 9f49720..0000000
 -    const seg=new T.Group();seg.position.set(x,0,z);seg.rotation.y=Math.atan2(-dz,dx);group.add(seg);
 -    box(seg,steel,0,1.03,0,len,.20,.89);box(seg,rubber,0,1.16,0,len,.07,.73);
 -    for(const t of [-1,1])box(seg,steel,0,1.23,t*.44,len,.11,.065);
--    for(let j=0;j<Math.ceil(len/.29);j++)box(seg,steel,-len/2+.11+j*.29,1.208,0,.07,.027,.69);
+-    for(let j=.11;j<len-.040;j+=.29)box(seg,steel,-len/2+j,1.208,0,.07,.027,.69);
 -    for(const t of [-1,1])box(seg,dark,t*len*.29,.49,0,.10,.94,.66);
 -    // Gul riktningspil.
 -    box(seg,yellow,0,1.247,0,.43,.018,.065);
 -    for(const sign of [-1,1]){const a=box(seg,yellow,.13,1.247,sign*.08,.23,.018,.062);a.rotation.y=sign*.65;}
 -  }
--  const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide});
+-  // Kontinuerlig kurvplatta vid 90°-skarven.
+-  for(let i=1;i<e.path.length-1;i++){
+-    const a=e.path[i-1],p=e.path[i],b=e.path[i+1];
+-    if(a[0]===b[0]||a[1]===b[1])continue;
+-    const x=X(p[0]),z=Z(p[1]);box(group,steel,x,1.03,z,.89,.20,.89);
+-    box(group,rubber,x,1.16,z,.76,.07,.76);
+-    const dx=b[0]-p[0],dz=b[1]-p[1];const arrow=new T.Group();arrow.position.set(x,0,z);arrow.rotation.y=Math.atan2(-dz,dx);group.add(arrow);
+-    box(arrow,yellow,0,1.24,0,.35,.024,.07);
+-    for(const s of [-1,1])box(arrow,yellow,.12,1.24,s*.08,.20,.023,.06).rotation.y=s*.65;
+-  }
+-  const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
 -  for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
 -  const cargo=new T.Group();group.add(cargo);
 -  return {group,cargo,lastStage:-1,e};
@@ -592,7 +663,7 @@ index 9f49720..0000000
 -  position();
 -  function rebuild(s){
 -    for(const m of models.values()){root.remove(m.g);disposeGroup(m.g);}models.clear();for(const b of belts.values())root.remove(b.group);belts.clear();
--    for(const n of s.nodes){const m=buildNode(n);models.set(n.id,m);root.add(m.g);}
+-    for(const n of s.nodes){const m=buildNode(n);m.g.rotation.y=(n.facing||0)*Math.PI/2;models.set(n.id,m);root.add(m.g);}
 -    for(const e of s.edges){const b=makeBelt(e);belts.set(e.id,b);root.add(b.group);}version=s.version;
 -  }
 -  const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();
@@ -897,14 +968,14 @@ index b3ae7a3..0000000
 -  return {loaded:s.loaded,onsite:input+belts,collected:s.collected*CASE,balanced:s.loaded===input+belts+s.collected*CASE};
 -}
 diff --git b/src/config.js a/src/config.js
-index b101df7..56df33b 100644
+index 63a121f..56df33b 100644
 --- b/src/config.js
 +++ a/src/config.js
 @@ -678,7 +678,6 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
  // part = receptdel som låses upp, eff = en fördel (v = dess värde).
  export const PROTOTYPE_BENCH = { id:'prototype_bench' };
  export const RESEARCH = [
--  { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', hiddenInventor:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'The Inventor’s blueprint. Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
+-  { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', bulkHallProject:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
    { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
    { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
    { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks transfer robot arms and Robotics-tier machine upgrades at stations with Industrial equipment.' },
@@ -938,7 +1009,7 @@ index 9978cd0..7d32230 100644
      case 'removeGridBelt': case 'removeGridArm': case 'gridArmSensor': return hardware(a);
      case 'gridArmFilter': return hardware(a)&&(a.variety===''||owns(VARIETIES,a.variety))?{id:a.id,variety:a.variety}:null;
 diff --git b/src/coop.js a/src/coop.js
-index 2579a82..b05ac5d 100644
+index 8c39bb5..9e58a6e 100644
 --- b/src/coop.js
 +++ a/src/coop.js
 @@ -1,17 +1,3 @@
@@ -1205,7 +1276,7 @@ index e5c4677..bcdeb15 100644
      if(a.arm&&claimHardware('arm',a.arm.id)){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
      else if(a.stock)takeBeltTiles();
 diff --git b/src/input.js a/src/input.js
-index 98b3269..e274b22 100644
+index 66fc7ff..417d05e 100644
 --- b/src/input.js
 +++ a/src/input.js
 @@ -1,4 +1,3 @@
@@ -1213,7 +1284,7 @@ index 98b3269..e274b22 100644
  import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
  import { useBunkerLadder } from './bunker-world.js';
  import { G, save } from './state.js';
-@@ -82,7 +81,6 @@ export function initInput() {
+@@ -88,7 +87,6 @@ export function initInput() {
        else { closePanel(); session.prevMode = session.mode; session.mode = 'tour'; session.tour = { i: 0, t: 0 }; $('cap').style.display = 'block'; }
      }
      if (session.mode === 'tour') return;
@@ -1222,7 +1293,7 @@ index 98b3269..e274b22 100644
      if(!session.panel&&t?.mailbox){
        if(e.code==='KeyE'||e.code==='PadX'||((e.code==='KeyQ'||e.code==='PadPick')&&!session.look&&(parcels().length||!carried()))){if(parcels().length)act('pickParcels');else toast('No deliveries waiting at the mailbox.');return;}
 diff --git b/src/logic.js a/src/logic.js
-index 8d56aae..8dbb996 100644
+index a9eecc5..8a3c96f 100644
 --- b/src/logic.js
 +++ a/src/logic.js
 @@ -1,6 +1,3 @@
@@ -1263,7 +1334,7 @@ index 8d56aae..8dbb996 100644
    if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
    return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !machineOutCount(s))));
  }
-@@ -3533,7 +3520,7 @@ export function starterResupply(step) {
+@@ -3520,7 +3507,7 @@ export function starterResupply(step) {
  }
  const STARTER_LOCKED_PURCHASES = new Set([
    'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
@@ -1272,7 +1343,7 @@ index 8d56aae..8dbb996 100644
    'startResearch', 'testRecipe', 'seasoningLabTest', 'seasoningLabSave', 'line', 'buySpiceRack', 'buyAnnex',
    'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
    'buySeeds', 'newsSub', 'upgradeOffice', 'buyFloor', 'addRule', 'addContract',
-@@ -3747,14 +3734,6 @@ function takeGridSource(arm,it,d){
+@@ -3734,14 +3721,6 @@ function takeGridSource(arm,it,d){
  }
  const gridReady=it=>!it.armFlight&&!it.peelRoll&&!it.sliceFall&&!it.boardSweep&&!it.seasonSlide&&!it.fryDrain;
  export function tickFreeFactory(dt){
@@ -1287,7 +1358,7 @@ index 8d56aae..8dbb996 100644
    const group=new Map(), pickups=new Map(), stationPickups=new Map();
    for(const a of gridArms()){
      if(!a.drop||!validTile(a.pick)||session.carriedGridArm===a.id)continue;
-@@ -4086,7 +4065,7 @@ export function applyCoopStationVisuals(dt = 0) {
+@@ -4073,7 +4052,7 @@ export function applyCoopStationVisuals(dt = 0) {
  }
  const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
    'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
@@ -1296,7 +1367,7 @@ index 8d56aae..8dbb996 100644
  function snapshotCoopLine(line) {
    const data = G.lines[line.i];
    return { plan: data.plan, recipe: data.recipe, product: productOf(line.i), crateMode: data.crateMode, packer:!!data.packer,
-@@ -4283,7 +4262,6 @@ function stageCoopPremisesMove(next,cost) {
+@@ -4270,7 +4249,6 @@ function stageCoopPremisesMove(next,cost) {
    return draft;
  }
  export function act(type, a = {}) {
@@ -1304,7 +1375,7 @@ index 8d56aae..8dbb996 100644
    if(session.coopRole==='guest'&&['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt'].includes(type))return !!session.coopDispatch?.(type,a);
    // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
    if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
-@@ -4713,77 +4691,6 @@ export function act(type, a = {}) {
+@@ -4704,77 +4682,6 @@ export function act(type, a = {}) {
        if (G.intro && lv === 1) G.intro.basketOrdered = true;
        toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
      }
@@ -1382,7 +1453,7 @@ index 8d56aae..8dbb996 100644
      case 'buyGridBeltPack': {
        if (session.panel !== 'office' || !BELT_PACK_SIZES.includes(a.n)) return false;
        const block = gridBeltBlock(), c = beltPackPrice(a.n);
-@@ -5188,7 +5095,6 @@ export function act(type, a = {}) {
+@@ -5179,7 +5086,6 @@ export function act(type, a = {}) {
        toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
      }
      case 'line': {
@@ -1421,7 +1492,7 @@ index f11d8b6..74d7cc5 100644
    pollGamepad(dt); updatePlayer(dt);
    updateBuildHold(dt);
 diff --git b/src/player.js a/src/player.js
-index ba7d80c..acdf2cb 100644
+index c795155..8e15e19 100644
 --- b/src/player.js
 +++ a/src/player.js
 @@ -1,4 +1,3 @@
@@ -1429,7 +1500,7 @@ index ba7d80c..acdf2cb 100644
  let activeFarmPress=null, farmPressSerial=Date.now();
  import {cellarAdminTarget} from './cellar-admin.js';
  import {updateCellarAdmin} from './cellar-admin-world.js';
-@@ -450,11 +449,6 @@ export function updatePlayer(dt) {
+@@ -451,11 +450,6 @@ export function updatePlayer(dt) {
      lookRing.visible=putRing.visible=sliceOutline.visible=false;
      return;
    }
@@ -1441,7 +1512,7 @@ index ba7d80c..acdf2cb 100644
    // närmaste station eller kontoret
    let target = null, bd = 2, near = null, nd = 2, slicePick = null;
    if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
-@@ -611,7 +605,7 @@ export function updateCamera(dt) {
+@@ -614,7 +608,7 @@ export function updateCamera(dt) {
      // Lämna plats för lampskärmar och takbjälkar.
      if (PLACE.shopDivider && !out) tmp.y = Math.min(tmp.y, 3.70);
      cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
@@ -1451,27 +1522,29 @@ index ba7d80c..acdf2cb 100644
        const eye = 1.78 + P.jy, vx = cam.position.x - P.x, vz = cam.position.z - P.z;
        const vy = cam.position.y - eye;
 diff --git b/src/skills.js a/src/skills.js
-index 7b59963..fab43a2 100644
+index f0db0c7..fab43a2 100644
 --- b/src/skills.js
 +++ a/src/skills.js
 @@ -1,4 +1,3 @@
--import {inventorDiscovered} from './bulk-factory-rules.js';
+-import {inventorDiscovered,bulkResearchReady} from './bulk-factory-rules.js';
  import { surveyVisible, oldVodkaBusiness } from './rumour-rules.js';
  // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
  // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
-@@ -111,7 +110,6 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
+@@ -111,8 +110,6 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
  
  // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
  export function researchNodeExposed(r, state = research()) {
 -  if(r.hiddenInventor&&!inventorDiscovered(G))return false;
+-  if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
    if(r.secretSurvey && !surveyVisible(G))return false;
    if(r.legacyVodka && !oldVodkaBusiness(G))return false;
    if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
-@@ -119,7 +117,6 @@ export function researchNodeExposed(r, state = research()) {
+@@ -120,8 +117,6 @@ export function researchNodeExposed(r, state = research()) {
  }
  export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
  export function researchKnownAt(r, state, atLevel) {
 -  if(r.hiddenInventor)return inventorDiscovered(G)&&G.premises==='hall'&&equipmentParentMet(r,state);
+-  if(r.bulkHallProject)return savedResearch(r,state)||bulkResearchReady(G);
    if(r.secretSurvey)return surveyVisible(G);
    if(r.legacyVodka && !oldVodkaBusiness(G))return false;
    if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
@@ -1501,7 +1574,7 @@ index 6ed6a71..9ae3f04 100644
        s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
        s.players = s.players || { p1: { cls: null } };
 diff --git b/src/ui.js a/src/ui.js
-index ae7c44d..6fd8434 100644
+index 0eecb4e..b02a778 100644
 --- b/src/ui.js
 +++ a/src/ui.js
 @@ -1,5 +1,3 @@
@@ -1510,7 +1583,7 @@ index ae7c44d..6fd8434 100644
  import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
  import {FARM_GEAR} from './farming-rules.js';
  import { mailboxLayout } from './mailbox-rules.js';
-@@ -134,9 +132,9 @@ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch
+@@ -135,9 +133,9 @@ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch
    'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
    'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub',
    'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
@@ -1522,7 +1595,7 @@ index ae7c44d..6fd8434 100644
  function lockUnavailableCoopOfficeControls(el){
    if(!session.coopRole)return;
    for(const button of el.querySelectorAll('button[data-a]')){
-@@ -222,22 +220,6 @@ function potatoVarieties() {
+@@ -223,22 +221,6 @@ function potatoVarieties() {
    return h;
  }
  
@@ -1530,7 +1603,7 @@ index ae7c44d..6fd8434 100644
 -  if(!bulkKnown(G))return '';
 -  const unlock=bulkUnlocked(G),s=G.bulk,icons={intake:'m:in',wash:'m:in',peel:'tool:skal',slice:'tool:skiv',fry:'m:fry',season:'spice',pack:'m:pase',carton:'carton',dispatch:'carton'};
 -  const btn=(action,id,c,label)=>`<button data-a="${action}" data-t="${id}" ${!unlock||G.money<c?'disabled':''}>${label} · ${money(c)}</button>`;
--  let h='<h3>Industrial bulk modules</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires the Inventor’s blueprint, Factory hall and Bulk Production Lines research.')+'</p>';
+-  let h='<h3>Industrial bulk modules</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires Factory hall, Industrial Line Design and Bulk Production Lines research.')+'</p>';
 -  const cards=Object.entries(BULK_MACHINES).map(([k,d])=>card(icons[k],d.label,`Up to ${d.batch} portions per batch · ${d.seconds}s cycle · ${s?.inventory?.[k]||0} unpacked`,btn('buyBulkModule',k,price(d.price),'Order')));
 -  cards.push(card('carton','Bulk conveyor pack',`${BULK_BELT_PACK.n} segments · ${s?.beltStock||0} unpacked. Connect matching OUT and IN in Build Mode.`,btn('buyBulkBeltPack','pack',price(BULK_BELT_PACK.price),'Order')));
 -  h+=shop(cards)+'<h3>Bulk supplies</h3>'+shop(BULK_STOCK.map(k=>{const d=BULK_SUPPLIES[k];return card(k==='spice'?'spice':'carton',d.label,`${Math.floor(s?.stock?.[k]||0)} ${d.unit} in stock · pack of ${d.lot}`,btn('buyBulkSupply',k,price(d.price),'Order'));}));
@@ -1545,16 +1618,16 @@ index ae7c44d..6fd8434 100644
  function tabOrder() {
    const nDel = G.orders.length;
    const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
-@@ -268,7 +250,7 @@ function tabOrder() {
-   const show = group => sub.workshop === 'all' || sub.workshop === group;
-   if (show('gear')) h += equipTable() + storageUnits();
-   if (show('tools')) h += toolShop() + surfShop();
--  if (show('machines')) h += armOrderShop() + beltOrderShop() + lineShop() + bulkOrderShop();
-+  if (show('machines')) h += armOrderShop() + beltOrderShop() + lineShop();
+@@ -271,7 +253,7 @@ function tabOrder() {
+   if(show('gear'))h+=equipTable()+storageUnits();
+   if(show('upgrades'))h+=stationUpgradeShop()+surfShop();
+   if(show('handtools'))h+=handToolShop();
+-  if(show('machines'))h+=lineShop()+bulkOrderShop();
++  if(show('machines'))h+=lineShop();
+   if(show('automation'))h+=armOrderShop()+beltOrderShop();
    if (!show('site')) return h + '</div>';
    const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
-   const big = [];
-@@ -385,7 +367,7 @@ function orderList() {
+@@ -391,7 +373,7 @@ function orderList() {
      : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
      : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
      : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
@@ -1563,7 +1636,7 @@ index ae7c44d..6fd8434 100644
      : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
      : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
      : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
-@@ -638,7 +620,7 @@ function tabFactory() {
+@@ -651,7 +633,7 @@ function tabFactory() {
    let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.');
    const recovery=G.retiredBeltCargo?.length||0;
    if(recovery)h+=`<h3>Recovered conveyor cargo</h3><p class="dim">${recovery} item${recovery===1?'':'s'} saved from old fixed conveyors.</p><button data-a="recoverLegacyBeltItem">Recover next item</button>`;
@@ -1572,16 +1645,16 @@ index ae7c44d..6fd8434 100644
    for (const l of lines) {
      if (!l) continue;
      const gl = G.lines[l.i];
-@@ -1058,7 +1040,7 @@ const SCROLL_QUIET = 350;
+@@ -1071,7 +1053,7 @@ const SCROLL_QUIET = 350;
  function renderOffice() {
    const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
    const active = pcTab === 'research' ? research().active : null;
--  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
-+  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
      lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
    // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
    if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
-@@ -1469,9 +1451,6 @@ export function initUI() {
+@@ -1482,9 +1464,6 @@ export function initUI() {
      if (a === 'line') act('line');
      if (a === 'buyGridArm') act('buyGridArm');
      if (a === 'buyGridBeltPack') act('buyGridBeltPack',{ n:v });

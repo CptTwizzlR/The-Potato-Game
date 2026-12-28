@@ -1,5 +1,5 @@
 import { mountSeasoningLab } from './seasoning-lab.js';
-import { mountFixturePlaque, stationSignTexture } from './station-sign.js';
+import { mountFixturePlaque, mountFixtureStationSign, stationSignTexture } from './station-sign.js';
 import { floorLevel } from './config.js';
 import { flooringTexture } from './flooring.js';
 import { mountPrototypeBench } from './prototype-bench.js';
@@ -582,7 +582,7 @@ export function buildLine(i) {
     addCollider(stackX - 0.30, stackX + 0.90, z + stackZ - 0.23, z + stackZ + 0.67);
   }
   line.cartonMat = cardboard;
-  mountFixturePlaque(table,'Carton Packing',{x:.26,y:1.15,z:.41,width:.75,caption:'Sales · Orders or Export'});
+  mountFixtureStationSign(table,'Carton Packing',{baseY:.88,z:-.38,width:1.38,postOffset:.62,material:mat.wood,caption:'Sales · Orders or Export'});
 
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
@@ -618,8 +618,7 @@ function buildBagShelf(line) {
   for (const y of [0.36, 0.92]) box(1.7, 0.04, 0.5, mat.wood, 0, y, 0, shelf);
   for (const a of [-0.82, 0.82]) for (const b of [-0.22, 0.22]) box(0.05, 1.45, 0.05, mat.wood, a, 0.725, b, shelf);
   box(1.7, 0.6, 0.02, mat.wood, 0, 1.15, 0.25, shelf);
-  mountFixturePlaque(shelf,'Bag Shelf',{y:1.6,z:.20,yaw:Math.PI,width:.85,twoSided:true});
-  if (PLACE.shopDivider) box(0.055, 0.28, 0.035, mat.wood, 0, 1.47, 0.23, shelf);
+  mountFixtureStationSign(shelf,'Bag Shelf',{baseY:1.45,z:.22,width:1.48,postOffset:.65,material:mat.wood,yaw:Math.PI,twoSided:true});
   const reach = PLACE.shopDivider ? 1.32 : 0.85;
   shelf.add(ring(0, -reach, 0.49));
   const home=aisle=>{const p=aisle?preferred:legacy;return {x:p.x,z:p.z,facing:p.turned?1:0};};

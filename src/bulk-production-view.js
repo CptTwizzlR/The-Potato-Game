@@ -2,11 +2,12 @@ import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { GRID, MACHINES, CASE } from './bulk-production.js';
 
-// Separat, lätt Three.js-scen för att prova de stora maskinernas former och materialflöde.
+// Gemensamma modeller för Factory Hall och bulklabbet.
 const step=GRID.cell, X=x=>(x-(GRID.cols-1)/2)*step, Z=z=>(z-(GRID.rows-1)/2)*step;
 const color=(c,rough=.52,metal=.12)=>{const m=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal*.65});m.color.convertSRGBToLinear();return m;};
 const paint=color(0x677645),dark=color(0x283733),steel=color(0xa6bab8,.42,.55),ivory=color(0xe4d7b4),rubber=color(0x202827,.87),
   yellow=color(0xf1bc47),rust=color(0xa86c37),pot=color(0xb78a52),peeled=color(0xe6ca8b),chip=color(0xf1b83e),bag=color(0xe6aa40),card=color(0xb58959),
+  frame=color(0x43504a,.62,.35),trim=color(0x9ca26b),oil=color(0x996c24,.31,.25),clearBlue=color(0x6da9b9,.32,.28),
   floor=color(0x8c9185,.92),wall=color(0x485b50),glass=color(0x3f6977,.26,.23),water=color(0x77cde1,.3,.2);
 const boxG=new T.BoxGeometry(1,1,1),cylG=new T.CylinderGeometry(1,1,1,24),ballG=new T.SphereGeometry(1,12,8),rounds=new Map();
 const glowing=(c)=>{const m=new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.25,roughness:.5});m.color.convertSRGBToLinear();m.emissive.convertSRGBToLinear();return m;};
@@ -34,7 +35,15 @@ function casing(g,w=2.6,d=2.1,h=1.2){
   rounded(g,paint,0,h*.53,0,w,h*.90,d,.15);rounded(g,steel,0,h*.96,0,w+.08,.14,d+.08,.055);
   rounded(g,dark,0,.15,0,w*.85,.24,d*.85,.05);
   for(const s of [-1,1])for(const t of [-1,1])cyl(g,steel,s*(w/2-.16),.1,t*(d/2-.14),.12,.2);
-  for(let i=0;i<5;i++)box(g,dark,-w*.22,.28+i*.08,d*.5+.015,.55,.033,.026);
+  // Enhetligt chassi: servicepanel, fästen och gul säkerhetslist.
+  box(g,frame,-.37,.67,d/2+.028,1.52,.62,.055);
+  rounded(g,paint,-.37,.67,d/2+.056,1.41,.54,.035,.025);
+  box(g,steel,-.78,.67,d/2+.092,.17,.045,.055);
+  for(const s of [-1,1])for(const t of [-1,1])cyl(g,steel,-.37+s*.64,.67+t*.22,d/2+.069,.033,.025).rotation.x=Math.PI/2;
+  for(let i=0;i<5;i++)box(g,dark,.78,.28+i*.08,d*.5+.03,.55,.03,.025);
+  box(g,yellow,0,h*.88,d/2+.06,w*.92,.05,.05);
+  for(const s of [-1,1]){box(g,frame,s*(w/2+.01),.68,0,.052,.90,d*.72);box(g,steel,s*(w/2+.04),.68,0,.03,.73,d*.60);}
+
 }
 function dial(g,x,y,z){rounded(g,dark,x,y,z,.48,.42,.10,.04);box(g,glowing(0x5baab0),x,y+.06,z+.06,.32,.13,.02);for(let i=0;i<3;i++)box(g,i===0?yellow:steel,x+(i-1)*.12,y-.09,z+.06,.07,.07,.02);}
 function pipe(g,x,y,z,w,h){cyl(g,steel,x,y+h/2,z,w,h);cyl(g,steel,x,y+h,z,w*1.25,.12);}
@@ -54,39 +63,71 @@ function contactShadow(g,w=2.95,d=2.45){
   const a=new T.Mesh(new T.PlaneGeometry(w,d),contactMat);a.rotation.x=-Math.PI/2;a.position.y=.025;g.add(a);
 }
 export function buildNode(n){
-  const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1.13);const moving=[];contactShadow(g);
+  const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1);const moving=[];contactShadow(g);
   const base=()=>casing(g);
   if(n.kind==='intake'){
     base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
     box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
-  } else if(n.kind==='wash'||n.kind==='season'){
-    base();const drum=new T.Group();drum.position.set(0,1.79,0);g.add(drum);
-    cyl(drum,steel,0,0,0,.80,2.1).rotation.z=Math.PI/2;
-    for(const s of [-1,1])cyl(drum,dark,s*1.02,0,0,.85,.13).rotation.z=Math.PI/2;
-    for(let i=0;i<8;i++){const a=i*Math.PI/4;box(drum,steel,0,.78*Math.cos(a),.78*Math.sin(a),1.85,.052,.09).rotation.x=a;}
-    moving.push([drum,'x',.65]);rounded(g,dark,0,1.79,.78,1.6,.67,.10,.03);
-    rounded(g,glass,0,1.79,.84,1.47,.56,.05,.04);pieces(g,n.kind==='wash'?peeled:chip,0,1.63,.93,n.kind==='wash'?'whole':'round',6);
-    if(n.kind==='wash'){pipe(g,-.66,2.45,-.22,.12,.55);pipe(g,.66,2.45,-.22,.12,.55);box(g,water,0,2.91,-.22,1.3,.14,.14);}
-    else{cyl(g,steel,0,2.82,-.20,.32,.37);cyl(g,ivory,0,3.00,-.20,.37,.09);}
+  } else if(n.kind==='wash'){
+    base();
+    // Öppet sköljkar, borstvalsar och synligt överliggande vattenrör.
+    rounded(g,steel,0,1.43,0,2.38,.50,1.94,.075);box(g,clearBlue,0,1.70,0,2.10,.055,1.67);
+    for(const z of [-.50,.50]){
+      const axle=new T.Group();axle.position.set(0,1.86,z);g.add(axle);
+      cyl(axle,frame,0,0,0,.21,1.95).rotation.z=Math.PI/2;
+      for(let j=0;j<8;j++){const a=j*Math.PI/4;box(axle,steel,0,.205*Math.cos(a),.205*Math.sin(a),1.90,.035,.05).rotation.x=a;}
+      moving.push([axle,'x',.85]);
+    }
+    for(const x of [-.92,.92])pipe(g,x,1.6,-.68,.09,1.28);
+    box(g,steel,0,2.85,-.68,1.9,.12,.12);
+    for(let i=0;i<6;i++)cyl(g,clearBlue,-.77+i*.31,2.76,-.68,.038,.15);
+    pieces(g,pot,0,1.81,0,'whole',6);box(g,steel,.86,1.97,.91,.12,.48,.12);dial(g,.86,2.15,1.03);
+  } else if(n.kind==='season'){
+    base();
+    // Lutande roterande kryddtrumma med två doseringsbehållare.
+    const cradle=new T.Group();cradle.position.set(0,1.93,-.03);cradle.rotation.z=-.13;g.add(cradle);
+    const drum=new T.Group();cradle.add(drum);
+    cyl(drum,steel,0,0,0,.80,2.12).rotation.z=Math.PI/2;
+    for(const x of [-1.03,1.03])cyl(drum,dark,x,0,0,.85,.14).rotation.z=Math.PI/2;
+    for(let j=0;j<8;j++){const a=j*Math.PI/4;box(drum,trim,0,.802*Math.cos(a),.802*Math.sin(a),1.75,.038,.09).rotation.x=a;}
+    moving.push([drum,'x',.65]);rounded(g,glass,0,1.90,.80,1.28,.54,.07,.045);
+    cyl(g,steel,-.52,2.95,-.14,.42,.55);cyl(g,ivory,-.52,3.27,-.14,.46,.12);
+    cyl(g,steel,.48,2.96,-.14,.30,.49);cyl(g,yellow,.48,3.23,-.14,.34,.12);
+    tray(g,0,1.2,.92,1.7,.58);pieces(g,chip,0,1.30,1.0,'round',6);
   } else if(n.kind==='peel'){
-    base();rounded(g,steel,0,2.05,0,2.30,1.65,1.95,.16);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,2.88,-.25,.19,.28);
+    base();
+    // Lodrät skaltrumma, servicepanel och avfallsrör.
+    cyl(g,steel,0,2.02,-.08,.96,1.65);cyl(g,paint,0,2.88,-.08,1.01,.24);
+    for(let j=0;j<4;j++)cyl(g,frame,0,1.41+j*.40,-.08,.986,.042);
+    box(g,frame,0,2.06,0,1.6,1.17,1.9);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,3.0,-.25,.19,.34);box(g,rust,.57,1.25,1.10,.47,.21,.46);
   } else if(n.kind==='slice'){
     base();rounded(g,steel,0,2.04,0,2.12,1.53,1.9,.13);rounded(g,dark,0,1.93,.98,1.56,1.14,.11,.08);
-    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.08,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
-    tray(g,0,1.20,1.18,1.68,.7);pieces(g,peeled,0,1.29,1.20,'round');
+    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.02,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
+    tray(g,0,1.20,1.04,1.68,.62);pieces(g,peeled,0,1.29,1.04,'round');
+    box(g,frame,0,2.88,0,1.75,.25,1.76);box(g,yellow,0,2.80,.96,1.78,.08,.05);
+    for(const x of [-.77,.77])box(g,steel,x,1.94,1.1,.10,1.12,.1);
   } else if(n.kind==='fry'){
-    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,glowing(0xb76318),0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
+    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,oil,0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
     for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.05,2.07,t*.82,.10,1.02,.10);
     rounded(g,steel,0,2.68,0,2.5,.46,2.0,.13);pipe(g,0,2.9,-.35,.24,.63);box(g,glowing(0xe89c38),0,2.42,.58,1.96,.07,.12);
+    for(let x=-.76;x<=.77;x+=.19)box(g,steel,x,1.8,0,.027,.12,1.6);
+    for(const z of [-.60,0,.60])box(g,steel,0,1.8,z,1.9,.12,.027);
+    for(const x of [-.80,.80]){pipe(g,x,2.88,-.53,.1,.38);box(g,yellow,x,1.91,.92,.19,.09,.04);}
   } else if(n.kind==='pack'){
     base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*.99,1.98,t*.79,.12,1.5,.12);
     rounded(g,steel,0,2.8,0,2.3,.40,1.90,.12);
     cyl(g,steel,0,3.16,0,.42,.56);
     cyl(g,dark,0,2.34,0,.24,.67);
+    // Filmrulle, formningsrör och svetsbackar.
+    const reel=new T.Group();reel.position.set(.66,2.18,-.56);g.add(reel);cyl(reel,bag,0,0,0,.36,.78).rotation.z=Math.PI/2;
+    for(const x of [-.39,.39])cyl(reel,steel,x,0,0,.38,.07).rotation.z=Math.PI/2;
+    moving.push([reel,'x',.45]);box(g,steel,0,1.87,.05,.74,.15,.25);box(g,yellow,0,1.78,.22,.71,.075,.05);
     tray(g,0,1.22,.55,2.1,1.18);pieces(g,bag,0,1.45,.70,'bag',7);
   } else if(n.kind==='carton'){
     base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.0,1.96,t*.78,.10,1.6,.10);
     box(g,steel,0,2.79,0,2.15,.18,1.85);
+    for(const x of [-.9,.9]){box(g,glass,x,2.09,0,.08,1.23,1.77);box(g,yellow,x,1.61,.91,.11,.08,.1);}
+    const tape=new T.Group();tape.position.set(0,2.52,.20);g.add(tape);cyl(tape,rust,0,0,0,.22,.14).rotation.z=Math.PI/2;moving.push([tape,'x',.8]);
     for(const s of [-1,1])box(g,steel,s*.72,2.38,0,.17,.62,.17);
     rounded(g,card,0,1.55,0,.91,.68,.77,.035);box(g,rust,0,1.90,0,.10,.04,.77);
     tray(g,0,1.22,1.14,1.6,.65);rounded(g,card,0,1.53,1.15,.70,.57,.53,.03);
@@ -100,14 +141,32 @@ export function buildNode(n){
     }
   }
   if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
+  // Standardiserade dockplattor i transportbandets höjd. Valfri sida
+  // kan anslutas, så rotation låser inte fabrikens vägval.
+  for(let side=0;side<4;side++){
+    const dock=new T.Group();dock.rotation.y=side*Math.PI/2;g.add(dock);
+    box(dock,steel,0,1.075,1.33,.89,.16,.34);
+    box(dock,rubber,0,1.18,1.34,.73,.05,.30);
+    if(n.kind==='dispatch'){
+      // Lastning på pallens rullbana; inga svävande dockor. Två ben
+      // utanför kartongernas lagringsyta.
+      for(const x of [-.35,.35])box(dock,frame,x,.53,1.31,.10,1.02,.12);
+    }else{
+      box(dock,frame,0,.98,1.10,.58,.13,.32);
+    }
+    for(const x of [-.42,.42])box(dock,yellow,x,1.22,1.33,.06,.10,.34);
+  }
+
   const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
-  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.72,0);g.add(label);
+  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.56,0);g.add(label);
 
   const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
   return {g,moving,lamp,highlight,light,n};
 }
 export function beltPoint(path,progress){
-  const f=Math.max(0,Math.min(.99999,progress))*(path.length-1),i=Math.floor(f),p=path[i],q=path[i+1];
+  // Godset börjar och slutar vid de fysiska dockorna, inte inne i maskinerna.
+  const len=step*(path.length-1),distance=1.44+Math.max(0,Math.min(1,progress))*(len-2*1.44);
+  const f=distance/step,i=Math.min(Math.floor(f),path.length-2),p=path[i],q=path[i+1];
   return new T.Vector3(T.MathUtils.lerp(X(p[0]),X(q[0]),f-i),1.25,T.MathUtils.lerp(Z(p[1]),Z(q[1]),f-i));
 }
 export function makeBelt(e){
@@ -120,13 +179,23 @@ export function makeBelt(e){
     const seg=new T.Group();seg.position.set(x,0,z);seg.rotation.y=Math.atan2(-dz,dx);group.add(seg);
     box(seg,steel,0,1.03,0,len,.20,.89);box(seg,rubber,0,1.16,0,len,.07,.73);
     for(const t of [-1,1])box(seg,steel,0,1.23,t*.44,len,.11,.065);
-    for(let j=0;j<Math.ceil(len/.29);j++)box(seg,steel,-len/2+.11+j*.29,1.208,0,.07,.027,.69);
+    for(let j=.11;j<len-.040;j+=.29)box(seg,steel,-len/2+j,1.208,0,.07,.027,.69);
     for(const t of [-1,1])box(seg,dark,t*len*.29,.49,0,.10,.94,.66);
     // Gul riktningspil.
     box(seg,yellow,0,1.247,0,.43,.018,.065);
     for(const sign of [-1,1]){const a=box(seg,yellow,.13,1.247,sign*.08,.23,.018,.062);a.rotation.y=sign*.65;}
   }
-  const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide});
+  // Kontinuerlig kurvplatta vid 90°-skarven.
+  for(let i=1;i<e.path.length-1;i++){
+    const a=e.path[i-1],p=e.path[i],b=e.path[i+1];
+    if(a[0]===b[0]||a[1]===b[1])continue;
+    const x=X(p[0]),z=Z(p[1]);box(group,steel,x,1.03,z,.89,.20,.89);
+    box(group,rubber,x,1.16,z,.76,.07,.76);
+    const dx=b[0]-p[0],dz=b[1]-p[1];const arrow=new T.Group();arrow.position.set(x,0,z);arrow.rotation.y=Math.atan2(-dz,dx);group.add(arrow);
+    box(arrow,yellow,0,1.24,0,.35,.024,.07);
+    for(const s of [-1,1])box(arrow,yellow,.12,1.24,s*.08,.20,.023,.06).rotation.y=s*.65;
+  }
+  const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
   for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
   const cargo=new T.Group();group.add(cargo);
   return {group,cargo,lastStage:-1,e};
@@ -181,7 +250,7 @@ export function createView(canvas,onCell){
   position();
   function rebuild(s){
     for(const m of models.values()){root.remove(m.g);disposeGroup(m.g);}models.clear();for(const b of belts.values())root.remove(b.group);belts.clear();
-    for(const n of s.nodes){const m=buildNode(n);models.set(n.id,m);root.add(m.g);}
+    for(const n of s.nodes){const m=buildNode(n);m.g.rotation.y=(n.facing||0)*Math.PI/2;models.set(n.id,m);root.add(m.g);}
     for(const e of s.edges){const b=makeBelt(e);belts.set(e.id,b);root.add(b.group);}version=s.version;
   }
   const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();

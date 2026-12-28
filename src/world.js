@@ -607,8 +607,9 @@ function aisleShelfClear(line, place) {
   if((G.gridBelts||[]).some(b=>b.path?.some(([x,z])=>[box,approach].some(bounds=>shelfContains(bounds,x*cell,z*cell,beltWidth/2+.035))))
     || (G.gridArms||[]).some(a=>a.base && [box,approach].some(bounds=>shelfContains(bounds,a.base[0]*cell,a.base[1]*cell,.34)))) return false;
   // Befintliga positioner och lösa varor i nischen lämnas där spelaren sparade dem.
+  // Marginalen är mindre än spelarens radie (0,4), så att den som sparar intill hyllan inte får den flyttad.
   if((G.floor||[]).some(it=>shelfContains(box,it.x,it.z,.12))
-    || Object.values(G.players||{}).some(p=>p.at?.prem===G.premises && shelfContains(box,p.at.x,p.at.z,.45)))return false;
+    || Object.values(G.players||{}).some(p=>p.at?.prem===G.premises && shelfContains(box,p.at.x,p.at.z,.35)))return false;
   return true;
 }
 function buildBagShelf(line) {
@@ -755,7 +756,7 @@ function makeStation(line, k) {
     busy: null, t: 0, prog: 0, frying: false, repair: 0, done: 0, sp: [], mg: null,
     broken: !!G.lines[line.i].st[k].broken, part: G.lines[line.i].st[k].broken || null, open: false, // haveri sparas i data.broken
     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
-    inQ: [], out: [], more: [], rdy: [], insp: [], toss: [], back: [], pin: [], // pin = IN-ytan vid handarbete (Otto) // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
+    inQ: [], out: [], more: [], rdy: [], hung: [], insp: [], toss: [], back: [], pin: [], // hung = färdigt i fritösens lyfta korg, pin = IN-ytan vid handarbete (Otto) // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
     inX: x - entryOffset(k), outX: x + entryOffset(k),
   };
   placeStation(s);
@@ -1021,13 +1022,13 @@ function buildShedProps(hw, hd, left = -hw) {
   // The actual stool asset (thermos and mug included) swaps into the same movable anchor.
   const table=new THREE.Group(), simple=new THREE.Group();
   table.add(simple);
-  const sx=hw-.7, sz=PLACE.folded?-1.25:-.2;
+  const sx=PLACE.sideTable?.x ?? hw-.7, sz=PLACE.sideTable?.z ?? (PLACE.folded?-1.25:-.2);
   cyl(.228,.228,.045,mat.wood,0,.50,0,simple);
   for(const a of [-.135,.135])for(const c of [-.135,.135])box(.04,.5,.04,mat.wood,a,.25,c,simple);
   cyl(.05,.05,.24,M(0xb03a2e,{roughness:.4}),0,.64,0,simple);
   cyl(.035,.035,.075,M(0xf4eee4,{roughness:.65}),.10,.56,.05,simple);
   const sideTable=mountFurniture({z:0,g:scene},{fixtureId:'tea-side-table',name:'Side table',group:table,
-    home:{x:sx,z:sz,facing:0},reach:.49,width:.52,depth:.52,height:.82});
+    home:{x:sx,z:sz,facing:PLACE.sideTable?.facing ?? 0},reach:.49,width:.52,depth:.52,height:.82});
   table.userData.fixture=true;
   sideTable.swapModel=o=>{simple.visible=false;table.add(o);};
   // jacka på en krok vid dörren

@@ -1,0 +1,333 @@
+diff --git b/src/coop.js a/src/coop.js
+index b05ac5d..b4671ed 100644
+--- b/src/coop.js
++++ a/src/coop.js
+@@ -11,7 +11,6 @@ import { FACTORY_GRID, PLACE, PREMISES_ID, ROOM_LEFT, ROOM_RIGHT, VARIETIES, ali
+ import { YARD, recoverYardPosition } from './yard.js';
+ import { yardContains } from './yard-layout.js';
+ import { mailboxLayout, mailboxReach } from './mailbox-rules.js';
+-import { trashAim, trashTarget } from './trash-world.js';
+ import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
+ import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
+ import { openRoomCode, savedJoinCode } from './coop-discovery.js';
+@@ -261,7 +260,6 @@ function lineRef(i,part){
+   return i===0 ? part : 'line-'+i+'-'+part;
+ }
+ function stationRef(s, line) {
+-  if (s?.trash) return 'trash';
+   if (s?.spiceRack) return 'spice-' + s.k;
+   if (s?.store) return 'store-' + s.k;
+   if (s?.pack || line?.pack) return lineRef((s?.line||line).i,'pack');
+@@ -526,10 +524,6 @@ function guestAction(g, a, p, dt, now, office=false) {
+   }
+   if(['cellarTransfer','cellarStart'].includes(type)){asGuest(g,p,()=>act(type,{i:a.i,part:a.part}));checkpoint();snapshot();return;}
+   if(['rumourRead','excavateBunker','bunkerReveal'].includes(type)){asGuest(g,p,()=>act(type,{}));checkpoint();snapshot();return;}
+-  if(type==='q'&&a.ref==='trash'&&a.look==null){
+-    if(trashAim(p)){asGuest(g,p,()=>act('q',{s:trashTarget}));checkpoint();snapshot();}
+-    return;
+-  }
+   if(type==='unlockNode'){
+     if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;
+     const person=G.players[g.pid], prior=(person.nodes||[]).slice(), notices=[];
+diff --git b/src/farm.js a/src/farm.js
+index 0457aba..06b1f55 100644
+--- b/src/farm.js
++++ a/src/farm.js
+@@ -11,7 +11,6 @@ import { G, session } from './state.js';
+ import { FARM, FARM_SITE, PLACE } from './config.js';
+ import { DOOR } from './world.js';
+ import { YARD, buildYard } from './yard.js';
+-import { buildTrash } from './trash-world.js';
+ 
+ export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
+ export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, baseX0: 0, fence: null, fenceCols: [], grass: null, shelter: null, planter: null, harvester: null };
+@@ -102,7 +101,6 @@ export function buildFarm() {
+     const {x0,x1,z1}=YARD?.field ?? {x0:DOOR.x-5,x1:DOOR.x+11,z1:DOOR.z+15};
+     Object.assign(FIELD, { baseX0: x0, x0, x1, z1 });
+     if(!YARD)grassPatch(x0, x1, nearField(), z1, 'Potato field grass');
+-    if(!YARD)buildTrash(DOOR); // äldre lokaler: soptunnan nås först när dörren öppnas
+     // dörren öppnas
+     const i = COL.indexOf(DOOR.col); if (i >= 0) COL.splice(i, 1);
+     if (DOOR.mesh) DOOR.mesh.rotation.y = Math.PI / 2;
+diff --git b/src/input.js a/src/input.js
+index e274b22..5031b5d 100644
+--- b/src/input.js
++++ a/src/input.js
+@@ -86,7 +86,6 @@ export function initInput() {
+       if(e.code==='KeyE'||e.code==='PadX'||((e.code==='KeyQ'||e.code==='PadPick')&&!session.look&&(parcels().length||!carried()))){if(parcels().length)act('pickParcels');else toast('No deliveries waiting at the mailbox.');return;}
+       if(e.code==='KeyF')return;
+     }
+-    if(!session.panel&&t?.trash&&(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'))return; // soptunnan: bara Q
+     if(!session.panel&&t?.backroom){
+       if(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'){openPanel(t);return;}
+       if(e.code==='KeyQ'||e.code==='PadPick')return;
+@@ -156,7 +155,7 @@ export function initInput() {
+       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
+       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
+     }
+-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom && !t.mailbox && !t.trash ? t : null; // stationen man står vid, om någon
++    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom && !t.mailbox ? t : null; // stationen man står vid, om någon
+     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
+     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
+     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
+diff --git b/src/logic.js a/src/logic.js
+index e276129..f73ff7a 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -42,8 +42,6 @@ import { clearFraction, COL, fitStationCol } from './collision.js';
+ import { FIELD, buildFarm, plots } from './farm.js';
+ import { mailboxLayout, mailboxReach, MAILBOX_PARCELS, dueDeliveries } from './mailbox-rules.js';
+ import { YARD, recoverYardPosition } from './yard.js';
+-import { trashAim, dropInTrash } from './trash-world.js';
+-import { trashable, worstTrash } from './trash-rules.js';
+ import { yardContains } from './yard-layout.js';
+ import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
+ import { buildStorage, storeTargets, applyStoragePositions, storageMoveCheck, defaultStoragePosition, serialiseStoragePosition, storageName } from './storage.js';
+@@ -1748,7 +1746,6 @@ function storePotato(s, quiet) {
+ 
+ // En förhandsvisning av samma kapacitet och varor som Q får flytta. Ändrar inte spelstatus.
+ export function inventoryTransferAt(s, part) {
+-  if (s?.trash) return { taking: false, count: session.carry.filter(trashable).length };
+   if (s?.store) return part === 'storeReturn'
+     ? { taking: false, count: Math.min(returnRoom(s.k), session.carry.filter(returnablePotato).length) }
+     : { taking: true, count: Math.max(0, Math.min(binItems(G, s.k).length, carryCap() - carried())) };
+@@ -1783,17 +1780,6 @@ export function inventoryTransferAt(s, part) {
+   return null;
+ }
+ 
+-// Otto 2026-12-28: soptunnan utanför huset. Den sämsta varan slängs först och försvinner för gott.
+-function trashQ(quiet) {
+-  if (!trashAim(P)) return;
+-  const i = worstTrash(session.carry);
+-  if (i < 0) return toast(session.carry.some((it) => it.stage === 0) ? 'Whole potatoes go back into storage, not in the trash.' : 'Carry a bad batch here to throw it away.');
+-  const it = session.carry.splice(i, 1)[0];
+-  dropInTrash(it, P, clearCoopItem);
+-  if (!quiet) toast(`Threw away: ${stageName(it)} · ${itemPct(it)} %`);
+-  save();
+-}
+-
+ function qAction(s, mode, look, aim, slicePart, quiet, saleRecipe=null) {
+   const c = session.carry, pick = true, put = true;
+   if (mode === 'station') look = null;
+@@ -1811,7 +1797,6 @@ function qAction(s, mode, look, aim, slicePart, quiet, saleRecipe=null) {
+     if (invFull()) return fullMsg();
+     loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${stageName(look)} · ${itemPct(look)} %`); return;
+   }
+-  if (s?.trash) return trashQ(quiet);
+   // Lagerplatser har också ett k-index, men är inte arbetsstationer.
+   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
+   if (s?.store) {
+diff --git b/src/main.js a/src/main.js
+index 74d7cc5..183c438 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -18,8 +18,6 @@ import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, br
+ import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
+ import { buildYard, YARD } from './yard.js';
+ import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
+-import { updateTrash } from './trash-world.js';
+-import { worstTrash } from './trash-rules.js';
+ import { outdoorsAt } from './yard-layout.js';
+ import { buildStorage, updateStorage, storeTargets } from './storage.js';
+ import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets, inAnnex } from './storeroom.js';
+@@ -103,7 +101,6 @@ function tick(now) {
+   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
+   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
+   showParcels(mailboxTarget?0:G.orders.filter(o=>o.arrived).length);
+-  updateTrash(dt, !!session.target?.trash && worstTrash(session.carry) >= 0);
+   showMailboxParcels(G.orders); // samma paketbild hos värd och gäst
+   for (const l of lines) if (l) for (const s of l.st) {
+     if(session.heldStation===s)continue;
+diff --git b/src/player.js a/src/player.js
+index acdf2cb..0166c4c 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -28,7 +28,6 @@ import { loadModel, prepare } from './models.js';
+ import { plots, outdoorBounds } from './farm.js';
+ import { YARD } from './yard.js';
+ import { mailboxAim } from './mailbox-world.js';
+-import { trashAim } from './trash-world.js';
+ import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
+ import { storeTargets, storageAimScore } from './storage.js';
+ import { closePanel } from './ui.js';
+@@ -489,7 +488,6 @@ export function updatePlayer(dt) {
+   const admin=cellarAdminTarget(G,P);if(admin&&!cellar)target=admin;
+   if(aimedBunker(P))target=aimedBunker(P);
+   const post=mailboxAim(P);if(post&&!cellar&&!admin)target=post;
+-  const trash=trashAim(P);if(trash&&!cellar&&!admin&&!post)target=trash;
+   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
+   updateCellarStations(can&&!session.panel?target:null);
+   updateCellarAdmin(can&&!session.panel?target:null);
+@@ -511,7 +509,7 @@ export function updatePlayer(dt) {
+   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
+   updateInventoryTransfer(dt, target, lk, can && session.started);
+   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
+-  const ps = can && session.started && (target?.mailbox || target?.trash) && !lk ? [target.sx, .018, target.sz] : can && session.started && target && target !== 'office' && !target.mailbox && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
++  const ps = can && session.started && target?.mailbox && !lk ? [target.sx, .018, target.sz] : can && session.started && target && target !== 'office' && !target.mailbox && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
+     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
+   sliceOutline.visible = sliceFocus || sackFocus;
+   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
+@@ -542,7 +540,7 @@ export function updatePlayer(dt) {
+     if(!activeFarmPress)activeFarmPress={i:target.i,token:++farmPressSerial};
+     act('farm',{...activeFarmPress,dt});
+   }
+-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.mailbox || target.trash || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
++  else if (target && (target.store || target.spiceRack || target.bagShelf || target.mailbox || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
+   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
+   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
+   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
+diff --git b/src/trash-rules.js a/src/trash-rules.js
+deleted file mode 100644
+index 80e1934..0000000
+--- b/src/trash-rules.js
++++ /dev/null
+@@ -1,25 +0,0 @@
+-// Soptunnan utanför huset (Otto 2026-12-28): plats, räckvidd och vad som får slängas.
+-import { yardLayout } from './yard-layout.js';
+-export const TRASH_SIZE = { w: 1.5, d: 0.9 };
+-// Gårdsplanen har alltid en tunna till höger om kundernas gång. Äldre lokaler går bara att lämna
+-// när fältet är köpt, så där står den vid ytterdörren mot fältet (door).
+-export function trashLayout(place, door = null) {
+-  const y = yardLayout(place);
+-  if (!y && !door) return null;
+-  const x = y ? y.pathX + y.pathWidth / 2 + 1.55 : door.x + 8.5, z = (y ? y.hd : door.z) + 0.9;
+-  return { x, z, sx: x, sz: z + 1.05 };
+-}
+-// p måste stå framför tunnan och titta mot den.
+-export function trashReach(m, p, reach = 1.9) {
+-  if (!m || !p || ![p.x, p.z, p.yaw].every(Number.isFinite) || p.z < m.z + 0.2) return false;
+-  const dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz);
+-  return d <= reach && -Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz > d * 0.5;
+-}
+-// Allt som är skalat eller längre i kedjan. Hela potatisar läggs tillbaka i lagret, källarens varor slängs inte.
+-export const trashable = (it) => it.stage >= 1 && !it.cellarStep;
+-// Index för den sämsta varan man bär, -1 om inget får slängas.
+-export function worstTrash(carry) {
+-  let i = -1;
+-  carry.forEach((it, k) => { if (trashable(it) && (i < 0 || it.q < carry[i].q)) i = k; });
+-  return i;
+-}
+diff --git b/src/trash-world.js a/src/trash-world.js
+deleted file mode 100644
+index a7bc8a7..0000000
+--- b/src/trash-world.js
++++ /dev/null
+@@ -1,64 +0,0 @@
+-// Soptunnan utanför huset: modell, lock som öppnas och varor som faller ned. Spelstatus ändras i logic.js.
+-import * as THREE from 'three';
+-import { scene, M, box, cyl, ctex, mat } from './engine.js';
+-import { addCollider } from './collision.js';
+-import { PLACE } from './config.js';
+-import { trashLayout, trashReach, TRASH_SIZE } from './trash-rules.js';
+-export let trashTarget = null;
+-let lid = null;
+-const falling = []; // { it, from, t, done }
+-const RIM = 1.12;
+-
+-export function buildTrash(door = null) {
+-  if (trashTarget) return;
+-  const p = trashLayout(PLACE, door); if (!p) return;
+-  trashTarget = { ...p, trash: true };
+-  const { w, d } = TRASH_SIZE;
+-  const g = new THREE.Group(); g.name = 'Dumpster'; g.position.set(p.x, 0, p.z); scene.add(g);
+-  const body = M(0x58683f, { metalness: 0.22, roughness: 0.78 }), trim = M(0x46533b, { metalness: 0.22, roughness: 0.78 });
+-  const inner = M(0x262c22, { roughness: 1, metalness: 0 });
+-  // Öppen låda, så att det man slänger syns falla ned.
+-  box(w, 0.06, d, inner, 0, 0.2, 0, g);
+-  for (const s of [-1, 1]) {
+-    box(w, 0.9, 0.05, body, 0, 0.65, s * (d / 2 - 0.025), g);
+-    box(0.05, 0.9, d - 0.1, body, s * (w / 2 - 0.025), 0.65, 0, g);
+-    box(w + 0.08, 0.07, 0.08, trim, 0, 1.08, s * d / 2, g);
+-    box(0.08, 0.07, d, trim, s * w / 2, 1.08, 0, g);
+-    box(0.09, 0.09, 0.5, trim, s * (w / 2 + 0.04), 0.78, 0, g); // lyfthandtag
+-    for (const x of [-0.6, 0.6]) box(0.06, 0.84, 0.03, trim, x, 0.62, s * (d / 2 + 0.01), g);
+-    for (const x of [-0.58, 0.58]) { const wheel = cyl(0.09, 0.09, 0.06, mat.dark, x, 0.09, s * 0.32, g, 14); wheel.rotation.z = Math.PI / 2; }
+-  }
+-  const tex = ctex(512, 160, (c, W, H) => {
+-    c.fillStyle = '#efe4c9'; c.fillRect(0, 0, W, H); c.strokeStyle = '#46533b'; c.lineWidth = 8; c.strokeRect(8, 8, W - 16, H - 16);
+-    c.fillStyle = '#46533b'; c.font = '700 92px "Barlow Condensed",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('TRASH', W / 2, H / 2 + 4);
+-  });
+-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.25), new THREE.MeshBasicMaterial({ map: tex })); sign.position.set(0, 0.72, d / 2 + 0.03); g.add(sign);
+-  // Locket har gångjärnen mot husväggen.
+-  lid = new THREE.Group(); lid.position.set(0, RIM, -d / 2); g.add(lid);
+-  box(w + 0.06, 0.05, d + 0.08, trim, 0, 0.025, d / 2, lid);
+-  for (const x of [-0.4, 0, 0.4]) box(0.05, 0.03, d - 0.1, body, x, 0.06, d / 2, lid);
+-  box(0.34, 0.05, 0.06, mat.dark, 0, 0.03, d + 0.05, lid);
+-  g.traverse((o) => { if (o.isMesh && o !== sign) o.castShadow = o.receiveShadow = true; });
+-  addCollider(p.x - w / 2 - 0.05, p.x + w / 2 + 0.05, p.z - d / 2 - 0.05, p.z + d / 2 + 0.05, 1.2);
+-}
+-
+-export const trashAim = (p) => trashTarget && trashReach(trashTarget, p) ? trashTarget : null;
+-
+-// Varan flyger i en båge från spelarens händer. done städar bort den.
+-export function dropInTrash(it, p, done) {
+-  const from = new THREE.Vector3(p.x - Math.sin(p.yaw) * 0.4, 1.15, p.z - Math.cos(p.yaw) * 0.4);
+-  it.g.position.copy(from); it.g.visible = true;
+-  falling.push({ it, from, t: 0, x: trashTarget.x + (Math.random() - 0.5) * 0.7, done });
+-}
+-
+-export function updateTrash(dt, open) {
+-  if (!lid) return;
+-  const want = open || falling.length ? -1.25 : 0;
+-  lid.rotation.x += (want - lid.rotation.x) * Math.min(1, dt * 11);
+-  for (let i = falling.length - 1; i >= 0; i--) {
+-    const f = falling[i], k = Math.min(1, f.t += dt / 0.55);
+-    f.it.g.position.set(f.from.x + (f.x - f.from.x) * k, f.from.y + (0.3 - f.from.y) * k + Math.sin(k * Math.PI) * 0.75, f.from.z + (trashTarget.z - f.from.z) * k);
+-    f.it.g.rotation.x += dt * 6;
+-    if (k >= 1) { falling.splice(i, 1); f.done(f.it); }
+-  }
+-}
+diff --git b/src/ui.js a/src/ui.js
+index 219eee4..a2acf7b 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1,7 +1,6 @@
+ import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
+ import {FARM_GEAR} from './farming-rules.js';
+ import { mailboxLayout } from './mailbox-rules.js';
+-import { worstTrash } from './trash-rules.js';
+ import {farmView} from './logic.js';
+ import {wearLevel,conditionName} from './repair-rules.js';
+ import {repairView,repairPartName,repairBasis} from './logic.js';
+@@ -1952,13 +1951,9 @@ function promptText() {
+   const transfer = inventoryTransferAt(s, session.sliceAim), running = session.inventoryTransfer;
+   if (running && running.s === s) {
+     const pct = Math.round((running.progress ?? running.n / running.total) * 100);
+-    const title = s.trash ? 'Throwing away' : s.store ? (running.taking ? 'Picking up potatoes' : 'Putting back potatoes') : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
++    const title = s.store ? (running.taking ? 'Picking up potatoes' : 'Putting back potatoes') : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
+     return `<b>Hold ${running.part === 'storeReturn' ? 'E' : 'Q'}</b> · ${title} <span class="dim">(${running.n}/${running.total})</span><div class="pb" role="progressbar" aria-label="${title}" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
+   }
+-  if (s?.trash) {
+-    const it = session.carry[worstTrash(session.carry)];
+-    return it ? `<b>Q</b> throw away the ${stageName(it)} <span class="dim">(${itemPct(it)} %)</span>${transfer.count > 1 ? ` · <b>Hold Q</b> throw away all ${transfer.count}` : ''}` : 'Bring a bad batch here to throw it away';
+-  }
+   if (transfer?.count && !s.store) {
+     const verb = transfer.taking ? 'take' : 'load', label = transfer.taking ? 'OUT' : 'IN';
+     return `${label} · <b>Q</b> ${verb} one${transfer.count > 1 ? ` · <b>Hold Q</b> ${verb} ${transfer.count}` : ''}`;
+@@ -2212,7 +2207,6 @@ hudLayout.observe($('goal'));
+ function stationLabel(s) {
+   if (!s || session.look) return '';
+   if(s.mailbox)return 'Mailbox & deliveries';
+-  if(s.trash)return 'Trash';
+   if (s === 'office') return 'Office';
+   if(s.backroom)return s.name;
+   if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';
+diff --git b/src/yard.js a/src/yard.js
+index c401fc1..d29677f 100644
+--- b/src/yard.js
++++ a/src/yard.js
+@@ -1,5 +1,4 @@
+ import { buildMailbox } from './mailbox-world.js';
+-import { buildTrash } from './trash-world.js';
+ import { bunkerContains } from './rumour-rules.js';
+ // Spelbar gårdsplan – samma tomt för värd, gäst och Singleplayer.
+ import * as THREE from 'three';
+@@ -38,7 +37,7 @@ export function buildYard() {
+   if(sig===signState)return;
+   signState=sig;
+   YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+-  if(!built){built=true;buildScenery(YARD);buildMailbox();buildTrash();}
++  if(!built){built=true;buildScenery(YARD);buildMailbox();}
+   buildBoundary(YARD);
+ }
+ function buildScenery(y){

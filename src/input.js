@@ -16,6 +16,13 @@ import { stationCarryKey } from './station-move-view.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
+const pressedAt = {}; let pressN = 0; // i vilken ordning tangenterna trycktes ned
+// Motsatta tangenter: den som trycktes ned senast vinner. Annars står spelaren still på A eller S
+// så länge D eller W är nere, även när webbläsaren har tappat ett keyup.
+export const axis = (neg, pos) => {
+  const last = (codes) => Math.max(0, ...codes.map((c) => (keys[c] ? pressedAt[c] || 0 : 0)));
+  return Math.sign(last(pos) - last(neg));
+};
 const $ = (id) => document.getElementById(id);
 
 export function lockPointer() {
@@ -48,6 +55,8 @@ export function initInput() {
   addEventListener('keydown', (e) => {
     if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
     if (!session.started) return;
+    if (e.metaKey && !/^Meta/.test(e.code)) return; // Cmd-genvägar är webbläsarens, och macOS skickar inget keyup för dem
+    if (!keys[e.code]) pressedAt[e.code] = ++pressN;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
@@ -79,6 +88,7 @@ export function initInput() {
       if(e.code==='KeyE'||e.code==='PadX'||((e.code==='KeyQ'||e.code==='PadPick')&&!session.look&&(parcels().length||!carried()))){if(parcels().length)act('pickParcels');else toast('No deliveries waiting at the mailbox.');return;}
       if(e.code==='KeyF')return;
     }
+    if(!session.panel&&t?.trash&&(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'))return; // soptunnan: bara Q
     if(!session.panel&&t?.backroom){
       if(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'){openPanel(t);return;}
       if(e.code==='KeyQ'||e.code==='PadPick')return;
@@ -148,7 +158,7 @@ export function initInput() {
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom && !t.mailbox ? t : null; // stationen man står vid, om någon
+    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom && !t.mailbox && !t.trash ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
@@ -211,6 +221,7 @@ export function initInput() {
     if (e.code === 'Escape') { if (session.panel) closePanel(); else if (session.started && !session.moving) openPanel('menu'); } // Esc: stäng eller öppna menyn
   });
   addEventListener('keyup', (e) => {
+    if (/^Meta/.test(e.code)) { releaseHeld(); return; } // tangenter som släpptes medan Cmd var nere har inte fått keyup
     keys[e.code] = false;
     if (e.code==='KeyE' && bagPress) {
       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
@@ -223,7 +234,7 @@ export function initInput() {
     if (e.code==='KeyB') buildHold=null;
     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
   });
-  addEventListener('blur', () => {
+  const releaseHeld = () => {
     if (bagPress) {
       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
     }
@@ -234,7 +245,9 @@ export function initInput() {
     buildHold=null;
     for (const k in keys) keys[k] = false;
     session.inventoryTransfer = null;
-  });
+  };
+  addEventListener('blur', releaseHeld);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseHeld(); }); // flikbyte utan blur
 
   const cv = renderer.domElement;
   let drag = false, lx = 0, ly = 0;

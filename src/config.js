@@ -188,8 +188,10 @@ const starterShed = {
     { x: -4.85, z: 3.70, front: true }, { x: 7.1, z: 3.13, front: false }, { x: -4.80, z: 1.64, front: true },
   ] },
   spice: { x0: -9.1, slots: 2 }, annexDoor: -5.47, annexWall: 'west', annexDoorW: 2.4,
-  // Lasthyllan står mellan kontorsdatorn och kartongbordet, öppen mot arbetsgången.
-  bagShelfAisle: { x: 7.20, z: -1.98, turned: true },
+  // Lasthyllan står med ryggen mot högerväggen, mellan kontorsdatorn och kartongbordet (Otto 2026-12-28).
+  bagShelfAisle: { x: 8.18, z: -1.98, turned: true },
+  // Kaffebordet har flyttat längs samma vägg, till kontorsdatorn.
+  sideTable: { x: 8.18, z: -0.40, facing: 3 },
   // Behåll utrymmet för äldre fabriker där en spelare har byggt i den nya nischen.
   bagShelf: { x: -6.75, z: 6.47 }, rent: 25, slots: 6, price: 0,
 };
@@ -198,6 +200,8 @@ export const PREMISES = {
   starter_extended: {
     ...starterShed, name: 'Extended wooden shed', next: 'workshop', w: starterShed.w + 8,
     previousFootprint: { w: 27, d: 15 },
+    // Högerväggen är öppnad här, så hyllan står kvar fritt i gången och kaffebordet vid den nya gaveln.
+    bagShelfAisle: { x: 7.20, z: -1.98, turned: true }, sideTable: null,
     opening: { x: starterShed.x0 + starterShed.w, half: starterShed.d / 2 - 1.25, top: 3.95 },
     price: SHED_EXPANSION.price, d1: 'Open the end wall and extend the same room. Makes space for a used slicer.',
   },
@@ -576,8 +580,8 @@ export const SKILL_NODES = [
   { id: 'wash_spot', skill: 'wash', br: 0, row: 1, par: 'wash_turn', lvl: 4, pts: 1, v: 1, n: 'Spot Brush', d: 'Target a remaining clump. More soil lifts directly instead of breaking into loose dirt.' },
   { id: 'wash_angle', skill: 'wash', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Rinse Angle', d: 'Tilt the potato into the water to rinse the underside.' },
   { id: 'wash_batch', skill: 'wash', br: 1, row: 1, par: 'wash_angle', lvl: 5, pts: 2, v: 1, n: 'Batch Rinse', needsWashTrough: true, d: 'Rinse two already brushed potatoes together in the larger Rinse trough. You still inspect them individually.' },
-  { id: 'wash_tell', skill: 'wash', br: 2, row: 0, lvl: 3, pts: 1, v: 1, n: 'Dirt or Damage', d: 'Tell remaining dirt apart from real damage at the inspection stage.' },
-  { id: 'wash_recheck', skill: 'wash', br: 2, row: 1, par: 'wash_tell', lvl: 6, pts: 2, v: 1, n: 'Second Look', d: 'Set one suspicious potato aside and check it again after rinsing away the last dirt.' },
+  { id: 'wash_tell', skill: 'wash', br: 2, row: 0, lvl: 3, pts: 1, v: 1, n: 'Dirt or Damage', d: 'See whether a low score comes from remaining dirt or from real damage.' },
+  { id: 'wash_recheck', skill: 'wash', br: 2, row: 1, par: 'wash_tell', lvl: 6, pts: 2, v: 1, n: 'Second Look', d: 'Set one low-scoring potato aside and check it again after rinsing away the last dirt.' },
   { id: 'quickrinse', skill: 'wash', legacy: true, br: 0, lvl: 2, pts: 1, v: 1.15, n: 'Quick rinse', d: 'Washing and checking by hand goes 15% faster.' },
   { id: 'doublebasket', skill: 'wash', legacy: true, br: 0, par: 'quickrinse', lvl: 6, pts: 2, v: 2, n: 'Double basket', d: 'Wash two potatoes at a time by hand.' },
   { id: 'sharpeye', skill: 'wash', legacy: true, br: 1, lvl: 3, pts: 1, v: 1.03, n: 'Sharp eye', d: 'You spot the bad ones: every potato you check by hand gets 3% better quality.' },
@@ -796,7 +800,7 @@ export const CRANK = { sweep: 0.75, zone: 0.3, slow: 0.35, hitQ: 1.04, missQ: 0.
 export const JUMP = { v: 4.2, g: 14 };
 
 // Kontrollstationen (första bordet, Otto): håll E för att väga och kontrollera en potatis i taget.
-// bad = andel dåliga potatisar (ruttna, gröna, skadade), badQ = kvalitet om en dålig följer med okontrollerad,
+// bad = andel dåliga potatisar (ruttna, gröna, skadade), badQ = kvalitetsfaktor för en dålig potatis,
 // bonus = kvalitet för en kontrollerad potatis, hold = sekunder per potatis, tray = plats för kontrollerade på bordet.
 // Ytor vid varje station (Otto 2026-12-13): IN till vänster (läggs in innan man börjar), OUT till höger (de färdiga).
 // cap = så många varor som får plats. OUT rymmer alltid minst en hel sats från handverktyget.
@@ -805,7 +809,8 @@ export const SURFACES = {
   in: [{ n: 'Starter IN tray', cap: 1, price: 0 }, { n: 'Small IN tray', cap: 3, price: 45, w: 0.5, d: 0.4 }, { n: 'IN table', cap: 8, price: 160, w: 0.8, d: 0.55 }, { n: 'Big IN table', cap: 20, price: 480, w: 1.05, d: 0.65 }],
   out: [{ n: 'Starter OUT tray', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
 };
-export const INSPECT = { bad: 0.1, badQ: 0.6, bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
+// badQ är ett spann så att skadorna blir olika stora.
+export const INSPECT = { bad: 0.1, badQ: [0.74, 0.86], bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
 
 // ---------- Next 22: råvaruindex ----------
 // Potatisen och varje krydda har ett eget index runt 100 som ändras från dag till dag. Kurvan räknas fram ur

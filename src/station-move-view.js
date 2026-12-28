@@ -17,7 +17,7 @@ import { storageCustomPosition, defaultStoragePosition, setStorageCarried, stora
 let held = null;
 const previewMat=new THREE.MeshBasicMaterial({color:0x7fdb9a,transparent:true,opacity:.50,depthWrite:false,side:THREE.FrontSide});
 const cell = FACTORY_GRID.cell;
-const kitIds=['inQ','out','more','rdy','insp','back','pin'];
+const kitIds=['inQ','out','more','rdy','insp','back','pin','hung'];
 const itemObjects = s => new Set([...kitIds.flatMap(k=>s[k]||[]),s.busy,s.ready,s.cur,...s.toss.map(x=>x.it)].filter(Boolean).map(it=>it.g));
 const startPoint = () => ({x:P.x,z:P.z});
 const removeColliders = s => {

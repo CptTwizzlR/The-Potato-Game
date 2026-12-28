@@ -1,0 +1,12 @@
+diff --git b/src/logic.js a/src/logic.js
+index 1a9fe1d..63c7dff 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -1172,7 +1172,6 @@ function restoreLine(rec) {
+   });
+   for (const r of rec.belt || []) { const it = itemFrom(r); it.x = r.x; placeOnBelt(it, line); line.items.push(it); }
+   line.box = (rec.box || []).map((c) => ({ ...c }));
+-  packState(line); // annars ser kartongen tom ut efter laddning tills nästa påse läggs i
+   for (const c of rec.crate || []) { // påsarna på säljbordet
+     const it = makeBag({ rid: c.rid, q: c.q, fl: c.fl });
+     line.crate.push(c); line.pile.push(it.g); placeInCrate(line, it.g, line.crate.length - 1);

@@ -3,6 +3,7 @@ import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK} from './bulk-factory-r
 import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
 import {FARM_GEAR} from './farming-rules.js';
 import { mailboxLayout } from './mailbox-rules.js';
+import { worstTrash } from './trash-rules.js';
 import {farmView} from './logic.js';
 import {wearLevel,conditionName} from './repair-rules.js';
 import {repairView,repairPartName,repairBasis} from './logic.js';
@@ -37,7 +38,7 @@ import { productOf, productOpen, productVisible, productBlock, stageName, stageN
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
 import { binItems } from './potatobins.js';
-import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, fryObservedTime, machineInCap, machineOutCount } from './logic.js';
+import { fryOutFull, inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, fryObservedTime, machineInCap, machineOutCount } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -1567,6 +1568,7 @@ function firstBagHint(l, q, e) {
   for (let k = 5; k >= 1; k--) {
     const s = l.st[k], title = `${k+1}. ${name[k]}:`;
     if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
+    if (s.hung.length) return `${title} aim at the basket and press ${q} to empty it onto OUT.`;
     if (s.busy || s.pin?.length || s.inQ.length) {
       if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
       if (k === 1 && s.peelMask) return `${title} release and hold ${e} again to clean the remaining skin.`;
@@ -1582,6 +1584,7 @@ function firstBagHint(l, q, e) {
   }
   const check = l.st[0];
   if (check.insp.length) return `1. Checking: aim at the OUT tray and press ${q} to collect the checked potato.`;
+  if (check.cur?.wash?.checked) return `1. Checking: read the quality on the scale, then accept the potato or throw it away.`;
   if (check.cur || check.back.length) return `1. Washing: aim at the scale and hold ${e} to brush and rinse the potato.`;
   if (held(0)) return `1. Checking: aim at the scale and press ${q} to put down the potato.`;
   if (loose.some((it) => it.stage === 0)) return `Pick up the potato from the floor with ${q}.`;
@@ -1675,6 +1678,10 @@ export function fryingAimPrompt(s, part) {
       : `<b>Release E</b> or <b>Q</b> to lift ${basket} in the green`;
     const split=v&&v.immersed<n?` · ${v.immersed}/${n} in the oil`:'';
     return `${label} <span style="color:#${fryColor(time, ideal).getHexString()}">${time.toFixed(1)} s</span>${split}${bubble}${actions}${fryBar(time, ideal, fryZone(s))}`;
+  }
+  if (s.hung.length) {
+    const pct = ` <span class="dim">(${s.hung.map(it => `${itemPct(it)} %`).join(', ')})</span>`;
+    return fryOutFull(s) ? `The chips are resting in the basket. Collect from OUT to make room${pct}` : `<b>Q</b> empty the basket onto the OUT tray${pct}`;
   }
   if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
   const worn = Math.round((s.data.oil || 0) * 100);
@@ -1813,7 +1820,7 @@ function seasoningAimPrompt(s, part) {
 export function checkingAimPrompt(s, part) {
   const cap = outCap(s), out = s.insp.length, inN = s.back.length, inMax = inCap(s);
   const c = session.carry, room = carried() < carryCap(), raw = c.filter((it) => it.stage === 0 && !it.ok).length;
-  const pb = s.cur ? `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>` : '';
+  const pb = s.cur && !s.cur.wash?.checked ? `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>` : '';
   if (part === 'out' || part === 'overflow') return out
     ? room ? `<b>Q</b> collect checked potatoes <span class="dim">(OUT ${out}/${cap})</span>`
       : `Hands full <span class="dim">(OUT ${out}/${cap})</span>`
@@ -1967,8 +1974,12 @@ function promptText() {
   const transfer = inventoryTransferAt(s, session.sliceAim), running = session.inventoryTransfer;
   if (running && running.s === s) {
     const pct = Math.round((running.progress ?? running.n / running.total) * 100);
-    const title = s.store ? (running.taking ? 'Picking up potatoes' : 'Putting back potatoes') : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
+    const title = s.trash ? 'Throwing away' : s.store ? (running.taking ? 'Picking up potatoes' : 'Putting back potatoes') : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
     return `<b>Hold ${running.part === 'storeReturn' ? 'E' : 'Q'}</b> · ${title} <span class="dim">(${running.n}/${running.total})</span><div class="pb" role="progressbar" aria-label="${title}" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
+  }
+  if (s?.trash) {
+    const it = session.carry[worstTrash(session.carry)];
+    return it ? `<b>Q</b> throw away the ${stageName(it)} <span class="dim">(${itemPct(it)} %)</span>${transfer.count > 1 ? ` · <b>Hold Q</b> throw away all ${transfer.count}` : ''}` : 'Bring a bad batch here to throw it away';
   }
   if (transfer?.count && !s.store) {
     const verb = transfer.taking ? 'take' : 'load', label = transfer.taking ? 'OUT' : 'IN';
@@ -2095,7 +2106,7 @@ function stationPrompt(s) {
   }
   if(s.data.repairJob)return '<b>Service in progress</b> · open station info to continue or cancel.';
   // Next 15: krydda och olja
-  const sk = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
+  const need = serviceKind(s), sbar = `<div class="pb"><i style="width:${Math.round((s.svc || 0) * 100)}%"></i></div>`;
   if (s.k === 4 && !spiceOk(s) && (!s.busy || isAuto(s))) { // tom trumma: chipsen blir osaltade, men linjen går
     const f = refillFlavor(s);
     const re = unsalted ? `, then put the ${unsalted} unsalted back in to season them` : '';
@@ -2107,8 +2118,8 @@ function stationPrompt(s) {
   }
   const wear = s.k === 3 ? s.data.oil || 0 : 0;
   const oilTxt = s.k === 3 ? ` <span class="${wear > CONSUME.oilBad ? 'bad' : 'dim'}">· oil ${Math.round(wear * 100)} % worn</span>` : '';
-  const svc = sk === 'oil' ? `${sep}<b>Hold E</b> change the oil${oilTxt}${s.svc ? sbar : ''}` : sk === 'filter' ? `${sep}<b>Hold E</b> filter the oil${oilTxt}${s.svc ? sbar : ''}`
-    : sk === 'refill' ? `${sep}${refillTxt(s)}${s.svc ? sbar : ''}` : s.k === 3 && wear > CONSUME.oilBad ? `${sep}Worn oil, buy more at the office${oilTxt}` : '';
+  const svc = need === 'oil' ? `${sep}<b>Hold E</b> change the oil${oilTxt}${s.svc ? sbar : ''}` : need === 'filter' ? `${sep}<b>Hold E</b> filter the oil${oilTxt}${s.svc ? sbar : ''}`
+    : need === 'refill' ? `${sep}${refillTxt(s)}${s.svc ? sbar : ''}` : s.k === 3 && wear > CONSUME.oilBad ? `${sep}Worn oil, buy more at the office${oilTxt}` : '';
   if (isAuto(s)) { // maskin: IN- och OUT-bord utan band
     let q = '';
     if (!belt && s.out.length && room) q = `${sep}<b>Q</b> take from the <span style="color:#6fdc8f">OUT table</span> <span class="dim">(${s.out.length})</span>`;
@@ -2223,6 +2234,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if(s.mailbox)return 'Mailbox & deliveries';
+  if(s.trash)return 'Trash';
   if (s === 'office') return 'Office';
   if(s.backroom)return s.name;
   if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';

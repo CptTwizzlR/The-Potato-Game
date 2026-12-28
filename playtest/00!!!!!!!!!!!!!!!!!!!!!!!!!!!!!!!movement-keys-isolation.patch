@@ -1,0 +1,81 @@
+diff --git b/src/input.js a/src/input.js
+index 5031b5d..1707f4c 100644
+--- b/src/input.js
++++ a/src/input.js
+@@ -15,13 +15,6 @@ import { stationCarryKey } from './station-move-view.js';
+ import { clamp } from './engine.js';
+ 
+ export const keys = {};
+-const pressedAt = {}; let pressN = 0; // i vilken ordning tangenterna trycktes ned
+-// Motsatta tangenter: den som trycktes ned senast vinner. Annars står spelaren still på A eller S
+-// så länge D eller W är nere, även när webbläsaren har tappat ett keyup.
+-export const axis = (neg, pos) => {
+-  const last = (codes) => Math.max(0, ...codes.map((c) => (keys[c] ? pressedAt[c] || 0 : 0)));
+-  return Math.sign(last(pos) - last(neg));
+-};
+ const $ = (id) => document.getElementById(id);
+ 
+ export function lockPointer() {
+@@ -54,8 +47,6 @@ export function initInput() {
+   addEventListener('keydown', (e) => {
+     if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
+     if (!session.started) return;
+-    if (e.metaKey && !/^Meta/.test(e.code)) return; // Cmd-genvägar är webbläsarens, och macOS skickar inget keyup för dem
+-    if (!keys[e.code]) pressedAt[e.code] = ++pressN;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
+@@ -218,7 +209,6 @@ export function initInput() {
+     if (e.code === 'Escape') { if (session.panel) closePanel(); else if (session.started && !session.moving) openPanel('menu'); } // Esc: stäng eller öppna menyn
+   });
+   addEventListener('keyup', (e) => {
+-    if (/^Meta/.test(e.code)) { releaseHeld(); return; } // tangenter som släpptes medan Cmd var nere har inte fått keyup
+     keys[e.code] = false;
+     if (e.code==='KeyE' && bagPress) {
+       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
+@@ -231,7 +221,7 @@ export function initInput() {
+     if (e.code==='KeyB') buildHold=null;
+     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
+   });
+-  const releaseHeld = () => {
++  addEventListener('blur', () => {
+     if (bagPress) {
+       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
+     }
+@@ -242,9 +232,7 @@ export function initInput() {
+     buildHold=null;
+     for (const k in keys) keys[k] = false;
+     session.inventoryTransfer = null;
+-  };
+-  addEventListener('blur', releaseHeld);
+-  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseHeld(); }); // flikbyte utan blur
++  });
+ 
+   const cv = renderer.domElement;
+   let drag = false, lx = 0, ly = 0;
+diff --git b/src/player.js a/src/player.js
+index 0166c4c..5c57d12 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -19,7 +19,7 @@ import { shopPoint } from './shop-space.js';
+ import { session, G } from './state.js';
+ import { ROOM_LEFT, ROOM_RIGHT, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
+ import { lines } from './world.js';
+-import { keys, axis } from './input.js';
++import { keys } from './input.js';
+ import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried, timedSeasoning } from './logic.js';
+ import { isSeasonRefill } from './seasonfx.js';
+ import { wovenBasket } from './inventoryfx.js';
+@@ -383,8 +383,10 @@ export function updatePlayer(dt) {
+   let mx = 0, mz = 0;
+   const can = !session.panel && session.mode !== 'tour';
+   if (can) {
+-    mz = axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
+-    mx = axis(['KeyA'], ['KeyD']);
++    if (keys.KeyW || keys.ArrowUp) mz++;
++    if (keys.KeyS || keys.ArrowDown) mz--;
++    if (keys.KeyA) mx--;
++    if (keys.KeyD) mx++;
+     if (keys.ArrowLeft) P.yaw += 1.8 * dt;
+     if (keys.ArrowRight) P.yaw -= 1.8 * dt;
+   }

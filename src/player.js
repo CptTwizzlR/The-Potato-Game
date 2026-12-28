@@ -19,7 +19,7 @@ import { shopPoint } from './shop-space.js';
 import { session, G } from './state.js';
 import { ROOM_LEFT, ROOM_RIGHT, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
 import { lines } from './world.js';
-import { keys, axis } from './input.js';
+import { syncSeasoningHold, keys, axis } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried, timedSeasoning } from './logic.js';
 import { isSeasonRefill } from './seasonfx.js';
 import { wovenBasket } from './inventoryfx.js';
@@ -444,6 +444,7 @@ export function updatePlayer(dt) {
   });
 
   if (session.heldStation || (session.factoryEdit && session.factoryEdit!=='furniture')) {
+    syncSeasoningHold(null);
     if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
     Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
     lookRing.visible=putRing.visible=sliceOutline.visible=false;
@@ -498,6 +499,7 @@ export function updatePlayer(dt) {
   session.place = place; session.target = target;
   session.lookAway = !target && near ? near : null; // står vid en station men tittar bort
   if(session.factoryEdit==='furniture'){
+    syncSeasoningHold(null);
     if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
     Object.assign(session,{target:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
     lookRing.visible=putRing.visible=sliceOutline.visible=false;
@@ -528,6 +530,7 @@ export function updatePlayer(dt) {
     animateAimPulse(stationPulse, performance.now() / 1000, !!area);
   }
 
+  syncSeasoningHold(can && aimedWork(session.sliceAim) ? target : null);
   const refilling = keys.KeyE && can && target && isSeasonRefill(session.sliceAim) ? target : null;
   if (shakerRefillTarget && shakerRefillTarget !== refilling) act('stopShakerRefill', { s: shakerRefillTarget });
   shakerRefillTarget = refilling;
@@ -548,7 +551,7 @@ export function updatePlayer(dt) {
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
     else if (isAuto(target)) { if (!target.broken && !target.data.repairJob) act('service', { s: target, dt }); }
-    else if (!(session.coopRole==='guest' && timedSeasoning(target)) && !(crankTool(target) && canWork(target) && !target.bagRound)) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
+    else if (!timedSeasoning(target) && !(crankTool(target) && canWork(target) && !target.bagRound)) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
   }
   const pnl = session.panel;
   if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();

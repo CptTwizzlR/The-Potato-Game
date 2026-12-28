@@ -49,13 +49,19 @@ export function updateBuildHold(dt) {
   }
 }
 
-let guestSeasoningPress=null, bagPress=null;
+let seasoningPress=null, bagPress=null;
+export function syncSeasoningHold(s) {
+  if(!seasoningPress || seasoningPress===s)return;
+  const previous=seasoningPress;seasoningPress=null;
+  act('seasoningDoseEnd',{s:previous,slicePart:'work'});
+}
 export function initInput() {
   addEventListener('keydown', (e) => {
     if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
     if (!session.started) return;
     if (e.metaKey && !/^Meta/.test(e.code)) return; // Cmd-genvägar är webbläsarens, och macOS skickar inget keyup för dem
-    if (!keys[e.code]) pressedAt[e.code] = ++pressN;
+    const fresh = !keys[e.code];
+    if (fresh) pressedAt[e.code] = ++pressN;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
@@ -145,9 +151,11 @@ export function initInput() {
       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
       else if(timedSeasoning(t) && session.sliceAim==='out')act('seasoningRescue',{s:t,mode:'taste'});
       else if(timedSeasoning(t) && aimedWork(session.sliceAim)){
-        if(session.coopRole==='guest' && t.seasoningRound?.phase!=='sweep'){
-          guestSeasoningPress=t;act('seasoningDoseStart',{s:t});
-        }else if(t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
+        if(!fresh)return;
+        if(t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
+        else {
+          seasoningPress=t;act('seasoningDoseStart',{s:t});
+        }
       }
       else if (t.k === 2 && session.sliceAim === 'out') act('sliceRefine', { s: t, slicePart: 'out' });
       else if (bagRoundAt(t) && t.bagRound && session.sliceAim === 'work') {
@@ -224,10 +232,7 @@ export function initInput() {
     if (e.code==='KeyE' && bagPress) {
       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
     }
-    if(e.code==='KeyE' && guestSeasoningPress){
-      const s=guestSeasoningPress; guestSeasoningPress=null;
-      act('seasoningDoseEnd',{s,slicePart:'work'});
-    }
+    if(e.code==='KeyE')syncSeasoningHold(null);
     if(session.factoryEdit&&!session.panel)editorKey(e.code,false);
     if (e.code==='KeyB') buildHold=null;
     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
@@ -236,10 +241,7 @@ export function initInput() {
     if (bagPress) {
       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
     }
-    if(guestSeasoningPress){
-      const s=guestSeasoningPress;guestSeasoningPress=null;
-      act('seasoningDoseEnd',{s,slicePart:'work'});
-    }
+    syncSeasoningHold(null);
     buildHold=null;
     for (const k in keys) keys[k] = false;
     session.inventoryTransfer = null;

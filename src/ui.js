@@ -1795,8 +1795,10 @@ function seasoningAimPrompt(s, part) {
       return `<b>Tap ${use}</b> at each green point · ${r.hits.length}/${r.points.length}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true">${zones}${marker((r.elapsed+since)/r.duration)}</div>`;
     }
     const label=r?.doses.length?'the second seasoning':name;
-    const load=!r && n<batch && fit?`<b>${grab}</b> load one portion · `:'';
-    return `${load}<b>Hold ${use}</b> and release in green · ${label}${option}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true"><span class="seasonBand" style="left:${pct(SEASONING.doseCenter-SEASONING.doseGreen)}%;width:${SEASONING.doseGreen*200}%"></span>${marker(s.prog+(r?.held?since*r.rate:0))}</div>`;
+    const load=!r && n<batch && fit?` · <b>${grab}</b> load one portion`:'';
+    if(!r) return `<span class="ok">Ready to season</span> · <b>Hold ${use}</b> to start (release first if held) · ${n} loaded${load}${option}${infoForSeason(status)}`;
+    if(r.phase==='dose2') return `<span class="ok">Ready for the second seasoning</span> · <b>Hold ${use}</b> to continue${infoForSeason(status)}`;
+    return `<b>Hold ${use}</b> and release in green · ${label}${option}${infoForSeason(status)}<div class="seasonTiming" aria-hidden="true"><span class="seasonBand" style="left:${pct(SEASONING.doseCenter-SEASONING.doseGreen)}%;width:${SEASONING.doseGreen*200}%"></span>${marker(s.prog+(r?.held?since*r.rate:0))}</div>`;
   }
   const add = !s.prog && n < batch && fit ? `<b>${grab}</b> load one portion` : '';
   const count = `<span class="dim">(${n}/${batch} loaded)</span>`;

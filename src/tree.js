@@ -8,8 +8,7 @@ import { G, session } from './state.js';
 import { SKILLS, SKILL, SKILL_NODES, RESEARCH, DAY_LENGTH, money, PLACE } from './config.js';
 import { SKILL_ORDER, pointsLeft, levelInfo, hasNode, nodeBlock, nodeVisible, nodeKnown, ownsPeelingTool, ownsSlicingTool, peelingResearchBlock, mainLevelInfo, canUnlockIn, research, researchById, researchRemaining, researchDurationLabel, researchVisible, researchNodeExposed, SLICING_RESEARCH, bestLevel, hasResearch, workshopResearch } from './skills.js';
 import { price, act } from './logic.js';
-import { thumb } from './thumbs.js';
-import { GRAPH, BRANCHES, constellationLayout, constellationIcon } from './skill-constellation.js';
+import { GRAPH, BRANCHES, constellationLayout, constellationIcon, researchConstellationIcon } from './skill-constellation.js';
 
 let cur = 0; // vilket träd som visas (index i SKILL_ORDER)
 let sel = null; // vald nod, eller 'root'
@@ -17,17 +16,20 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 // En personlig färdighetskarta: inga framtida noder eller namn exponeras.
-let camera={x:0,y:0,zoom:1};
+let camera={x:0,y:0,zoom:1}, researchCamera={x:0,y:0,zoom:1}, lastResearchMap='';
 const resetSkillCamera=()=>{camera={x:0,y:0,zoom:1};};
-const cameraStyle=()=>`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
-function updateSkillCamera() {
-  const c=document.querySelector('.skillMapCanvas');
-  if(c)c.style.transform=cameraStyle();
+const resetResearchCamera=()=>{researchCamera={x:0,y:0,zoom:1};};
+const cameraFor=kind=>kind==='research'?researchCamera:camera;
+const cameraStyle=(kind='skill')=>{const c=cameraFor(kind);return `translate(${c.x}px,${c.y}px) scale(${c.zoom})`;};
+function updateSkillCamera(kind='skill') {
+  const c=document.querySelector(kind==='research'?'.researchMap .rsTree':'.skillMapCanvas');
+  if(c)c.style.transform=cameraStyle(kind);
 }
-export function skillZoom(delta){
-  if(delta===0)resetSkillCamera();
-  else camera.zoom=Math.max(.85,Math.min(2,camera.zoom+delta*.15));
-  updateSkillCamera();
+export function skillZoom(delta,kind='skill'){
+  if(delta===0){if(kind==='research')resetResearchCamera();else resetSkillCamera();}
+  else {const c=cameraFor(kind);c.zoom=Math.max(kind==='research'?.55:.85,Math.min(2,c.zoom+delta*.15));}
+  updateSkillCamera(kind);
+  if(delta===0&&kind==='research'){const v=document.querySelector('.researchViewport');if(v)v.scrollTop=v.scrollHeight;}
 }
 function treeOf(s) {
   const nodes=SKILL_NODES.filter(n=>n.skill===s&&nodeVisible(n));
@@ -136,7 +138,7 @@ export const researchSig = () => [researchGroup, researchSelected, bestLevel(res
 const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
 export function researchGo(skill) {
   if (!RESEARCH_GROUPS.includes(skill)) return;
-  if (researchGroup !== skill) researchCloseDetails();
+  if (researchGroup !== skill) {researchCloseDetails();resetResearchCamera();}
   researchGroup = skill;
 }
 export function researchStep(d) { researchGo(nextResearchGroup(researchGroup, d)); }
@@ -162,57 +164,54 @@ const graphPoint = (p, h) => `style="--gx:${p.x / 10}%;--gy:${100 * p.y / h}%"`;
 function researchMeter(semantic = false) {
   return `<span class="rsMeter" ${semantic ? 'role="progressbar" aria-label="Research progress" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"' : 'aria-hidden="true"'}><span></span></span>`;
 }
-const researchThumb = (r) => {
-  const projects = { conveyor_belts:'belt', prototype_bench:'office:2', robotic_handling:'belt', extended_arm_reach:'belt', variety_sorting:'belt', thin:'cut:thin', crinkle:'cut:crinkle', fries:'cut:thin', maxi:'carton', exportcontacts:'truck', wholesaleorders:'carton', ownparts:'part:gear' };
-  const work = { wash:'m:in', peel:'tool:skal', slice:'tool:skiv', fry:'m:fry', season:'spice', bag:'m:pase', sell:'carton', farm:'field', premises:'prem:0', repair:'tool:skiv', experimental:'office:2' };
-  return projects[r.id] || work[r.skill] || 'news';
-};
-const researchArt = (key, className = '') => `<span class="rsArt ${className}">${thumb(key)}</span>`;
-
+// Framtida projekt får endast en neutral symbol, aldrig en avslöjande ikon.
 function researchNodeHTML(r, st, p, h) {
-  const sel = r.id === researchSelected, active = st === 'active';
-  const tag = { done: 'Complete', active: 'In progress', available: 'Revealed', locked: r.needsSkills ? 'Buy Slicing skills' : r.peelSkills ? 'Learn two skills' : r.needsPeelingTool ? 'Install a Crank Peeler' : r.needsWorkshop && !workshopResearch() ? 'Requires a Workshop' : r.farmSite === 'field' ? 'Buy a potato field' : r.farmSite === 'land' ? 'Buy the extra land' : r.requiresBasket ? 'Get a basket' : r.shopBags !== undefined ? `${Math.min(G.shopBagsSold, r.shopBags)} / ${r.shopBags} shop sales` : r.chipPotatoes != null ? `Lv. ${r.lvl} or ${r.chipPotatoes} potatoes` : `Level ${r.lvl}` }[st];
-  const label = active ? ` aria-label="${esc(r.n).replace(/"/g, '&quot;')}, research in progress"` : '';
-  return `<button class="rsNode ${st}${sel ? ' sel' : ''}" aria-pressed="${sel}"${label} data-a="rsnode" data-t="${r.id}" ${graphPoint(p, h)}>${st === 'locked' ? '<span class="pcLock rsLock" aria-hidden="true"></span>' : researchArt(researchThumb(r))}<b>${st === 'locked' && (!r.needsWorkshop||r.skill==='slice') ? '???' : esc(r.n)}</b><small${active ? ' data-rs-clock="node"' : ''}>${tag}</small>${active ? researchMeter() : ''}</button>`;
+  const sel=r.id===researchSelected, active=st==='active', known=st!=='locked';
+  const label=known?r.n:r.needsWorkshop&&r.skill!=='slice'&&!workshopResearch()?r.n:'Unknown project';
+  const statusLabel={done:'Complete',active:'Research in progress',available:'Available',locked:'Locked'}[st];
+  const cls=st==='done'?'own':st==='available'?'open':st==='active'?'working':'locked';
+  return `<button class="rsNode skillOrb researchOrb ${st} ${cls}${sel?' sel chosen':''}" aria-pressed="${sel}" aria-label="${esc(label).replace(/"/g,'&quot;')}, ${statusLabel}" title="${esc(label).replace(/"/g,'&quot;')}" data-a="rsnode" data-t="${r.id}" ${graphPoint(p,h)}>${researchConstellationIcon(r.skill,r,known)}${st==='done'?'<span class="orbTick">✓</span>':st==='available'?'<span class="orbDot"></span>':active?'<span class="researchOrbActive" aria-hidden="true"></span>':''}${active?`<span class="researchNodeClock" data-rs-clock="node"></span>`:''}</button>`;
 }
 function researchDetailsHTML(r, st, current) {
   const details = st !== 'locked'
     ? `<h4>${esc(r.n)}</h4><p>${esc(r.d)}</p>`
     : peelingResearchBlock(r) ? `<h4>???</h4><p class="rsRequirement">${peelingResearchBlock(r)}</p>`
     : r.needsSkills ? '<h4>???</h4><p>Buy Quick Knife and Even Slices to reveal this project.</p>'
-    : r.needsWorkshop && !workshopResearch() ? `<h4>${esc(r.n)}</h4><p>Requires a Workshop.</p>` : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${SKILLS[r.skill].n} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` : `Reveals at ${SKILLS[r.skill].n} level ${r.lvl}.`}</p>`;
+    : r.needsWorkshop && !workshopResearch() ? `<h4>${esc(r.n)}</h4><p>Requires a Workshop.</p>` : `<h4>???</h4><p>${esc(SLICING_RESEARCH[r.id]?.hint || RESEARCH_HINT[r.id] || 'A new idea for your factory.')}</p><p class="rsRequirement">${r.farmSite === 'field' ? 'Buy a potato field to reveal this project.' : r.farmSite === 'land' ? 'Buy the grass extension to reveal this project.' : r.requiresBasket ? 'Order and collect your first basket to reveal this project.' : r.shopBags !== undefined ? `Sell ${r.shopBags} bags at your shop counter to reveal this project.` : r.chipPotatoes != null ? `Reach ${researchGroupName(r.skill)} level ${r.lvl}, or turn ${r.chipPotatoes} potatoes into chips (${G.chipPotatoes} / ${r.chipPotatoes}).` : `Reveals at ${researchGroupName(r.skill)} level ${r.lvl}.`}</p>`;
   const cta = st === 'available' ? researchStart(r, current)
     : st === 'active' ? `<div class="rsDetailProgress"><div><strong>Research in progress</strong><small data-rs-clock="detail"></small></div>${researchMeter(true)}</div>`
     : st === 'done' ? '<span class="ok">✓ Complete</span>' : '';
-  return `<section class="rsDetails${st === 'locked' ? ' mystery' : ''}" aria-label="Selected node"><div class="rsDetailHead"><small>Selected node</small><button aria-label="Close node details" data-a="rsclose" data-t="${r.id}">×</button></div>${st === 'locked' ? '' : researchArt(researchThumb(r), 'rsArtDetail')}${details}${cta}</section>`;
+  return `<section class="rsDetails${st === 'locked' ? ' mystery' : ''}" aria-label="Selected node"><div class="rsDetailHead"><small>Selected project</small><button aria-label="Close node details" data-a="rsclose" data-t="${r.id}">×</button></div>${details}${cta}</section>`;
 }
-function researchTreeRoot(skill, p, h) {
-  return `<div class="rsNode rsRoot" ${graphPoint(p, h)}>${researchArt(researchThumb({ skill }))}<b>${skill === "experimental" ? "Workbench" : researchGroupName(skill)}</b><small>Start</small></div>`;
+function researchTreeRoot(skill,p,h) {
+  const label=skill==='experimental'?'Prototype Bench':researchGroupName(skill);
+  return `<div class="rsNode researchRoot" ${graphPoint(p,h)} aria-label="${esc(label)} research root">${researchConstellationIcon(skill)}</div><span class="researchRootLabel" ${graphPoint({x:p.x,y:p.y+37},h)}>${esc(label)}</span>`;
 }
 const edge = (d, state = '') => `<path class="${state}" d="${d}"/>`;
 function slicingLayout(projects,status){
-  const height=432,root={x:500,y:371},nodes=projects.filter(r=>researchNodeExposed(r)), xs=[128,375,625,872];
+  const height=432,root={x:500,y:363},nodes=projects.filter(r=>researchNodeExposed(r));
+  const columns=[...new Set(nodes.map(r=>SLICING_RESEARCH[r.id].column))].sort((a,b)=>a-b);
+  const xs=Object.fromEntries(columns.map((c,i)=>[c,columns.length===1?500:175+650*i/(columns.length-1)]));
   const pos=(r)=>{const a=SLICING_RESEARCH[r.id];return {x:xs[a.column],y:a.row===0?241:110};};
-  const jointY=314;
-  const lines=edge(`M${root.x},${root.y} V${jointY}`,'spine')+nodes.map(r=>{
+  const exposed=new Set(nodes.map(r=>r.id));
+  const lines=nodes.map(r=>{
     const p=pos(r), parent=r.parent||SLICING_RESEARCH[r.id].parent;
-    if(parent){ const p0=pos(researchById(parent));return edge(`M${p0.x},${p0.y} V${p.y}`,status(r));}
-    return edge(`M${root.x},${jointY} H${p.x} V${p.y}`,status(r));
+    const a=parent&&exposed.has(parent)?pos(researchById(parent)):root;
+    return edge(`M${a.x},${a.y} L${p.x},${p.y}`,status(r));
   }).join('');
   const legend=['Cuts','Hand tools','Machines','Products'].map((n,i)=>({n,x:xs[i],y:28})).filter((_,i)=>nodes.some(r=>SLICING_RESEARCH[r.id].column===i));
   return {height,root,nodes,pos,lines,legend};
 }
 function experimentalLayout(projects,status){
-  const height=365,root={x:500,y:308},nodes=projects.filter(r=>researchNodeExposed(r));
+  const height=390,root={x:500,y:321},nodes=projects.filter(r=>researchNodeExposed(r));
   const pos = r => {
     if (!r.parent) return {x:500,y:184};
     const siblings=nodes.filter(n=>n.parent===r.parent);
     return {x:siblings.length<2?500:270+siblings.indexOf(r)*460/(siblings.length-1),y:69};
   };
   const lines=nodes.map(r=>{
-    const a=r.parent?pos(researchById(r.parent)):root,b=pos(r);
-    const mid=(a.y+b.y)*.5;
-    return edge(`M${a.x},${a.y} V${mid} H${b.x} V${b.y}`,status(r));
+    const parent=nodes.find(n=>n.id===r.parent);const a=parent?pos(parent):root,b=pos(r);
+    return edge(`M${a.x},${a.y} L${b.x},${b.y}`,status(r));
   }).join('');
   return {height,root,nodes,pos,lines,legend:[]};
 }
@@ -227,13 +226,13 @@ function levelResearchLayout(projects, status) {
     tiers.get(tier).push(r);
   }
   const rows = [...tiers.entries()].sort(([a], [b]) => a - b).map(([, nodes]) => nodes);
-  const height = Math.max(328, 118 + rows.length * 82), root = { x: 410, y: height - 46 }, posMap = new Map();
+  const height = Math.max(350, 152 + rows.length * 82), root = { x: 500, y: height - 55 }, posMap = new Map();
   for (const [i, row] of rows.entries()) {
     const y = rows.length === 1 ? 108 : height - 140 - i * 82;
     for (const [j, r] of row.entries()) {
       const x = rows.length === 1 && row.length === 1 ? root.x
-        : row.length === 1 ? (i % 2 ? 555 : 235)
-        : 235 + 320 * j / Math.max(1, row.length - 1);
+        : row.length === 1 ? (i % 2 ? 665 : 335)
+        : 160 + 680 * j / Math.max(1, row.length - 1);
       posMap.set(r.id, { x, y });
     }
   }
@@ -241,10 +240,11 @@ function levelResearchLayout(projects, status) {
   if (nodes.length === 1) {
     return { height, root, nodes, pos, lines: edge(`M${root.x},${root.y} V${pos(nodes[0]).y}`, status(nodes[0])), legend: [] };
   }
-  const top = Math.min(...nodes.map((r) => pos(r).y));
-  const lines = edge(`M${root.x},${root.y} V${top}`, 'spine') + nodes.map((r) => {
-    const p = pos(r);
-    return edge(`M${root.x},${p.y} H${p.x}`, status(r)) + `<circle class="rsJoint" cx="${root.x}" cy="${p.y}" r="4"/>`;
+  const independent=nodes.filter(r=>!r.parent||!posMap.has(r.parent));
+  const lines=(independent.length?edge(`M${root.x},${root.y} V${Math.min(...independent.map(r=>pos(r).y))}`,'spine'):'')+nodes.map(r=>{
+    const p=pos(r),a=r.parent&&posMap.get(r.parent);
+    if(a)return edge(`M${a.x},${a.y} L${p.x},${p.y}`,status(r));
+    return edge(`M${root.x},${Math.min(root.y,p.y+23)} L${p.x},${p.y}`,status(r));
   }).join('');
   return { height, root, nodes, pos, lines, legend: [] };
 }
@@ -290,21 +290,26 @@ export function researchHTML(experimental=false) {
     <div class="rsGroups">${RESEARCH_GROUPS.map((skill) => `<button data-a="rsgroup" data-t="${skill}" class="${skill === group ? 'on' : ''}" aria-pressed="${skill === group}">${researchGroupName(skill)}</button>`).join('')}</div>
     <button class="rsArrow" data-a="rsstep" data-v="1" aria-label="Next research skill">›</button>
   </div>`;
-  return `<section class="rsScreen" data-active-project="${active?.id ?? ''}">
-    <div class="rsToolbar"><h3>${experimental?'Experimental':'Research'}</h3>${strip}<small>${experimental?'Prototype Bench':group === 'premises' ? 'Factory space' : `Level ${bestLevel(group)}`}</small>${sharedActive&&!active?'<span class="rsIdle">A project is already running</span>':researchRunning(active)}</div>
-    <div class="rsStage">
-      <div class="rsViewport" data-skill="${group}" aria-label="${skillName} research tree, starting at the bottom">
-        <div class="rsTree" style="--graph-height:${g.height}px">
+  if(lastResearchMap!==group){lastResearchMap=group;resetResearchCamera();}
+  const done=g.nodes.filter(r=>status(r)==='done').length,available=g.nodes.filter(r=>status(r)==='available').length;
+  return `<section class="rsScreen researchConstellation" data-active-project="${active?.id ?? ''}">
+    <div class="rsToolbar">${experimental?'<h3>Experimental</h3>':''}${strip}<small>${experimental?'Prototype Bench':group==='premises'?'Factory space':`Level ${bestLevel(group)}`}</small>${sharedActive&&!active?'<span class="rsIdle">A project is already running</span>':researchRunning(active)}</div>
+    <div class="rsStage researchStage"><section class="skillMap researchMap"><header class="skillMapHead"><div><small>FACTORY KNOWLEDGE</small><h3>${skillName}</h3></div><div class="skillMapProgress"><b>${done}</b><small>RESEARCHED</small></div></header>
+      <div class="rsViewport skillViewport researchViewport" data-skill="${group}" aria-label="${skillName} research tree, starting at the bottom">
+        <div class="rsTree" style="--graph-height:${g.height}px;transform:${cameraStyle('research')}">
           <svg viewBox="0 0 1000 ${g.height}" preserveAspectRatio="none" aria-hidden="true">${g.lines}</svg>
-          ${g.legend.map((label) => `<b class="rsBranchLabel" ${graphPoint(label, g.height)}>${label.n}</b>`).join('')}
-          ${researchTreeRoot(group, g.root, g.height)}
-          ${g.nodes.map((r) => researchNodeHTML(r, status(r), g.pos(r), g.height)).join('')}
+          ${g.legend.map(label=>`<b class="rsBranchLabel" ${graphPoint(label,g.height)}>${label.n}</b>`).join('')}
+          ${researchTreeRoot(group,g.root,g.height)}
+          ${g.nodes.map(r=>researchNodeHTML(r,status(r),g.pos(r),g.height)).join('')}
         </div>
       </div>
-      ${selected ? researchDetailsHTML(selected,status(selected),sharedActive?.id) : ''}
-    </div>
-    <small class="rsHelp">Select a node for details${experimental ? ' · Complete Robotic Handling to reveal reach and sorting' : group === 'slice' ? '' : ' · Revealed ideas can be researched in any order'}</small>
+      <footer class="skillMapFooter"><div class="skillLegend"><span><i class="legendOwn"></i> Researched</span><span><i class="legendOpen"></i> Available</span><span><i class="legendWorking"></i> In progress</span><span><i class="legendLocked"></i> Locked</span></div><small class="researchMapHelp">Drag to move · Scroll to zoom</small><div class="skillZoom"><button data-research-zoom="-1" aria-label="Zoom out">−</button><button data-research-zoom="0" aria-label="Reset view">⌂</button><button data-research-zoom="1" aria-label="Zoom in">+</button></div></footer>
+    </section><aside class="skillDetail researchDetail"><div class="skillDetailArt">${researchConstellationIcon(group,selected,!selected||status(selected)!=='locked')}</div>
+      ${selected?researchDetailsHTML(selected,status(selected),sharedActive?.id):`<section class="rsDetails" aria-label="Research overview"><small class="skillDetailKicker">RESEARCH OVERVIEW</small><h4>${skillName}</h4><p>Discover new techniques, tools and products for the whole factory. Research is shared across all players.</p><p class="dim">Select a project to see its cost, research time and requirements.</p></section>`}
+      <div class="skillStatus"><div><b>Available projects</b><strong>${available}</strong></div><small>${experimental?'Experimental research is only available at the Prototype Bench.':'Research is paid for with factory funds, not skill points.'}</small></div>
+    </aside></div>
   </section>`;
+
 }
 // Finns det ett projekt man kan starta nu? (för fliken)
 export const researchReady = () => !research().active && RESEARCH.some((r) => !r.experimental && researchVisible(r) && !hasResearch(r.id) && G.money >= price(r.price));
@@ -313,28 +318,30 @@ export const researchReady = () => !research().active && RESEARCH.some((r) => !r
 export function initTree() {
   // Kameran är lokal UI-status, aldrig en del av sparning eller multiplayer.
   document.addEventListener('click',e=>{
-    const b=e.target.closest?.('[data-skill-zoom]');
-    if(b){e.preventDefault();e.stopPropagation();skillZoom(+b.dataset.skillZoom);}
+    const b=e.target.closest?.('[data-skill-zoom],[data-research-zoom]');
+    if(b){e.preventDefault();e.stopPropagation();const k=b.dataset.researchZoom!==undefined?'research':'skill';skillZoom(+(b.dataset.researchZoom??b.dataset.skillZoom),k);}
   },true);
   let drag=null;
   document.addEventListener('pointerdown', e=>{
     const v=e.target.closest?.('.skillViewport');
     if(!v||e.target.closest('button')||e.button!==0)return;
-    drag={id:e.pointerId,x:e.clientX,y:e.clientY,v,ox:camera.x,oy:camera.y};
+    const kind=v.classList.contains('researchViewport')?'research':'skill', c=cameraFor(kind);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,v,kind,ox:c.x,oy:c.y};
     v.setPointerCapture(e.pointerId); v.classList.add('dragging');
   });
   document.addEventListener('pointermove', e=>{
     if(!drag||drag.id!==e.pointerId)return;
-    camera.x=Math.max(-drag.v.clientWidth,Math.min(drag.v.clientWidth,drag.ox+e.clientX-drag.x));
-    camera.y=Math.max(-drag.v.clientHeight,Math.min(drag.v.clientHeight,drag.oy+e.clientY-drag.y));
-    updateSkillCamera();
+    const c=cameraFor(drag.kind),maxY=drag.kind==='research'?Math.max(drag.v.scrollHeight,drag.v.clientHeight):drag.v.clientHeight;
+    c.x=Math.max(-drag.v.clientWidth,Math.min(drag.v.clientWidth,drag.ox+e.clientX-drag.x));
+    c.y=Math.max(-maxY,Math.min(maxY,drag.oy+e.clientY-drag.y));
+    updateSkillCamera(drag.kind);
   });
   const endDrag=e=>{if(drag?.id===e.pointerId){drag.v.classList.remove('dragging');drag=null;}};
   document.addEventListener('pointerup',endDrag);
   document.addEventListener('pointercancel',endDrag);
   document.addEventListener('wheel',e=>{
-    if(!e.target.closest?.('.skillViewport'))return;
-    e.preventDefault();skillZoom(e.deltaY<0?1:-1);
+    const v=e.target.closest?.('.skillViewport');if(!v)return;
+    e.preventDefault();skillZoom(e.deltaY<0?1:-1,v.classList.contains('researchViewport')?'research':'skill');
   },{passive:false});
 
   addEventListener('resize', () => keepResearchGroupVisible(document.querySelector('#panel.pcResearch .rsGroups')));

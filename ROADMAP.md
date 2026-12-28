@@ -426,13 +426,14 @@ Research som väcks av färdigheterna:
 
 - **Klart när:** Datorn har en Skills-vy med ett träd per station som man bläddrar mellan, med dolda noder och utan receptlinjer, och en Research-sida där projekt dyker upp när färdigheterna når sina nivåer, kostar pengar och tar tid. Gamla sparningar behåller det de redan låst upp.
 
-## Nästa fokus (Otto 2026-12-26)
-Prioriterad arbetslista. Bara den första punkten har fått klartecken att börja byggas nu.
-1. **Ljuddesign:** band, maskiner, fritös, kniv/skivning, övriga arbetsstationer, fotsteg på olika underlag, grusgångar, regn och kassaljud. Ljudet följer aktivitet och avstånd; egen volym och av/på i pausmenyn. Ingen ny musik i första etappen. Se Next 10.
-2. **Hemliga sidouppdrag:** The Lost Potato och The Inventor, upptäckter och konkreta uppdrag (se Idéer).
-3. **Stora produktionslinjer:** riktiga stora sammanhängande maskiner som producerar hela batcher kartonger, utöver de fristående stationerna och band/robotarmar.
-4. **Egna leveranser:** lasta skåpbilen och köra till olika försäljningsplatser (se Next 20).
-5. **Källaren:** utbyggnad till level 2 och 3 med bättre lokaler och plats för större utrustning. Exakt layout, krav och priser beslutas senare.
+## Nästa fokus (Otto 2026-12-28)
+**Beslut:** Pausa vidare stadsbygge och fokusera på fabrikens huvudloop innan vi utökar omvärlden. Detta ersätter ordningsföljden 2026-12-26, inte de tidigare besluten om innehållet.
+1. **Stora industriella produktionslinjer – pågår.** Integrera bulkprototypen i spelets vanliga förstapersons-/tredjepersonsvy och Build Mode. Beställ stora moduler, breda band och förbrukningsvaror via Ordering på kontorsdatorn; hämta leveransen, välj fysisk placering i golvrutnätet, rotera, flytta och koppla OUT till rätt IN. Modulerna arbetar med hela batcher: intag → tvätt → skalning → skivning → fritering → kryddning → påspackning → kartongpackning → utleverans. Parallella maskiner, t.ex. två fritöser, ska kunna avlasta flaskhalsar. Använd verkligt potatislager, fabrikens pengar och vanlig kartongförsäljning; se till att material inte försvinner eller dupliceras. Sen progression via Factory Hall och The Inventor, som avslöjar ny research för bulkproduktion; prototypspåret testas med en separat namngiven testfabrik utan att bygga hela uppdraget nu. Befintliga vanliga stationer, band och armar bevaras. **Status:** separat testlabb i PR #163 verifierat; integrering i den riktiga spelvyn byggs och verifieras lokalt. Ej mergat till main.
+2. **Progression och multiplayer – nästa.** Testa vägen från handarbete och skills/research via handverktyg, industrimaskiner och robotics till sammanhängande bulklinje. Kontrollera att värd och gäster kan beställa, ta emot, bygga, köra, serva och hämta färdiga varor samt spara och återansluta utan desynk eller dubbla överföringar. Faktisk host-/guest- och save/reload-testning framför att anta att systemen fungerar.
+3. **Ekonomi och balans – efter playtest.** Jämför verkliga kostnader, kapacitet, flaskhalsar, åtgång, efterfrågan, grossistpriser och återbetalning av bankskulden på $10 000 000. Balansvärden i prototyper är tillfälliga.
+4. **Levande omvärld och hemliga sidouppdrag – pausat tills grundspelet håller.** Kvarterets layout med större tomter, kullar/dalar, flackare vägar, häckar och staket har tagits fram lokalt. Ett rött referenshus med två våningar går att besöka i first-/third-person i lokal singleplayer; ugnen tar en portion råa potatisskivor, bakar dem och avslöjar dold research för Oven-Baked Chips när spelaren smakar. Upptäckten överlever omladdning. Inget av detta är publicerat i vanliga spelet; co-op, nya hus och fabrikens egna ugnsmaskiner återstår. Bevara The Lost Potato, The Inventor och The Inheritance som gradvisa upptäckter.
+5. **Övriga senare etapper:** Egna leveranser med skåpbil (Next 20), källare level 2–3 och fler specialrobotar till Farming. Exakta layout-, kostnads- och balansbeslut senare.
+- **Ljuddesign – publicerat 26 december:** aktivitet/avstånd, stationer, maskiner, transport, fotsteg på olika underlag och omgivningsljud; volym/mute i pausmenyn. Ingen ny musik. Playtest av ljudet återstår. Se Next 10.
 
 ## Idéer (inte Next-steg)
 Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett Next-steg först när Otto säger det.

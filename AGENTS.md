@@ -15,6 +15,7 @@ Vid överlämningen var **Next 29 – Skills och Research** senast klart. Använ
 - Prata svenska med Otto. All text spelaren ser ska vara på engelska. Skriv kommentarer, dokumentation och commit-meddelanden på svenska.
 - Bygg bara det Otto ber om. Arbeta med ett Next-steg i taget. Bygg inte poster under **Idéer**. Ändra inte beslut om balans eller design i roadmapen utan att fråga.
 - Skapa en gren från aktuell `main` och en pull request per funktion. Inga staplade pull requests och högst tre öppna samtidigt.
+- Varje PR som ändrar spelet ska också uppdatera `ROADMAP.md` i samma PR med aktuell status, kvarstående kriterier och relevant daterad loggrad. Märk tydligt vad som är verifierat, byggt men otestat, respektive bara planerat.
 - Bocka av ett färdigt Next-steg och skriv en kort loggrad först när kriterierna under **Klart när** är uppfyllda.
 - Ändra spelstatus `G` via `act()` i `src/logic.js`. Lägg balansvärden i `src/config.js`. Bygg vidare i `src/`; lämna referensfilerna i `prototype/` orörda.
 

@@ -1,3 +1,17 @@
+import {MACHINES as BULK_MACHINES} from './bulk-production.js';
+import {validBulkCell} from './bulk-factory-rules.js';
+const bulkTypes=new Set(['bulkBuild','bulkOperate']);
+function bulkIntent(type,a){
+  const id=v=>typeof v==='string'&&/^[MB][1-9]\d{0,6}$/.test(v);
+  if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
+  if(!Number.isSafeInteger(a.version)||a.version<0)return null;
+  const {command,version}=a;
+  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&validBulkCell(a.cell))return {type,command,kind:a.kind,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+  if(command==='move'&&id(a.id)&&validBulkCell(a.cell))return {type,command,id:a.id,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+  if(command==='connect'&&id(a.from)&&id(a.to))return {type,command,from:a.from,to:a.to,version};
+  if(['disconnect','stow'].includes(command)&&id(a.id))return {type,command,id:a.id,version};
+  return null;
+}
 import {plots} from './farm.js';
 import { bunkerContains } from './rumour-rules.js';
 import { labTarget } from './seasoning-lab.js';
@@ -37,10 +51,10 @@ import { stateWire, makeStateAssembler } from './coop-state-wire.js';
 
 const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall','extraSkill','extraResearch','extraOrder','extraInstall','cellarExtraCorrect','cellarOrderAccept','cellarOrderStage']);
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set(['farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+const actorActions = new Set([...bulkTypes,'farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const gridMoves=new Set(['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt']);
-const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||type==='coopPickHardware';
+const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||bulkTypes.has(type)||type==='coopPickHardware';
 const guestHeld = new Set(['farm','work', 'service','pack']);
 const guestPress = new Set(['plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
@@ -324,6 +338,7 @@ function baggingIntent(a) {
     ...(a.name==='swap'?{index:a.index,expected:a.expected}:{})};
 }
 function toWire(type, a) {
+  if(bulkTypes.has(type))return bulkIntent(type,a);
   if(['farm','farmFinish','farmControl'].includes(type))return {type,ref:'plot-'+a.i,token:a.token,option:a.option,cancel:a.cancel===true};
   if(type==='repairAction')return {type,ref:stationRef(a.s),kind:a.kind,part:a.part,mode:a.mode,delta:a.delta,basis:a.basis};
   if(type==='bagTechnique')return baggingIntent(a);
@@ -473,6 +488,13 @@ const hardwarePick=(kind,id)=>{
 };
 function guestHardwareAction(g,a,p,now){
   const type=a.type;
+  if(bulkTypes.has(type)){
+    const intent=bulkIntent(type,a);if(!intent)return;
+    const prev=session.panel;
+    try{session.panel=null;asGuest(g,p,()=>act(type,{...intent,remote:true}));}
+    finally{session.panel=prev;}
+    checkpoint();snapshot();return;
+  }
   if(type==='coopPickHardware'){
     g.hardware=null;
     const h=hardwarePick(a.kind,a.id);
@@ -519,7 +541,7 @@ function guestHardwareAction(g,a,p,now){
 function guestAction(g, a, p, dt, now, office=false) {
   if(office)return guestOfficeAction(g,a,p);
   const type=a.type;
-  if(type==='coopPickHardware'||gridMoves.has(type))return guestHardwareAction(g,a,p,now);
+  if(type==='coopPickHardware'||gridMoves.has(type)||bulkTypes.has(type))return guestHardwareAction(g,a,p,now);
   if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
   if(cellarMashActions.has(type)){
     asGuest(g,p,()=>act(type,{kind:a.kind,d:a.d,id:a.id,tier:a.tier,i:a.i}));checkpoint();snapshot();return;
@@ -666,6 +688,13 @@ function dispatch(type, a) {
     return false;
   }
   if (!guestActive()) return false;
+  if(bulkTypes.has(type)){
+    if(type==='bulkBuild'?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
+    const intent=bulkIntent(type,a);if(!intent)return false;
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:intent};
+    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+    return true;
+  }
   if(coopOfficeActions.has(type)&&!(type==='plan'&&session.panel!=='office')){
     const lab=labAction(type),atBench=type==='startResearch'&&session.panel?.prototypeBench;
     const post=type==='pickParcels'&&mailboxLayout(PLACE);

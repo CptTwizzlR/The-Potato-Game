@@ -1,3 +1,5 @@
+import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus} from './bulk-production.js';
+import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK} from './bulk-factory-rules.js';
 import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
 import {FARM_GEAR} from './farming-rules.js';
 import { mailboxLayout } from './mailbox-rules.js';
@@ -133,9 +135,9 @@ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub',
   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
-  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
+  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
-  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem']);
+  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem']);
 function lockUnavailableCoopOfficeControls(el){
   if(!session.coopRole)return;
   for(const button of el.querySelectorAll('button[data-a]')){
@@ -221,6 +223,22 @@ function potatoVarieties() {
   return h;
 }
 
+function bulkOrderShop(){
+  if(!bulkKnown(G))return '';
+  const unlock=bulkUnlocked(G),s=G.bulk,icons={intake:'m:in',wash:'m:in',peel:'tool:skal',slice:'tool:skiv',fry:'m:fry',season:'spice',pack:'m:pase',carton:'carton',dispatch:'carton'};
+  const btn=(action,id,c,label)=>`<button data-a="${action}" data-t="${id}" ${!unlock||G.money<c?'disabled':''}>${label} · ${money(c)}</button>`;
+  let h='<h3>Industrial bulk modules</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires Factory hall, Industrial Line Design and Bulk Production Lines research.')+'</p>';
+  const cards=Object.entries(BULK_MACHINES).map(([k,d])=>card(icons[k],d.label,`Up to ${d.batch} portions per batch · ${d.seconds}s cycle · ${s?.inventory?.[k]||0} unpacked`,btn('buyBulkModule',k,price(d.price),'Order')));
+  cards.push(card('carton','Bulk conveyor pack',`${BULK_BELT_PACK.n} segments · ${s?.beltStock||0} unpacked. Connect matching OUT and IN in Build Mode.`,btn('buyBulkBeltPack','pack',price(BULK_BELT_PACK.price),'Order')));
+  h+=shop(cards)+'<h3>Bulk supplies</h3>'+shop(BULK_STOCK.map(k=>{const d=BULK_SUPPLIES[k];return card(k==='spice'?'spice':'carton',d.label,`${Math.floor(s?.stock?.[k]||0)} ${d.unit} in stock · pack of ${d.lot}`,btn('buyBulkSupply',k,price(d.price),'Order'));}));
+  return h;
+}
+function bulkFactoryInfo(){
+  if(!bulkKnown(G))return '';
+  const s=G.bulk;
+  if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Machines, then Build Mode on the floor.</p>';
+  return `<h3>Industrial bulk production · ${s.running?'running':'paused'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${n.input} / OUT ${n.output}</td></tr>`).join('')}</table>`;
+}
 function tabOrder() {
   const nDel = G.orders.length;
   const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
@@ -253,7 +271,7 @@ function tabOrder() {
   if(show('gear'))h+=equipTable()+storageUnits();
   if(show('upgrades'))h+=stationUpgradeShop()+surfShop();
   if(show('handtools'))h+=handToolShop();
-  if(show('machines'))h+=lineShop();
+  if(show('machines'))h+=lineShop()+bulkOrderShop();
   if(show('automation'))h+=armOrderShop()+beltOrderShop();
   if (!show('site')) return h + '</div>';
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
@@ -373,7 +391,7 @@ function orderList() {
     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
-    : ['supply', 'gridArm', 'gridBeltPack', 'starterTool', 'tool', 'surf', 'farmGear'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+    : ['supply', 'gridArm', 'gridBeltPack', 'bulkModule','bulkBeltPack','bulkSupply', 'starterTool', 'tool', 'surf', 'farmGear'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
@@ -633,7 +651,7 @@ function tabFactory() {
   let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.');
   const recovery=G.retiredBeltCargo?.length||0;
   if(recovery)h+=`<h3>Recovered conveyor cargo</h3><p class="dim">${recovery} item${recovery===1?'':'s'} saved from old fixed conveyors.</p><button data-a="recoverLegacyBeltItem">Recover next item</button>`;
-  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + gridLogistics();
+  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + gridLogistics() + bulkFactoryInfo();
   for (const l of lines) {
     if (!l) continue;
     const gl = G.lines[l.i];
@@ -1053,7 +1071,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1464,6 +1482,9 @@ export function initUI() {
     if (a === 'line') act('line');
     if (a === 'buyGridArm') act('buyGridArm');
     if (a === 'buyGridBeltPack') act('buyGridBeltPack',{ n:v });
+    if(a==='buyBulkModule')act('buyBulkModule',{module:b.dataset.t});
+    if(a==='buyBulkBeltPack')act('buyBulkBeltPack');
+    if(a==='buyBulkSupply')act('buyBulkSupply',{item:b.dataset.t});
     if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });
     if (a === 'var') buyVar = b.dataset.t;
     if (a === 'savenow') { toast(save() ? 'Factory saved.' : 'Could not save. Check browser storage.'); }

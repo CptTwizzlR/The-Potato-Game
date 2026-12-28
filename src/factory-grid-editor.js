@@ -1,3 +1,6 @@
+import {MACHINES as BULK_MACHINES,GRID as BULK_GRID} from './bulk-production.js';
+import {bulkUnlocked,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+import {aimedBulk,bulkBlockedCells,bulkPlacementBlocked,bulkCursor,showBulkHighlight,clearBulkHighlights,showBulkPort,bulkPlayHint} from './bulk-factory-world.js';
 import { bunkerContains } from './rumour-rules.js';
 import { beltStockPoint, showBeltStock } from './belt-stock.js';
 import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
@@ -109,7 +112,7 @@ function aimPort(ports) {
 }
 function start(data){
   if(session.heldStation||session.panel||session.mode==='tour')return false;
-  releaseArm();releaseBelt();preview.clear();draft=data;session.factoryEdit=data.kind;
+  releaseArm();releaseBelt();preview.clear();bulkRouteRoot.clear();draft=data;session.factoryEdit=data.kind;
   if(!group.parent)scene.add(group);
   return true;
 }
@@ -156,9 +159,10 @@ function releaseBelt(){if(draft?.movingBelt)draft.movingBelt.root.visible=true;}
 export function endGridEditor(){
   if(!draft)return;
   releaseArm();releaseBelt();
-  draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();hideFloorGrid();hud().hidden=true;
+  draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();bulkRouteRoot.clear();hideFloorGrid();hud().hidden=true;
 }
 function buildTarget(){
+  const bulk=aimedBulk(true);if(bulk)return {bulk};
   const arm=aimedGridArm();
   if(arm)return {arm,block:gridArmVisualBusy(arm.id)?'Wait for the arm to finish.':''};
   const xyz=beltStockPoint();
@@ -181,9 +185,75 @@ function buildTarget(){
   furnitureOutline.visible=true;
   return {fixture:s.fixtureId?s:null,storage:s.store?s:null,station:s.d&&!s.fixtureId?s:null,block};
 }
+const bulkFootprint=new THREE.Mesh(new THREE.PlaneGeometry(3.38,3.38).rotateX(-Math.PI/2),good);
+const bulkRouteRoot=new THREE.Group();
+const bulkFront=new THREE.Mesh(new THREE.BoxGeometry(1.08,.035,.16),chosen);
+bulkFootprint.add(bulkFront);bulkFront.position.set(0,.02,1.58);
+group.add(bulkFootprint,bulkRouteRoot);bulkFootprint.visible=false;
+const bulkPathGeo=new THREE.BoxGeometry(1,.045,.85);
+function drawBulkRoute(path,problem){
+  const k=path.map(p=>p.join(',')).join(';')+'|'+!!problem;
+  if(draft.viewKey===k)return;draft.viewKey=k;bulkRouteRoot.clear();
+  for(let i=1;i<path.length;i++){
+    const [a,c]=worldBulkCell(path[i-1]),[b,d]=worldBulkCell(path[i]),len=Math.hypot(b-a,d-c);
+    const m=new THREE.Mesh(bulkPathGeo,problem?bad:good);m.position.set((a+b)/2,1.22,(c+d)/2);
+    m.rotation.y=Math.atan2(c-d,b-a);m.scale.x=len;bulkRouteRoot.add(m);
+  }
+}
+function bulkActions(n){
+  const c=cues(),k=n.kind;
+  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line`:
+    k==='dispatch'?`${pad.active?padLabel('l2'):'Q'} collect cartons · ${pad.active?padLabel('triangle'):'F'} service`:
+    `${pad.active?padLabel('cross'):'E'} ${n.enabled?'stop':'enable'} module · ${pad.active?padLabel('triangle'):'F'} service`;
+}
+export function bulkPlayKey(code){
+  if(session.factoryEdit||session.panel||session.heldStation)return false;
+  const n=aimedBulk(false)?.node;if(!n)return false;
+  const q=code==='KeyQ'||code==='PadPick',e=code==='KeyE'||code==='PadX';
+  const cmd=q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
+  if(cmd){act('bulkOperate',{id:n.id,command:cmd});return true;}
+  return q||e;
+}
+function bulkEditorUpdate(c,raw){
+  const s=G.bulk,p=bulkCursor(...raw);draft.cursor=p;
+  spot.visible=false;
+  if(draft.kind==='bulk-place'||draft.kind==='bulk-move'){
+    const stocked=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
+    if(draft.kind==='bulk-place'&&!stocked.includes(draft.module))draft.module=stocked[0];
+    const n=s.nodes.find(n=>n.id===draft.id);
+    const module=draft.kind==='bulk-place'?draft.module:n?.kind;
+    const valid=validBulkCell(p),[x,z]=valid?worldBulkCell(p):raw;
+    if(valid){
+      showFloorGrid(x,z);bulkFootprint.position.set(x,.032,z);bulkFootprint.rotation.y=(draft.facing||0)*Math.PI/2;bulkFootprint.visible=true;
+    }
+    const blocked=bulkBlockedCells();
+    const block=draft.kind==='bulk-place'?bulkBuildProblem(s,module,p,blocked):
+      s.running?'Pause bulk production first.':!n?'Module no longer exists.':s.edges.some(e=>e.from===n.id||e.to===n.id)?'Disconnect its belts first.':
+      !valid||blocked.includes(p.join(','))||s.nodes.some(o=>o.x===p[0]&&o.z===p[1])||s.edges.some(e=>e.path.slice(1,-1).some(v=>v.join(',')===p.join(',')))?'Keep the footprint clear.':'';
+    draft.block=block||(valid&&bulkPlacementBlocked(p,[P])?'Step out of the footprint.':'');
+    bulkFootprint.material=draft.block?bad:good;
+    const name=module?BULK_MACHINES[module].label:'No unpacked modules';
+    text('Build Mode · Bulk equipment',name+(draft.kind==='bulk-place'?` · ${s.inventory[module]||0} unpacked`:'')+(draft.block?' · '+draft.block:''),
+      `${c.q} place · ${c.undo} rotate · ${draft.kind==='bulk-place'?'1 / 2 choose module · ':''}${c.cancel} cancel`,!!draft.block);return;
+  }
+  if(draft.kind==='bulk-connect'){
+    const n=s.nodes.find(n=>n.id===draft.from);
+    const target=aimedBulk(true)?.node;
+    const to=s.nodes.find(n=>n.id===draft.to)||target;
+    if(n){showBulkHighlight(n.id);showBulkPort(n,'out');const [x,z]=worldBulkCell([n.x,n.z]);putBadge(pickBadge,[x,1.45,z]);}
+    if(to&&to!==n){showBulkHighlight(to.id);showBulkPort(to,'in');const [x,z]=worldBulkCell([to.x,to.z]);putBadge(dropBadge,[x,1.45,z]);}
+    const result=n&&to?bulkRoutePreview(s,n.id,to.id,bulkBlockedCells()):{problem:'Aim at the next module’s IN.',path:[]};
+    draft.candidate=target?.id;draft.block=result.problem;drawBulkRoute(result.path,!!result.problem);
+    if(result.path.length>1){showBulkPort(n,'out',result.path[1]);showBulkPort(to,'in',result.path.at(-2));}
+    text('Build Mode · Bulk conveyor',result.problem||`${result.path.length-1} segments · OUT → IN`,draft.to?`${c.finish} connect · ${c.undo} change IN · ${c.cancel} cancel`:`${c.q} set IN · ${c.cancel} cancel`,!!result.problem);
+  }
+}
 export function updateFactoryEditor(){
   showBeltStock(availableBeltTiles());
+  clearBulkHighlights();bulkFootprint.visible=false;bulkRouteRoot.visible=false;
   if(!draft){
+    const bulk=!session.heldStation&&aimedBulk(false)?.node;
+    if(bulk){const hint=bulkPlayHint(bulk);showBulkPort(bulk,bulk.kind==='intake'?'in':'out');text(hint.title,hint.body,bulkActions(bulk));return;}
     const arm=!session.heldStation&&aimedGridArm();
     if(arm)text(`Robot arm ${arm.id}`,arm.drop?'Programmed':'Not programmed',`${pad.active?padLabel('cross'):'E'} ${arm.drop?'reprogram':'program'} · ${pad.active?'D-pad ↑':'hold B'} to move`);
     else hud().hidden=true;
@@ -198,6 +268,7 @@ export function updateFactoryEditor(){
   draft.cursor=p;
   pickMark.visible=dropMark.visible=cursorRing.visible=baseMark.visible=portGroup.visible=false;
   pickBadge.visible=dropBadge.visible=aimPickBadge.visible=aimDropBadge.visible=false;
+  if(draft.kind.startsWith('bulk-')){bulkRouteRoot.visible=true;bulkEditorUpdate(c,raw);return;}
   if(draft.kind==='arm-move'){
     spot.visible=false;
     const arm=draft.carry||aimedGridArm();
@@ -215,6 +286,16 @@ export function updateFactoryEditor(){
   if(draft.kind==='furniture'){
     spot.visible=false;
     const target=draft.target=buildTarget();
+    if(target?.bulk){
+      const a=target.bulk,s=G.bulk,n=a.node;
+      if(n){
+        showBulkHighlight(n.id);
+        const connected=s.edges.some(e=>e.from===n.id||e.to===n.id);
+        text('Build Mode · Bulk equipment',BULK_MACHINES[n.kind].label,`${connected?'Disconnect belts to move · ':c.q+' move · '}${n.kind!=='dispatch'?c.finish+' connect OUT · ':''}${c.undo} stow empty · ${c.cancel} exit`,s.running);
+      }else if(a.rack)text('Build Mode · Bulk equipment',`${Object.values(s.inventory).reduce((a,b)=>a+b,0)} unpacked modules · ${s.beltStock} belt segments`,`${c.q} pick module · ${c.cancel} exit`);
+      else text('Build Mode · Bulk conveyor',`${a.belt.path.length-1} segments`,`${c.q} disconnect empty belt · ${c.cancel} exit`);
+      return;
+    }
     const label=target?.arm?`Robot arm ${target.arm.id}`:target?.stock?`Conveyor tiles · ${availableBeltTiles()} available`:
       target?.belt?`Conveyor ${target.belt.rec.id}`:target?.fixture?target.fixture.name:target?.storage?storageName(target.storage):target?.station?.d?.name;
     text('Build Mode',label||'Walk up and aim at the whole station, table or storage container.',
@@ -327,7 +408,24 @@ export function editorKey(code,down){
   if(!draft)return false;
   const select=code==='KeyQ'||code==='PadX';
   if(!down){if(select&&draft.drawing)commitStretch();return true;}
-  if(code==='Escape'){if(['belt','belt-move','arm-move'].includes(draft.kind))beginBuildMode();else endGridEditor();return true;}
+  if(code==='Escape'){if(['belt','belt-move','arm-move'].includes(draft.kind)||draft.kind.startsWith('bulk-'))beginBuildMode();else endGridEditor();return true;}
+  if(draft.kind.startsWith('bulk-')){
+    updateFactoryEditor();
+    const s=G.bulk;
+    if(draft.kind==='bulk-place'&&(code==='Digit1'||code==='Digit2'||code==='PadPrev'||code==='PadNext')){
+      const keys=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
+      if(keys.length)draft.module=keys[(keys.indexOf(draft.module)+(code==='Digit2'||code==='PadNext'?1:keys.length-1))%keys.length];
+    }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&(code==='Backspace'||code==='PadRotateBench')){draft.facing=((draft.facing||0)+1)%4;
+    }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&select&&!draft.block){
+      const args={command:draft.kind==='bulk-place'?'place':'move',kind:draft.module,id:draft.id,cell:draft.cursor,facing:draft.facing||0,version:s.version};
+      if(act('bulkBuild',args))beginBuildMode();
+    }else if(draft.kind==='bulk-connect'){
+      if(select&&draft.candidate&&!draft.block){draft.to=draft.candidate;draft.viewKey='';}
+      if(code==='Backspace'||code==='PadRotateBench'){draft.to=null;draft.viewKey='';}
+      if(code==='KeyE'&&draft.to&&!draft.block&&act('bulkBuild',{command:'connect',from:draft.from,to:draft.to,version:s.version}))beginBuildMode();
+    }
+    return true;
+  }
   if(draft.kind==='arm-move'){
     if(!select)return true;
     updateFactoryEditor();
@@ -347,9 +445,26 @@ export function editorKey(code,down){
     return true;
   }
   if(draft.kind==='furniture'){
-    if(!select)return true;
     updateFactoryEditor();
     const a=draft.target;
+    if(a?.bulk){
+      const b=a.bulk,s=G.bulk;
+      if(s.running){if(select||code==='KeyE'||code==='Backspace')toast('Pause bulk production at an intake first.');return true;}
+      if(b.rack&&select){
+        const module=Object.keys(BULK_MACHINES).find(k=>s.inventory[k]>0);
+        if(!module)toast('Order and unpack a bulk module first.');
+        else start({kind:'bulk-place',module});
+      }else if(b.node){
+        const n=b.node;
+        if(select){
+          if(s.edges.some(e=>e.from===n.id||e.to===n.id))toast('Disconnect its belts first.');
+          else start({kind:'bulk-move',id:n.id,facing:n.facing||0});
+        }else if(code==='KeyE'&&n.kind!=='dispatch')start({kind:'bulk-connect',from:n.id,viewKey:''});
+        else if(code==='Backspace'||code==='PadRotateBench')act('bulkBuild',{command:'stow',id:n.id,version:s.version});
+      }else if(b.belt&&select)act('bulkBuild',{command:'disconnect',id:b.belt.id,version:s.version});
+      return true;
+    }
+    if(!select)return true;
     if(!a||a.block)return true;
     if(a.arm&&claimHardware('arm',a.arm.id)){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
     else if(a.stock)takeBeltTiles();

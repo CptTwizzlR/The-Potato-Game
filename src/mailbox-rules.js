@@ -12,7 +12,7 @@ export function mailboxReach(place,p,reach=2.15){
   return !!m&&!!p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.hypot(p.x-m.sx,p.z-m.sz)<=reach&&p.z>=m.z-3.1;
 }
 // Byggarbeten är inga paket. Äldre lokaler utan gårdsplan behåller sin gamla leveranslogik.
-export const LEGACY_PARCELS=['part','supply','seeds','carry','pack','tool','starterTool','gridArm','gridBeltPack'];
+export const LEGACY_PARCELS=['part','supply','seeds','carry','pack','tool','starterTool','gridArm','gridBeltPack','bulkModule','bulkBeltPack','bulkSupply'];
 export const MAILBOX_PARCELS=[...LEGACY_PARCELS,'potatoes','machine','storage','srack','surf','farmGear'];
 export const parcelKind=(kind,hasMailbox)=> (hasMailbox?MAILBOX_PARCELS:LEGACY_PARCELS).includes(kind);
 export function dueDeliveries(orders,time,hasMailbox){

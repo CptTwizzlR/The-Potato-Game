@@ -1,3 +1,4 @@
+import {bulkWorldUpdate} from './bulk-factory-world.js';
 import {updateCellarPickupWorld} from './cellar-pickup-world.js';
 import { updateBunker } from './bunker-world.js';
 import { bunkerContains } from './rumour-rules.js';
@@ -159,6 +160,7 @@ function tick(now) {
     }
   }
 
+  bulkWorldUpdate(dt);
   updateParticles(dt);
   pollGamepad(dt); updatePlayer(dt);
   updateBuildHold(dt);

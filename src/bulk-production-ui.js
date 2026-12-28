@@ -101,3 +101,5 @@ function frame(now){
 refresh();requestAnimationFrame(frame);
 // Testbar prototyp utan koppling till riktiga sparningar.
 window.__bulkPreview={get state(){return s;},act:(type,p)=>action(type,p),tick:(dt)=>{tick(s,dt);refresh();},audit:()=>audit(s),get view3D(){return !!view;},choose};
+
+if(import.meta.env.DEV||import.meta.env.VITE_BULK_BUILD_PREVIEW==='1'){const b=$('realBuild');b.hidden=false;b.onclick=async()=>{b.disabled=true;try{const {launchBulkBuildPreview}=await import('./bulk-build-preview-launch.js');await launchBulkBuildPreview();}catch(e){b.disabled=false;notify({ok:false,message:e.message});}};}

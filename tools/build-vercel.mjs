@@ -45,5 +45,6 @@ await build({
   configFile: false,
   publicDir: false,
   base: '/bulk-preview/',
+  define: {'import.meta.env.VITE_BULK_BUILD_PREVIEW':JSON.stringify(process.env.VERCEL_ENV==='preview'?'1':'0')},
   build: { outDir: join(dist, 'bulk-preview'), emptyOutDir: true, chunkSizeWarningLimit: 1200 },
 });

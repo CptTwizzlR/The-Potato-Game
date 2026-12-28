@@ -1,3 +1,4 @@
+import {aimedBulk} from './bulk-factory-world.js';
 let activeFarmPress=null, farmPressSerial=Date.now();
 import {cellarAdminTarget} from './cellar-admin.js';
 import {updateCellarAdmin} from './cellar-admin-world.js';
@@ -450,6 +451,11 @@ export function updatePlayer(dt) {
     lookRing.visible=putRing.visible=sliceOutline.visible=false;
     return;
   }
+  if(!session.factoryEdit&&aimedBulk(false)?.node){
+    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+    Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+    lookRing.visible=putRing.visible=sliceOutline.visible=false;return;
+  }
   // närmaste station eller kontoret
   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
@@ -605,7 +611,7 @@ export function updateCamera(dt) {
     // Lämna plats för lampskärmar och takbjälkar.
     if (PLACE.shopDivider && !out) tmp.y = Math.min(tmp.y, 3.70);
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
-    if (PLACE.shopDivider) {
+    if (PLACE.shopDivider||G.bulk?.nodes.length) {
       // Kontrollera också den interpolerade vägen när vi byter rum eller svänger snabbt.
       const eye = 1.78 + P.jy, vx = cam.position.x - P.x, vz = cam.position.z - P.z;
       const vy = cam.position.y - eye;

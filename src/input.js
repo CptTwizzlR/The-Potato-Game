@@ -1,3 +1,4 @@
+import {bulkPlayKey} from './factory-grid-editor.js';
 import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
 import { useBunkerLadder } from './bunker-world.js';
 import { G, save } from './state.js';
@@ -72,6 +73,7 @@ export function initInput() {
       else { closePanel(); session.prevMode = session.mode; session.mode = 'tour'; session.tour = { i: 0, t: 0 }; $('cap').style.display = 'block'; }
     }
     if (session.mode === 'tour') return;
+    if(bulkPlayKey(e.code))return;
     const t = session.target;
     if(!session.panel&&t?.mailbox){
       if(e.code==='KeyE'||e.code==='PadX'||((e.code==='KeyQ'||e.code==='PadPick')&&!session.look&&(parcels().length||!carried()))){if(parcels().length)act('pickParcels');else toast('No deliveries waiting at the mailbox.');return;}

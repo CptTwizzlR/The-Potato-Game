@@ -1,6 +1,6 @@
 // Isolerad bulkprototyp. Alla mängder i portionsekvivalenter; 12 portioner = en kartong.
 // Inga ändringar i spelets G, ekonomi, nätverk eller ordinarie sparfiler.
-export const GRID = Object.freeze({ cols: 13, rows: 5, maxMachines: 28, cell: 3.8 });
+export const GRID = Object.freeze({ cols: 13, rows: 5, maxMachines: 28, cell: 3.75 });
 export const CASE = 12;
 const machine = (label, stage, batch, seconds, power, price, wear, requirements = {}) =>
   Object.freeze({label, stage, batch, seconds, power, price, wear, requirements, buffer: batch * 4});
@@ -44,7 +44,8 @@ const outputFree=n=>MACHINES[n.kind].buffer-n.output;
 function edgesFor(s,id){return s.edges.filter(e=>e.from===id);}
 function pathBetween(s, a,b, ignoredId=null){
   // Rutnäts-BFS runt andra maskiner. Korsningar kan användas som gemensam transportkorridor.
-  const occupied=new Set(s.nodes.filter(n=>n.id!==a.id&&n.id!==b.id&&n.id!==ignoredId).map(n=>key(n.x,n.z)));
+  const occupied=new Set([...s.nodes.filter(n=>n.id!==a.id&&n.id!==b.id&&n.id!==ignoredId).map(n=>key(n.x,n.z)),...(s.blocked||[])]);
+  if(s.integrated)for(const e of s.edges)if(e.id!==ignoredId)for(const p of e.path.slice(1,-1))occupied.add(key(...p));
   const queue=[[a.x,a.z]], found=new Map([[key(a.x,a.z),null]]);
   const dest=key(b.x,b.z);
   for(let i=0;i<queue.length;i++){
@@ -62,13 +63,17 @@ export function connectionProblem(s,from,to){
   if(MACHINES[b.kind].stage!==MACHINES[a.kind].stage+1)return 'Connect only matching OUT → next-stage IN.';
   if(s.edges.some(e=>e.from===from&&e.to===to))return 'Already connected.';
   if(!pathBetween(s,a,b))return 'No free grid route.';
-  if(s.cash<priceRoute(pathBetween(s,a,b)))return 'Not enough test funds for belt.';
+  if(!s.integrated&&s.cash<priceRoute(pathBetween(s,a,b)))return 'Not enough test funds for belt.';
   return null;
 }
 function makeEdge(s,from,to,free=false){
   const path=pathBetween(s,get(s,from),get(s,to));
-  if(!free)s.cash-=priceRoute(path);
+  if(!free&&!s.integrated)s.cash-=priceRoute(path);
   return {id:'B'+s.nextEdge++,from,to,path,cargo:0,remaining:0,travel:Math.max(.5,(path.length-1)*.5),sent:0};
+}
+export function createEmptyProduction(){
+  return {nodes:[],edges:[],nextNode:1,nextEdge:1,cash:0,stock:Object.fromEntries(Object.keys(STOCK).map(k=>[k,0])),
+    elapsed:0,running:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
 }
 export function createProduction(){
   const nodes=[node('M1','intake',0,2),node('M2','wash',2,2),node('M3','peel',4,2),node('M4','slice',6,2),
@@ -161,7 +166,7 @@ export function act(s,type,p={}){
   if(type==='speed'){if(![1,2,4].includes(p.value))return fail('Invalid speed');s.speed=p.value;return pass('Speed '+s.speed+'×');}
   if(type==='load'){
     if(!n||n.kind!=='intake')return fail('Select a bulk intake.');
-    const qty=Math.min(48,Math.floor(s.stock.potatoes),available(s,n));
+    const qty=Math.min(Number.isInteger(p.qty)&&p.qty>=0&&p.qty<=48?p.qty:48,Math.floor(s.stock.potatoes),available(s,n));
     if(!qty)return fail('Intake full or stock empty.');
     s.stock.potatoes-=qty;n.input+=qty;s.loaded+=qty;return pass(qty+' potatoes loaded.');
   }
@@ -194,30 +199,33 @@ export function act(s,type,p={}){
   if(type==='add'){
     if(!Object.hasOwn(MACHINES,p.kind)||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile and a module.');
     if(s.nodes.length>=GRID.maxMachines)return fail('Prototype module limit reached.');
-    if(s.cash<MACHINES[p.kind].price)return fail('Not enough test funds.');
-    const m=node('M'+s.nextNode,p.kind,p.x,p.z);s.nodes.push(m);
-    if(!reroute(s)){s.nodes.pop();return fail('Placement would block an existing belt.');}
-    s.nextNode++;s.cash-=MACHINES[p.kind].price;s.version++;return {ok:true,id:m.id,message:MACHINES[p.kind].label+' placed.'};
+    if(!s.integrated&&s.cash<MACHINES[p.kind].price)return fail('Not enough test funds.');
+    if(s.integrated&&(s.blocked?.includes(key(p.x,p.z))||s.edges.some(e=>e.path.slice(1,-1).some(v=>key(...v)===key(p.x,p.z)))))return fail('Keep the module clear of other equipment and belts.');
+    const m=node('M'+s.nextNode,p.kind,p.x,p.z);if(s.integrated)m.facing=[0,1,2,3].includes(p.facing)?p.facing:0;s.nodes.push(m);
+    if(!s.integrated&&!reroute(s)){s.nodes.pop();return fail('Placement would block an existing belt.');}
+    s.nextNode++;if(!s.integrated)s.cash-=MACHINES[p.kind].price;s.version++;return {ok:true,id:m.id,message:MACHINES[p.kind].label+' placed.'};
   }
   if(type==='move'){
     if(!n||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile.');
-    const old=[n.x,n.z];n.x=p.x;n.z=p.z;
-    if(!reroute(s)){[n.x,n.z]=old;return fail('Move would block an existing belt.');}
+    if(s.integrated&&(s.edges.some(e=>e.from===n.id||e.to===n.id)||s.blocked?.includes(key(p.x,p.z))||s.edges.some(e=>e.path.slice(1,-1).some(v=>key(...v)===key(p.x,p.z)))))return fail('Disconnect the module and choose clear floor.');
+    const old=[n.x,n.z];n.x=p.x;n.z=p.z;if(s.integrated&&[0,1,2,3].includes(p.facing))n.facing=p.facing;
+    if(!s.integrated&&!reroute(s)){[n.x,n.z]=old;return fail('Move would block an existing belt.');}
     s.version++;return pass('Module moved.');
   }
   if(type==='connect'){
     const why=connectionProblem(s,p.from,p.to);if(why)return fail(why);
-    s.edges.push(makeEdge(s,p.from,p.to));s.version++;return pass('Bulk belt connected.');
+    const e=makeEdge(s,p.from,p.to);s.edges.push(e);s.version++;return {...pass('Bulk belt connected.'),id:e.id,segments:e.path.length-1};
   }
   if(type==='disconnect'){
     const e=s.edges.find(e=>e.id===p.edge);if(!e)return fail('Choose a belt.');
     if(e.cargo)return fail('Wait until this belt is empty.');
-    s.edges=s.edges.filter(v=>v!==e);s.version++;return pass('Belt removed.');
+    s.edges=s.edges.filter(v=>v!==e);s.version++;return {...pass('Belt removed.'),segments:e.path.length-1};
   }
   if(type==='remove'){
     if(!n)return fail('Choose a machine.');
     if(n.input||n.output||n.job||s.edges.some(e=>(e.from===n.id||e.to===n.id)&&e.cargo))return fail('Empty this module and its belts first.');
-    s.edges=s.edges.filter(e=>e.from!==n.id&&e.to!==n.id);s.nodes=s.nodes.filter(m=>m!==n);s.cash+=Math.floor(MACHINES[n.kind].price*.5);s.version++;return pass('Module removed (50% test refund).');
+    if(s.integrated&&s.edges.some(e=>e.from===n.id||e.to===n.id))return fail('Disconnect its belts first.');
+    s.edges=s.edges.filter(e=>e.from!==n.id&&e.to!==n.id);s.nodes=s.nodes.filter(m=>m!==n);if(!s.integrated)s.cash+=Math.floor(MACHINES[n.kind].price*.5);s.version++;return pass('Module removed (50% test refund).');
   }
   if(type==='doubleFryer'){
     const first=s.nodes.find(m=>m.kind==='fry'),up=s.nodes.find(m=>m.kind==='slice'),down=s.nodes.find(m=>m.kind==='season');
@@ -233,6 +241,7 @@ export function act(s,type,p={}){
   }
   return fail('Unknown action.');
 }
+export function connectionPath(s,from,to){const a=get(s,from),b=get(s,to);return a&&b?pathBetween(s,a,b):null;}
 export function audit(s){
   const input=s.nodes.reduce((v,n)=>v+n.input+n.output+(n.job?.qty||0),0);
   const belts=s.edges.reduce((v,e)=>v+e.cargo,0);

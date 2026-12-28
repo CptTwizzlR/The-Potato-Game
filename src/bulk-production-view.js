@@ -15,7 +15,7 @@ const box=(g,mat,x,y,z,w,h,d)=>mesh(g,boxG,mat,x,y,z,w,h,d);
 const cyl=(g,mat,x,y,z,r,h)=>mesh(g,cylG,mat,x,y,z,r,h,r);
 const sphere=(g,mat,x,y,z,w,h,d)=>mesh(g,ballG,mat,x,y,z,w,h,d);
 function rounded(g,mat,x,y,z,w,h,d,r=.12){const k=[w,h,d,r].join('/');if(!rounds.has(k))rounds.set(k,new RoundedBoxGeometry(w,h,d,2,r));return mesh(g,rounds.get(k),mat,x,y,z);}
-function textSprite(text,opts={}){
+export function textSprite(text,opts={}){
   const c=document.createElement('canvas');c.width=512;c.height=144;const ctx=c.getContext('2d');
   ctx.fillStyle=opts.bg||'#e4d7b4';ctx.beginPath();ctx.roundRect(5,5,502,134,18);ctx.fill();
   ctx.strokeStyle=opts.line||'#4b543d';ctx.lineWidth=7;ctx.stroke();ctx.fillStyle=opts.fg||'#27332b';ctx.font='bold 54px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,73,468);
@@ -23,7 +23,7 @@ function textSprite(text,opts={}){
   const mat=new T.SpriteMaterial({map:texture,depthTest:false,transparent:true});
   const sp=new T.Sprite(mat);sp.scale.set(opts.w||2.45,(opts.w||2.45)*144/512,1);sp.renderOrder=10;return sp;
 }
-function crate(g,x,y,z,filled=true,scale=1){
+export function crate(g,x,y,z,filled=true,scale=1){
   const a=new T.Group();a.position.set(x,y,z);a.scale.setScalar(scale);g.add(a);
   box(a,card,0,.1,0,1.22,.19,1);
   for(const s of [-1,1]){for(let i=0;i<3;i++){box(a,card,s*.59,.25+i*.18,0,.08,.14,1);box(a,card,0,.25+i*.18,s*.48,1.22,.14,.08);}for(const t of [-1,1])box(a,rust,s*.57,.39,t*.46,.10,.7,.10);}
@@ -53,7 +53,7 @@ function contactShadow(g,w=2.95,d=2.45){
   if(!contactMat){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');const grad=ctx.createRadialGradient(32,32,12,32,32,31);grad.addColorStop(0,'rgba(9,17,12,.48)');grad.addColorStop(.7,'rgba(9,17,12,.19)');grad.addColorStop(1,'rgba(9,17,12,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);contactMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});}
   const a=new T.Mesh(new T.PlaneGeometry(w,d),contactMat);a.rotation.x=-Math.PI/2;a.position.y=.025;g.add(a);
 }
-function buildNode(n){
+export function buildNode(n){
   const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1.13);const moving=[];contactShadow(g);
   const base=()=>casing(g);
   if(n.kind==='intake'){
@@ -92,9 +92,12 @@ function buildNode(n){
     tray(g,0,1.22,1.14,1.6,.65);rounded(g,card,0,1.53,1.15,.70,.57,.53,.03);
   } else{
     for(let i=0;i<4;i++){box(g,card,0,.13,-.70+i*.46,2.5,.12,.27);box(g,rust,-.92+i*.61,.27,0,.28,.18,1.95);}
-    for(let i=0;i<4;i++){const x=i%2?.54:-.54,z=i<2?-.49:.49;rounded(g,card,x,.66,z,.95,.66,.85,.03);box(g,rust,x,1.01,z,.12,.045,.85);}
-    // Två extra synliga kartonger växer fram när lagret fylls.
-    for(let i=0;i<2;i++){const x=i?.54:-.54;const o=rounded(g,card,x,1.36,.40,.95,.66,.85,.03);o.name='extraCase';}
+    for(let i=0;i<8;i++){
+      const load=new T.Group();load.name='bulkCase';load.userData.caseIndex=i;g.add(load);
+      const x=i%2?.54:-.54,z=i%4<2?-.49:.49,y=i<4?.66:1.36;
+      rounded(load,card,x,y,z,.95,.66,.85,.03);box(load,rust,x,y+.35,z,.12,.045,.85);
+      load.visible=!n.facing&&i<4;
+    }
   }
   if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
   const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
@@ -103,11 +106,11 @@ function buildNode(n){
   const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
   return {g,moving,lamp,highlight,light,n};
 }
-function beltPoint(path,progress){
+export function beltPoint(path,progress){
   const f=Math.max(0,Math.min(.99999,progress))*(path.length-1),i=Math.floor(f),p=path[i],q=path[i+1];
   return new T.Vector3(T.MathUtils.lerp(X(p[0]),X(q[0]),f-i),1.25,T.MathUtils.lerp(Z(p[1]),Z(q[1]),f-i));
 }
-function makeBelt(e){
+export function makeBelt(e){
   const group=new T.Group();let last=null;const start=e.path[0],end=e.path.at(-1);
   for(let i=0;i<e.path.length-1;i++){
     const a=e.path[i],b=e.path[i+1],dx=b[0]-a[0],dz=b[1]-a[1],l=step;
@@ -128,7 +131,18 @@ function makeBelt(e){
   const cargo=new T.Group();group.add(cargo);
   return {group,cargo,lastStage:-1,e};
 }
-function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
+export function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
+export function animateBulkModel(m,n,s,dt){
+  const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
+  m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
+  if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt;
+  if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+}
+export function animateBulkBelt(b,e,stage){
+  if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
+  b.cargo.visible=!!e.cargo;
+  if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+}
 export function createView(canvas,onCell){
   let renderer;
   try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});}
@@ -186,7 +200,7 @@ export function createView(canvas,onCell){
         const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
         m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
         if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt*s.speed;
-        if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='extraCase').forEach((o,i)=>o.visible=n.output/CASE>i+3);
+        if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
       }
       for(const e of s.edges){const b=belts.get(e.id),stage=MACHINES[s.nodes.find(n=>n.id===e.from).kind].stage;
         if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}

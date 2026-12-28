@@ -1,3 +1,6 @@
+import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
+import {newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
 import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
 import {weatherOf} from './season.js';
 import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
@@ -2030,6 +2033,9 @@ export function orderName(o) {
     case 'pack': return BACKPACKS[o.lv].n;
     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
     case 'gridArm': return 'Robot arm';
+    case 'bulkModule': return BULK_MACHINES[o.module]?.label||'Bulk module';
+    case 'bulkBeltPack': return 'Bulk conveyor segments × '+BULK_BELT_PACK.n;
+    case 'bulkSupply': return 'Bulk '+(BULK_SUPPLIES[o.item]?.label||'supply');
     case 'gridBeltPack': return `Conveyor belt pack × ${o.n}`;
     case 'storage': return STORAGE_UNITS[o.id].n;
     case 'srack': return SPICE_RACKS[o.id].n;
@@ -2091,6 +2097,12 @@ function parcelCanInstall(o){
 }
 function applyOrders(due,saveNow=true) {
   for (const o of due) {
+    if(o.kind==='bulkModule'&&Object.hasOwn(BULK_MACHINES,o.module)){
+      const s=G.bulk ||= newFactoryBulk();s.inventory[o.module]=(s.inventory[o.module]||0)+1;
+      toast('Unpacked '+BULK_MACHINES[o.module].label+'. Visit the bulk equipment crate in Build Mode.');
+    }
+    if(o.kind==='bulkBeltPack'){const s=G.bulk ||= newFactoryBulk();s.beltStock+=BULK_BELT_PACK.n;toast('Unpacked '+BULK_BELT_PACK.n+' bulk conveyor segments.');}
+    if(o.kind==='bulkSupply'&&BULK_STOCK.includes(o.item)){const s=G.bulk ||= newFactoryBulk();s.stock[o.item]+=BULK_SUPPLIES[o.item].lot;toast('Bulk '+BULK_SUPPLIES[o.item].label+' delivered.');}
     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
     if (o.kind === 'srack') { installSpiceRack(o.id); toast(`Delivery: ${SPICE_RACKS[o.id].n.toLowerCase()} installed. The shelves hold ${spiceCap()} servings of seasoning.`); }
@@ -2320,6 +2332,7 @@ function farmAuto(dt){
 
 // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
 export function canGoBankrupt() {
+  if(G.bulk?.nodes.some(n=>n.input||n.output||n.job)||G.bulk?.edges.some(e=>e.cargo))return false;
   if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
   return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !machineOutCount(s))));
 }
@@ -3488,7 +3501,7 @@ export function starterResupply(step) {
 }
 const STARTER_LOCKED_PURCHASES = new Set([
   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
-  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
+  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack','buyBulkModule','buyBulkBeltPack','buyBulkSupply',
   'startResearch', 'testRecipe', 'seasoningLabTest', 'seasoningLabSave', 'line', 'buySpiceRack', 'buyAnnex',
   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
   'buySeeds', 'newsSub', 'upgradeOffice', 'buyFloor', 'addRule', 'addContract',
@@ -3702,6 +3715,14 @@ function takeGridSource(arm,it,d){
 }
 const gridReady=it=>!it.armFlight&&!it.peelRoll&&!it.sliceFall&&!it.boardSweep&&!it.seasonSlide&&!it.fryDrain;
 export function tickFreeFactory(dt){
+  const b=G.bulk;
+  if(bulkUnlocked(G)&&b?.running){
+    const before=b.nodes.filter(n=>n.kind==='fry').reduce((n,m)=>n+m.processed,0);
+    bulkTick(b,dt);
+    const after=b.nodes.filter(n=>n.kind==='fry').reduce((n,m)=>n+m.processed,0);
+    G.chipPotatoes+=Math.max(0,after-before);
+  }
+
   const group=new Map(), pickups=new Map(), stationPickups=new Map();
   for(const a of gridArms()){
     if(!a.drop||!validTile(a.pick)||session.carriedGridArm===a.id)continue;
@@ -4033,7 +4054,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
 function snapshotCoopLine(line) {
   const data = G.lines[line.i];
   return { plan: data.plan, recipe: data.recipe, product: productOf(line.i), crateMode: data.crateMode, packer:!!data.packer,
@@ -4230,6 +4251,7 @@ function stageCoopPremisesMove(next,cost) {
   return draft;
 }
 export function act(type, a = {}) {
+  if(session.coopRole==='guest'&&['bulkBuild','bulkOperate'].includes(type))return !!session.coopDispatch?.(type,a);
   if(session.coopRole==='guest'&&['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt'].includes(type))return !!session.coopDispatch?.(type,a);
   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
   if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
@@ -4659,6 +4681,77 @@ export function act(type, a = {}) {
       if (G.intro && lv === 1) G.intro.basketOrdered = true;
       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
     }
+    case 'buyBulkModule':
+    case 'buyBulkBeltPack':
+    case 'buyBulkSupply': {
+      if(session.panel!=='office'||!bulkUnlocked(G))return false;
+      const module=type==='buyBulkModule'&&Object.hasOwn(BULK_MACHINES,a.module)?BULK_MACHINES[a.module]:null;
+      const supply=type==='buyBulkSupply'&&BULK_STOCK.includes(a.item)?BULK_SUPPLIES[a.item]:null;
+      const d=module||supply||(type==='buyBulkBeltPack'?BULK_BELT_PACK:null);
+      if(!d)return false;
+      const b=G.bulk ||= newFactoryBulk();
+      if(module&&b.nodes.length+Object.values(b.inventory).reduce((n,v)=>n+v,0)+G.orders.filter(o=>o.kind==='bulkModule').length>=28)return toast('Bulk module storage is full.');
+      const cost=price(d.price);
+      if(G.money<cost)return toast('Not enough cash for this order.');
+      spend(module?'machines':supply?'supplies':'equipment',cost);
+      const o=module?{kind:'bulkModule',module:a.module}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
+      G.orders.push({...o,eta:G.time+DELIVERY.equipment});toast('Ordered '+orderName(o)+'. Collect it at the delivery point.');save();return true;
+    }
+    case 'bulkBuild': {
+      if(!bulkUnlocked(G)||!G.bulk||session.panel||(!session.factoryEdit&&!a.remote))return false;
+      if(a.version!==G.bulk.version)return toast('The bulk layout changed. Aim and try again.');
+      const b=G.bulk,n=b.nodes.find(n=>n.id===a.id),from=b.nodes.find(n=>n.id===a.from),to=b.nodes.find(n=>n.id===a.to);
+      const [x,z]=validBulkCell(a.cell)?worldBulkCell(a.cell):[Infinity,Infinity];
+      if(['place','move'].includes(a.command)){
+        if(a.command==='move'&&!n)return false;
+        if(!validBulkCell(a.cell)||Math.hypot(P.x-x,P.z-z)>5.9||bulkPlacementBlocked(a.cell,gridPlayers(),loose))return toast('Choose clear floor within reach. Step out of the footprint.');
+      }else if(a.command==='connect'){
+        if(!from||!to||!bulkNodeReach(to,P,4.0))return false;
+      }else if(a.command==='disconnect'){
+        const e=b.edges.find(e=>e.id===a.id);
+        if(!e||!e.path.some(p=>{const [x,z]=worldBulkCell(p);return Math.hypot(P.x-x,P.z-z)<4.0;}))return false;
+      }else if(a.command==='stow'){
+        if(!n||!bulkNodeReach(n,P,4.0))return false;
+      }else return false;
+      const result=bulkBuild(b,a.command,a,bulkBlockedCells());
+      if(result.message)toast(result.message);
+      if(result.ok)save();return result.ok;
+    }
+    case 'bulkOperate': {
+      if(!bulkUnlocked(G)||!G.bulk||session.panel)return false;
+      const b=G.bulk,n=b.nodes.find(m=>m.id===a.id);
+      if(!n||!bulkNodeReach(n,P))return false;
+      let r;
+      if(a.command==='load'){
+        if(n.kind!=='intake')return false;
+        const max=Math.min(48,potStock('russet'),BULK_MACHINES[n.kind].buffer-n.input);
+        if(max<=0)return toast('Intake full or no Russet potatoes in storage.');
+        b.stock.potatoes=max;r=bulkAct(b,'load',{id:n.id,qty:max});b.stock.potatoes=0;
+        if(r.ok){
+          let left=max;for(const bin of G.potatoBins){for(let i=bin.length-1;i>=0&&left>0;i--)if(bin[i].v==='russet'){bin.splice(i,1);left--;}}
+          syncPotatoTotals(G);G.today.used=(G.today.used||0)+max;
+        }
+      }else if(a.command==='collect'){
+        if(n.kind!=='dispatch')return false;
+        r=bulkAct(b,'collect',{id:n.id});
+        if(r.ok){
+          const qty=b.cartons;b.cartons=0;
+          const c=G.cartons.classic||={n:0,q:0,gs:{}};
+          c.q=(c.q*c.n+BULK_QUALITY.q*qty)/(c.n+qty);c.n+=qty;c.gs||={};
+          c.gs[BULK_QUALITY.grade]=(c.gs[BULK_QUALITY.grade]||0)+qty;
+          r.message=`Collected ${qty} Classic Salted cartons. Sell them under Sales → Orders or Export.`;
+        }
+      }else if(a.command==='run'){
+        if(n.kind!=='intake')return false;
+        r=bulkAct(b,'run',{value:!b.running});
+      }else if(a.command==='toggle'){
+        r=bulkAct(b,'toggle',{id:n.id});
+      }else if(a.command==='service'){
+        r=bulkAct(b,'service',{id:n.id});
+      }else return false;
+      if(r.message)toast(r.message);
+      if(r.ok)save();return r.ok;
+    }
     case 'buyGridBeltPack': {
       if (session.panel !== 'office' || !BELT_PACK_SIZES.includes(a.n)) return false;
       const block = gridBeltBlock(), c = beltPackPrice(a.n);
@@ -5063,6 +5156,7 @@ export function act(type, a = {}) {
       toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
     }
     case 'line': {
+      if(G.bulk?.nodes.length)return toast('Reconfigure the bulk equipment before adding another standard line.');
       if (lines.some(hasManualLayout)) return toast(layoutOrderBlock());
       if (freeBelts().length || gridArms().length) return toast('Build the fixed lines first, then place free belts and grid arms.');
       const i = G.lines.length;

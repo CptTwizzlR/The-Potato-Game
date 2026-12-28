@@ -13,8 +13,11 @@ export function buildOilDisplay(s) {
   box(0.36, 0.2, 0.05, M(0x1c1e21, { roughness: 0.5 }), 0, 0, -0.03, g); // hölje
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.16), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
   scr.position.z = 0.0; g.add(scr);
+  // Ett litet fäste håller handfritösens display ovanför stänkskyddet.
+  const mount = box(.10,.18,.075,M(0x333b37,{roughness:.5,metalness:.4}),0,-.17,-.035,g);
+  mount.visible=false;
   s.g.add(g);
-  s.oilDisp = { g, c, tex, pct: -1, auto: null };
+  s.oilDisp = { g, c, tex, mount, pct: -1, auto: null };
   return s.oilDisp;
 }
 
@@ -41,10 +44,16 @@ export function updateOilDisplay(s, auto, show, now) {
   if (pct !== d.pct) { d.pct = pct; draw(d, pct); }
   if (auto !== d.auto) {
     d.auto = auto;
-    // maskinen: på frontpanelen. Handfritösen (Otto): liten, inbyggd i stänkskyddet till höger om korgen
-    if (auto) d.g.position.set(-0.55, 1.0, 1.2); else d.g.position.set(.448,1.46,.79);
-    d.g.rotation.set(0, 0, 0);
-    d.g.scale.setScalar(auto ? 2.2 : 0.5);
+    // Maskinens display sitter på frontpanelen, oförändrad.
+    if (auto) d.g.position.set(-.55,1,1.2);
+    d.g.rotation.set(0,0,0);
+    d.g.scale.setScalar(auto ? 2.2 : .50);
+    d.mount.visible=!auto;
+  }
+  if (!auto && s.tool?.body) {
+    // Mätaren följer stänkskyddets bredd och sitter över korgarnas högsta kant.
+    const edge = .34 * s.tool.body.scale.x * s.tool.p.scale.x;
+    d.g.position.set(edge-.101,1.647,.792);
   }
   d.g.children[1].material.color.setScalar(pct < 30 && Math.sin(now * 0.008) < 0 ? 0.45 : 1);
 }

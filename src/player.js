@@ -19,7 +19,7 @@ import { shopPoint } from './shop-space.js';
 import { session, G } from './state.js';
 import { ROOM_LEFT, ROOM_RIGHT, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
 import { lines } from './world.js';
-import { keys } from './input.js';
+import { keys, axis } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried, timedSeasoning } from './logic.js';
 import { isSeasonRefill } from './seasonfx.js';
 import { wovenBasket } from './inventoryfx.js';
@@ -383,10 +383,8 @@ export function updatePlayer(dt) {
   let mx = 0, mz = 0;
   const can = !session.panel && session.mode !== 'tour';
   if (can) {
-    if (keys.KeyW || keys.ArrowUp) mz++;
-    if (keys.KeyS || keys.ArrowDown) mz--;
-    if (keys.KeyA) mx--;
-    if (keys.KeyD) mx++;
+    mz = axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
+    mx = axis(['KeyA'], ['KeyD']);
     if (keys.ArrowLeft) P.yaw += 1.8 * dt;
     if (keys.ArrowRight) P.yaw -= 1.8 * dt;
   }

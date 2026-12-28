@@ -10,7 +10,7 @@ import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,ce
 import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
 import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms, wholesaleStock } from './selling-techniques.js';
-import { startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
+import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
 import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning } from './seasoning-rules.js';
@@ -1417,11 +1417,8 @@ export function checkingQ(s, part, quiet) {
   if (!['in', 'queue', 'work'].includes(part)) return;
   if (part === 'work' && !washActorFree(s)) return;
   if (part === 'work' && s.cur && !session.carry.some(unchecked)) {
-    if (invFull()) return fullMsg();
-    const it=s.cur;
-    s.cur=null; s.prog=0;
-    if(s.washPartner){s.back.unshift(s.washPartner);s.washPartner=null;layoutBack(s);}
-    s.washPid=null; toHand(it); save(); return;
+    // Otto 2026-12-28: potatisen går inte att plocka upp från vågen, man accepterar eller slänger den.
+    return toast(s.cur.wash?.checked ? 'Accept the potato or throw it away.' : 'Finish washing this potato first.');
   }
   const direct = part === 'work' && !s.cur && !s.back.length;
   const room = Math.max(0, inCap(s) - s.back.length);
@@ -2362,7 +2359,7 @@ function newPotato(line, v = planOf(line.i).variety, guaranteedGood = false, k) 
   // En redan hanterad potatis behåller kvalitet, skal och resultat från vågen.
   const rolled = stock.q !== undefined;
   const bad = !guaranteedGood && (rolled ? !!stock.bad : Math.random() < INSPECT.bad);
-  const q = rolled ? stock.q : stock.base * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD) * (bad ? INSPECT.badQ : 1);
+  const q = rolled ? stock.q : stock.base * (1 + (Math.random() * 2 - 1) * POTATO_SPREAD) * (bad ? INSPECT.badQ[0] + Math.random() * (INSPECT.badQ[1] - INSPECT.badQ[0]) : 1);
   const r = itemRecipe(line.i, v);
   const it = { g: new THREE.Group(), x: line.st[0].outX, inside: false, q, fl: r.flavor, r, bad,
     ok: !!stock.ok, wash:readWash(stock.wash) || (!stock.ok ? startWash() : null), firstWash:guaranteedGood||!!stock.fw, shape: stock.sh ?? stockShape(potStock(v)), stockDay: stock.day || gameDay() };
@@ -3219,15 +3216,21 @@ export const washActorFree=(s,pid=session.pid)=>!aimedChecking(s)||!s.washPid||s
 const claimWash=(s)=>{s.washPid=session.pid;s.washUntil=performance.now()+800;};
 const batchWashTool=(s)=>!s.data.tier&&(toolOf(s)?.lv??0)>=1;
 const washedPartner=(s)=>s.back.findIndex(it=>it.wash?.clumps===0&&!it.wash.checked&&!it.armFlight);
+// Kvaliteten potatisen får när den lämnar vågen, och samma värde i procent som visas överallt annars.
+const washedQ=(s,it)=>it.q*INSPECT.bonus*toolQ(s)*(sk('sharpeye')||1)*washQuality(it.wash);
+export const washPct=(s,it)=>itemPct({q:washedQ(s,it)});
+const washReady=(s)=>!s.washPartner||s.washPartner.wash.checked;
 export function washNext(s,key) {
   if (!aimedChecking(s) || !washActorFree(s)) return;
   if (!s.cur) return key==='2'&&s.washAside ? 'recall' : undefined;
   const w=s.cur.wash; if(!w)return;
   const phase=washPhase(w);
   if (phase==='check') {
-    if(key==='1'&&(!s.washPartner||s.washPartner.wash.checked))return 'accept';
-    if(key==='2'&&!s.cur.firstWash&&(!s.washPartner||s.washPartner.wash.checked))return 'reject';
-    if(key==='e'&&(!s.washPartner||s.washPartner.wash.checked)&&sk('wash_recheck')&&!w.second&&!s.washAside&&(s.cur.bad||soil(w)>.01))return 'defer';
+    if(!washReady(s))return;
+    // Otto 2026-12-28: man väljer själv för varje potatis, med procenten på vågen som hjälp.
+    if(key==='1'&&s.insp.length<outCap(s))return 'accept';
+    if(key==='2'&&!s.cur.firstWash)return 'reject';
+    if(key==='e'&&sk('wash_recheck')&&!w.second&&!s.washAside&&(s.cur.bad||soil(w)>.01))return 'defer';
   } else if (phase==='brush') {
     if(key==='1'&&sk('wash_turn')&&w.clumps<1&&!w.side)return 'turn';
     if(key==='2'&&sk('wash_spot')&&w.clumps<1)return 'spot';
@@ -3238,17 +3241,19 @@ export function washNext(s,key) {
 }
 export function washingHint(s) {
   if(!washActorFree(s))return 'Another player is working here.';
-  const tags={turn:'turn while brushing',spot:'spot-brush',angle:'rinse underside',batch:'batch rinse',accept:'accept',reject:'reject',defer:'set aside for a second look',recall:'recheck the potato set aside'};
+  const tags={turn:'turn while brushing',spot:'spot-brush',angle:'rinse underside',batch:'batch rinse',accept:'accept',reject:'throw away',defer:'set aside for a second look',recall:'recheck the potato set aside'};
   const cur=s.cur, w=cur?.wash, p=washPhase(w);
   const keys=['1','2','e'].map(key=>{
     const a=washNext(s,key);
     return a ? ` · <b>${key.toUpperCase()}</b> ${tags[a]}`:'';
   }).join('');
+  const score=pct=>`<span style="color:${pctColor(pct)};font-weight:800">${pct} %</span>`;
   if(!cur)return (s.back.length ? '<b>Hold E</b> brush the next potato':'<b>Q</b> load an unchecked potato')+keys;
   const cue=s.washPartner&&!s.washPartner.wash.checked&&p==='check'?'<b>Hold E</b> finish rinsing the second potato' : p!=='check' ? (p==='brush'?'<b>Hold E</b> brush off the clumps':'<b>Hold E</b> rinse off loose dirt')
-    : sk('wash_tell') ? (cur.bad?'Damage confirmed':'No damage')+(soil(w)>.015?' · dirt remains':' · clean')
-    : cur.bad || soil(w)>.12 ? 'A suspicious mark remains' : 'Looks ready to check';
-  return cue+keys+(s.washPartner?' · 2 in trough':'')+' · <b>Q</b> pick up';
+    : score(washPct(s,cur))+' quality'
+      +(sk('wash_tell')?(cur.bad?' · damaged':' · no damage')+(soil(w)>.015?', dirt remains':', clean'):'')
+      +(s.insp.length>=outCap(s)?' · OUT is full, collect the potatoes there first':'');
+  return cue+keys+(s.washPartner?' · 2 in trough':'');
 }
 export function layoutInsp(s) {
   s.insp.forEach((it, i) => {
@@ -3277,9 +3282,9 @@ function decideWash(s, accept) {
   if (!accept) {
     G.stock.rejects=(G.stock.rejects||0)+1;
     s.toss.push({it,t:0});
-    toast(it.bad ? 'Rejected a damaged potato.' : 'Potato discarded.');
+    toast(`Threw away a potato · ${washPct(s,it)} %`);
   } else {
-    it.q *= INSPECT.bonus * toolQ(s) * (sk('sharpeye') || 1) * washQuality(it.wash);
+    it.q = washedQ(s,it);
     it.ok=true;
     if(toolOf(s))wearTool(s,1);
     s.insp.push(it); layoutInsp(s);
@@ -3321,7 +3326,7 @@ function inspect(s, dt) {
     startInspection(s,s.back.shift());layoutBack(s);
   }
   const w=s.cur.wash ||= startWash(), phase=washPhase(w);
-  if(phase==='check' && (!s.washPartner || s.washPartner.wash.checked))return;
+  if(phase==='check' && washReady(s))return;
   claimWash(s);s.wt=.12;
   const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * starterTime(s));
   if(phase==='brush')brush(w,step*.86);
@@ -3330,8 +3335,7 @@ function inspect(s, dt) {
     if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95,!!sk('wash_angle'));
   }
   s.prog = w.checked ? 1 : phase==='brush'? .5*(1-w.clumps) : .5+.5*(1-Math.min(1,w.loose+.6*(w.angle?w.underside:0)));
-  if(w.checked&&s.cur.firstWash && !s.cur.bad && starterShopStep()==='sell')decideWash(s,true);
-  else if(w.checked && phase!=='check')save();
+  if(w.checked && phase!=='check')save();
 }
 
 // Handarbete: anropas varje bildruta medan spelaren håller in E vid stationen.

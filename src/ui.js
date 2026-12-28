@@ -1563,6 +1563,7 @@ function firstBagHint(l, q, e) {
   }
   const check = l.st[0];
   if (check.insp.length) return `1. Checking: aim at the OUT tray and press ${q} to collect the checked potato.`;
+  if (check.cur?.wash?.checked) return `1. Checking: read the quality on the scale, then accept the potato or throw it away.`;
   if (check.cur || check.back.length) return `1. Washing: aim at the scale and hold ${e} to brush and rinse the potato.`;
   if (held(0)) return `1. Checking: aim at the scale and press ${q} to put down the potato.`;
   if (loose.some((it) => it.stage === 0)) return `Pick up the potato from the floor with ${q}.`;
@@ -1798,7 +1799,7 @@ function seasoningAimPrompt(s, part) {
 export function checkingAimPrompt(s, part) {
   const cap = outCap(s), out = s.insp.length, inN = s.back.length, inMax = inCap(s);
   const c = session.carry, room = carried() < carryCap(), raw = c.filter((it) => it.stage === 0 && !it.ok).length;
-  const pb = s.cur ? `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>` : '';
+  const pb = s.cur && !s.cur.wash?.checked ? `<div class="pb"><i style="width:${Math.round(s.prog * 100)}%"></i></div>` : '';
   if (part === 'out' || part === 'overflow') return out
     ? room ? `<b>Q</b> collect checked potatoes <span class="dim">(OUT ${out}/${cap})</span>`
       : `Hands full <span class="dim">(OUT ${out}/${cap})</span>`

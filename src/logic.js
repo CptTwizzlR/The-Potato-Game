@@ -701,10 +701,10 @@ function loadMachineInput(s, quiet, reject = ()=>false) {
 }
 // En färdig vara lämnas efter stationen, där nästa arm eller spelaren kan hämta den.
 // En färdig vara lämnas vidare: på bandet om det finns plats, annars på hyllan efter stationen.
-function release(s, it) {
+function release(s, it, force = false) {
   const line = s.line;
   if (hasBelt(line) && !machineOutCount(s) && spotFree(line, s.outX)) { it.x = s.outX; placeOnBelt(it, line); line.items.push(it); return true; }
-  if (s.out.length >= TRAY_CAP) return false;
+  if (!force && s.out.length >= TRAY_CAP) return false;
   it.x = s.outX; s.out.push(it); layoutOut(s);
   return true;
 }
@@ -2568,8 +2568,9 @@ function extraItem(s, it) {
 function finish(s, manualQ, batchIndex = 0) {
   const line = s.line, it = s.busy;
   const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
-  if (!bench && s.out.length >= TRAY_CAP && !cutTrayExchange(s)) return false;
-  if (bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
+  const lift = k === 3 && !auto; // Otto: fritöskorgen går alltid att lyfta, chipsen staplas på OUT även när den är full
+  if (!lift && !bench && s.out.length >= TRAY_CAP && !cutTrayExchange(s)) return false;
+  if (!lift && bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
   if(k===1 && !it.ok && it.wash)it.q*=washQuality(it.wash);
   if (k === 3 && itemProduct(it) === 'vodka') { // Next 26: jäst mos, ingen olja
     if (auto) it.q *= TIERS[s.data.tier].q;
@@ -2609,7 +2610,7 @@ function finish(s, manualQ, batchIndex = 0) {
     } else if (aimedBagging(s)) layoutBaggingOutputs(s);
     else placeOnBench(it, s, s.ready === it ? 0 : s.rdy.length);
   } // färdig, ligger på bänken tills spelaren tar den med Q
-  else release(s, it);
+  else release(s, it, lift);
   if (!auto && k === 1 && Math.random() < (sk('steadyhand') || 0)) extraItem(s, it); // Steady hand: mindre svinn
   if (!auto && k === 5 && sk('lessair') && (s.data.la = (s.data.la || 0) + 1) % sk('lessair') === 0) extraItem(s, it); // Less air
   s.busy = null; s.prog = 0; s.frying = false; s.t = 0; s.done++;
@@ -2897,22 +2898,22 @@ function fryMsg(it, tt, ideal, z = FRY_ZONE) {
   const pct = it ? ` · ${itemPct(it)} %` : '';
   return (tt < ideal - z ? 'Pale and soggy…' : tt > ideal + z ? (tt > ideal + 2 ? 'Burnt!' : 'A bit too dark') : 'Perfectly golden!') + pct;
 }
+export const fryOutFull = (s) => !s.frying && (hasBelt(s.line) ? s.out.length >= TRAY_CAP : outCount(s) >= outCap(s));
 function liftBasket(s) {
   if(fryTechAt(s))return liftTechniqueBasket(s);
   const before = G.chipPotatoes;
   const tt = s.t, ideal = fryIdealAt(s, s.busy && s.busy.r), first = s.busy, rest = s.more || [];
   const z = fryZone(s), q = fryQuality(tt, ideal, z) * toolQ(s), precise = aimedFrying(s);
-  if (!finish(s, q)) { if (!s.full) { s.full = true; toast('No room after the fryer'); } return; }
+  finish(s, q); // går alltid, även när OUT är full
   if (precise) startFryDrain(s, first, 0, fryingOutputSpot(s, outCount(s) - 1));
   s.full = false;
   // de andra korgarna kom upp samtidigt, med samma tid (Otto)
   s.more = [];
   for (const [i, it] of rest.entries()) {
     s.busy = it; s.t = tt;
-    if (!finish(s, q)) s.more.push(it);
-    else if (precise) startFryDrain(s, it, i + 1, fryingOutputSpot(s, outCount(s) - 1));
+    finish(s, q);
+    if (precise) startFryDrain(s, it, i + 1, fryingOutputSpot(s, outCount(s) - 1));
   }
-  if (s.more.length) { s.busy = s.more.shift(); s.t = tt; }
   if (rest.length) wearTool(s, 1 + rest.length);
   const milestone = SHED_DEED.milestones.find(n => n > before && n <= G.chipPotatoes);
   toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : '') +
@@ -2924,17 +2925,15 @@ function liftTechniqueBasket(s) {
   const before=G.chipPotatoes, tt=s.t, precise=aimedFrying(s), tech=fryTechAt(s);
   const loaded=[s.busy,...s.more], cut=s.fryImmersed||loaded.length;
   const batch=loaded.slice(0,cut), waiting=loaded.slice(cut), z=fryZone(s);
-  if(precise && outCap(s)-outCount(s)<batch.length){if(!s.full)toast('No room after the fryer');s.full=true;return;}
-  const drained=[], held=[];
+  const drained=[];
   let restApplied=false;
   s.more=[];
   for(const [i,it] of batch.entries()){
-    if(held.length){held.push(it);continue;}
     const ideal=fryIdealAt(s,it.r), effective=restedFryTime(tt,ideal,z,frySetting(s,'fry_pull_rest')), resting=effective!==tt, q0=it.q*toolQ(s);
     const tilt=frySetting(s,'fry_tilt_drain'),
       drainQ=tilt && Math.abs(effective-ideal)<=z ? 1.015 : 1;
     s.busy=it;s.t=effective;
-    if(!finish(s,fryQuality(effective,ideal,z)*toolQ(s)*drainQ)){s.t=tt;held.push(it);continue;}
+    finish(s,fryQuality(effective,ideal,z)*toolQ(s)*drainQ); // går alltid, även när OUT är full
     if(tech && effective<ideal-z){
       it.fryResult={t:effective,ideal,base:q0,used:false};
     }
@@ -2942,14 +2941,11 @@ function liftTechniqueBasket(s) {
     if(precise)startFryDrain(s,it,i,fryingOutputSpot(s,outCount(s)-1),tilt);
     drained.push(it);
   }
-  if(!drained.length && !s.full){s.full=true;toast('No room after the fryer');}
-  if(drained.length)s.full=false;
-  if(tech && drained.length)s.data.fryCrumbs=Math.min(FRY_TECH.crumbsMax,fryCrumbs(s)+drained.length*(FRY_TECH.crumbLoad+(s.fryShaken?0:FRY_TECH.crumbUnshaken)));
+  s.full=false;
+  if(tech)s.data.fryCrumbs=Math.min(FRY_TECH.crumbsMax,fryCrumbs(s)+drained.length*(FRY_TECH.crumbLoad+(s.fryShaken?0:FRY_TECH.crumbUnshaken)));
   if(batch.length>1)wearTool(s,drained.length);
-  const left=[...held,...waiting];
-  s.busy=left.shift()||null;s.more=left;s.t=held.length?tt:0;s.frying=held.length>0;
-  if(!held.length){s.fryImmersed=0;s.fryShaken=false;s.fryCheck=0;s.fryPeekUsed=false;releaseFryer(s);}
-  if(!drained.length)return;
+  s.busy=waiting.shift()||null;s.more=waiting;s.t=0;s.frying=false;
+  s.fryImmersed=0;s.fryShaken=false;s.fryCheck=0;s.fryPeekUsed=false;releaseFryer(s);
   layoutBench(s);
   const first=drained[0], ideal=fryIdealAt(s,first.r);
   const milestone=SHED_DEED.milestones.find(n=>n>before&&n<=G.chipPotatoes);
@@ -3434,6 +3430,11 @@ function work(s, dt) {
   const [bx, , bz] = stationPoint(s, 0, 0, 1.05);
   if (s.k === 3) {
     if (s.fryRedip || s.fryFilter) return;
+    // En nedsänkt korg går alltid att lyfta. Därför stoppas en ny sats redan före oljan när OUT är full.
+    if (fryOutFull(s)) {
+      if (!s.full) toast('The OUT tray is full. Take some chips before lowering the next batch.');
+      s.full = true; return;
+    }
     if (!s.frying) { claimFryer(s);s.frying = true; s.t = 0; s.fryImmersed=frySetting(s,'fry_split_load')?Math.ceil((1+s.more.length)/2):1+s.more.length; emit(bx, 1.4, bz, pm.steam, 4, { s: 0.2, v: 0.3, vy: 1, life: 1.2, size: 0.15, grow: 2 }); }
     s.held = true;
     return;

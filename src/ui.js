@@ -35,7 +35,7 @@ import { productOf, productOpen, productVisible, productBlock, stageName, stageN
 import { ownedRecipes, allRecipes, recipeById, owns, lineRecipe, recipeMult, potStock, potTotal, knownParts, marketDemand, stars, fryIdeal, planOf, soldOf, matchPairs } from './recipes.js';
 import { lines } from './world.js';
 import { binItems } from './potatobins.js';
-import { inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, fryObservedTime, machineInCap, machineOutCount } from './logic.js';
+import { fryOutFull, inventoryTransferAt, jarOf, wantedSpice, spiceTotal, spiceCap, spiceRoom, incomingSpice, storeSlots, rackSlots, pendingRack, annexPending, annexBlock, annexLocation, canBuySpiceRack, spiceOf, spiceOk, refillFlavor, varietyProgress, supplierOpen, serviceKind, oilQ, act, ptime, isAuto, canWork, dailyBills, canGoBankrupt, payerBags, payerSum, gameDay, incomingPotatoes, pendingMachine, price, salePrice, myClass, partsInStock, incomingParts, partPrice, machinePartUsers, hasBelt, carryCap, packable, cartonsOf, cartonTotal, loose, STAGE_NAMES, packCost, spicePackCost, contractCost, forecast, potatoQ, incomingOf, growth, growLeft, seedsOf, seedCost, hotRecipe, exportPrice, freeTrucks, planLoad, storageCap, canBuyStorage, pendingStorage, toolOf, crankTool, fryTool, toolBatch, fryBaskets, toolDef, nextTool, surfLv, inCap, outCap, outCount, surfPending, toolFixCost, toolPending, packSteps, boxCount, boxRecipe, parcels, orderName, handCap, rhythmPos, crankZone, sliceRefineAction, itemPct, isTank, tankLeft, lineBusy, looseLeft, loosePrice, carried, reseason, fitsStation, tubOf, pourTub, oilZone, fryZone, slicerCut, fryerFry, fryIdealAt, fryTechniqueView, fryObservedTime, machineInCap, machineOutCount } from './logic.js';
 import { plots } from './farm.js';
 import { P } from './player.js';
 import { fryColor } from './items.js';
@@ -1667,6 +1667,7 @@ export function fryingAimPrompt(s, part) {
   const count = ` <span class="dim">(${n}/${cap} loaded)</span>`;
   const load = fit && n < cap ? '<b>Q</b> fill one basket' : !n ? `Bring a ${title} and press Q to fill a basket` : '';
   if (!n) return load + count + oil + guidance + skim;
+  if (fryOutFull(s)) return `${load ? load + ' · ' : ''}OUT is full. Collect chips before lowering ${basket}${count}`;
   return `${load ? load + ' · ' : ''}<b>Hold E</b> to lower ${basket}${count}${toolWear(s)}${v?.canShake?` · ${left} shake`:''}${mode}`;
 }
 
@@ -2149,6 +2150,7 @@ function stationPrompt(s) {
     const nb = toolBatch(s), n = 1 + s.more.length, more = nb > 1 && n < nb && fit ? `${sep}<b>Q</b> fill another basket <span class="dim">(${n}/${nb})</span>` : nb > 1 ? ` <span class="dim">(${n}/${nb} baskets)</span>` : '';
     return s.frying
       ? `<b>Keep holding E</b>, release when the line is in the green <span style="color:#${fryColor(s.t, fryIdealAt(s, s.busy.r)).getHexString()}">${s.t.toFixed(1)} s</span>${fryBar(s.t, fryIdealAt(s, s.busy.r), fryZone(s))}`
+      : fryOutFull(s) ? `OUT is full. Collect chips before lowering the basket${nb > 1 ? 's' : ''}${more}${tail}`
       : `<b>Hold E</b> to lower the basket${nb > 1 ? 's' : ''} into the oil${more}${tail}`;
   }
   if (s.d.id === 'pase' && s.busy && !belt && productOf(s.line.i) === 'chips') { const i = paseStep(s.prog); return `<b>Hold E</b> ${PASE_STEPS[i][1]} <span class="dim">(step ${i + 1}/${PASE_STEPS.length})</span>${tail}${bar}`; }

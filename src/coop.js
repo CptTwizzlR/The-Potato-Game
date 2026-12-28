@@ -54,9 +54,9 @@ const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoni
 const actorActions = new Set([...bulkTypes,'farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const gridMoves=new Set(['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt']);
-const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||type==='coopPickHardware';
+const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||bulkTypes.has(type)||type==='coopPickHardware';
 const guestHeld = new Set(['farm','work', 'service','pack']);
-const guestPress = new Set([...bulkTypes,'plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+const guestPress = new Set(['plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
   'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buyFarmMachine','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
@@ -692,7 +692,7 @@ function dispatch(type, a) {
     if(type==='bulkBuild'?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
     const intent=bulkIntent(type,a);if(!intent)return false;
     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:intent};
-    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('input',packet));
+    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
     return true;
   }
   if(coopOfficeActions.has(type)&&!(type==='plan'&&session.panel!=='office')){

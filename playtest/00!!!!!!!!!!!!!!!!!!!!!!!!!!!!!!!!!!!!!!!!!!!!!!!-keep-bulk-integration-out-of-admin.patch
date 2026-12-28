@@ -938,7 +938,7 @@ index 9978cd0..7d32230 100644
      case 'removeGridBelt': case 'removeGridArm': case 'gridArmSensor': return hardware(a);
      case 'gridArmFilter': return hardware(a)&&(a.variety===''||owns(VARIETIES,a.variety))?{id:a.id,variety:a.variety}:null;
 diff --git b/src/coop.js a/src/coop.js
-index 1315662..b05ac5d 100644
+index 2579a82..b05ac5d 100644
 --- b/src/coop.js
 +++ a/src/coop.js
 @@ -1,17 +1,3 @@
@@ -959,7 +959,7 @@ index 1315662..b05ac5d 100644
  import {plots} from './farm.js';
  import { bunkerContains } from './rumour-rules.js';
  import { labTarget } from './seasoning-lab.js';
-@@ -51,12 +37,12 @@ import { stateWire, makeStateAssembler } from './coop-state-wire.js';
+@@ -51,10 +37,10 @@ import { stateWire, makeStateAssembler } from './coop-state-wire.js';
  
  const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall','extraSkill','extraResearch','extraOrder','extraInstall','cellarExtraCorrect','cellarOrderAccept','cellarOrderStage']);
  const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
@@ -967,13 +967,11 @@ index 1315662..b05ac5d 100644
 +const actorActions = new Set(['farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
  const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
  const gridMoves=new Set(['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt']);
- const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||type==='coopPickHardware';
+-const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||bulkTypes.has(type)||type==='coopPickHardware';
++const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||type==='coopPickHardware';
  const guestHeld = new Set(['farm','work', 'service','pack']);
--const guestPress = new Set([...bulkTypes,'plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
-+const guestPress = new Set(['plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+ const guestPress = new Set(['plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
  const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
-   'buySupply','buyPart','startResearch','startShedDeed','payShedDeed','plan','recipe','testRecipe','varieties',
-   'farm','farmAuto','buyField','expandField','buyFarmLand','buyFieldShelter','buyFarmMachine','buySeeds','fieldVar','newsSub','crateMode','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer']);
 @@ -338,7 +324,6 @@ function baggingIntent(a) {
      ...(a.name==='swap'?{index:a.index,expected:a.expected}:{})};
  }
@@ -1013,7 +1011,7 @@ index 1315662..b05ac5d 100644
 -    if(type==='bulkBuild'?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
 -    const intent=bulkIntent(type,a);if(!intent)return false;
 -    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:intent};
--    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('input',packet));
+-    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
 -    return true;
 -  }
    if(coopOfficeActions.has(type)&&!(type==='plan'&&session.panel!=='office')){

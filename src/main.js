@@ -18,6 +18,8 @@ import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, br
 import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
 import { buildYard, YARD } from './yard.js';
 import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
+import { updateTrash } from './trash-world.js';
+import { worstTrash } from './trash-rules.js';
 import { outdoorsAt } from './yard-layout.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets, inAnnex } from './storeroom.js';
@@ -101,6 +103,7 @@ function tick(now) {
   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
   showParcels(mailboxTarget?0:G.orders.filter(o=>o.arrived).length);
+  updateTrash(dt, !!session.target?.trash && worstTrash(session.carry) >= 0);
   showMailboxParcels(G.orders); // samma paketbild hos värd och gäst
   for (const l of lines) if (l) for (const s of l.st) {
     if(session.heldStation===s)continue;

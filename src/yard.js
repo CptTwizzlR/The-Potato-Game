@@ -1,4 +1,5 @@
 import { buildMailbox } from './mailbox-world.js';
+import { buildTrash } from './trash-world.js';
 import { bunkerContains } from './rumour-rules.js';
 // Spelbar gårdsplan – samma tomt för värd, gäst och Singleplayer.
 import * as THREE from 'three';
@@ -37,7 +38,7 @@ export function buildYard() {
   if(sig===signState)return;
   signState=sig;
   YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
-  if(!built){built=true;buildScenery(YARD);buildMailbox();}
+  if(!built){built=true;buildScenery(YARD);buildMailbox();buildTrash();}
   buildBoundary(YARD);
 }
 function buildScenery(y){

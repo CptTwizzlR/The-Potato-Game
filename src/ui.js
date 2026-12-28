@@ -1,6 +1,7 @@
 import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
 import {FARM_GEAR} from './farming-rules.js';
 import { mailboxLayout } from './mailbox-rules.js';
+import { worstTrash } from './trash-rules.js';
 import {farmView} from './logic.js';
 import {wearLevel,conditionName} from './repair-rules.js';
 import {repairView,repairPartName,repairBasis} from './logic.js';
@@ -1951,8 +1952,12 @@ function promptText() {
   const transfer = inventoryTransferAt(s, session.sliceAim), running = session.inventoryTransfer;
   if (running && running.s === s) {
     const pct = Math.round((running.progress ?? running.n / running.total) * 100);
-    const title = s.store ? (running.taking ? 'Picking up potatoes' : 'Putting back potatoes') : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
+    const title = s.trash ? 'Throwing away' : s.store ? (running.taking ? 'Picking up potatoes' : 'Putting back potatoes') : running.taking ? 'Unloading the OUT tray' : 'Loading the IN tray';
     return `<b>Hold ${running.part === 'storeReturn' ? 'E' : 'Q'}</b> · ${title} <span class="dim">(${running.n}/${running.total})</span><div class="pb" role="progressbar" aria-label="${title}" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
+  }
+  if (s?.trash) {
+    const it = session.carry[worstTrash(session.carry)];
+    return it ? `<b>Q</b> throw away the ${stageName(it)} <span class="dim">(${itemPct(it)} %)</span>${transfer.count > 1 ? ` · <b>Hold Q</b> throw away all ${transfer.count}` : ''}` : 'Bring a bad batch here to throw it away';
   }
   if (transfer?.count && !s.store) {
     const verb = transfer.taking ? 'take' : 'load', label = transfer.taking ? 'OUT' : 'IN';
@@ -2207,6 +2212,7 @@ hudLayout.observe($('goal'));
 function stationLabel(s) {
   if (!s || session.look) return '';
   if(s.mailbox)return 'Mailbox & deliveries';
+  if(s.trash)return 'Trash';
   if (s === 'office') return 'Office';
   if(s.backroom)return s.name;
   if(s.cellar)return CELLAR_STATIONS[s.i]?.name||'';

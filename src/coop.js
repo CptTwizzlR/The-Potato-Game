@@ -11,6 +11,7 @@ import { FACTORY_GRID, PLACE, PREMISES_ID, ROOM_LEFT, ROOM_RIGHT, VARIETIES, ali
 import { YARD, recoverYardPosition } from './yard.js';
 import { yardContains } from './yard-layout.js';
 import { mailboxLayout, mailboxReach } from './mailbox-rules.js';
+import { trashAim, trashTarget } from './trash-world.js';
 import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
 import { openRoomCode, savedJoinCode } from './coop-discovery.js';
@@ -260,6 +261,7 @@ function lineRef(i,part){
   return i===0 ? part : 'line-'+i+'-'+part;
 }
 function stationRef(s, line) {
+  if (s?.trash) return 'trash';
   if (s?.spiceRack) return 'spice-' + s.k;
   if (s?.store) return 'store-' + s.k;
   if (s?.pack || line?.pack) return lineRef((s?.line||line).i,'pack');
@@ -524,6 +526,10 @@ function guestAction(g, a, p, dt, now, office=false) {
   }
   if(['cellarTransfer','cellarStart'].includes(type)){asGuest(g,p,()=>act(type,{i:a.i,part:a.part}));checkpoint();snapshot();return;}
   if(['rumourRead','excavateBunker','bunkerReveal'].includes(type)){asGuest(g,p,()=>act(type,{}));checkpoint();snapshot();return;}
+  if(type==='q'&&a.ref==='trash'&&a.look==null){
+    if(trashAim(p)){asGuest(g,p,()=>act('q',{s:trashTarget}));checkpoint();snapshot();}
+    return;
+  }
   if(type==='unlockNode'){
     if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;
     const person=G.players[g.pid], prior=(person.nodes||[]).slice(), notices=[];

@@ -42,6 +42,8 @@ import { clearFraction, COL, fitStationCol } from './collision.js';
 import { FIELD, buildFarm, plots } from './farm.js';
 import { mailboxLayout, mailboxReach, MAILBOX_PARCELS, dueDeliveries } from './mailbox-rules.js';
 import { YARD, recoverYardPosition } from './yard.js';
+import { trashAim, dropInTrash } from './trash-world.js';
+import { trashable, worstTrash } from './trash-rules.js';
 import { yardContains } from './yard-layout.js';
 import { binItems, binRoom, distributePotatoes, syncPotatoTotals } from './potatobins.js';
 import { buildStorage, storeTargets, applyStoragePositions, storageMoveCheck, defaultStoragePosition, serialiseStoragePosition, storageName } from './storage.js';
@@ -1746,6 +1748,7 @@ function storePotato(s, quiet) {
 
 // En förhandsvisning av samma kapacitet och varor som Q får flytta. Ändrar inte spelstatus.
 export function inventoryTransferAt(s, part) {
+  if (s?.trash) return { taking: false, count: session.carry.filter(trashable).length };
   if (s?.store) return part === 'storeReturn'
     ? { taking: false, count: Math.min(returnRoom(s.k), session.carry.filter(returnablePotato).length) }
     : { taking: true, count: Math.max(0, Math.min(binItems(G, s.k).length, carryCap() - carried())) };
@@ -1780,6 +1783,17 @@ export function inventoryTransferAt(s, part) {
   return null;
 }
 
+// Otto 2026-12-28: soptunnan utanför huset. Den sämsta varan slängs först och försvinner för gott.
+function trashQ(quiet) {
+  if (!trashAim(P)) return;
+  const i = worstTrash(session.carry);
+  if (i < 0) return toast(session.carry.some((it) => it.stage === 0) ? 'Whole potatoes go back into storage, not in the trash.' : 'Carry a bad batch here to throw it away.');
+  const it = session.carry.splice(i, 1)[0];
+  dropInTrash(it, P, clearCoopItem);
+  if (!quiet) toast(`Threw away: ${stageName(it)} · ${itemPct(it)} %`);
+  save();
+}
+
 function qAction(s, mode, look, aim, slicePart, quiet, saleRecipe=null) {
   const c = session.carry, pick = true, put = true;
   if (mode === 'station') look = null;
@@ -1797,6 +1811,7 @@ function qAction(s, mode, look, aim, slicePart, quiet, saleRecipe=null) {
     if (invFull()) return fullMsg();
     loose.splice(loose.indexOf(look), 1); toHand(look); toast(`Picked up a ${stageName(look)} · ${itemPct(look)} %`); return;
   }
+  if (s?.trash) return trashQ(quiet);
   // Lagerplatser har också ett k-index, men är inte arbetsstationer.
   if (s && s.spiceRack) return rackQ(); // Next 24: kryddburkar från hyllan
   if (s?.store) {

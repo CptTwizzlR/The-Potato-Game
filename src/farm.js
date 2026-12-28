@@ -11,6 +11,7 @@ import { G, session } from './state.js';
 import { FARM, FARM_SITE, PLACE } from './config.js';
 import { DOOR } from './world.js';
 import { YARD, buildYard } from './yard.js';
+import { buildTrash } from './trash-world.js';
 
 export const plots = []; // körtidsobjekt per ruta: { plot: true, i, sx, sz, g, sprouts }
 export const FIELD = { built: false, x0: 0, x1: 0, z1: 0, baseX0: 0, fence: null, fenceCols: [], grass: null, shelter: null, planter: null, harvester: null };
@@ -101,6 +102,7 @@ export function buildFarm() {
     const {x0,x1,z1}=YARD?.field ?? {x0:DOOR.x-5,x1:DOOR.x+11,z1:DOOR.z+15};
     Object.assign(FIELD, { baseX0: x0, x0, x1, z1 });
     if(!YARD)grassPatch(x0, x1, nearField(), z1, 'Potato field grass');
+    if(!YARD)buildTrash(DOOR); // äldre lokaler: soptunnan nås först när dörren öppnas
     // dörren öppnas
     const i = COL.indexOf(DOOR.col); if (i >= 0) COL.splice(i, 1);
     if (DOOR.mesh) DOOR.mesh.rotation.y = Math.PI / 2;

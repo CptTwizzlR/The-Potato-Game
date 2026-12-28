@@ -29,3 +29,12 @@ test('okända noder använder bara neutral symbol',()=>{
   assert.equal(constellationIcon('slice',n,false),constellationIcon('farm',null,false));
   assert.notEqual(constellationIcon('slice',n,true),constellationIcon('slice',n,false));
 });
+
+test('research uses a neutral icon before projects are known and distinguishes factory technology',async()=>{
+  const {researchConstellationIcon}=await import('../src/skill-constellation.js');
+  const projects=[{id:'fries',skill:'slice'},{id:'robotic_handling',skill:'experimental'},{id:'conveyor_belts',skill:'premises'}];
+  const unknown=researchConstellationIcon('slice',projects[0],false);
+  for(const p of projects)assert.equal(researchConstellationIcon(p.skill,p,false),unknown);
+  assert.notEqual(researchConstellationIcon('slice',projects[0],true),unknown);
+  assert.notEqual(researchConstellationIcon('premises',projects[2],true),researchConstellationIcon('experimental',projects[1],true));
+});

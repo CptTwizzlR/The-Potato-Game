@@ -75,3 +75,11 @@ export function constellationIcon(skill,n,known=true){
   const k=!known?'unknown':n ? (skillIcons[n.id]||branchIcons[skill]?.[n.br]) : rootIcons[skill];
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[k]||glyphs.unknown}</svg>`;
 }
+
+// Samma symbolbibliotek, men research betecknar fabrikens teknik och produkter.
+export function researchConstellationIcon(group,project=null,known=true){
+  if(!known)return constellationIcon('slice',null,false);
+  const specific={conveyor_belts:'layers',prototype_bench:'wrench',robotic_handling:'lever',extended_arm_reach:'target',variety_sorting:'layers',thin:'knife',crinkle:'layers',fries:'basket',maxi:'bag',wholesaleorders:'carton',exportcontacts:'shop',ownparts:'wrench',seasoning_lab:'blend',seasoning_ingredients:'spice',grassland:'plant',fieldshelter:'shop',watercycle:'water',compost:'plant',kettle:'oil',shedextension:'shop',modern_machine_tools:'wrench',industrial_line_design:'carton'};
+  const r=project, part=r?.part?.[0], k=specific[r?.id]||(part==='flavor'?'spice':part==='cut'?'knife':part==='bag'?'bag':part==='fry'?'basket':r?.equipment?'lever':group==='premises'?'shop':group==='experimental'?'wrench':rootIcons[group]||'list');
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${glyphs[k]||glyphs.unknown}</svg>`;
+}

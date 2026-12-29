@@ -102,5 +102,6 @@ export function workBench(s,p) {
     stationLabel(p,t.side,t.bag?'OUT · SEALED':t.side.toUpperCase(),t.x,TOP-.054,front);
   }
   if(s.k===0)addInspectionBenchDetails(s,p);
+  if(s.k===1)addInspectionBenchDetails(s,p,{name:"Peeling",store:"peelBenchDetails",peeling:true});
   if (s.k===4) stationLabel(p,'refill','REFILL',-.61,TOP-.054,front);
 }

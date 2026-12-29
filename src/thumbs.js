@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { M, mat, box, cyl } from './engine.js';
 import { loadModel, prepare, potatoMat, potatoMesh } from './models.js';
 import { partMesh } from './machines.js';
-import { buildPeelerMachine } from './peeler-machines.js';
+import { buildPeelerMachine, styleUsedPeeler } from './peeler-machines.js';
 import { buildMachineFamily } from './machine-families.js';
 import { manualStationPreview } from './benchfx.js';
 import { gridArmPreview } from './grid-arm-view.js';
@@ -219,7 +219,7 @@ export async function makeThumbs(onDone) {
     for(const d of STATIONS)for(let t=1;t<TIERS.length;t++){
       const preview=new THREE.Group(), info={d,line:{i:-1},sp:[],preview:true};
       if(d.id==='skal'){
-        if(t===1&&peeler)preview.add(prepare(peeler.scene.clone(true)));
+        if(t===1&&peeler)preview.add(styleUsedPeeler(prepare(peeler.scene.clone(true))));
         else buildPeelerMachine(preview,info,t===1?2:t);
       }else buildMachineFamily(preview,info,t);
       shot('m:'+d.id+':'+t,preview,.49,1.31);

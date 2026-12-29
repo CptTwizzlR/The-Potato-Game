@@ -142,12 +142,12 @@ export function buildInspectionModels(parent){
 }
 // En faktisk låg hylla, bänkskiva och skåpdetaljer. Bänkens originala
 // IN/OUT och arbetsytor är identiska på alla fyra varianter.
-export function addInspectionBenchDetails(s,p){
+export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBenchDetails",peeling=false}={}){
   const q=benchLayout(s),{x,z,w,d,front}=q;
-  const g=new T.Group();g.name='Inspection furniture details';p.add(g);
+  const g=new T.Group();g.name=name+' furniture details';p.add(g);
   const groups=[];
   for(let level=1;level<=4;level++){
-    const a=new T.Group();a.name='Inspection furniture level '+level;g.add(a);groups.push(a);
+    const a=new T.Group();a.name=name+' furniture level '+level;g.add(a);groups.push(a);
     if(level===2||level===4)box(w-.008,.005,d-.008,steel,x,TOP+.002,z,a);
     box(w-.16,.055,d-.165,level===1||level===3?wood:steel,x,.272,z,a);
     for(const t of [-1,1]){
@@ -180,7 +180,15 @@ export function addInspectionBenchDetails(s,p){
     }
   }
   const D={g,groups,level:0,update(level){level=Math.max(1,Math.min(4,level|0));if(this.level===level)return;for(let i=0;i<groups.length;i++)groups[i].visible=i===level-1;this.level=level;}};
-  D.update(manualStationLevel(s));s.insBenchDetails=D;return D;
+  if(peeling){
+    const bin=new T.Group();bin.name='Peel scraps bin (decorative)';g.add(bin);
+    round(bin,olive,x,.46,front-.16,.23,.31,.23,.018);
+    round(bin,dark,x,.61,front-.16,.19,.018,.19,.009);
+    for(const q of [-1,1]){round(bin,yellow,x+q*.111,.62,front-.16,.025,.023,.24,.006);round(bin,yellow,x,.62,front-.16+q*.112,.24,.023,.025,.006);}
+    round(bin,cream,x,.49,front-.033,.095,.074,.012,.007);
+    for(let i=0;i<4;i++)box(.008,.04,.008,dark,x+(i-1.5)*.016,.49,front-.025,bin);
+  }
+  D.update(manualStationLevel(s));s[store]=D;return D;
 }
 // Produktbildens exempelvaror är uteslutande lokala dekorationsmeshes.
 // Den riktiga spelstationen använder bara sina faktiska potatisobjekt.

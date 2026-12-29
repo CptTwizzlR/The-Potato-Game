@@ -14,13 +14,14 @@ export { PASE_STEPS, paseStep } from './baggingfx.js';
 // Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
 // Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
 import * as THREE from 'three';
+import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { M, mat, box, cyl, ctex, scene } from './engine.js';
 import { emit, pm } from './particles.js';
 import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G, session } from './state.js';
 import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
-import { buildPeelingBoard, buildCrankPeelers, animateCrankPeeler } from './peelerfx.js';
+import { buildPeelingBoard, buildPeelCatch, buildCrankPeelers, animateCrankPeeler, populatePeelingPreview } from './peelerfx.js';
 import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, animateFryDrain } from './fryerfx.js';
 
 
@@ -183,11 +184,12 @@ function scaleSealer(p) {
 }
 
 function buildPeel(s, p) {
-  s.peelScrap = bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.488, 0.98, 1.0, p); // skålen för skalen
+  s.peelScrap = buildPeelCatch(p); // samma plats, separat fångbricka för skal
   // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
   const g = new THREE.Group();
-  const grip = box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
-  const betterGrip = box(0.155, 0.032, 0.042, M(0x44634d), 0.121, 0.012, 0, g);
+  const grip = new THREE.Mesh(new RoundedBoxGeometry(.12,.024,.032,2,.011),M(0xb17943,{roughness:.85,metalness:0}));grip.position.set(.115,.012,0);g.add(grip);
+  const betterGrip = new THREE.Mesh(new RoundedBoxGeometry(.155,.032,.042,2,.015),M(0x44634d));betterGrip.position.set(.121,.012,0);g.add(betterGrip);
+  const gripEnd=box(.015,.021,.029,M(0xe4b436),.19,.012,0,betterGrip);gripEnd.position.set(.065,0,0);
   betterGrip.visible = false;
   for (const z of [-0.03, 0.03]) box(0.06, 0.008, 0.008, mat.steel, 0.03, 0.008, z, g);
   box(0.012, 0.006, 0.066, mat.steel, 0, 0.004, 0, g);
@@ -335,6 +337,8 @@ export function animateTools(s, dt) {
     for (const m of s.peelerModels) m.g.visible = has && m === peeler;
     s.peelerBench.g.visible = peelFocus && !has;
     s.peelScrap.visible = !peelFocus || !has;
+    const level=manualStationLevel(s);s.peelerBench.update(level,!!s.busy&&(s.prog>0||s.peelMask));s.peelBenchDetails?.update(level);
+    if(s.peelScrap.peelScraps)s.peelScrap.peelScraps.visible=!!s.busy&&(s.prog>0||!!s.peelMask);
   }
   const seasonModern = aimedSeasoning(s);
   if (s.seasonWorkspace) animateSeasonWorkspace(s, seasonModern, dt);
@@ -744,7 +748,7 @@ function animateInspect(s, dt) {
 // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
 export function manualStationPreview(id,level=2) {
   const k=STATIONS.findIndex(d=>d.id===id);
-  if(k<0||k>5||!(id==='in'?[1,2,3,4]:[2,3,4]).includes(level))return null;
+  if(k<0||k>5||!(['in','skal'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
   buildTools(s,FLAVORS[0].c);
@@ -760,8 +764,10 @@ export function manualStationPreview(id,level=2) {
   }else if(id==='skal'){
     s.ht.g.visible=false;
     for(const [i,m] of s.peelerModels.entries())m.g.visible=has&&i===lv;
-    s.peelerBench.g.visible=!has;
-    s.peelScrap.visible=!has;
+    s.peelerBench.g.visible=!has;s.peelerBench.update(level,true);
+    s.peelScrap.visible=!has;if(s.peelScrap.peelScraps)s.peelScrap.peelScraps.visible=!has;
+    if(has&&s.peelerModels[lv].scraps)s.peelerModels[lv].scraps.visible=true;
+    populatePeelingPreview(s,g,level);
   }else if(id==='skiv'){
     for(const [i,m] of s.leverModels.entries()){
       m.g.visible=has&&i===lv;

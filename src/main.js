@@ -18,6 +18,7 @@ import { buildPremises, buildLine, lines, showCartons, showParcels } from './wor
 import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
 import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
 import { buildYard, YARD } from './yard.js';
+import { animateYardVegetation } from './yard-vegetation.js';
 import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
 import { updateTrash } from './trash-world.js';
 import { worstTrash } from './trash-rules.js';
@@ -90,6 +91,7 @@ function tick(now) {
   flash += dt; emitT += dt; saveT += dt;
   if (session.started && coopCanSimulate()) advanceFactory(dt);
   buildYard();
+  animateYardVegetation(now);
   updateBunker(FIELD.shelter,P);
   updateCellarPickupWorld();
   updateFarmVisuals(growth);

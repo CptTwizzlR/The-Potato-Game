@@ -432,7 +432,7 @@ Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptli
 - [x] Sådd, jordfukt/skötsel och skörd med personliga timingmoment, resultat/variation och nya visuella stadier. Odlingsrutorna visar jordrader, plantor och mognad/skörd. Egen odling är billig i råvarupengar men tar tid/energi; främst attraktiv i co-op eller vid automation.
 - [x] 12 Farming-skills i Planting, Crop Care och Harvesting; forskningsbara Planting Fork, Watering Can, Harvest Fork och automatisk bevattning med rör/pump/sprinklers.
 - [x] HD-01 (Harvest Robotics) med kort griparm hämtar mogen skörd och levererar till mottagarlåda. Delat skördejobb, sparbart, utan dubbel skörd i lokala tester (#157–159).
-- [ ] Mer specialiserade odlingsrobotar, heltäckande automatisering, balans och verkligt hosted nätverkstest. Gräsförhandsvisningen är fortsatt separat (#160).
+- [ ] Mer specialiserade odlingsrobotar, heltäckande automatisering, balans och verkligt hosted nätverkstest. Gräsförhandsvisningen är fortsatt separat (#160): variation i markfärg, instansierade grästuvor med vind och små ängsväxter. Synkad med main efter #183; 110 regeltester och samtliga tre Vite-byggen godkända, Admin Playtest byte-identisk med main. Full spelstart, slutlig visuell kontroll och längre nätverkstest återstår.
 - **Klart när:** odlingen är ett begripligt, frivilligt alternativ till inköp och fungerar ihop med fabriken och andra spelare; första versionen finns i main.
 
 ## Nästa fokus (Otto 2026-12-28)

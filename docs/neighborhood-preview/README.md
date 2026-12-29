@@ -1,0 +1,50 @@
+# Kvarteret – bostäder och hotell
+
+Utgångspunkt: kvartersgrenen `neighborhood-blockout-preview` och senaste main (`e39a8a0`, Machines Tier 2). Integrationsgrenen utgår från main, med skissens befintliga arbete bevarat.
+
+## Starta
+
+```sh
+git fetch origin
+git switch -c neighborhood-blockout-preview --track origin/neighborhood-blockout-preview
+npm ci
+npm run dev
+```
+
+Öppna Vites lokala adress (normalt `http://localhost:5173/`).
+
+- `/neighborhood-preview/` – fristående översikt av kvarteret.
+- `/home-preview/` – fristående förhandsvisning av referenshuset.
+- `/` – starta en ny Worker-fabrik i Singleplayer; gå genom grinden till det röda referenshuset Home 2. Ta en rå skivad potatisportion med dig. Interagera med ugnens lucka (E), lägg portionen i ugnen (Q), stäng, vänta tills bakningen är klar, öppna och smaka (Q). Upptäckten låser upp en dold researchnod. V byter kameravy.
+
+## Byggt i prototypen
+
+- 15 tomter och 16 byggnadsvolymer med blandad placering, kullar/dalar, mindre branta vägar, tomtgränser, häckar och staket; spelarens tomt behåller sin storlek. Fem bostadshus, granngård, grönsaksfarm, lager, kontor, hotell, Country Pub, Millhaven Manufacturing och Obsidian Applied Science.
+- Rött referenshus med två våningar, interiör och fungerande upptäcktsugn för skivad potatis. Dold upptäckt av ugnsbakade chips, sparning och research.
+- Home 3–5 och hotellet är nu detaljerade modeller med besöksbara interiörer. Övriga verksamhetsbyggnader är i huvudsak blockout och dekor; NPC-liv, inbrott och questkedjor är inte byggda. Ingen ny fabriksugn eller försäljningsprodukt. Kvartersutforskning är inte aktiverad i multiplayer.
+
+## Home 1 – snickarens timmerstuga
+
+- Fristående vy: `/home-1-preview/`. Modellen ligger i `src/neighborhood-home1.js`, gång och dörr i `src/neighborhood-home1-walk.js`. I `neighborhood-world.js` finns bara inkopplingen.
+- Ett plan, 6,5 × 6,2 m: kök och vardagsrum med öppet tak, sovrum, badrum. E öppnar dörren.
+- Loftet syns men stegen är uppdragen. Motorsågen i skjulet är en egen grupp (`groups.chainsaw`). Båda är bara dekor, utan spelmekanik.
+
+## Home 3–5 och hotellet
+De nya husen använder de godkända 3D-prototyperna i `src/neighborhood-homes-detail.js`, hotellet i `src/neighborhood-hotel.js`. En gemensam adapter kopplar in nya dörrar, verkliga trappor och hotellhiss i singleplayer. E öppnar/stänger dörrar, Q väljer våning i hissen och E startar resan; gå ut när dörren öppnats. Tomter, höjd och infarter anpassade efter uppmätta modellmått; Home 1/2:s befintliga gånglogik och ugn bevaras.
+
+## Verifiering
+164 automatiska tester godkända, inklusive verkliga världsmått, placerade hus, entréer, trappor och hiss. Normal-, Admin Playtest- och bulk-preview-build godkända; Admin-bundlen byte-identisk med senaste main. Förhandsvisningen renderade alla sju kameravinklar i Chromium utan sidfel. Ny Worker-sparning skapades via ordinarie meny, gång och E vid Home 3 verifierades i Chromium med renderingen avstängd för logiktestet. Visuell fullspelskontroll och hosted multiplayer återstår; multiplayer-utforskning är inte aktiverad. Tidigare ugnskörning och sparlogik finns i tester, men fullständig ny ugnssession är inte verifierad på integrationsträdet.
+
+## Skärmbilder
+
+![Detaljerade bostäder och hotell i kvarteret](Neighborhood_Detailed_Overview.jpg)
+
+![Kvarteret från fabriken](Neighborhood_Detailed_Landscape.jpg)
+
+![Kvarter v12 – tidigare förhandsvisning](Neighborhood_v12_Overview.png)
+
+![Home 2 – faktisk fristående förhandsvisning](Home_2_Exterior.png)
+
+![Tidigare verifierad lokal ugnskörning](Oven_03_GoldenChips_Previous.png)
+
+Se även [ROADMAP.md](../../ROADMAP.md). Ursprunglig v12-patch SHA256: `40c88ea75bc54a2f146ab04dabe6592e2f2de89673ed939fc2d117b712d12695`.

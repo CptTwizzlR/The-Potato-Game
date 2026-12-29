@@ -17,7 +17,7 @@ import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
 import { buildPremises, buildLine, lines, showCartons, showParcels } from './world.js';
 import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
 import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
-import { buildYard, YARD } from './yard.js';
+import { buildYard, YARD, NEIGHBORHOOD } from './yard.js';
 import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
 import { updateTrash } from './trash-world.js';
 import { worstTrash } from './trash-rules.js';
@@ -96,7 +96,7 @@ function tick(now) {
   updateWeather(dt); // Next 18
   updateStorage(); updateSpiceRacks();
   // ute på fältet tonar ljuset över till dagsljus
-  if(YARD){const outside=!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
+  if(YARD){const outside=!(P.exploring&&NEIGHBORHOOD?.inside(P))&&!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
   else if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
 
   const blink = Math.sin(flash * 10) > 0;
@@ -167,7 +167,7 @@ function tick(now) {
   tickCoop(dt, now);
   updateCamera(dt);
   const below=bunkerContains(G,P.x,P.z);
-  const inside=below || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
+  const inside=below || (P.exploring&&NEIGHBORHOOD?.inside(P)) || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
   updateGameAudio(dt,{player:P,started:session.started,panel:session.panel,mode:session.mode,inside,below,yard:YARD,
     floor:G.flooring,weather:weatherOf(),lines,belts:byBelt.values(),beltCell:meter(1),sold:G.shopBagsSold||0,
     parcels:G.orders.filter(o=>o.arrived).length,heldStation:session.heldStation,working:works});

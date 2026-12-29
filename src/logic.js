@@ -4,6 +4,8 @@ import {allocateMachineOrder,receiveMachineOrder,placeOwnedMachine,findOwnedMach
 import {MACHINES as BULK_MACHINES,BULK_TIERS,bulkSpec,bulkTier,bulkNodeSpec,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
 import {bulkReceive,newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
 import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
+import {freshHomeOven,ovenCommand,ovenPortionValid,OVEN_DISCOVERY} from './home-oven-rules.js';
+import { NEIGHBORHOOD } from './yard.js';
 import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
 import {weatherOf} from './season.js';
 import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
@@ -1960,6 +1962,7 @@ export function updateClock(dt) {
     if(G.convertFactory?.research&&G.time>=G.convertFactory.research.until)act('convertResearchDone');
     for(const d of Object.values(EXTRA_CONFIG))if(G.cellarExtras?.[d.key]?.research&&G.time>=G.cellarExtras[d.key].research.until)act('extraResearchDone',{i:d.idx});
   }
+  if(G.homeOven?.phase==='baking'&&G.time>=G.homeOven.until)act('homeOvenFinish');
   if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
@@ -4329,6 +4332,45 @@ export function act(type, a = {}) {
     }
   }
   switch (type) {
+    case 'homeOvenFinish': {
+      if(!G.homeOven||!ovenCommand(G.homeOven,'finish',G.time).ok)return;
+      save();return true;
+    }
+    case 'homeOvenToggle':
+    case 'homeOvenTransfer': {
+      if(!session.started||session.panel||!P.exploring||!NEIGHBORHOOD?.ovenTarget(P)||session.coopRole)return;
+      const o=G.homeOven ||= freshHomeOven();
+      if(type==='homeOvenToggle'){
+        const r=ovenCommand(o,'toggle',G.time);
+        if(!r.ok){if(r.reason)toast(r.reason);return;}
+        save();return true;
+      }
+      if(!o.open)return toast('Open the oven first.');
+      if(o.phase==='empty'){
+        const i=session.carry.findIndex(it=>!it.jar&&itemProduct(it)==='chips'&&ovenPortionValid(itemRec(it)));
+        if(i<0)return toast('Bring a portion of raw potato slices from the slicing station.');
+        const it=session.carry[i];
+        if(!ovenCommand(o,'load',G.time,itemRec(it)).ok)return;
+        session.carry.splice(i,1);clearCoopItem(it);save();return true;
+      }
+      if(o.phase==='loaded'){
+        if(session.carry.length>=handCap())return toast('Your hands are full.');
+        const r=ovenCommand(o,'unload',G.time);
+        if(r.ok){const it=itemFrom(r.item);it.g.visible=false;session.carry.push(it);save();return true;}
+        return;
+      }
+      if(o.phase==='ready'){
+        const r=ovenCommand(o,'taste',G.time);
+        if(!r.ok)return;
+        if(r.first){
+          G.research ||= {done:[],seen:[],active:null};
+          if(!G.research.seen.includes(OVEN_DISCOVERY))G.research.seen.push(OVEN_DISCOVERY);
+          toast('New discovery: Oven-Baked Chips! Research unlocked on the office computer.');
+        }else toast('Crispy oven-baked potato chips!');
+        save();return true;
+      }
+      return;
+    }
     case 'startShedDeed':
       if (G.shedDeed) return;
       G.shedDeed = { total: SHED_DEED.total, remaining: SHED_DEED.total };

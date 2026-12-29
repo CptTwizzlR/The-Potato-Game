@@ -679,6 +679,7 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
 export const PROTOTYPE_BENCH = { id:'prototype_bench' };
 export const RESEARCH = [
   { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', bulkHallProject:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
+  { id:'oven_baked_chips', skill:'fry', lvl:0, tier:0, discovery:'oven_baked_chips', price:0, seconds:15, n:'Oven-Baked Chips', d:'Study the oven-baking discovery and record its factory blueprint. Dedicated production ovens are a separate future upgrade.' },
   { id:'industrial_bulk_design', skill:'premises', lvl:0, tier:5, parent:'bulk_production', bulkTierProject:3, price:2400, seconds:45, n:'Industrial Bulk Design', d:'Unlocks Industrial Tier 2 factory modules with double the New batch size.' },
     { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },

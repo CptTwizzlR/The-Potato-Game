@@ -1,5 +1,6 @@
 import {normalizeMachineOwnership} from './machine-ownership.js';
 import {newFactoryBulk,normalizeFactoryBulk} from './bulk-factory-rules.js';
+import {freshHomeOven,normalizeHomeOven} from './home-oven-rules.js';
 import {emptyCellarSales,normalizeCellarSales} from './cellar-sales.js';
 import {extraDefaults,normalizeExtraFactories,normalizeExtraPlayer,emptyCellarPacking,normalizeCellarPacking} from './cellar-extra-rules.js';
 import {convertDefault,normalizeConvertFactory,CONVERT_NODES} from './convert-rules.js';
@@ -35,6 +36,7 @@ export const fresh = () => ({
   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),cellarExtras:extraDefaults(),cellarPacking:emptyCellarPacking(),cellarSales:emptyCellarSales(),
   bulk:newFactoryBulk(), machineStock:[], nextMachineId:1,
+  homeOven:freshHomeOven(),
   rumour: null, // hemligt uppdrag låses upp av en betalande kund
   time: 0, // spelade sekunder, ger dag och klocka
   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
@@ -85,6 +87,7 @@ function load(s) {
     if (s && s.v === 4 && s.lines && s.lines.length) {
       s.rumour = normalizeRumour(s.rumour);
       s.bulk=normalizeFactoryBulk(s.bulk);
+      s.homeOven=normalizeHomeOven(s.homeOven);
       s.cellar=normalizeCellar(s);
       s.orders = s.orders || [];for(const o of s.orders)if(o.kind==='bulkModule'&&o.tier==null)o.tier=2;normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } };

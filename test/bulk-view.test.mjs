@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {MACHINES,GRID} from '../src/bulk-production.js';
-import {buildNode,beltPoint,makeBelt} from '../src/bulk-production-view.js';
+import {buildNode,beltPoint,makeBelt,animateBulkBelt} from '../src/bulk-production-view.js';
 // Three.js skapar CanvasTexture för skyltar och kontaktskuggan; endast canvas
 // behöver en enkel stub i Node. Geometri, positioner och matriser är riktiga.
 const ctx={fillStyle:'',strokeStyle:'',lineWidth:1,font:'',textAlign:'',textBaseline:'',beginPath(){},roundRect(){},fill(){},stroke(){},fillText(){},fillRect(){},createRadialGradient(){return {addColorStop(){}}}};
@@ -37,5 +37,43 @@ test('alla fyra generationer har egna fysiska modeller medan New motsvarar äldr
    };
    assert.equal(signature(undefined),signature(2),kind);
    assert.equal(new Set([1,2,3,4].map(signature)).size,4,kind);
+ }
+});
+
+test('12 portioner transporteras i en fysisk korg fram till kartongpackningen',()=>{
+ const path=[[6,2],[7,2],[7,3]];
+ const belt=makeBelt({path});
+ const e={path,cargo:12,travel:1,remaining:.5};
+ for(let stage=0;stage<=8;stage++){
+   animateBulkBelt(belt,e,stage);
+   const carrier=belt.cargo.children[0];
+   assert.equal(belt.cargo.children.length,1);
+   assert.equal(carrier.name,stage>=7?'bulkCarton':'bulkFoodCrate');
+   assert.equal(carrier.userData.portions,12);
+   assert.equal(belt.cargo.position.y,1.25);
+   const old=carrier;
+   animateBulkBelt(belt,{...e,remaining:.2},stage);
+   assert.equal(belt.cargo.children[0],old,'återanvänd samma geometri under transport');
+   if(stage<7)assert.equal(carrier.getObjectByName('bulkFill').userData.fillFraction,1);
+ }
+ animateBulkBelt(belt,{...e,cargo:0},0);assert.equal(belt.cargo.visible,false);
+});
+test('partial och äldre dubbla laster visas utan att mutera eller duplicera gods',()=>{
+ const path=[[6,2],[7,2]];
+ const belt=makeBelt({path});
+ const e={path,cargo:5,travel:1,remaining:.5};
+ animateBulkBelt(belt,e,4);
+ assert.equal(belt.cargo.children.length,1);
+ assert.equal(belt.cargo.children[0].getObjectByName('bulkFill').userData.fillFraction,5/12);
+ assert.ok(belt.cargo.children[0].getObjectByName('bulkFill').children.length<9);
+ for(const stage of [0,6,7,8]){
+   const legacy={...e,cargo:24};
+   animateBulkBelt(belt,legacy,stage);
+   assert.equal(belt.cargo.children.length,2);
+   assert.deepEqual(belt.cargo.children.map(c=>c.userData.portions),[12,12]);
+   assert.equal(legacy.cargo,24);
+   const bounds=new T.Box3().setFromObject(belt.cargo);
+   assert.ok(bounds.max.z-bounds.min.z<=.73);
+   assert.ok(bounds.max.x-bounds.min.x<=.88);
  }
 });

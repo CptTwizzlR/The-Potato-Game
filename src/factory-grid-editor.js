@@ -206,7 +206,7 @@ function drawBulkRoute(path,problem){
 }
 function bulkActions(n){
   const c=cues(),k=n.kind;
-  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line`:
+  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line · ${pad.active?padLabel('l1'):'R'} ${G.bulk.flush?'return to full batches':'flush remaining material'}`:
     k==='dispatch'?`${pad.active?padLabel('l2'):'Q'} collect cartons · ${pad.active?padLabel('triangle'):'F'} service`:
     `${pad.active?padLabel('cross'):'E'} ${n.enabled?'stop':'enable'} module · ${pad.active?padLabel('triangle'):'F'} service`;
 }
@@ -214,7 +214,8 @@ export function bulkPlayKey(code){
   if(session.factoryEdit||session.panel||session.heldStation)return false;
   const n=aimedBulk(false)?.node;if(!n)return false;
   const q=code==='KeyQ'||code==='PadPick',e=code==='KeyE'||code==='PadX';
-  const cmd=q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
+  const flush=n.kind==='intake'&&(code==='KeyR'||code==='PadRotateBench');
+  const cmd=flush?'flush':q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
   if(cmd){act('bulkOperate',{id:n.id,command:cmd});return true;}
   return q||e;
 }

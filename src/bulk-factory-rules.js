@@ -58,7 +58,7 @@ export function normalizeFactoryBulk(value){
   }
   if(!['loaded','collected','dispatched','elapsed','nextNode','nextEdge','version','beltStock'].every(k=>number(value[k])))return newFactoryBulk();
   if(!audit(value).balanced)return newFactoryBulk();
-  const out={...newFactoryBulk(),...value,integrated:true,speed:1,cash:0,cartons:0};
+  const out={...newFactoryBulk(),...value,integrated:true,speed:1,flush:value.flush===true,cash:0,cartons:0};
   delete out.blocked;
   out.nodes=value.nodes.map(n=>({...n,tier:bulkTier(n.tier)}));
   out.inventory=Object.fromEntries(Object.keys(MACHINES).flatMap(k=>Object.keys(BULK_TIERS).map(t=>[bulkInventoryKey(k,+t),bulkInventoryCount(value,k,+t)])));

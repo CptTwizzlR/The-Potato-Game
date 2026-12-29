@@ -280,7 +280,7 @@ export function makeBelt(e){
   const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
   for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
   const cargo=new T.Group();group.add(cargo);
-  return {group,cargo,lastStage:-1,e};
+  return {group,cargo,lastCargoKey:null,e};
 }
 export function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
 export function animateBulkModel(m,n,s,dt){
@@ -289,10 +289,77 @@ export function animateBulkModel(m,n,s,dt){
   if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt;
   if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
 }
+// En standardiserad livsmedelskorg per tolv portioner. Fyllningen
+// visar material och relativ lastnivå; varje synlig del är dekor, inte ett spelobjekt.
+const crateRim=color(0x447775,.7,.15),crateSlat=color(0x69948a,.72,.10),
+  crateFloor=color(0x335850,.82,.10),washedPot=color(0xa9824f,.42,.12),
+  rawSlice=color(0xf3dec0,.8,.04),seasonChip=color(0xd99338,.75,.03),
+  spiceDust=color(0x9e5429,.78,.02);
+function bulkCargoUnit(stage,qty){
+  const g=new T.Group();g.userData.portions=qty;g.userData.stage=stage;
+  if(stage>=7){
+    g.name='bulkCarton';
+    rounded(g,card,0,.225,0,.62,.45,.56,.035);
+    box(g,rust,0,.456,0,.10,.018,.56);
+    box(g,rust,0,.358,.286,.10,.191,.012);
+    box(g,ivory,-.15,.22,.286,.16,.12,.012);
+    for(let i=0;i<3;i++)box(g,dark,-.15,.19+i*.03,.294,.10,.012,.008);
+    return g;
+  }
+  g.name='bulkFoodCrate';
+  // Lådan är strax under bandets 0,73 m breda lastyta, och har en flat botten.
+  box(g,crateFloor,0,.034,0,.64,.068,.62);
+  for(const x of [-.30,.30])for(const z of [-.29,.29])box(g,crateRim,x,.174,z,.054,.28,.054);
+  for(const y of [.10,.19,.28])for(const v of [-1,1]){
+    box(g,crateSlat,v*.304,y,0,.035,.057,.59);
+    box(g,crateSlat,0,y,v*.295,.61,.057,.035);
+  }
+  for(const v of [-1,1]){
+    box(g,crateRim,v*.303,.323,0,.065,.044,.64);
+    box(g,crateRim,0,.323,v*.295,.64,.044,.063);
+  }
+  const fill=new T.Group();fill.name='bulkFill';g.add(fill);
+  const fraction=Math.min(1,Math.max(0,qty/CASE));
+  const n=Math.max(1,Math.ceil(fraction*(stage===6?8:9)));
+  for(let i=0;i<n;i++){
+    const angle=i*2.399963,rad=.195*Math.sqrt((i+.5)/(stage===6?8:9)),x=Math.sin(angle)*rad,z=Math.cos(angle)*rad;
+    const top=.085+fraction*.12+(i%3)*.035;
+    if(stage===6){
+      const o=rounded(fill,bag,x,top+.085,z,.12,.21,.062,.025);o.rotation.set(-.35-(i%3)*.1,angle,.12*Math.sin(angle));
+      const mark=box(fill,ivory,x,top+.10,z+.035,.07,.07,.009);mark.rotation.y=angle;
+    }else if(stage>=3){
+      const mat=stage===3?rawSlice:stage===5?seasonChip:chip;
+      const o=cyl(fill,mat,x,top,z,.118,.023);o.scale.x=.12+((i%3)-1)*.012;
+      o.rotation.set(.24*Math.sin(angle),angle,.25*Math.cos(angle));
+      if(stage===5&&i%2===0)box(fill,spiceDust,x+.02,top+.018,z,.023,.009,.017);
+    }else{
+      const mat=stage===0?pot:stage===1?washedPot:peeled;
+      const o=sphere(fill,mat,x,top,z,.112,.079,.095);o.rotation.y=angle;
+    }
+  }
+  fill.userData.fillFraction=fraction;return g;
+}
 export function animateBulkBelt(b,e,stage){
-  if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
-  b.cargo.visible=!!e.cargo;
-  if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+  const qty=Number.isFinite(e.cargo)?Math.max(0,e.cargo):0;
+  b.cargo.visible=qty>0;
+  if(!qty)return;
+  // Normalt en enda 12-låda. Äldre sparningar kan redan ha 24 portioner
+  // på bandet; representera två separata bärare utan att ändra sparade mängder.
+  const key=stage+':'+qty;
+  if(b.lastCargoKey!==key){
+    b.cargo.clear();
+    const count=Math.max(1,Math.min(2,Math.ceil(qty/CASE)));
+    for(let i=0;i<count;i++){
+      const carrier=bulkCargoUnit(stage,Math.min(CASE,qty-i*CASE));
+      if(count>1){carrier.scale.x=.65;carrier.position.x=(i-.5)*.44;}
+      b.cargo.add(carrier);
+    }
+    b.lastCargoKey=key;
+  }
+  const progress=e.travel>0?Math.max(0,Math.min(1,1-e.remaining/e.travel)):0;
+  const p=beltPoint(e.path,progress),a=beltPoint(e.path,Math.max(0,progress-.005)),z=beltPoint(e.path,Math.min(1,progress+.005));
+  b.cargo.position.copy(p);
+  b.cargo.rotation.y=Math.atan2(a.z-z.z,z.x-a.x);
 }
 export function createView(canvas,onCell){
   let renderer;
@@ -354,8 +421,7 @@ export function createView(canvas,onCell){
         if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
       }
       for(const e of s.edges){const b=belts.get(e.id),stage=MACHINES[s.nodes.find(n=>n.id===e.from).kind].stage;
-        if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
-        b.cargo.visible=!!e.cargo;if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+        animateBulkBelt(b,e,stage);
       }
       renderer.render(scene,camera);
     }};

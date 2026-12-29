@@ -29,7 +29,7 @@ test('Nio beställda moduler, inte en färdig testlinje, producerar 8 riktiga ka
  assert.equal(s.beltStock,32);
  for(let i=0;i<2;i++){s.stock.potatoes=48;assert.ok(act(s,'load',{id:'M1',qty:48}).ok);}
  assert.equal(s.stock.potatoes,0);act(s,'run',{value:true});
- for(let i=0;i<400;i++)tick(s,.25);
+ for(let i=0;i<2400;i++)tick(s,.25);
  assert.equal(s.dispatched,8);assert.ok(audit(s).balanced);
  assert.equal(act(s,'collect',{id:'M9'}).ok,true);assert.equal(s.cartons,8);assert.equal(s.collected,8);
  assert.equal(act(s,'collect',{id:'M9'}).ok,false);s.cartons=0;
@@ -55,7 +55,7 @@ test('En extra roterad fritös byggs som verklig parallellgren utan att korsande
  assert.equal(s.nodes.at(-1).facing,1);
  for(let i=0;i<2;i++){s.stock.potatoes=48;assert.ok(act(s,'load',{id:'M1',qty:48}).ok);}
  act(s,'run',{value:true});
- for(let i=0;i<400;i++)tick(s,.25);
+ for(let i=0;i<2400;i++)tick(s,.25);
  assert.equal(s.dispatched,8);assert.ok(s.nodes.find(n=>n.id==='M5').processed>0);assert.ok(s.nodes.find(n=>n.id==='M10').processed>0);assert.ok(audit(s).balanced);
  assert.equal(normalizeFactoryBulk(JSON.parse(JSON.stringify(s))).nodes.at(-1).facing,1);
 });

@@ -52,6 +52,7 @@ for(const [k,d] of Object.entries(STOCK)){
 $('run').onclick=()=>{if(buildMode)exitBuild();action('run',{value:!s.running});};
 for(const b of document.querySelectorAll('[data-speed]'))b.onclick=()=>action('speed',{value:Number(b.dataset.speed)});
 $('load').onclick=()=>action('load',{id:sNode(selected)?.kind==='intake'?selected:(s.nodes.find(n=>n.kind==='intake')?.id)});
+$('flush').onclick=()=>action('flush',{value:!s.flush});
 $('collect').onclick=()=>action('collect',{id:sNode(selected)?.kind==='dispatch'?selected:s.nodes.find(n=>n.kind==='dispatch')?.id});
 $('sell').onclick=()=>action('sell');
 $('build').onclick=()=>{if(buildMode)exitBuild();else enterBuild();};
@@ -69,7 +70,7 @@ function refresh(){
   $('cash').textContent=money(s.cash);$('loaded').textContent=s.loaded;$('finished').textContent=s.dispatched;$('collected').textContent=s.collected;
   const rates=Object.keys(MACHINES).map(kind=>{const d=MACHINES[kind];return {kind,rate:s.nodes.filter(n=>n.kind===kind&&n.enabled&&n.wear<100).length*d.batch/d.seconds};});
   const slow=rates.reduce((a,b)=>a.rate<=b.rate?a:b);$('bottleneck').textContent=short[slow.kind];$('rate').textContent='≈ '+Math.floor(slow.rate*60/CASE)+' cartons/min max';
-  $('run').textContent=s.running?'Ⅱ Pause line':'▶ Start line';$('lineState').textContent=s.running?'● RUNNING':'● PAUSED';$('lineState').classList.toggle('running',s.running);
+  $('run').textContent=s.running?'Ⅱ Pause line':'▶ Start line';$('flush').textContent=s.flush?'Full batches':'Flush remaining';$('flush').classList.toggle('active',s.flush);$('lineState').textContent=s.running?'● RUNNING':'● PAUSED';$('lineState').classList.toggle('running',s.running);
   for(const b of document.querySelectorAll('[data-speed]'))b.classList.toggle('active',Number(b.dataset.speed)===s.speed);
   $('build').textContent=buildMode?'✓ Exit build mode':'▦ Build mode';$('build').classList.toggle('active',buildMode);
   $('cancel').hidden=!mode;

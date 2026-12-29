@@ -4825,6 +4825,9 @@ export function act(type, a = {}) {
       }else if(a.command==='run'){
         if(n.kind!=='intake')return false;
         r=bulkAct(b,'run',{value:!b.running});
+      }else if(a.command==='flush'){
+        if(n.kind!=='intake')return false;
+        r=bulkAct(b,'flush',{value:!b.flush});
       }else if(a.command==='toggle'){
         r=bulkAct(b,'toggle',{id:n.id});
       }else if(a.command==='service'){

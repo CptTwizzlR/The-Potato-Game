@@ -154,7 +154,8 @@ export function showBulkPort(n,side,neighbor=null){
 }
 export function bulkPlayHint(n){
   const s=G.bulk,d=bulkNodeSpec(n),status=statusOf(s,n);
-  const body=`${status} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)} · Wear ${Math.round(n.wear)}%`;
+  const state=status==='Waiting for input'&&!s.flush?'Waiting for full batch':status;
+  const body=`${state}${s.flush?' · FLUSH MODE':''} · Batch ${bulkMaterialQty(d.batch,Math.max(0,d.stage-1))} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)} · Wear ${Math.round(n.wear)}%`;
   return {title:`${BULK_TIERS[bulkTier(n.tier)].label} · ${d.label}`,body};
 }
 export function bulkCursor(x,z){return bulkCellAt(x,z);}

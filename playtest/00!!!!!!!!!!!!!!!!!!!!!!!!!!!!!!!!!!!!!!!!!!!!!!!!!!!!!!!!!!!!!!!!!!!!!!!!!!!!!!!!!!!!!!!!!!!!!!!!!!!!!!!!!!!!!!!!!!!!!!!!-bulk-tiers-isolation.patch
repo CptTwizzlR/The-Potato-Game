@@ -1,5 +1,5 @@
 diff --git b/src/bulk-factory-rules.js a/src/bulk-factory-rules.js
-index 7cc2b4d..bb94ac9 100644
+index 3c29179..bb94ac9 100644
 --- b/src/bulk-factory-rules.js
 +++ a/src/bulk-factory-rules.js
 @@ -1,4 +1,4 @@
@@ -56,9 +56,12 @@ index 7cc2b4d..bb94ac9 100644
      ids.add(n.id);cells.add([n.x,n.z].join(','));
    }
    const es=new Set();
-@@ -60,30 +40,16 @@ export function normalizeFactoryBulk(value){
+@@ -58,32 +38,18 @@ export function normalizeFactoryBulk(value){
+   }
+   if(!['loaded','collected','dispatched','elapsed','nextNode','nextEdge','version','beltStock'].every(k=>number(value[k])))return newFactoryBulk();
    if(!audit(value).balanced)return newFactoryBulk();
-   const out={...newFactoryBulk(),...value,integrated:true,speed:1,cash:0,cartons:0};
+-  const out={...newFactoryBulk(),...value,integrated:true,speed:1,flush:value.flush===true,cash:0,cartons:0};
++  const out={...newFactoryBulk(),...value,integrated:true,speed:1,cash:0,cartons:0};
    delete out.blocked;
 -  out.nodes=value.nodes.map(n=>({...n,tier:bulkTier(n.tier)}));
 -  out.inventory=Object.fromEntries(Object.keys(MACHINES).flatMap(k=>Object.keys(BULK_TIERS).map(t=>[bulkInventoryKey(k,+t),bulkInventoryCount(value,k,+t)])));
@@ -130,7 +133,7 @@ index 7cc2b4d..bb94ac9 100644
      return fail('Unknown building action.');
    }finally{delete s.blocked;}
 diff --git b/src/bulk-factory-world.js a/src/bulk-factory-world.js
-index 838f400..3696052 100644
+index 76cbb36..3696052 100644
 --- b/src/bulk-factory-world.js
 +++ a/src/bulk-factory-world.js
 @@ -4,7 +4,7 @@ import {COL} from './collision.js';
@@ -151,20 +154,42 @@ index 838f400..3696052 100644
    }
    for(const e of s.edges){
      const b=makeBelt(e);batchBulkStatic(b.group,[b.cargo]);belts.set(e.id,b);root.add(b.group);
-@@ -153,8 +153,8 @@ export function showBulkPort(n,side,neighbor=null){
+@@ -153,9 +153,8 @@ export function showBulkPort(n,side,neighbor=null){
    pulse.group.scale.setScalar(1.7);pulse.group.visible=true;animateAimPulse(pulse,performance.now()/1000);
  }
  export function bulkPlayHint(n){
 -  const s=G.bulk,d=bulkNodeSpec(n),status=statusOf(s,n);
--  const body=`${status} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)} · Wear ${Math.round(n.wear)}%`;
+-  const state=status==='Waiting for input'&&!s.flush?'Waiting for full batch':status;
+-  const body=`${state}${s.flush?' · FLUSH MODE':''} · Batch ${bulkMaterialQty(d.batch,Math.max(0,d.stage-1))} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)} · Wear ${Math.round(n.wear)}%`;
 -  return {title:`${BULK_TIERS[bulkTier(n.tier)].label} · ${d.label}`,body};
 +  const s=G.bulk,d=MACHINES[n.kind],status=statusOf(s,n);
 +  const body=`${status} · IN ${n.input}/${d.buffer} · OUT ${n.kind==='dispatch'?`${Math.floor(n.output/CASE)} cartons`:n.output} · Wear ${Math.round(n.wear)}%`;
 +  return {title:d.label,body};
  }
  export function bulkCursor(x,z){return bulkCellAt(x,z);}
+diff --git b/src/bulk-production-ui.js a/src/bulk-production-ui.js
+index 5652970..8f05dcb 100644
+--- b/src/bulk-production-ui.js
++++ a/src/bulk-production-ui.js
+@@ -52,7 +52,6 @@ for(const [k,d] of Object.entries(STOCK)){
+ $('run').onclick=()=>{if(buildMode)exitBuild();action('run',{value:!s.running});};
+ for(const b of document.querySelectorAll('[data-speed]'))b.onclick=()=>action('speed',{value:Number(b.dataset.speed)});
+ $('load').onclick=()=>action('load',{id:sNode(selected)?.kind==='intake'?selected:(s.nodes.find(n=>n.kind==='intake')?.id)});
+-$('flush').onclick=()=>action('flush',{value:!s.flush});
+ $('collect').onclick=()=>action('collect',{id:sNode(selected)?.kind==='dispatch'?selected:s.nodes.find(n=>n.kind==='dispatch')?.id});
+ $('sell').onclick=()=>action('sell');
+ $('build').onclick=()=>{if(buildMode)exitBuild();else enterBuild();};
+@@ -70,7 +69,7 @@ function refresh(){
+   $('cash').textContent=money(s.cash);$('loaded').textContent=s.loaded;$('finished').textContent=s.dispatched;$('collected').textContent=s.collected;
+   const rates=Object.keys(MACHINES).map(kind=>{const d=MACHINES[kind];return {kind,rate:s.nodes.filter(n=>n.kind===kind&&n.enabled&&n.wear<100).length*d.batch/d.seconds};});
+   const slow=rates.reduce((a,b)=>a.rate<=b.rate?a:b);$('bottleneck').textContent=short[slow.kind];$('rate').textContent='≈ '+Math.floor(slow.rate*60/CASE)+' cartons/min max';
+-  $('run').textContent=s.running?'Ⅱ Pause line':'▶ Start line';$('flush').textContent=s.flush?'Full batches':'Flush remaining';$('flush').classList.toggle('active',s.flush);$('lineState').textContent=s.running?'● RUNNING':'● PAUSED';$('lineState').classList.toggle('running',s.running);
++  $('run').textContent=s.running?'Ⅱ Pause line':'▶ Start line';$('lineState').textContent=s.running?'● RUNNING':'● PAUSED';$('lineState').classList.toggle('running',s.running);
+   for(const b of document.querySelectorAll('[data-speed]'))b.classList.toggle('active',Number(b.dataset.speed)===s.speed);
+   $('build').textContent=buildMode?'✓ Exit build mode':'▦ Build mode';$('build').classList.toggle('active',buildMode);
+   $('cancel').hidden=!mode;
 diff --git b/src/bulk-production-view.js a/src/bulk-production-view.js
-index 11d2a34..003a553 100644
+index 56c198b..003a553 100644
 --- b/src/bulk-production-view.js
 +++ a/src/bulk-production-view.js
 @@ -1,6 +1,6 @@
@@ -289,26 +314,158 @@ index 11d2a34..003a553 100644
  
    const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
    return {g,moving,lamp,highlight,light,n};
+@@ -280,7 +198,7 @@ export function makeBelt(e){
+   const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
+   for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
+   const cargo=new T.Group();group.add(cargo);
+-  return {group,cargo,lastCargoKey:null,e};
++  return {group,cargo,lastStage:-1,e};
+ }
+ export function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
+ export function animateBulkModel(m,n,s,dt){
+@@ -289,77 +207,10 @@ export function animateBulkModel(m,n,s,dt){
+   if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt;
+   if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+ }
+-// En standardiserad livsmedelskorg per tolv portioner. Fyllningen
+-// visar material och relativ lastnivå; varje synlig del är dekor, inte ett spelobjekt.
+-const crateRim=color(0x447775,.7,.15),crateSlat=color(0x69948a,.72,.10),
+-  crateFloor=color(0x335850,.82,.10),washedPot=color(0xa9824f,.42,.12),
+-  rawSlice=color(0xf3dec0,.8,.04),seasonChip=color(0xd99338,.75,.03),
+-  spiceDust=color(0x9e5429,.78,.02);
+-function bulkCargoUnit(stage,qty){
+-  const g=new T.Group();g.userData.portions=qty;g.userData.stage=stage;
+-  if(stage>=7){
+-    g.name='bulkCarton';
+-    rounded(g,card,0,.225,0,.62,.45,.56,.035);
+-    box(g,rust,0,.456,0,.10,.018,.56);
+-    box(g,rust,0,.358,.286,.10,.191,.012);
+-    box(g,ivory,-.15,.22,.286,.16,.12,.012);
+-    for(let i=0;i<3;i++)box(g,dark,-.15,.19+i*.03,.294,.10,.012,.008);
+-    return g;
+-  }
+-  g.name='bulkFoodCrate';
+-  // Lådan är strax under bandets 0,73 m breda lastyta, och har en flat botten.
+-  box(g,crateFloor,0,.034,0,.64,.068,.62);
+-  for(const x of [-.30,.30])for(const z of [-.29,.29])box(g,crateRim,x,.174,z,.054,.28,.054);
+-  for(const y of [.10,.19,.28])for(const v of [-1,1]){
+-    box(g,crateSlat,v*.304,y,0,.035,.057,.59);
+-    box(g,crateSlat,0,y,v*.295,.61,.057,.035);
+-  }
+-  for(const v of [-1,1]){
+-    box(g,crateRim,v*.303,.323,0,.065,.044,.64);
+-    box(g,crateRim,0,.323,v*.295,.64,.044,.063);
+-  }
+-  const fill=new T.Group();fill.name='bulkFill';g.add(fill);
+-  const fraction=Math.min(1,Math.max(0,qty/CASE));
+-  const n=Math.max(1,Math.ceil(fraction*(stage===6?8:9)));
+-  for(let i=0;i<n;i++){
+-    const angle=i*2.399963,rad=.195*Math.sqrt((i+.5)/(stage===6?8:9)),x=Math.sin(angle)*rad,z=Math.cos(angle)*rad;
+-    const top=.085+fraction*.12+(i%3)*.035;
+-    if(stage===6){
+-      const o=rounded(fill,bag,x,top+.085,z,.12,.21,.062,.025);o.rotation.set(-.35-(i%3)*.1,angle,.12*Math.sin(angle));
+-      const mark=box(fill,ivory,x,top+.10,z+.035,.07,.07,.009);mark.rotation.y=angle;
+-    }else if(stage>=3){
+-      const mat=stage===3?rawSlice:stage===5?seasonChip:chip;
+-      const o=cyl(fill,mat,x,top,z,.118,.023);o.scale.x=.12+((i%3)-1)*.012;
+-      o.rotation.set(.24*Math.sin(angle),angle,.25*Math.cos(angle));
+-      if(stage===5&&i%2===0)box(fill,spiceDust,x+.02,top+.018,z,.023,.009,.017);
+-    }else{
+-      const mat=stage===0?pot:stage===1?washedPot:peeled;
+-      const o=sphere(fill,mat,x,top,z,.112,.079,.095);o.rotation.y=angle;
+-    }
+-  }
+-  fill.userData.fillFraction=fraction;return g;
+-}
+ export function animateBulkBelt(b,e,stage){
+-  const qty=Number.isFinite(e.cargo)?Math.max(0,e.cargo):0;
+-  b.cargo.visible=qty>0;
+-  if(!qty)return;
+-  // Normalt en enda 12-låda. Äldre sparningar kan redan ha 24 portioner
+-  // på bandet; representera två separata bärare utan att ändra sparade mängder.
+-  const key=stage+':'+qty;
+-  if(b.lastCargoKey!==key){
+-    b.cargo.clear();
+-    const count=Math.max(1,Math.min(2,Math.ceil(qty/CASE)));
+-    for(let i=0;i<count;i++){
+-      const carrier=bulkCargoUnit(stage,Math.min(CASE,qty-i*CASE));
+-      if(count>1){carrier.scale.x=.65;carrier.position.x=(i-.5)*.44;}
+-      b.cargo.add(carrier);
+-    }
+-    b.lastCargoKey=key;
+-  }
+-  const progress=e.travel>0?Math.max(0,Math.min(1,1-e.remaining/e.travel)):0;
+-  const p=beltPoint(e.path,progress),a=beltPoint(e.path,Math.max(0,progress-.005)),z=beltPoint(e.path,Math.min(1,progress+.005));
+-  b.cargo.position.copy(p);
+-  b.cargo.rotation.y=Math.atan2(a.z-z.z,z.x-a.x);
++  if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
++  b.cargo.visible=!!e.cargo;
++  if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+ }
+ export function createView(canvas,onCell){
+   let renderer;
+@@ -421,7 +272,8 @@ export function createView(canvas,onCell){
+         if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+       }
+       for(const e of s.edges){const b=belts.get(e.id),stage=MACHINES[s.nodes.find(n=>n.id===e.from).kind].stage;
+-        animateBulkBelt(b,e,stage);
++        if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
++        b.cargo.visible=!!e.cargo;if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+       }
+       renderer.render(scene,camera);
+     }};
 diff --git b/src/bulk-production.js a/src/bulk-production.js
-index 9203a81..b3ae7a3 100644
+index 82c302a..b3ae7a3 100644
 --- b/src/bulk-production.js
 +++ a/src/bulk-production.js
-@@ -15,27 +15,10 @@ export const MACHINES = Object.freeze({
-   carton: machine('Carton packer', 7, 24, 3.4, .06, 1700, .25, {cardboard:1/CASE}),
-   dispatch: machine('Dispatch pallet', 8, 24, 1, .02, 650, .1)
- });
--// Tier 2 är den hittills publicerade bulkmodellen. Dessa värden är preliminära playtestvärden.
--export const BULK_TIERS = Object.freeze({
--  1:Object.freeze({label:'Used',batchScale:.5,priceScale:.5,wearScale:1.65,timeScale:.9}),
--  2:Object.freeze({label:'New',batchScale:1,priceScale:1,wearScale:1,timeScale:1}),
--  3:Object.freeze({label:'Industrial',batchScale:2,priceScale:2.4,wearScale:.65,timeScale:1.15}),
--  4:Object.freeze({label:'Robotics',batchScale:4,priceScale:5,wearScale:.45,timeScale:1.35})
+@@ -4,50 +4,21 @@ export const GRID = Object.freeze({ cols: 13, rows: 5, maxMachines: 28, cell: 3.
+ export const CASE = 12;
+ const machine = (label, stage, batch, seconds, power, price, wear, requirements = {}) =>
+   Object.freeze({label, stage, batch, seconds, power, price, wear, requirements, buffer: batch * 4});
+-// Provisoriska cykeltider (sekunder): Used, New, Industrial, Robotics.
+-export const BULK_TIMINGS=Object.freeze({
+-  intake:Object.freeze([6,9,13,18]),
+-  wash:Object.freeze([10,15,22,32]),
+-  peel:Object.freeze([12,18,26,38]),
+-  slice:Object.freeze([10,15,22,32]),
+-  fry:Object.freeze([14,21,30,43]),
+-  season:Object.freeze([8,12,18,26]),
+-  pack:Object.freeze([10,15,22,32]),
+-  carton:Object.freeze([8,12,18,26]),
+-  dispatch:Object.freeze([4,6,9,13])
 -});
+ export const MACHINES = Object.freeze({
+-  intake: machine('Bulk intake', 0, 24, BULK_TIMINGS.intake[1], .04, 850, .15),
+-  wash: machine('Industrial washer', 1, 24, BULK_TIMINGS.wash[1], .08, 1300, .25, {water:.5}),
+-  peel: machine('Drum peeler', 2, 24, BULK_TIMINGS.peel[1], .09, 1600, .35),
+-  slice: machine('Slicing module', 3, 24, BULK_TIMINGS.slice[1], .08, 1850, .45),
+-  fry: machine('Continuous fryer', 4, 12, BULK_TIMINGS.fry[1], .15, 2600, .55, {oil:.25}),
+-  season: machine('Seasoning drum', 5, 24, BULK_TIMINGS.season[1], .07, 1250, .2, {spice:1}),
+-  pack: machine('Automatic bagger', 6, 24, BULK_TIMINGS.pack[1], .08, 1950, .3, {bags:1}),
+-  carton: machine('Carton packer', 7, 24, BULK_TIMINGS.carton[1], .06, 1700, .25, {cardboard:1/CASE}),
+-  dispatch: machine('Dispatch pallet', 8, 24, BULK_TIMINGS.dispatch[1], .02, 650, .1)
+-});
+-// Tier 2 behåller tidigare kapacitet, pris och förbrukning. Preliminära playtestvärden.
+-export const BULK_TIERS = Object.freeze({
+-  1:Object.freeze({label:'Used',batchScale:.5,priceScale:.5,wearScale:1.65}),
+-  2:Object.freeze({label:'New',batchScale:1,priceScale:1,wearScale:1}),
+-  3:Object.freeze({label:'Industrial',batchScale:2,priceScale:2.4,wearScale:.65}),
+-  4:Object.freeze({label:'Robotics',batchScale:4,priceScale:5,wearScale:.45})
++  intake: machine('Bulk intake', 0, 24, 1.4, .04, 850, .15),
++  wash: machine('Industrial washer', 1, 24, 3.0, .08, 1300, .25, {water:.5}),
++  peel: machine('Drum peeler', 2, 24, 3.1, .09, 1600, .35),
++  slice: machine('Slicing module', 3, 24, 2.5, .08, 1850, .45),
++  fry: machine('Continuous fryer', 4, 12, 5.3, .15, 2600, .55, {oil:.25}),
++  season: machine('Seasoning drum', 5, 24, 3.2, .07, 1250, .2, {spice:1}),
++  pack: machine('Automatic bagger', 6, 24, 3.0, .08, 1950, .3, {bags:1}),
++  carton: machine('Carton packer', 7, 24, 3.4, .06, 1700, .25, {cardboard:1/CASE}),
++  dispatch: machine('Dispatch pallet', 8, 24, 1, .02, 650, .1)
+ });
 -export const validBulkTier=tier=>Number.isInteger(tier)&&Object.hasOwn(BULK_TIERS,tier);
 -export const bulkTier=tier=>validBulkTier(tier)?tier:2;
 -const TIER_SPECS=Object.fromEntries(Object.keys(MACHINES).map(kind=>[kind,Object.fromEntries(Object.entries(BULK_TIERS).map(([tier,v])=>{
 -  const d=MACHINES[kind],batch=d.batch*v.batchScale;
--  return [+tier,+tier===2?d:machine(d.label,d.stage,batch,d.seconds*v.timeScale,d.power,Math.round(d.price*v.priceScale),d.wear*v.wearScale,d.requirements)];
+-  return [+tier,+tier===2?d:machine(d.label,d.stage,batch,BULK_TIMINGS[kind][+tier-1],d.power,Math.round(d.price*v.priceScale),d.wear*v.wearScale,d.requirements)];
 -}))]));
 -export const bulkSpec=(kind,tier=2)=>Object.hasOwn(MACHINES,kind)?TIER_SPECS[kind][bulkTier(tier)]:undefined;
 -export const bulkNodeSpec=n=>bulkSpec(n.kind,n.tier);
@@ -321,7 +478,7 @@ index 9203a81..b3ae7a3 100644
  export const STOCK = Object.freeze({
    potatoes:{label:'Potatoes', unit:'portions', lot:240, price:120},
    water:{label:'Wash water',unit:'L',lot:180,price:25},
-@@ -46,7 +29,7 @@ export const STOCK = Object.freeze({
+@@ -58,7 +29,7 @@ export const STOCK = Object.freeze({
    power:{label:'Power credit',unit:'kWh',lot:240,price:90},
    parts:{label:'Service kits',unit:'kits',lot:4,price:160}
  });
@@ -330,7 +487,7 @@ index 9203a81..b3ae7a3 100644
  const idAt = (s,x,z)=>s.nodes.find(n=>n.x===x&&n.z===z);
  const get = (s,id)=>s.nodes.find(n=>n.id===id);
  const validCell=(x,z)=>Number.isInteger(x)&&Number.isInteger(z)&&x>=0&&z>=0&&x<GRID.cols&&z<GRID.rows;
-@@ -56,8 +39,8 @@ const fail=message=>({ok:false,message});
+@@ -68,8 +39,8 @@ const fail=message=>({ok:false,message});
  const pass=message=>({ok:true,message});
  const priceRoute=path=>Math.max(1,path.length-1)*25;
  const stockEnough=(s,k,q)=>s.stock[k]+eps>=q;
@@ -341,16 +498,59 @@ index 9203a81..b3ae7a3 100644
  function edgesFor(s,id){return s.edges.filter(e=>e.from===id);}
  function pathBetween(s, a,b, ignoredId=null){
    // Rutnäts-BFS runt andra maskiner. Korsningar kan användas som gemensam transportkorridor.
-@@ -104,7 +87,7 @@ export function statusOf(s,n){
+@@ -102,13 +73,13 @@ function makeEdge(s,from,to,free=false){
+ }
+ export function createEmptyProduction(){
+   return {nodes:[],edges:[],nextNode:1,nextEdge:1,cash:0,stock:Object.fromEntries(Object.keys(STOCK).map(k=>[k,0])),
+-    elapsed:0,running:false,flush:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
++    elapsed:0,running:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
+ }
+ export function createProduction(){
+   const nodes=[node('M1','intake',0,2),node('M2','wash',2,2),node('M3','peel',4,2),node('M4','slice',6,2),
+     node('M5','fry',8,2),node('M6','season',10,2),node('M7','pack',12,2),node('M8','carton',12,4),node('M9','dispatch',10,4)];
+   const s={nodes,edges:[],nextNode:10,nextEdge:1,cash:18000,stock:{potatoes:480,water:240,oil:120,spice:480,bags:480,cardboard:48,power:240,parts:6},
+-    elapsed:0,running:false,flush:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
++    elapsed:0,running:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
+   for(let i=0;i<nodes.length-1;i++)s.edges.push(makeEdge(s,nodes[i].id,nodes[i+1].id,true));
+   return s;
+ }
+@@ -116,8 +87,8 @@ export function statusOf(s,n){
    if(!n.enabled)return 'Stopped';
    if(n.job)return 'Working';
    if(n.wear>=100-eps)return 'Service required';
 -  const d=bulkNodeSpec(n);
+-  const gran=s.flush?(n.kind==='dispatch'||n.kind==='carton'?CASE:1):d.batch;
 +  const d=MACHINES[n.kind];
-   const gran=n.kind==='dispatch'||n.kind==='carton'?CASE:1;
++  const gran=n.kind==='dispatch'||n.kind==='carton'?CASE:1;
    if(n.input<gran)return 'Waiting for input';
    if(outputFree(n)<gran)return 'Output full';
-@@ -141,7 +124,7 @@ function transport(s,dt){
+   for(const [k,q] of Object.entries(d.requirements))if(!stockEnough(s,k,q*gran))return 'Needs '+STOCK[k].label.toLowerCase();
+@@ -132,8 +103,7 @@ function transport(s,dt){
+     if(e.remaining<=eps){
+       const target=get(s,e.to),max=available(s,target);
+       const gran=MACHINES[target.kind].stage===8?CASE:1;
+-      // En ny full back levereras som en enhet. Gamla större/delvisa laster får tömmas enligt tidigare regler.
+-      const qty=e.cargo===CASE?(max>=CASE?CASE:0):Math.floor(Math.min(max,e.cargo)/gran)*gran;
++      const qty=Math.floor(Math.min(max,e.cargo)/gran)*gran;
+       if(qty>0){e.cargo-=qty;target.input+=qty;e.sent+=qty;}
+     }
+   }
+@@ -141,20 +111,20 @@ function transport(s,dt){
+     if(!n.output||n.kind==='dispatch')continue;
+     const es=edgesFor(s,n.id);
+     if(!es.length)continue;
+-    const gran=n.kind==='carton'||!s.flush?CASE:1;
++    const gran=n.kind==='carton'?CASE:1;
+     // Round-robin, backpressure och en transportlast per band.
+     for(let i=0;i<es.length;i++){
+       const index=(n.turn+i)%es.length,e=es[index];
+       const target=get(s,e.to);
+       if(e.cargo||available(s,target)<gran)continue;
+-      const q=Math.floor(Math.min(CASE,n.output,available(s,target))/gran)*gran;
++      const q=Math.floor(Math.min(24,n.output,available(s,target))/gran)*gran;
+       if(!q)continue;
+       n.output-=q;e.cargo=q;e.remaining=e.travel;n.turn=(index+1)%es.length;break;
+     }
    }
  }
  function process(s,n,dt){
@@ -359,7 +559,24 @@ index 9203a81..b3ae7a3 100644
    if(!n.enabled)return;
    if(n.job){
      n.job.remaining=Math.max(0,n.job.remaining-dt);
-@@ -214,14 +197,13 @@ export function act(s,type,p={}){
+@@ -172,7 +142,7 @@ function process(s,n,dt){
+   if(qty<gran)return;
+   for(const [k,q] of Object.entries(d.requirements))qty=Math.min(qty,Math.floor((s.stock[k]+eps)/q/gran)*gran);
+   qty=Math.min(qty,Math.floor((s.stock.power+eps)/d.power/gran)*gran);
+-  if(qty<gran||(!s.flush&&qty<d.batch))return;
++  if(qty<gran)return;
+   // Förbrukning debiteras en gång när satsen startar.
+   for(const [k,q] of Object.entries(d.requirements))s.stock[k]=Math.max(0,s.stock[k]-q*qty);
+   s.stock.power=Math.max(0,s.stock.power-d.power*qty);n.input-=qty;
+@@ -193,7 +163,6 @@ function reroute(s){
+ export function act(s,type,p={}){
+   const n=get(s,p.id);
+   if(type==='run'){s.running=!!p.value;return pass(s.running?'Line running':'Line paused');}
+-  if(type==='flush'){if(typeof p.value!=='boolean')return fail('Invalid flush setting');s.flush=p.value;return pass(s.flush?'Flush enabled':'Full batches only');}
+   if(type==='speed'){if(![1,2,4].includes(p.value))return fail('Invalid speed');s.speed=p.value;return pass('Speed '+s.speed+'×');}
+   if(type==='load'){
+     if(!n||n.kind!=='intake')return fail('Select a bulk intake.');
+@@ -228,14 +197,13 @@ export function act(s,type,p={}){
    }
    if(s.running)return fail('Pause the line before rebuilding.');
    if(type==='add'){
@@ -378,7 +595,7 @@ index 9203a81..b3ae7a3 100644
    }
    if(type==='move'){
      if(!n||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile.');
-@@ -243,7 +225,7 @@ export function act(s,type,p={}){
+@@ -257,7 +225,7 @@ export function act(s,type,p={}){
      if(!n)return fail('Choose a machine.');
      if(n.input||n.output||n.job||s.edges.some(e=>(e.from===n.id||e.to===n.id)&&e.cargo))return fail('Empty this module and its belts first.');
      if(s.integrated&&s.edges.some(e=>e.from===n.id||e.to===n.id))return fail('Disconnect its belts first.');
@@ -443,11 +660,15 @@ index 6a69a78..afe0db6 100644
      case 'buyBulkBeltPack': return {};
      case 'buyGridBeltPack': return [10,25,50].includes(a.n)?{n:a.n}:null;
 diff --git b/src/coop.js a/src/coop.js
-index 5aae32c..698bd88 100644
+index 5673265..698bd88 100644
 --- b/src/coop.js
 +++ a/src/coop.js
-@@ -12,7 +12,7 @@ function bulkIntent(type,a){
-   if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
+@@ -9,10 +9,10 @@ function bulkIntent(type,a){
+     return {type,id:a.id,command:a.command,position:p?{x:p.x,z:p.z,facing:p.facing}:null};
+   }
+   const id=v=>typeof v==='string'&&/^[MB][1-9]\d{0,6}$/.test(v);
+-  if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service','flush'].includes(a.command)?{type,id:a.id,command:a.command}:null;
++  if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
    if(!Number.isSafeInteger(a.version)||a.version<0)return null;
    const {command,version}=a;
 -  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&(a.tier===undefined||[1,2,3,4].includes(a.tier))&&validBulkCell(a.cell))return {type,command,kind:a.kind,tier:a.tier??2,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
@@ -456,7 +677,7 @@ index 5aae32c..698bd88 100644
    if(command==='connect'&&id(a.from)&&id(a.to))return {type,command,from:a.from,to:a.to,version};
    if(['disconnect','stow'].includes(command)&&id(a.id))return {type,command,id:a.id,version};
 diff --git b/src/factory-grid-editor.js a/src/factory-grid-editor.js
-index 680676d..75e6c3e 100644
+index 7a9d115..75e6c3e 100644
 --- b/src/factory-grid-editor.js
 +++ a/src/factory-grid-editor.js
 @@ -1,7 +1,7 @@
@@ -469,7 +690,22 @@ index 680676d..75e6c3e 100644
  import {aimedBulk,bulkBlockedCells,bulkPlacementBlocked,bulkCursor,showBulkHighlight,clearBulkHighlights,showBulkPort,bulkPlayHint} from './bulk-factory-world.js';
  import { bunkerContains } from './rumour-rules.js';
  import { beltStockPoint, showBeltStock } from './belt-stock.js';
-@@ -218,28 +218,26 @@ export function bulkPlayKey(code){
+@@ -206,7 +206,7 @@ function drawBulkRoute(path,problem){
+ }
+ function bulkActions(n){
+   const c=cues(),k=n.kind;
+-  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line · ${pad.active?padLabel('l1'):'R'} ${G.bulk.flush?'return to full batches':'flush remaining material'}`:
++  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line`:
+     k==='dispatch'?`${pad.active?padLabel('l2'):'Q'} collect cartons · ${pad.active?padLabel('triangle'):'F'} service`:
+     `${pad.active?padLabel('cross'):'E'} ${n.enabled?'stop':'enable'} module · ${pad.active?padLabel('triangle'):'F'} service`;
+ }
+@@ -214,33 +214,30 @@ export function bulkPlayKey(code){
+   if(session.factoryEdit||session.panel||session.heldStation)return false;
+   const n=aimedBulk(false)?.node;if(!n)return false;
+   const q=code==='KeyQ'||code==='PadPick',e=code==='KeyE'||code==='PadX';
+-  const flush=n.kind==='intake'&&(code==='KeyR'||code==='PadRotateBench');
+-  const cmd=flush?'flush':q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
++  const cmd=q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
    if(cmd){act('bulkOperate',{id:n.id,command:cmd});return true;}
    return q||e;
  }
@@ -504,7 +740,7 @@ index 680676d..75e6c3e 100644
        `${c.q} place · ${c.undo} rotate · ${draft.kind==='bulk-place'?'1 / 2 choose module · ':''}${c.cancel} cancel`,!!draft.block);return;
    }
    if(draft.kind==='bulk-connect'){
-@@ -306,7 +304,7 @@ export function updateFactoryEditor(){
+@@ -307,7 +304,7 @@ export function updateFactoryEditor(){
        if(n){
          showBulkHighlight(n.id);
          const connected=s.edges.some(e=>e.from===n.id||e.to===n.id);
@@ -513,7 +749,7 @@ index 680676d..75e6c3e 100644
        }else if(a.rack)text('Build Mode · Bulk equipment',`${Object.values(s.inventory).reduce((a,b)=>a+b,0)} unpacked modules · ${s.beltStock} belt segments`,`${c.q} pick module · ${c.cancel} exit`);
        else text('Build Mode · Bulk conveyor',`${a.belt.path.length-1} segments`,`${c.q} disconnect empty belt · ${c.cancel} exit`);
        return;
-@@ -438,11 +436,11 @@ export function editorKey(code,down){
+@@ -439,11 +436,11 @@ export function editorKey(code,down){
      updateFactoryEditor();
      const s=G.bulk;
      if(draft.kind==='bulk-place'&&(code==='Digit1'||code==='Digit2'||code==='PadPrev'||code==='PadNext')){
@@ -528,7 +764,7 @@ index 680676d..75e6c3e 100644
        if(act('bulkBuild',args))beginBuildMode();
      }else if(draft.kind==='bulk-connect'){
        if(select&&draft.candidate&&!draft.block){draft.to=draft.candidate;draft.viewKey='';}
-@@ -482,9 +480,9 @@ export function editorKey(code,down){
+@@ -483,9 +480,9 @@ export function editorKey(code,down){
        const b=a.bulk,s=G.bulk;
        if(s.running){if(select||code==='KeyE'||code==='Backspace')toast('Pause bulk production at an intake first.');return true;}
        if(b.rack&&select){
@@ -541,7 +777,7 @@ index 680676d..75e6c3e 100644
          const n=b.node;
          if(select){
 diff --git b/src/logic.js a/src/logic.js
-index cc0462a..8f88e15 100644
+index bcc0394..8f88e15 100644
 --- b/src/logic.js
 +++ a/src/logic.js
 @@ -1,8 +1,7 @@
@@ -604,6 +840,16 @@ index cc0462a..8f88e15 100644
          if(max<=0)return toast('Intake full or no Russet potatoes in storage.');
          b.stock.potatoes=max;r=bulkAct(b,'load',{id:n.id,qty:max});b.stock.potatoes=0;
          if(r.ok){
+@@ -4825,9 +4822,6 @@ export function act(type, a = {}) {
+       }else if(a.command==='run'){
+         if(n.kind!=='intake')return false;
+         r=bulkAct(b,'run',{value:!b.running});
+-      }else if(a.command==='flush'){
+-        if(n.kind!=='intake')return false;
+-        r=bulkAct(b,'flush',{value:!b.flush});
+       }else if(a.command==='toggle'){
+         r=bulkAct(b,'toggle',{id:n.id});
+       }else if(a.command==='service'){
 diff --git b/src/skills.js a/src/skills.js
 index 439fbd0..f0db0c7 100644
 --- b/src/skills.js
@@ -727,7 +973,7 @@ index 609d1b5..a207f67 100644
 -  scheduleBulkThumbs();
  }
 diff --git b/src/ui.js a/src/ui.js
-index 3cced3c..29b6067 100644
+index 5dc9c4d..29b6067 100644
 --- b/src/ui.js
 +++ a/src/ui.js
 @@ -1,6 +1,5 @@
@@ -739,10 +985,11 @@ index 3cced3c..29b6067 100644
  import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
  import {FARM_GEAR} from './farming-rules.js';
  import { mailboxLayout } from './mailbox-rules.js';
-@@ -235,21 +234,8 @@ function bulkOrderShop(){
+@@ -234,22 +233,9 @@ function catalogueStationNav(catalogue,opts){
+ function bulkOrderShop(){
    if(!bulkKnown(G))return '';
    const unlock=bulkUnlocked(G),s=G.bulk;
-   let h='<h3>Machines Tier 2</h3><p class="dim">'+(unlock?'Large-batch production machines. Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':bulkRequirement)+'</p>'+catalogueStationNav('bulkMachines');
+-  let h='<h3>Machines Tier 2</h3><p class="dim">'+(unlock?'Full batches travel in 12-portion transport crates. Flush remaining material at an Intake. Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':bulkRequirement)+'</p>'+catalogueStationNav('bulkMachines');
 -  const k=bulkModuleForStation(sub.machine);
 -  if(BULK_MACHINES[k])h+=shop(Object.keys(BULK_TIERS).map(Number).map(tier=>{
 -    const d=bulkSpec(k,tier),label=BULK_TIERS[tier].label,requirement=bulkTierRequirement(G,tier);
@@ -754,10 +1001,11 @@ index 3cced3c..29b6067 100644
 -      buffer=cartons?d.buffer/BULK_CASE:d.buffer,
 -      unit=cartons?'cartons':k==='pack'?'bags':['intake','wash','peel','slice'].includes(k)?'potatoes':'portions';
 -    return card(known?'bulk:'+k+':'+tier:null,known?label+' · '+BULK_MACHINES[k].label:label+' technology',
--      known?`Up to ${amount} ${unit} per batch · ${Number(d.seconds.toFixed(2))}s cycle · ${buffer} ${unit} buffer · ${installed} installed · ${unpacked} unpacked · ${pending} on order`:requirement,
+-      known?`Full batch: ${amount} ${unit} · ${Number(d.seconds.toFixed(2))}s cycle · ${buffer} ${unit} buffer · ${installed} installed · ${unpacked} unpacked · ${pending} on order`:requirement,
 -      requirement?researchRequired():`<button data-a="buyBulkModule" data-t="${k}" data-v="${tier}" ${!unlock||G.money<cost?'disabled':''}>Order · ${money(cost)}</button>`,
 -      '',known&&requirement?requirement:'');
 -  }));
++  let h='<h3>Machines Tier 2</h3><p class="dim">'+(unlock?'Large-batch production machines. Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':bulkRequirement)+'</p>'+catalogueStationNav('bulkMachines');
 +  const k=bulkModuleForStation(sub.machine),d=BULK_MACHINES[k];
 +  if(d)h+=shop([card('bulk:'+k,d.label,`Up to ${d.batch} portions per batch · ${d.seconds}s cycle · ${s?.inventory?.[k]||0} unpacked`,bulkOrderButton('buyBulkModule',k,price(d.price),'Order'))]);
    return h;
@@ -767,7 +1015,7 @@ index 3cced3c..29b6067 100644
    if(!bulkKnown(G))return '';
    const s=G.bulk;
    if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Machines Tier 2, then Build Mode on the floor.</p>';
--  return `<h3>Industrial bulk production · ${s.running?'running':'paused'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_TIERS[bulkTier(n.tier)].label} · ${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${bulkMaterialQty(n.input,Math.max(0,BULK_MACHINES[n.kind].stage-1))} / OUT ${bulkMaterialQty(n.output,BULK_MACHINES[n.kind].stage)}</td></tr>`).join('')}</table>`;
+-  return `<h3>Industrial bulk production · ${s.running?'running':'paused'} · ${s.flush?'flush remaining material':'full batches'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_TIERS[bulkTier(n.tier)].label} · ${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${bulkMaterialQty(n.input,Math.max(0,BULK_MACHINES[n.kind].stage-1))} / OUT ${bulkMaterialQty(n.output,BULK_MACHINES[n.kind].stage)}</td></tr>`).join('')}</table>`;
 +  return `<h3>Industrial bulk production · ${s.running?'running':'paused'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${n.input} / OUT ${n.output}</td></tr>`).join('')}</table>`;
  }
  function tabOrder() {
@@ -776,7 +1024,7 @@ index 3cced3c..29b6067 100644
  function renderOffice() {
    const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
    const active = pcTab === 'research' ? research().active : null;
--  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.module,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.flush,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.module,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
 +  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
      lines.map((l) => l && l.st.map((s) => [s.data.machineId,s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
    // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.

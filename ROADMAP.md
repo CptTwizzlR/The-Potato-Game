@@ -659,3 +659,5 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - 2026-12-28: Draft #163 synkad med #172–179; industrimodeller och band förfinade, gemensamma dockor och geometrikontroller, provisorisk Hall/Industrial Line Design-research. Verifierat i lokal Hall och lokal signerad research; ännu ej mergad.
 
 - 2026-12-28: Otto godkände att PR #163 publiceras i vanliga spelet efter lokal singleplayer, signerad tvåspelarverifiering, 92/92 tester och godkänt Vercel Preview-bygge, utan att invänta hostad multiplayer. Spelaren beställer och placerar varje industrimodul och bygger egna breda rullband mellan OUT och IN; ingen förbyggd kedja i den ordinarie fabriken. Hosted WebGL/multiplayer, längre sessioner, 3–5 spelare och balans återstår.
+
+- 2026-12-29: Brush Turn och Rinse Angle läggs ihop på samma potatis (cirka 6–7 procentenheter på vågen i stället för 4). Var för sig ger de samma som förut. Admin Playtest är oförändrat.

@@ -1,4 +1,5 @@
-import { buildPeelerMachine } from './peeler-machines.js';
+import { buildPeelerMachine, styleUsedPeeler } from './peeler-machines.js';
+import { stationPoint, stationYaw } from './station-space.js';
 import { peelProgress } from './potato.js';
 import { buildMachineFamily } from './machine-families.js';
 // 3D-modeller för maskinerna. Byggs när en maskin köps och ersätter handarbetsbänken.
@@ -116,7 +117,7 @@ function useMachineModel(s) {
   const mg = s.mg, file = 'peeler';
   loadModel(file).then((g) => {
     if (s.mg !== mg) return;
-    const root = prepare(g.scene.clone(true));
+    const root = styleUsedPeeler(prepare(g.scene.clone(true)));
     // material som ändras per station (trasig del, olja, smakfärg) klonas så att stationerna inte delar dem
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -154,8 +155,8 @@ export function animatePotato(s,progress) {
   if(s.busy?.stage!==0)return;
   const it=s.busy;
   it.g.visible=true;
-  it.g.position.set(s.x-.74+1.48*progress,1.89+.065*Math.abs(Math.sin(progress*12)),s.z+.12);
-  it.g.rotation.set(0,progress*8,0);
+  it.g.position.set(...stationPoint(s,-.74+1.48*progress,1.89+.065*Math.abs(Math.sin(progress*12)),.12));
+  it.g.rotation.set(0,stationYaw(s)+progress*8,0);
   peelProgress(it,progress);
 }
 

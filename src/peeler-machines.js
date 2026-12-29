@@ -1,6 +1,6 @@
 // Displaymodeller för automatisk skalning. Produktion och sparning tillhör fortfarande stationen.
 import * as T from 'three';
-import { M, box, cyl, mat } from './engine.js';
+import { M, box, cyl, mat, mesh } from './engine.js';
 import { potato, skinFor } from './potato.js';
 
 const v=(x,y,z)=>new T.Vector3(x,y,z), yAxis=v(0,1,0);
@@ -15,13 +15,42 @@ const pumpkin=M(0xe4a846,{roughness:.39,metalness:.25});
 const aqua=M(0x65efdb,{emissive:0x1ac7ad,emissiveIntensity:.75,roughness:.32});
 const amber=M(0xffcb71,{emissive:0xe98e36,emissiveIntensity:.68});
 const inside=M(0x1f2829,{roughness:.74});
-const clear=M(0x9ee1ee,{transparent:true,opacity:.23,depthWrite:false,roughness:.23,metalness:.12});
+const clear=M(0xb9d7dd,{transparent:true,opacity:.17,depthWrite:false,roughness:.16,metalness:.10,side:T.DoubleSide});
+const warmSteel=M(0x9ba5a0,{roughness:.52,metalness:.65});
+const teal=M(0x527e73,{roughness:.45,metalness:.30});
+const abrasion=M(0x5d5c56,{roughness:.93,metalness:.18});
+const drumWall=M(0x9ca8a7,{metalness:.6,roughness:.48,side:T.DoubleSide});
 const peeled=M(0xe8c872,{roughness:.75});
 const stat=M(0x354341,{roughness:.48,metalness:.24});
 
 function pane(g,x,y,z,w,h){
-  const window=p(g,clear,x,y,z,w,h,.027);window.castShadow=false;window.depthWrite=false;
+  const window=p(g,clear,x,y,z,w,h,.014);window.castShadow=false;window.name='Transparent inspection window';
+  for(const a of [-1,1]){
+    p(g,satin,x+a*w/2,y,z+.004,.025,h+.025,.028);
+    p(g,satin,x,y+a*h/2,z+.004,w+.025,.025,.028);
+  }
+  return window;
 }
+// Återanvänd originalets animerade Blender-modell och servicelucka.
+// Ge den begagnade blå ramen tydligt sliten matt emalj; samma material i katalogen.
+const usedCoat=new WeakMap();
+export function styleUsedPeeler(root){
+  root.traverse(o=>{
+    if(!o.isMesh)return;
+    const apply=m=>{
+      if(!m||!['PeelerBlue','MotorBlue','SteelBrushed'].includes(m.name))return m;
+      if(!usedCoat.has(m)){
+        const worn=m.clone();worn.roughness=Math.max(m.roughness??0,.73);
+        if(m.name!=='SteelBrushed')worn.color.lerp(new T.Color(0x798a87),.16);
+        usedCoat.set(m,worn);
+      }
+      return usedCoat.get(m);
+    };
+    o.material=Array.isArray(o.material)?o.material.map(apply):apply(o.material);
+  });
+  return root;
+}
+
 function cupboard(g,body,w,d,h) {
   p(g,graphite,0,.12,0,w+.12,.20,d+.12);
   for(const x of [-w*.42,w*.42])for(const z of [-d*.37,d*.37])p(g,satin,x,.13,z,.16,.23,.17);
@@ -69,16 +98,35 @@ function chute(g,side,x,y,z,w) {
 
 function newPeeler(g,s) {
   cupboard(g,olive,2.38,1.92,1.52);
-  // Låg, välvd trumma med analog manöverpanel.
-  const drum=c(g,satin,0,2.16,-.17,.73,1.87,32);drum.rotation.z=Math.PI/2;
-  for(const x of [-.92,.93])c(g,olive,x,2.16,-.17,.79,.15,36).rotation.z=Math.PI/2;
-  p(g,olive,.02,2.11,.60,1.57,.67,.13);
-  p(g,inside,.02,2.12,.68,1.33,.45,.025);
-  pane(g,.02,2.12,.71,1.25,.36);
+  // Rundad New-trumma med verklig öppning framför processens råvara, inte en ogenomskinlig cylinder bakom en glasattrapp.
+  const cy=2.16,cz=-.17,r=.73,run=1.87,opening=.80;
+  const chamber=mesh(new T.CylinderGeometry(r,r,run,36,1,true,opening,Math.PI*2-2*opening),drumWall,0,cy,cz,g);
+  chamber.rotation.z=Math.PI/2;chamber.name='Open peeling chamber';
+  p(g,inside,0,2.12,-.79,1.58,.81,.065);
+  for(const x of [-.92,.93]){
+    const cap=c(g,olive,x,cy,cz,.79,.15,36);cap.rotation.z=Math.PI/2;
+    c(g,graphite,x*.91,cy,cz,.51,.035,28).rotation.z=Math.PI/2;
+  }
+  // Invändig ribbad sliptrumma/rullager under potatisens oförändrade bana.
+  const grind=new T.Group();grind.position.set(0,1.61,cz);g.add(grind);
+  c(grind,abrasion,0,0,0,.24,1.68,24).rotation.z=Math.PI/2;
+  for(let i=0;i<10;i++){
+    const angle=i*Math.PI/5;
+    p(grind,warmSteel,0,.24*Math.cos(angle),.24*Math.sin(angle),1.63,.036,.027).rotation.x=angle;
+  }
+  s.sp.push([grind,'x',-4.1]);
+  const aperture=1.55,glassZ=.58;
+  for(const y of [1.73,2.60])p(g,olive,0,y,glassZ,aperture+.11,.12,.15);
+  for(const x of [-.81,.81])p(g,olive,x,2.16,glassZ,.13,.86,.14);
+  pane(g,0,2.16,glassZ+.025,aperture,.76);
+  for(const x of [-.65,.65])c(g,pumpkin,x,2.58,glassZ+.091,.025,.024,12).rotation.x=Math.PI/2;
   display(g,.86,1.75,1.04,amber);
-  const funnel=cyl(.42,.23,.48,satin,-.72,3.04,-.23,g,20);
+  cyl(.42,.23,.48,satin,-.72,3.04,-.23,g,20);
   p(g,inside,-.72,3.285,-.23,.52,.021,.49);
   chute(g,1,1.28,1.68,.22,.52);
+  // Separat lågt spillfack; ingen ny inventory eller arbetsyta.
+  p(g,graphite,-.33,1.18,.99,.43,.20,.035);
+  p(g,satin,-.33,1.24,1.019,.19,.035,.025);
   const wheel=c(g,pumpkin,-.94,1.96,.79,.133,.071);wheel.rotation.x=Math.PI/2;
   s.sp.push([wheel,'y',3]);
 }
@@ -89,6 +137,15 @@ function industrialPeeler(g,s) {
   shell(g,0,2.20,-.06,2.69,1.12,1.85,graphite);
   rollers(g,1.82,-.04,7,2.29,.072,s);
   for(const x of [-1.04,1.04])for(const y of [1.73,2.67])p(g,pumpkin,x,y,.92,.44,.085,.075);
+  // Förstärkt rostfri bärande ram, synliga skruvar och utsug bakom den verkliga rullbädden.
+  for(const x of [-1.29,1.29]){
+    p(g,warmSteel,x,2.2,.96,.095,1.17,.085);
+    for(const y of [1.72,2.67])c(g,satin,x,y,1.017,.032,.018,12).rotation.x=Math.PI/2;
+    p(g,graphite,x,1.39,1.034,.23,.17,.028);
+  }
+  for(let i=0;i<7;i++)p(g,graphite,-.60+i*.20,1.45,1.149,.13,.025,.025);
+  p(g,satin,-.41,1.13,1.147,.41,.13,.030);
+  p(g,graphite,-.41,1.17,1.170,.16,.03,.023);
   for(const x of [-.81,.81]) {
     p(g,graphite,x,2.94,-.35,.67,.29,.95);
     for(let i=0;i<7;i++)p(g,satin,x,3.101,-.707+i*.106,.54,.033,.025);
@@ -142,15 +199,23 @@ function roboticsPeeler(g,s) {
   shell(g,0,2.21,-.51,1.59,1.18,1.02,resin);
   rollers(g,1.88,-.62,5,1.29,.064,s);
   p(g,aqua,0,2.76,.016,1.19,.043,.047);
+  // Säkerställd fri överlämningszon för båda befintliga robotgriparna.
+  // Visuella kontrastpaneler och arbetsbelysning, inga funktionella sensorer.
+  for(const x of [-.69,.69]){
+    p(g,teal,x,2.26,.018,.10,.95,.07);
+    p(g,satin,x,2.64,.061,.16,.07,.07);
+  }
+  p(g,aqua,0,2.65,.036,1.13,.027,.028);
   p(g,graphite,0,2.96,-.52,1.13,.19,.66);
   for(const side of [-1,1]){
     p(g,aqua,side*.97,1.385,1.101,.62,.042,.032);
+    p(g,graphite,side*.88,2.875,-.62,.59,.075,.38); // Fästbalk från höljet till sensor-/reservdelshuset.
     p(g,graphite,side*1.12,2.93,-.62,.31,.16,.51);
     p(g,aqua,side*1.12,3.027,-.50,.245,.031,.083);
   }
   display(g,0,1.37,1.106,aqua);
   loadTray(g,-1.56);loadTray(g,1.56);
-  const a=robot(g,-1), b=robot(g,1);
+  const a=robot(g,-1,{arms:teal}), b=robot(g,1,{arms:teal});
   const pick=v(-1.56,1.39,.62), gateIn=v(-.57,2.10,.19);
   const gateOut=v(.57,2.10,.19), drop=v(1.56,1.39,.62);
   const core=v(0,1.98,-.38);

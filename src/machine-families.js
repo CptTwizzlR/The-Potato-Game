@@ -643,11 +643,79 @@ function season(g,s,t){
   };
   return hatch;
 }
+// Ordinarie påsmaskiners fyra generationer. Kåpor och filmrulle
+// lämnar matningsvägen, tätningsbacken och utmatningen fria.
+const filmCoat=paint(0xc9bd91,{metalness:.22,roughness:.48});
+const filmWindow=M(0xcddcda,{opacity:.16,transparent:true,depthWrite:false,roughness:.15,metalness:.08});
+function baggingFrame(g,t,w){
+  if(t===1){
+    // Gammal synlig blå stålram med enkel mekanisk av/på-kontroll.
+    for(const x of [-w*.42,w*.42]){
+      p(g,blue,x,1.77,-.49,.15,1.21,.32);
+      p(g,rust,x,1.43,-.315,.09,.07,.017);
+      p(g,steel,x,1.19,-.30,.22,.07,.17);
+    }
+    p(g,blue,0,2.38,-.46,w*.93,.15,.44);
+    p(g,blue,0,1.29,-.46,w*.92,.12,.19);
+    toggle(g,-w*.35,1.98,-.297);
+  }else if(t===2){
+    // Ren rundad kåpa, ljus manöverfront och synlig tätningszon.
+    rounded(g,olive,0,2.38,-.40,w*.96,.34,.80,.10);
+    for(const x of [-w*.40,w*.40]){
+      rounded(g,olive,x,1.82,-.37,.26,1.05,.72,.07);
+      p(g,ivory,x,1.91,.006,.14,.53,.04);
+    }
+    rounded(g,ivory,0,2.39,.039,w*.82,.17,.10,.045);
+    display(g,w*.27,2.39,.105,.28);
+  }else if(t===3){
+    // Rostfritt förstärkt stål, sidoskydd med insyn och frontindikering.
+    p(g,dark,0,1.86,-.72,w*.94,1.22,.13);
+    p(g,steel,0,2.40,-.31,w*.98,.20,.89);
+    for(const x of [-w*.44,w*.44]){
+      p(g,steel,x,1.83,-.23,.16,1.12,.91);
+      p(g,amber,x,1.42,.24,.14,.16,.026);
+      const side=p(g,filmWindow,x*.94,1.85,.22,.22,.67,.019);side.castShadow=false;
+    }
+    p(g,steel,0,1.30,-.31,w*.96,.13,.69);
+    display(g,w*.28,2.40,.17,.37);
+    stripe(g,.60,2.40,.17);
+  }else{
+    // Fristående ivory/teal-ram för båda befintliga robotarmarna.
+    rounded(g,ivory,0,2.38,-.40,w*.95,.28,.66,.09);
+    rounded(g,teal,0,2.33,-.055,w*.81,.13,.16,.048);
+    p(g,mint,0,2.336,.04,w*.44,.032,.016);
+    for(const x of [-w*.40,w*.40]){
+      rounded(g,ivory,x,1.83,-.42,.22,1.05,.36,.065);
+      p(g,teal,x,1.84,-.215,.13,.66,.065);
+      rounded(g,dark,x*.68,2.35,.055,.22,.13,.17,.035);
+      const lens=p(g,sensorLens,x*.68,2.35,.145,.12,.066,.016);lens.castShadow=false;
+    }
+  }
+}
+function baggingFilm(g,s,t,w){
+  // En verklig rulle och filmspår bakom formningskammaren. Inga
+  // extra lagerposter eller förbrukningsvaror införs.
+  const roll=group(g,w*.27,2.03,-.39);
+  c(roll,filmCoat,0,0,0,.24,.37).rotation.z=Math.PI/2;
+  for(const x of [-.20,.20]){
+    c(roll,steel,x,0,0,.252,.038).rotation.z=Math.PI/2;
+    c(roll,rubber,x*1.14,0,0,.071,.04).rotation.z=Math.PI/2;
+  }
+  p(roll,ivory,0,.231,0,.34,.017,.024);
+  s.sp.push([roll,'x',2.4]);
+  p(g,filmCoat,w*.27,1.88,-.198,.33,.28,.015).rotation.x=.20;
+  // Filmämnet syns där den ursprungliga påsen formas under backen.
+  const forming=group(g,0,1.54,.34);
+  rounded(forming,filmCoat,0,0,0,.23,.23,.07,.028);
+  p(forming,ivory,0,.101,.038,.224,.036,.012);
+  forming.visible=false;
+  return forming;
+}
 function bagging(g,s,t){
   const w=t===3?2.69:t===1?1.95:2.33;
   const hatch=base(g,s,t,w,1.62,1.09);
-  header(g,t,w,1.38,2.02,-.40,1.22);
-  for(const x of [-w*.39,w*.39])rounded(g,enamel[t],x,1.73,-.34,.21,1.17,.92,.07);
+  baggingFrame(g,t,w);
+  const forming=productOf(s.line.i)==='vodka'?null:baggingFilm(g,s,t,w);
   funnel(g,steel,0,2.765,-.36,t===3?1.19:1.03);
   c(g,steel,0,2.337,-.36,.137,.52);
   rounded(g,enamel[t],0,2.379,-.34,.50,.23,.47,.057);
@@ -668,7 +736,13 @@ function bagging(g,s,t){
     if(r.product)productMesh({g:o,r},5);
     else {const a=bagMesh({...r,flavor:it.fl??r.flavor});a.position.y=.12;o.add(a);}
   }});
-  s.familyAct=(phase,item)=>{pose(phase,item);jaw.position.y=!item?-.08:-.08+Math.sin(phase*Math.PI)*.088;};
+  s.familyAct=(phase,item)=>{
+    pose(phase,item);jaw.position.y=!item?-.08:-.08+Math.sin(phase*Math.PI)*.088;
+    if(forming){
+      forming.visible=!!item&&phase>=.44&&phase<.66;
+      forming.position.y=1.54-.105*smooth((phase-.44)/.22);
+    }
+  };
   return hatch;
 }
 function sales(g,s,t){

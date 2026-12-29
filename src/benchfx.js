@@ -8,8 +8,8 @@ import { trayLayout, trayCell } from './station-space.js';
 import { stationLabel, workBench } from './workbench.js';
 import { PEEL } from './peeling-techniques.js';
 import { cutProgress, peelProgress, peelRemainder, POTATO } from './potato.js';
-import { CHECK_SCALE, BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
-import { buildBagging, animateBagging, animateBagHolder } from './baggingfx.js';
+import { CHECK_SCALE, BAG_TRAY, bagInputSlot } from './handstations.js';
+import { buildBagging, animateBagging, animateBagHolder, buildBagSealer, animateSealerPouches } from './baggingfx.js';
 export { PASE_STEPS, paseStep } from './baggingfx.js';
 // Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
 // Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
@@ -68,7 +68,7 @@ export function buildTools(s, flavorColor) {
   if (id === 'pase') {
     buildBagging(s, p, drawScale);
     s.handG.push(s.tool.g);
-    s.ht = scaleSealer(p);
+    s.ht = buildBagSealer(p,drawScale);
   }
   if (id === 'in') buildInspect(s,p);
   if (s.ht) s.ht.g.visible = false;
@@ -159,33 +159,6 @@ function leverSlicer(p, n) {
 }
 
 // Våg och handsvets för påsarna.
-function scaleSealer(p) {
-  const g = new THREE.Group(), bars = [], rows = [];
-  const pale = M(0xe4e9e9, { roughness: 0.48 }), blue = M(0x285578);
-  const coil = M(0xd86841, { emissive: 0x5a0a00, emissiveIntensity: 0.4 });
-  for (const z of BAG_SLOT_Z) {
-    const row = new THREE.Group(); g.add(row); rows.push(row);
-    box(0.61, 0.055, 0.205, blue, -0.425, 0.9475, z, row);
-    for (const x of BAG_SLOT_X) {
-      box(0.234, 0.01, 0.166, pale, x, .980, z, row);
-      box(0.19, 0.005, 0.15, mat.steel, x, 0.9875, z, row);
-    }
-    const bar = new THREE.Group(); bar.position.set(-.425,1.09,z-.083); row.add(bar);
-    for(const sign of [-1,1]) {
-      box(.032,.13,.034,blue,-.425+sign*.283,1.04,z-.083,row);
-      box(.026,.028,.09,mat.dark,sign*.282,.015,.037,bar);
-    }
-    box(0.61, 0.027, 0.055, mat.dark, 0, 0.024, 0.07, bar);
-    box(0.55, 0.012, 0.017, coil, 0, 0.006, 0.085, bar);
-    box(0.08, 0.035, 0.052, blue, 0.23, 0.025, 0.116, bar);
-    bars.push(bar);
-  }
-  box(0.21, 0.058, 0.19, pale, 0.04, 0.949, 1.07, g);
-  const disp = box(0.13, 0.036, 0.017, M(0x193629, { emissive: 0x2fe07a, emissiveIntensity: 0.42 }), 0.04, 0.949, 1.167, g);
-  p.add(g);
-  return { kind: 'sealer', g, bars, rows, disp, a: -0.6 };
-}
-
 function buildPeel(s, p) {
   s.peelScrap = buildPeelCatch(p); // samma plats, separat fångbricka för skal
   // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
@@ -327,7 +300,10 @@ export function animateTools(s, dt) {
       }
     }
   }
-  if (s.tool?.kind==='pase') animateBagHolder(s);
+  if (s.tool?.kind==='pase') {
+    animateBagHolder(s);s.bagBenchDetails?.update(manualStationLevel(s));
+    if(s.ht)animateSealerPouches(s,s.ht,!!s.data.tool&&!s.data.tier&&!s.bagRound);
+  }
   const has = !!(s.data.tool && !s.data.tier && !s.bagRound); // köpt handverktyg på bänken
   const peelFocus = s.peelerModels && !G.lines[s.line.i].belt;
   const peeler = peelFocus && s.peelerModels[s.data.tool?.lv ? 1 : 0];
@@ -344,7 +320,7 @@ export function animateTools(s, dt) {
   if (s.leverModels) s.sliceBenchDetails?.update(manualStationLevel(s));
   const handTool = s.leverModels ? s.leverModels[s.data.tool?.lv ? 1 : 0] : s.ht;
   if (s.leverModels) for (const model of s.leverModels) model.g.visible = has && model === handTool;
-  else if (handTool) handTool.g.visible = has && !peeler && !seasonModern;
+  else if (handTool) handTool.g.visible = (has || (handTool.kind==='sealer'&&!!s.data.tool&&!!s.bagRound&&!s.data.tier)) && !peeler && !seasonModern;
   if (s.handG) for (const o of s.handG) o.visible = !has && !seasonModern;
   s.wt = Math.max(0, (s.wt || 0) - dt);
   if (s.insG) {
@@ -388,7 +364,7 @@ function showStarterUpgrade(s, T) {
   if (T?.betterGrip) { T.grip.visible = !upgraded; T.betterGrip.visible = upgraded; }
   if (T?.boardStyle) T.boardStyle(upgraded);
   if (T?.blade) { T.blade.scale.y = upgraded ? 1.36 : 1; T.blade.position.y = upgraded ? .0476 : .035; T.bolster.visible = upgraded; }
-  if (T?.scoop) T.scoop.scale.set(upgraded ? 1.25 : 1, 1, 1);
+  if (T?.scoop && T.kind!=='pase') T.scoop.scale.set(upgraded ? 1.25 : 1, 1, 1);
 }
 
 const tgt = new THREE.Vector3();
@@ -750,7 +726,7 @@ function animateInspect(s, dt) {
 // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
 export function manualStationPreview(id,level=2) {
   const k=STATIONS.findIndex(d=>d.id===id);
-  if(k<0||k>5||!(['in','skal','skiv','fry','krydd'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
+  if(k<0||k>5||!(['in','skal','skiv','fry','krydd','pase'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
   buildTools(s,FLAVORS[0].c);
@@ -788,6 +764,8 @@ export function manualStationPreview(id,level=2) {
     populateSeasoningPreview(s,g,level);
   }else if(id==='pase'){
     s.tool.holder.visible=false;
+    animateSealerPouches(s,s.ht,false);
+    animateBagging(s,s.tool);
     s.ht.rows[1].visible=has&&lv===1;
     for(const bar of s.ht.bars)bar.rotation.x=-.6;
   }

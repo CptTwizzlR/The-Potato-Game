@@ -17,5 +17,7 @@ export const MAILBOX_PARCELS=[...LEGACY_PARCELS,'potatoes','machine','storage','
 export const parcelKind=(kind,hasMailbox)=> (hasMailbox?MAILBOX_PARCELS:LEGACY_PARCELS).includes(kind);
 export function dueDeliveries(orders,time,hasMailbox){
   const due=orders.filter(o=>!o.arrived&&o.eta<=time);
-  return {packages:due.filter(o=>parcelKind(o.kind,hasMailbox)),building:due.filter(o=>!parcelKind(o.kind,hasMailbox))};
+  // Nya fristående maskiner är också verkliga paket i äldre lokaler: hämta vid kontoret när brevlåda saknas.
+  const physical=o=>parcelKind(o.kind,hasMailbox)||(o.kind==='machine'&&!!o.machineId);
+  return {packages:due.filter(physical),building:due.filter(o=>!physical(o))};
 }

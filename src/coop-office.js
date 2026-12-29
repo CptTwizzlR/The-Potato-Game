@@ -1,3 +1,4 @@
+import {validMachineId} from './machine-ownership.js';
 import {MACHINES as BULK_MACHINES} from './bulk-production.js';
 import {BULK_STOCK} from './bulk-factory-rules.js';
 import {FARM_GEAR} from './farming-rules.js';
@@ -68,7 +69,7 @@ export function officeArgs(type,a={}){
     case 'buySurf': return ['in','out'].includes(a.side)&&station(a)?{...station(a),side:a.side}:null;
     case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a);
     case 'buy': return index(a.t,TIERS.length,1)&&station(a,7)?{...station(a,7),t:a.t}:null;
-    case 'upgrade': return station(a,7);
+    case 'upgrade': return validMachineId(a.machineId)&&index(a.k,6)?line(a,{k:a.k,machineId:a.machineId}):station(a,7);
     case 'buyPacker': return line(a,{});
     case 'buyStorage': return owns(STORAGE_UNITS,a.id)?{id:a.id}:null;
     case 'buySpiceRack': return owns(SPICE_RACKS,a.id)?{id:a.id}:null;

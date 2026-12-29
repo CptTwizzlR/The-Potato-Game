@@ -1,7 +1,13 @@
+import {validMachineId,findOwnedMachine} from './machine-ownership.js';
 import {MACHINES as BULK_MACHINES} from './bulk-production.js';
 import {validBulkCell} from './bulk-factory-rules.js';
-const bulkTypes=new Set(['bulkBuild','bulkOperate']);
+const bulkTypes=new Set(['bulkBuild','bulkOperate','machineBuild']);
 function bulkIntent(type,a){
+  if(type==='machineBuild'){
+    if(!validMachineId(a.id)||!['place','move','stow'].includes(a.command))return null;
+    const p=a.position;if(a.command!=='stow'&&(!p||![p.x,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<100)||![0,1,2,3].includes(p.facing)))return null;
+    return {type,id:a.id,command:a.command,position:p?{x:p.x,z:p.z,facing:p.facing}:null};
+  }
   const id=v=>typeof v==='string'&&/^[MB][1-9]\d{0,6}$/.test(v);
   if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
   if(!Number.isSafeInteger(a.version)||a.version<0)return null;
@@ -46,6 +52,7 @@ import { aimedSeasoning, seasonControls } from './seasonfx.js';
 import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, sellingOfficeAction, sellingOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
 import { partOpen, researchById } from './skills.js';
 import { validTile, meter, byBelt } from './grid-belts.js';
+import {copyStationAddress,resolveStationAddress} from './machine-grid-address.js';
 import { prototypeTarget } from './prototype-bench.js';
 import { stateWire, makeStateAssembler } from './coop-state-wire.js';
 
@@ -280,9 +287,11 @@ function stationRef(s, line) {
   if (s?.store) return 'store-' + s.k;
   if (s?.pack || line?.pack) return lineRef((s?.line||line).i,'pack');
   if (s?.bagShelf) return lineRef(s.line.i,'shelf');
+  if(validMachineId(s?.data?.machineId))return s.data.machineId;
   return Number.isInteger(s?.k) ? lineRef(s.line?.i,s.k) : null;
 }
 function resolve(ref) {
+  if(validMachineId(ref)){const v=findOwnedMachine(G,ref);return v?lines[v.line]?.st[v.slot]:null;}
   if(typeof ref==='string'&&/^plot-[0-9]{1,2}$/.test(ref))return plots[Number(ref.slice(5))];
   if (Number.isInteger(ref)) return ref>=0&&ref<7 ? lines[0]?.st[ref] : null;
   if (ref === 'pack') return lines[0]?.pack;
@@ -396,6 +405,7 @@ function asGuest(g, p, f) {
 const fixtureRef=s=>s?.fixtureId?'fixture-'+s.fixtureId:s?.store?'store-'+s.k:stationRef(s);
 function fixtureTarget(ref){
   if(typeof ref==='string'&&/^fixture-[a-z][a-z0-9-]{1,39}$/.test(ref))return furnitureTargets.find(t=>'fixture-'+t.fixtureId===ref);
+  if(validMachineId(ref))return resolve(ref);
   if(Number.isInteger(ref)||typeof ref==='string'&&/^line-[12]-[0-5]$/.test(ref)){const s=resolve(ref);return s?.k<6?s:null;}
   if(typeof ref==='string' && /^store-[0-9]{1,3}$/.test(ref))return storeTargets().find(t=>t.k===Number(ref.slice(6)));
 }
@@ -460,7 +470,7 @@ function guestOfficeAction(g,a,p){
   if((type==='buySeeds'||type==='fieldVar') && !partOpen('variety',args.v))return;
   if(args.line!==undefined&&!lines[args.line])return;
   if(Number.isInteger(args.k)){
-    args.s=lines[args.line]?.st[args.k];
+    if(args.machineId){const v=findOwnedMachine(G,args.machineId);args.s=v&&v.line===args.line?lines[v.line]?.st[v.slot]:null;}else args.s=lines[args.line]?.st[args.k];
     if(!args.s)return;
     delete args.k;
   }
@@ -525,11 +535,11 @@ function guestHardwareAction(g,a,p,now){
       args={id:a.id,base:a.base};
     }else{
       const d=a.drop, src=a.source;
-      const stationPoint=x=>x&&Number.isInteger(x.line)&&Number.isInteger(x.k)&&x.k>=0&&x.k<6&&!!lines[x.line]?.st[x.k];
+      const stationPoint=x=>!!resolveStationAddress(lines,x);
       if(!nearTile(p,h.anchors[0],8.5)||!validTile(a.pick)||(src!=null&&!stationPoint(src))||
         !(d?.kind==='station'&&stationPoint(d)||d?.kind==='belt'&&validTile(d.tile)&&gridId(d.id)))return;
-      const drop=d.kind==='station'?{kind:d.kind,line:d.line,k:d.k}:{kind:d.kind,id:d.id,tile:d.tile};
-      args={id:a.id,pick:a.pick,source:src?{line:src.line,k:src.k}:null,drop};
+      const drop=d.kind==='station'?{kind:d.kind,...copyStationAddress(d)}:{kind:d.kind,id:d.id,tile:d.tile};
+      args={id:a.id,pick:a.pick,source:src?copyStationAddress(src):null,drop};
     }
   }
   if(asGuest(g,p,()=>act(type,args))){
@@ -689,7 +699,7 @@ function dispatch(type, a) {
   }
   if (!guestActive()) return false;
   if(bulkTypes.has(type)){
-    if(type==='bulkBuild'?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
+    if((type==='bulkBuild'||type==='machineBuild')?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
     const intent=bulkIntent(type,a);if(!intent)return false;
     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:intent};
     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
@@ -699,7 +709,7 @@ function dispatch(type, a) {
     const lab=labAction(type),atBench=type==='startResearch'&&session.panel?.prototypeBench;
     const post=type==='pickParcels'&&mailboxLayout(PLACE);
     const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
-    const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line});
+    const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line,machineId:a.s?.data?.machineId});
     if(!args||!(post?!session.panel&&session.target?.mailbox&&mailboxReach(PLACE,P):lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):sellingOfficeAction(type)?sellingOfficeVersion(G,args.id):type==='pickParcels'||atBench?officeVersion(G):session.coopOfficeVersion}};
     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));

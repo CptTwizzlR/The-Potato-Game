@@ -6,6 +6,7 @@ import { mountPrototypeBench } from './prototype-bench.js';
 import { anchoredPosition, customPosition } from './station-layout.js';
 import { mountFurniture, placeFurniture, setFurnitureAttachment } from './furniture.js';
 import { officeFurniture, registerOfficeFurniture } from './office-space.js';
+import { largeMachineParcel } from './machine-parcels.js';
 export { furnitureTargets, defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, furnitureCustomPosition, furnitureMoveBlock, furnitureYaw, setFurnitureCarried } from './furniture.js';
 // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
 import * as THREE from 'three';
@@ -586,11 +587,34 @@ export function buildLine(i) {
 
   lines[i] = line;
   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
+  for(let slot=STATIONS.length;slot<G.lines[i].st.length;slot++)buildOwnedMachine(line,slot);
   line.stockTable.interaction=line.st[6];
   buildBagShelf(line);
   return line;
 }
 
+// Fristående maskiner tillhör receptlinjen men har egna fysiska brickor och id.
+export function buildOwnedMachine(line,slot) {
+  const d=G.lines[line.i].st[slot];if(!d?.machineId||d.kind>=6||d.kind<0)return null;
+  const k=d.kind, group=new THREE.Group();line.shelfG.add(group);line.shelves[slot]=group;
+  const offsets=k===0?[entryOffset(k)]:[-entryOffset(k),entryOffset(k)];
+  for(const x of offsets){
+    const kind=x<0?'in':'out';
+    box(SHELF_W,.05,.80,mat.wood,x,BELT_Y,0,group);
+    createSteelTray(group,{x,z:0,w:SHELF_W-.07,d:.72,name:'Machine',side:kind},BELT_Y+.025);
+    stationLabel(group,kind,kind.toUpperCase(),x,BELT_Y-.025,.4);
+    for(const a of [-1,1]) for(const b of [-.33,.33])box(.05,BELT_Y,.05,mat.wood,x+a*(SHELF_W/2-.075),BELT_Y/2,b,group);
+  }
+  const station=makeStation(line,k,slot);line.st[slot]=station;return station;
+}
+export function disposeOwnedMachine(line,slot){
+  const s=line.st[slot];if(!s?.data?.machineId)return;
+  for(const g of [s.g,line.shelves[slot],s.outSwapTray])g?.parent?.remove(g);
+  for(const c of [s.col,s.binCol,s.loaderCol,...(s.trayCols||[])]){const i=COL.indexOf(c);if(i>=0)COL.splice(i,1);}
+  // Förhindra att ett sent GLTF-svar bygger en kolliderare åt en borttagen maskin.
+  s.mg=null;line.st.splice(slot,1);line.shelves.splice(slot,1);
+  line.st.forEach((v,i)=>{v.slot=i;});
+}
 import { FACTORY_GRID } from './config.js';
 import { stationBounds } from './station-space.js';
 
@@ -707,6 +731,8 @@ export function placeStation(s, tier = s.data.tier) {
   s.z = bay?.z ?? handBenchZ(PLACE, k, line.z, tier);
   s.turn = !bay && !!PLACE.stationTurn?.[k];
   s.facing = s.turn ? 1 : 0;
+  const owned = tier>0 && s.data.machineId && s.data.position;
+  if(owned)Object.assign(s,{x:owned.x,z:owned.z,facing:owned.facing,turn:!!(owned.facing%2)});
   const custom = !tier && customPosition(s);
   if (custom) Object.assign(s, anchoredPosition(s,custom));
   [s.sx, , s.sz] = k === 6 && PLACE.salesWall
@@ -717,10 +743,16 @@ export function placeStation(s, tier = s.data.tier) {
   alignStationMounts(s, tier);
   s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
   if (s.outSwapTray) s.outSwapTray.position.set(s.outX, s.outSwapTray.position.y, s.z - line.z);
-  const shelves = line.shelves[k];
-  shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
-  if (PLACE.folded) shelves.visible = tier > 0 && k === 2;
-  if (PLACE.shopDivider && k === 2) {
+  const shelves = line.shelves[s.slot??k];
+  if(s.data.machineId){
+    shelves.position.set(s.x,0,s.z-line.z);shelves.rotation.y=stationYaw(s);shelves.visible=true;
+    for(const c of s.trayCols||[]){const i=COL.indexOf(c);if(i>=0)COL.splice(i,1);}
+    s.trayCols=[];
+    for(const x of (k===0?[entryOffset(k)]:[-entryOffset(k),entryOffset(k)])){const c=stationBounds(s,x,0,SHELF_W,.80);c.height=1.15;COL.push(c);s.trayCols.push(c);}
+    if(s.outSwapTray){const [x,,z]=stationPoint(s,entryOffset(k),0,0);s.outSwapTray.position.set(x,s.outSwapTray.position.y,z-line.z);s.outSwapTray.rotation.y=stationYaw(s);}
+  } else shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
+  if (PLACE.folded && !s.data.machineId) shelves.visible = tier > 0 && k === 2;
+  if (PLACE.shopDivider && k === 2 && !s.data.machineId) {
     for (const c of s.trayCols || []) {
       const index = COL.indexOf(c);
       if (index >= 0) COL.splice(index, 1);
@@ -746,14 +778,14 @@ const benchShade = new THREE.MeshBasicMaterial({
   })
 });
 const shadePlane = new THREE.PlaneGeometry(3.6, 2.45);
-function makeStation(line, k) {
+function makeStation(line, k, slot=k) {
   const d = stationDef(line.i, k), x = STATION_X[k]; // Next 26: namn och steg efter linjens produkt
   const g = new THREE.Group(); g.position.x = x; line.g.add(g);
   const s = {
-    d, k, x, z: line.z, line, g,
-    data: G.lines[line.i].st[k], // sparad del (nivå, uppgradering)
+    d, k, slot, x, z: line.z, line, g,
+    data: G.lines[line.i].st[slot], // sparad del (nivå, uppgradering)
     busy: null, t: 0, prog: 0, frying: false, repair: 0, done: 0, sp: [], mg: null,
-    broken: !!G.lines[line.i].st[k].broken, part: G.lines[line.i].st[k].broken || null, open: false, // haveri sparas i data.broken
+    broken: !!G.lines[line.i].st[slot].broken, part: G.lines[line.i].st[slot].broken || null, open: false, // haveri sparas i data.broken
     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
     inQ: [], out: [], more: [], rdy: [], hung: [], insp: [], toss: [], back: [], pin: [], // hung = färdigt i fritösens lyfta korg, pin = IN-ytan vid handarbete (Otto) // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
     inX: x - entryOffset(k), outX: x + entryOffset(k),
@@ -815,6 +847,7 @@ function makeStation(line, k) {
     if (s.fryBoard) s.fryBoard.d.g.visible = false;
   }
   setTier(s, s.data.tier);
+  if(s.data.machineId){placeStation(s);fitStationCol(s);}
   return s;
 }
 
@@ -842,16 +875,27 @@ export function buildSurf(s) {
 }
 
 // Paket som väntar vid kontoret ligger på skrivbordets vänstra del (högst 6 syns).
-let parcelG = null, parcelN = -1;
-export function showParcels(n) {
-  if (!officeFurniture || n === parcelN) return;
-  parcelN = n;
+let parcelG = null, parcelSignature = '';
+export function showParcels(orders) {
+  // Äldre verkstäder utan utomhuspost lämnar leveransen till kontoret.
+  const arrived=Array.isArray(orders)?orders:[];
+  const signature=JSON.stringify(arrived.map(o=>[o.kind,o.machineId,o.tier,o.module,o.n||0]));
+  if (!officeFurniture || signature===parcelSignature) return;
+  parcelSignature=signature;
   if (!parcelG) {
     parcelG=new THREE.Group(); parcelG.name='Office parcels'; officeFurniture.group.add(parcelG);
   }
-  while (parcelG.children.length) parcelG.remove(parcelG.children[0]);
-  const card = M(0xc49a63, { roughness: 0.95 }), tape = M(0xe8d9a8, { roughness: 0.4 });
-  for (let k = 0; k < Math.min(n, 6); k++) {
+  while (parcelG.children.length){const p=parcelG.children[0];parcelG.remove(p);p.traverse(o=>o.geometry?.dispose());}
+  const card = M(0xc49a63, { roughness: 0.95 }), tape = M(0xe8d9a8, { roughness: 0.9 });
+  const crates=arrived.filter(largeMachineParcel).slice(0,2),small=arrived.filter(o=>!largeMachineParcel(o));
+  for(let i=0;i<crates.length;i++){
+    // Stora lådor får plats innanför bordets befintliga kollisionsyta, på golvet.
+    const x=crates.length===1?0:(i-.5)*.81;
+    const b=box(.76,.71,.65,card,x,.365,0,parcelG);b.castShadow=true;
+    box(.08,.005,.65,tape,x,.723,0,parcelG);box(.76,.005,.08,tape,x,.725,0,parcelG);
+    for(const dx of [-.25,.25])box(.12,.06,.65,mat.wood,x+dx,.035,0,parcelG);
+  }
+  for (let k = 0; k < Math.min(small.length, 6); k++) {
     const x = .62 - (k%2)*.3, y = .95 + Math.floor(k/2)*.17, z = .02;
     const b = box(0.27, 0.16, 0.22, card, x, y, z, parcelG); b.rotation.y = (k % 3) * 0.08;
     box(0.275, 0.005, 0.05, tape, x, y + 0.081, z, parcelG).rotation.y = b.rotation.y;

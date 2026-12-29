@@ -1,7 +1,7 @@
 import {machineFootprint,machinePlacementProblem,machineStockPoint} from './machine-ownership-world.js';
 import {machineStockEntry,findOwnedMachine} from './machine-ownership.js';
-import {MACHINES as BULK_MACHINES,GRID as BULK_GRID} from './bulk-production.js';
-import {bulkUnlocked,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+import {MACHINES as BULK_MACHINES,BULK_TIERS,bulkTier,GRID as BULK_GRID} from './bulk-production.js';
+import {bulkInventoryCount,bulkUnlocked,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
 import {aimedBulk,bulkBlockedCells,bulkPlacementBlocked,bulkCursor,showBulkHighlight,clearBulkHighlights,showBulkPort,bulkPlayHint} from './bulk-factory-world.js';
 import { bunkerContains } from './rumour-rules.js';
 import { beltStockPoint, showBeltStock } from './belt-stock.js';
@@ -218,26 +218,28 @@ export function bulkPlayKey(code){
   if(cmd){act('bulkOperate',{id:n.id,command:cmd});return true;}
   return q||e;
 }
+const stockedBulk=s=>Object.keys(BULK_MACHINES).flatMap(kind=>[1,2,3,4].filter(tier=>bulkInventoryCount(s,kind,tier)>0).map(tier=>({kind,tier,key:`${kind}:${tier}`})));
+const bulkName=(kind,tier=2)=>BULK_MACHINES[kind]?`${BULK_TIERS[bulkTier(tier)].label} · ${BULK_MACHINES[kind].label}`:'No unpacked modules';
 function bulkEditorUpdate(c,raw){
   const s=G.bulk,p=bulkCursor(...raw);draft.cursor=p;
   spot.visible=false;
   if(draft.kind==='bulk-place'||draft.kind==='bulk-move'){
-    const stocked=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
-    if(draft.kind==='bulk-place'&&!stocked.includes(draft.module))draft.module=stocked[0];
+    const stocked=stockedBulk(s);
+    if(draft.kind==='bulk-place'&&!stocked.some(v=>v.kind===draft.module&&v.tier===draft.tier)){draft.module=stocked[0]?.kind;draft.tier=stocked[0]?.tier;}
     const n=s.nodes.find(n=>n.id===draft.id);
-    const module=draft.kind==='bulk-place'?draft.module:n?.kind;
+    const module=draft.kind==='bulk-place'?draft.module:n?.kind,tier=draft.kind==='bulk-place'?draft.tier:bulkTier(n?.tier);
     const valid=validBulkCell(p),[x,z]=valid?worldBulkCell(p):raw;
     if(valid){
       showFloorGrid(x,z);bulkFootprint.position.set(x,.032,z);bulkFootprint.rotation.y=(draft.facing||0)*Math.PI/2;bulkFootprint.visible=true;
     }
     const blocked=bulkBlockedCells();
-    const block=draft.kind==='bulk-place'?bulkBuildProblem(s,module,p,blocked):
+    const block=draft.kind==='bulk-place'?bulkBuildProblem(s,module,p,blocked,tier):
       s.running?'Pause bulk production first.':!n?'Module no longer exists.':s.edges.some(e=>e.from===n.id||e.to===n.id)?'Disconnect its belts first.':
       !valid||blocked.includes(p.join(','))||s.nodes.some(o=>o.x===p[0]&&o.z===p[1])||s.edges.some(e=>e.path.slice(1,-1).some(v=>v.join(',')===p.join(',')))?'Keep the footprint clear.':'';
     draft.block=block||(valid&&bulkPlacementBlocked(p,[P])?'Step out of the footprint.':'');
     bulkFootprint.material=draft.block?bad:good;
-    const name=module?BULK_MACHINES[module].label:'No unpacked modules';
-    text('Build Mode · Bulk equipment',name+(draft.kind==='bulk-place'?` · ${s.inventory[module]||0} unpacked`:'')+(draft.block?' · '+draft.block:''),
+    const name=bulkName(module,tier);
+    text('Build Mode · Bulk equipment',name+(draft.kind==='bulk-place'?` · ${bulkInventoryCount(s,module,tier)} unpacked`:'')+(draft.block?' · '+draft.block:''),
       `${c.q} place · ${c.undo} rotate · ${draft.kind==='bulk-place'?'1 / 2 choose module · ':''}${c.cancel} cancel`,!!draft.block);return;
   }
   if(draft.kind==='bulk-connect'){
@@ -304,7 +306,7 @@ export function updateFactoryEditor(){
       if(n){
         showBulkHighlight(n.id);
         const connected=s.edges.some(e=>e.from===n.id||e.to===n.id);
-        text('Build Mode · Bulk equipment',BULK_MACHINES[n.kind].label,`${connected?'Disconnect belts to move · ':c.q+' move · '}${n.kind!=='dispatch'?c.finish+' connect OUT · ':''}${c.undo} stow empty · ${c.cancel} exit`,s.running);
+        text('Build Mode · Bulk equipment',bulkName(n.kind,n.tier),`${connected?'Disconnect belts to move · ':c.q+' move · '}${n.kind!=='dispatch'?c.finish+' connect OUT · ':''}${c.undo} stow empty · ${c.cancel} exit`,s.running);
       }else if(a.rack)text('Build Mode · Bulk equipment',`${Object.values(s.inventory).reduce((a,b)=>a+b,0)} unpacked modules · ${s.beltStock} belt segments`,`${c.q} pick module · ${c.cancel} exit`);
       else text('Build Mode · Bulk conveyor',`${a.belt.path.length-1} segments`,`${c.q} disconnect empty belt · ${c.cancel} exit`);
       return;
@@ -436,11 +438,11 @@ export function editorKey(code,down){
     updateFactoryEditor();
     const s=G.bulk;
     if(draft.kind==='bulk-place'&&(code==='Digit1'||code==='Digit2'||code==='PadPrev'||code==='PadNext')){
-      const keys=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
-      if(keys.length)draft.module=keys[(keys.indexOf(draft.module)+(code==='Digit2'||code==='PadNext'?1:keys.length-1))%keys.length];
+      const keys=stockedBulk(s),i=keys.findIndex(v=>v.kind===draft.module&&v.tier===draft.tier);
+      if(keys.length){const next=keys[(i+(code==='Digit2'||code==='PadNext'?1:keys.length-1))%keys.length];draft.module=next.kind;draft.tier=next.tier;}
     }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&(code==='Backspace'||code==='PadRotateBench')){draft.facing=((draft.facing||0)+1)%4;
     }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&select&&!draft.block){
-      const args={command:draft.kind==='bulk-place'?'place':'move',kind:draft.module,id:draft.id,cell:draft.cursor,facing:draft.facing||0,version:s.version};
+      const args={command:draft.kind==='bulk-place'?'place':'move',kind:draft.module,tier:draft.tier,id:draft.id,cell:draft.cursor,facing:draft.facing||0,version:s.version};
       if(act('bulkBuild',args))beginBuildMode();
     }else if(draft.kind==='bulk-connect'){
       if(select&&draft.candidate&&!draft.block){draft.to=draft.candidate;draft.viewKey='';}
@@ -480,9 +482,9 @@ export function editorKey(code,down){
       const b=a.bulk,s=G.bulk;
       if(s.running){if(select||code==='KeyE'||code==='Backspace')toast('Pause bulk production at an intake first.');return true;}
       if(b.rack&&select){
-        const module=Object.keys(BULK_MACHINES).find(k=>s.inventory[k]>0);
+        const module=stockedBulk(s)[0];
         if(!module)toast('Order and unpack a bulk module first.');
-        else start({kind:'bulk-place',module});
+        else start({kind:'bulk-place',module:module.kind,tier:module.tier});
       }else if(b.node){
         const n=b.node;
         if(select){

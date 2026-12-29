@@ -12,7 +12,7 @@ function bulkIntent(type,a){
   if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
   if(!Number.isSafeInteger(a.version)||a.version<0)return null;
   const {command,version}=a;
-  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&validBulkCell(a.cell))return {type,command,kind:a.kind,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&(a.tier===undefined||[1,2,3,4].includes(a.tier))&&validBulkCell(a.cell))return {type,command,kind:a.kind,tier:a.tier??2,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
   if(command==='move'&&id(a.id)&&validBulkCell(a.cell))return {type,command,id:a.id,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
   if(command==='connect'&&id(a.from)&&id(a.to))return {type,command,from:a.from,to:a.to,version};
   if(['disconnect','stow'].includes(command)&&id(a.id))return {type,command,id:a.id,version};

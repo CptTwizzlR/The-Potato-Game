@@ -1,7 +1,8 @@
+import {bulkTierRequirement} from './bulk-tier-research.js';
 import {machinePlacementProblem} from './machine-ownership-world.js';
 import {allocateMachineOrder,receiveMachineOrder,placeOwnedMachine,findOwnedMachine,releaseOwnedMachine,ownsMachineTier,machineStockEntry,validMachineId,BASE_STATIONS} from './machine-ownership.js';
-import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
-import {newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+import {MACHINES as BULK_MACHINES,BULK_TIERS,bulkSpec,bulkTier,bulkNodeSpec,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
+import {bulkReceive,newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
 import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
 import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
 import {weatherOf} from './season.js';
@@ -2057,7 +2058,7 @@ export function orderName(o) {
     case 'pack': return BACKPACKS[o.lv].n;
     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
     case 'gridArm': return 'Robot arm';
-    case 'bulkModule': return BULK_MACHINES[o.module]?.label||'Bulk module';
+    case 'bulkModule': return BULK_MACHINES[o.module]?`${BULK_TIERS[bulkTier(o.tier)].label} · ${BULK_MACHINES[o.module].label}`:'Bulk module';
     case 'bulkBeltPack': return 'Bulk conveyor segments × '+BULK_BELT_PACK.n;
     case 'bulkSupply': return 'Bulk '+(BULK_SUPPLIES[o.item]?.label||'supply');
     case 'gridBeltPack': return `Conveyor belt pack × ${o.n}`;
@@ -2123,8 +2124,8 @@ function parcelCanInstall(o){
 function applyOrders(due,saveNow=true) {
   for (const o of due) {
     if(o.kind==='bulkModule'&&Object.hasOwn(BULK_MACHINES,o.module)){
-      const s=G.bulk ||= newFactoryBulk();s.inventory[o.module]=(s.inventory[o.module]||0)+1;
-      toast('Unpacked '+BULK_MACHINES[o.module].label+'. Visit the bulk equipment crate in Build Mode.');
+      const s=G.bulk ||= newFactoryBulk();bulkReceive(s,o.module,bulkTier(o.tier),1);
+      toast('Unpacked '+orderName(o)+'. Visit the bulk equipment crate in Build Mode.');
     }
     if(o.kind==='bulkBeltPack'){const s=G.bulk ||= newFactoryBulk();s.beltStock+=BULK_BELT_PACK.n;toast('Unpacked '+BULK_BELT_PACK.n+' bulk conveyor segments.');}
     if(o.kind==='bulkSupply'&&BULK_STOCK.includes(o.item)){const s=G.bulk ||= newFactoryBulk();s.stock[o.item]+=BULK_SUPPLIES[o.item].lot;toast('Bulk '+BULK_SUPPLIES[o.item].label+' delivered.');}
@@ -4737,7 +4738,9 @@ export function act(type, a = {}) {
     case 'buyBulkBeltPack':
     case 'buyBulkSupply': {
       if(session.panel!=='office'||!bulkUnlocked(G))return false;
-      const module=type==='buyBulkModule'&&Object.hasOwn(BULK_MACHINES,a.module)?BULK_MACHINES[a.module]:null;
+      const tier=a.tier??2;
+      if(type==='buyBulkModule'){const requirement=bulkTierRequirement(G,tier);if(requirement)return toast(requirement);}
+      const module=type==='buyBulkModule'&&Object.hasOwn(BULK_MACHINES,a.module)?bulkSpec(a.module,tier):null;
       const supply=type==='buyBulkSupply'&&BULK_STOCK.includes(a.item)?BULK_SUPPLIES[a.item]:null;
       const d=module||supply||(type==='buyBulkBeltPack'?BULK_BELT_PACK:null);
       if(!d)return false;
@@ -4746,7 +4749,7 @@ export function act(type, a = {}) {
       const cost=price(d.price);
       if(G.money<cost)return toast('Not enough cash for this order.');
       spend(module?'machines':supply?'supplies':'equipment',cost);
-      const o=module?{kind:'bulkModule',module:a.module}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
+      const o=module?{kind:'bulkModule',module:a.module,tier}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
       G.orders.push({...o,eta:G.time+DELIVERY.equipment});toast('Ordered '+orderName(o)+'. Collect it at the delivery point.');save();return true;
     }
     case 'machineBuild': {
@@ -4802,7 +4805,7 @@ export function act(type, a = {}) {
       let r;
       if(a.command==='load'){
         if(n.kind!=='intake')return false;
-        const max=Math.min(48,potStock('russet'),BULK_MACHINES[n.kind].buffer-n.input);
+        const spec=bulkNodeSpec(n),max=Math.min(spec.batch*2,potStock('russet'),spec.buffer-n.input);
         if(max<=0)return toast('Intake full or no Russet potatoes in storage.');
         b.stock.potatoes=max;r=bulkAct(b,'load',{id:n.id,qty:max});b.stock.potatoes=0;
         if(r.ok){

@@ -15,10 +15,27 @@ export const MACHINES = Object.freeze({
   carton: machine('Carton packer', 7, 24, 3.4, .06, 1700, .25, {cardboard:1/CASE}),
   dispatch: machine('Dispatch pallet', 8, 24, 1, .02, 650, .1)
 });
+// Tier 2 är den hittills publicerade bulkmodellen. Dessa värden är preliminära playtestvärden.
+export const BULK_TIERS = Object.freeze({
+  1:Object.freeze({label:'Used',batchScale:.5,priceScale:.5,wearScale:1.65,timeScale:.9}),
+  2:Object.freeze({label:'New',batchScale:1,priceScale:1,wearScale:1,timeScale:1}),
+  3:Object.freeze({label:'Industrial',batchScale:2,priceScale:2.4,wearScale:.65,timeScale:1.15}),
+  4:Object.freeze({label:'Robotics',batchScale:4,priceScale:5,wearScale:.45,timeScale:1.35})
+});
+export const validBulkTier=tier=>Number.isInteger(tier)&&Object.hasOwn(BULK_TIERS,tier);
+export const bulkTier=tier=>validBulkTier(tier)?tier:2;
+const TIER_SPECS=Object.fromEntries(Object.keys(MACHINES).map(kind=>[kind,Object.fromEntries(Object.entries(BULK_TIERS).map(([tier,v])=>{
+  const d=MACHINES[kind],batch=d.batch*v.batchScale;
+  return [+tier,+tier===2?d:machine(d.label,d.stage,batch,d.seconds*v.timeScale,d.power,Math.round(d.price*v.priceScale),d.wear*v.wearScale,d.requirements)];
+}))]));
+export const bulkSpec=(kind,tier=2)=>Object.hasOwn(MACHINES,kind)?TIER_SPECS[kind][bulkTier(tier)]:undefined;
+export const bulkNodeSpec=n=>bulkSpec(n.kind,n.tier);
 export const MATERIALS = Object.freeze([
   'Raw potatoes','Washed potatoes','Peeled potatoes','Raw slices','Fried chips',
   'Seasoned chips','Sealed bags','Finished cartons','Pickup cartons'
 ]);
+// Interna portionsekvivalenter konverteras bara vid visning; en kartong = tolv.
+export const bulkMaterialQty=(qty,stage)=>stage>=7?`${qty/CASE} cartons`:stage>=6?`${qty} bags`:stage>=3?`${qty} portions`:`${qty} potatoes`;
 export const STOCK = Object.freeze({
   potatoes:{label:'Potatoes', unit:'portions', lot:240, price:120},
   water:{label:'Wash water',unit:'L',lot:180,price:25},
@@ -29,7 +46,7 @@ export const STOCK = Object.freeze({
   power:{label:'Power credit',unit:'kWh',lot:240,price:90},
   parts:{label:'Service kits',unit:'kits',lot:4,price:160}
 });
-const node = (id,kind,x,z)=>({id,kind,x,z,input:0,output:0,job:null,wear:0,enabled:true,turn:0,processed:0,serviceCount:0});
+const node = (id,kind,x,z,tier=2)=>({id,kind,x,z,tier:bulkTier(tier),input:0,output:0,job:null,wear:0,enabled:true,turn:0,processed:0,serviceCount:0});
 const idAt = (s,x,z)=>s.nodes.find(n=>n.x===x&&n.z===z);
 const get = (s,id)=>s.nodes.find(n=>n.id===id);
 const validCell=(x,z)=>Number.isInteger(x)&&Number.isInteger(z)&&x>=0&&z>=0&&x<GRID.cols&&z<GRID.rows;
@@ -39,8 +56,8 @@ const fail=message=>({ok:false,message});
 const pass=message=>({ok:true,message});
 const priceRoute=path=>Math.max(1,path.length-1)*25;
 const stockEnough=(s,k,q)=>s.stock[k]+eps>=q;
-const available=(s,n)=>MACHINES[n.kind].buffer-n.input;
-const outputFree=n=>MACHINES[n.kind].buffer-n.output;
+const available=(s,n)=>bulkNodeSpec(n).buffer-n.input;
+const outputFree=n=>bulkNodeSpec(n).buffer-n.output;
 function edgesFor(s,id){return s.edges.filter(e=>e.from===id);}
 function pathBetween(s, a,b, ignoredId=null){
   // Rutnäts-BFS runt andra maskiner. Korsningar kan användas som gemensam transportkorridor.
@@ -87,7 +104,7 @@ export function statusOf(s,n){
   if(!n.enabled)return 'Stopped';
   if(n.job)return 'Working';
   if(n.wear>=100-eps)return 'Service required';
-  const d=MACHINES[n.kind];
+  const d=bulkNodeSpec(n);
   const gran=n.kind==='dispatch'||n.kind==='carton'?CASE:1;
   if(n.input<gran)return 'Waiting for input';
   if(outputFree(n)<gran)return 'Output full';
@@ -124,7 +141,7 @@ function transport(s,dt){
   }
 }
 function process(s,n,dt){
-  const d=MACHINES[n.kind];
+  const d=bulkNodeSpec(n);
   if(!n.enabled)return;
   if(n.job){
     n.job.remaining=Math.max(0,n.job.remaining-dt);
@@ -197,13 +214,14 @@ export function act(s,type,p={}){
   }
   if(s.running)return fail('Pause the line before rebuilding.');
   if(type==='add'){
-    if(!Object.hasOwn(MACHINES,p.kind)||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile and a module.');
+    if(!Object.hasOwn(MACHINES,p.kind)||(p.tier!==undefined&&!validBulkTier(p.tier))||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile and a module.');
     if(s.nodes.length>=GRID.maxMachines)return fail('Prototype module limit reached.');
-    if(!s.integrated&&s.cash<MACHINES[p.kind].price)return fail('Not enough test funds.');
+    const d=bulkSpec(p.kind,p.tier);
+    if(!s.integrated&&s.cash<d.price)return fail('Not enough test funds.');
     if(s.integrated&&(s.blocked?.includes(key(p.x,p.z))||s.edges.some(e=>e.path.slice(1,-1).some(v=>key(...v)===key(p.x,p.z)))))return fail('Keep the module clear of other equipment and belts.');
-    const m=node('M'+s.nextNode,p.kind,p.x,p.z);if(s.integrated)m.facing=[0,1,2,3].includes(p.facing)?p.facing:0;s.nodes.push(m);
+    const m=node('M'+s.nextNode,p.kind,p.x,p.z,p.tier);if(s.integrated)m.facing=[0,1,2,3].includes(p.facing)?p.facing:0;s.nodes.push(m);
     if(!s.integrated&&!reroute(s)){s.nodes.pop();return fail('Placement would block an existing belt.');}
-    s.nextNode++;if(!s.integrated)s.cash-=MACHINES[p.kind].price;s.version++;return {ok:true,id:m.id,message:MACHINES[p.kind].label+' placed.'};
+    s.nextNode++;if(!s.integrated)s.cash-=d.price;s.version++;return {ok:true,id:m.id,message:MACHINES[p.kind].label+' placed.'};
   }
   if(type==='move'){
     if(!n||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile.');
@@ -225,7 +243,7 @@ export function act(s,type,p={}){
     if(!n)return fail('Choose a machine.');
     if(n.input||n.output||n.job||s.edges.some(e=>(e.from===n.id||e.to===n.id)&&e.cargo))return fail('Empty this module and its belts first.');
     if(s.integrated&&s.edges.some(e=>e.from===n.id||e.to===n.id))return fail('Disconnect its belts first.');
-    s.edges=s.edges.filter(e=>e.from!==n.id&&e.to!==n.id);s.nodes=s.nodes.filter(m=>m!==n);if(!s.integrated)s.cash+=Math.floor(MACHINES[n.kind].price*.5);s.version++;return pass('Module removed (50% test refund).');
+    s.edges=s.edges.filter(e=>e.from!==n.id&&e.to!==n.id);s.nodes=s.nodes.filter(m=>m!==n);if(!s.integrated)s.cash+=Math.floor(bulkNodeSpec(n).price*.5);s.version++;return pass('Module removed (50% test refund).');
   }
   if(type==='doubleFryer'){
     const first=s.nodes.find(m=>m.kind==='fry'),up=s.nodes.find(m=>m.kind==='slice'),down=s.nodes.find(m=>m.kind==='season');

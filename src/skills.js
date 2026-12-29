@@ -1,3 +1,4 @@
+import {bulkTierResearchReady} from './bulk-tier-research.js';
 import {inventorDiscovered,bulkResearchReady} from './bulk-factory-rules.js';
 import { surveyVisible, oldVodkaBusiness } from './rumour-rules.js';
 // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
@@ -113,6 +114,7 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
 export function researchNodeExposed(r, state = research()) {
   if(r.hiddenInventor&&!inventorDiscovered(G))return false;
   if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
+  if(r.bulkTierProject&&!savedResearch(r,state)&&!bulkTierResearchReady({...G,research:state},r.bulkTierProject))return false;
   if(r.secretSurvey && !surveyVisible(G))return false;
   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;

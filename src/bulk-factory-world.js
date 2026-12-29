@@ -4,7 +4,7 @@ import {COL} from './collision.js';
 import {G,session} from './state.js';
 import {P} from './player.js';
 import {roomBounds,keepClear} from './station-layout.js';
-import {GRID,MACHINES,statusOf,CASE} from './bulk-production.js';
+import {GRID,MACHINES,BULK_TIERS,bulkTier,bulkNodeSpec,bulkMaterialQty,statusOf,CASE} from './bulk-production.js';
 import {bulkKnown,bulkUnlocked,worldBulkCell,bulkCellAt,validBulkCell,BULK_GRID_Z} from './bulk-factory-rules.js';
 import {buildNode,makeBelt,disposeGroup,animateBulkModel,animateBulkBelt,crate,textSprite} from './bulk-production-view.js';
 import {makeAimPulse,animateAimPulse} from './aim-pulse.js';
@@ -73,7 +73,7 @@ function install(s){
     m.g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}if(o.isSprite)o.material.depthTest=true;});
     if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
     batchBulkStatic(m.g,m.moving.map(([o])=>o));
-    models.set(n.id,m);root.add(m.g);colFor(cellBounds([n.x,n.z],1.50),n.kind==='dispatch'?1.7:3.85);
+    models.set(n.id,m);root.add(m.g);colFor(cellBounds([n.x,n.z],1.50),n.kind==='dispatch'?(bulkTier(n.tier)===4?2.45:bulkTier(n.tier)===3?1.90:1.7):3.85);
   }
   for(const e of s.edges){
     const b=makeBelt(e);batchBulkStatic(b.group,[b.cargo]);belts.set(e.id,b);root.add(b.group);
@@ -153,8 +153,8 @@ export function showBulkPort(n,side,neighbor=null){
   pulse.group.scale.setScalar(1.7);pulse.group.visible=true;animateAimPulse(pulse,performance.now()/1000);
 }
 export function bulkPlayHint(n){
-  const s=G.bulk,d=MACHINES[n.kind],status=statusOf(s,n);
-  const body=`${status} · IN ${n.input}/${d.buffer} · OUT ${n.kind==='dispatch'?`${Math.floor(n.output/CASE)} cartons`:n.output} · Wear ${Math.round(n.wear)}%`;
-  return {title:d.label,body};
+  const s=G.bulk,d=bulkNodeSpec(n),status=statusOf(s,n);
+  const body=`${status} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)} · Wear ${Math.round(n.wear)}%`;
+  return {title:`${BULK_TIERS[bulkTier(n.tier)].label} · ${d.label}`,body};
 }
 export function bulkCursor(x,z){return bulkCellAt(x,z);}

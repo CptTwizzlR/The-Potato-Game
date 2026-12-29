@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { GRID, MACHINES, CASE } from './bulk-production.js';
+import { GRID, MACHINES, CASE, BULK_TIERS, bulkTier } from './bulk-production.js';
 
 // Gemensamma modeller för Factory Hall och bulklabbet.
 const step=GRID.cell, X=x=>(x-(GRID.cols-1)/2)*step, Z=z=>(z-(GRID.rows-1)/2)*step;
@@ -56,6 +56,79 @@ function pieces(g,mat,x,y,z,kind,n=7){
     const o=kind==='round'?cyl(g,mat,px,y,pz,.14,.045):kind==='bag'?rounded(g,mat,px,y,pz,.18,.30,.095,.03):sphere(g,mat,px,y+(i%2)*.08,pz,.15,.12,.12);objs.push(o);}
   return objs;
 }
+// Gemensamt gränssnitt, men olika chassi och maskinprofil per generation.
+const oldPaint=color(0x95886c,.85,.25), oldMetal=color(0x777e76,.77,.45),
+  heavyPaint=color(0x354f48,.58,.4), robotWhite=color(0xcfdad6,.38,.48),
+  robotBlack=color(0x243b43,.4,.45), robotBlue=glowing(0x36b9de);
+function tierCasing(g,tier){
+  if(tier===2){casing(g);return;}
+  if(tier===1){
+    rounded(g,oldMetal,0,1.10,0,2.52,.19,2.04,.045);
+    for(const x of [-1.03,1.03])for(const z of [-.79,.79]){
+      box(g,oldPaint,x,.59,z,.19,1.05,.19);
+      box(g,frame,x,.10,z,.32,.13,.32);
+    }
+    for(const z of [-.79,.79])box(g,oldMetal,0,.39,z,2.14,.12,.15);
+    box(g,oldPaint,-.62,.75,0,.81,.56,1.39);
+    cyl(g,oldMetal,.79,.64,0,.29,.88).rotation.x=Math.PI/2;
+    for(let i=0;i<4;i++)cyl(g,frame,.79,.64,-.31+i*.20,.305,.052).rotation.x=Math.PI/2;
+    box(g,oldPaint,-.65,.72,.72,.7,.39,.08);
+    for(let i=0;i<2;i++)cyl(g,rust,-.79+i*.25,.74,.78,.062,.032).rotation.x=Math.PI/2;
+  }else if(tier===3){
+    rounded(g,heavyPaint,0,.62,0,2.68,1.12,2.48,.085);
+    box(g,steel,0,1.20,0,2.76,.12,2.51);
+    for(const x of [-1.08,1.08]){
+      box(g,frame,x,.66,1.249,.29,1.0,.085);
+      box(g,steel,x,.29,1.28,.30,.15,.085);
+    }
+    for(let i=0;i<7;i++)box(g,frame,-.58,.29+i*.095,1.254,.55,.045,.045);
+    box(g,dark,.45,.67,1.256,.72,.71,.06);
+    for(const z of [-1.16,1.16])box(g,yellow,0,1.05,z,2.52,.09,.07);
+  }else{
+    rounded(g,robotBlack,0,.25,0,2.48,.42,2.16,.11);
+    rounded(g,robotWhite,0,.76,0,2.44,.88,2.12,.18);
+    rounded(g,robotBlack,0,1.16,0,2.57,.14,2.23,.06);
+    rounded(g,robotBlack,0,.69,1.08,1.67,.66,.08,.08);
+    for(const x of [-.73,.73])box(g,robotBlue,x,.69,1.13,.055,.48,.028);
+    box(g,robotBlue,0,.93,1.13,.93,.055,.028);
+    for(const x of [-1.12,1.12])box(g,robotBlack,x,.76,.98,.12,.76,.16);
+  }
+}
+// Mekanisk profil som följer modulens verkliga arbetsdelar. Armarna
+// sitter inne i maskinens ram; dockor och portarnas höjd flyttas aldrig.
+function tierDetails(g,tier,kind){
+  if(tier===1){
+    const y=kind==='dispatch'?.5:1.55;
+    cyl(g,rust,-1.12,y,-.55,.26,.20).rotation.z=Math.PI/2;
+    cyl(g,oldMetal,-1.23,y,-.55,.16,.12).rotation.z=Math.PI/2;
+    box(g,oldPaint,-1.15,y-.32,-.55,.18,.54,.38);
+  }else if(tier===3){
+    const h=kind==='dispatch'?1.72:2.96;
+    for(const x of [-1.29,1.29]){
+      box(g,heavyPaint,x,h/2,-1.02,.16,h,.16);
+      box(g,heavyPaint,x,h/2,1.02,.16,h,.16);
+      box(g,steel,x,h,0,.18,.17,2.19);
+      box(g,yellow,x,1.5,1.02,.18,.24,.18);
+      box(g,frame,x,1.08,0,.17,.13,2.05);
+    }
+    box(g,heavyPaint,0,h,-1.02,2.72,.17,.17);
+  }else if(tier===4){
+    const h=kind==='dispatch'?2.15:3.05;
+    for(const x of [-1.16,1.16]){
+      box(g,robotWhite,x,h/2,-1.08,.22,h,.22);
+      box(g,robotBlack,x,h,-.33,.27,.25,1.7);
+      box(g,robotBlue,x,h-.14,.42,.13,.07,.19);
+      cyl(g,robotBlack,x,h-.32,-.15,.18,.44);
+      const hand=new T.Group();hand.position.set(x,h-.41,-.15);g.add(hand);
+      const u=Math.sign(x);
+      const link=box(hand,robotWhite,-u*.19,-.25,0,.17,.66,.19);link.rotation.z=-u*.6;
+      cyl(hand,robotBlack,-u*.37,-.50,0,.135,.21).rotation.x=Math.PI/2;
+      box(hand,robotWhite,-u*.48,-.64,0,.15,.34,.15).rotation.z=-u*.5;
+      for(const z of [-.105,.105])box(hand,robotBlack,-u*.56,-.84,z,.09,.25,.07);
+    }
+    box(g,robotWhite,0,h,-1.08,2.55,.24,.24);
+  }
+}
 const names={intake:'INTAKE',wash:'WASH',peel:'PEEL',slice:'SLICE',fry:'FRY',season:'SEASON',pack:'PACK',carton:'CASE',dispatch:'DISPATCH'};
 let contactMat;
 function contactShadow(g,w=2.95,d=2.45){
@@ -64,7 +137,9 @@ function contactShadow(g,w=2.95,d=2.45){
 }
 export function buildNode(n){
   const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1);const moving=[];contactShadow(g);
-  const base=()=>casing(g);
+  const tier=bulkTier(n.tier);
+  let first=g.children.length;
+  const base=()=>{tierCasing(g,tier);first=g.children.length;};
   if(n.kind==='intake'){
     base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
     box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
@@ -140,6 +215,13 @@ export function buildNode(n){
       load.visible=!n.facing&&i<4;
     }
   }
+  if(n.kind!=='dispatch'&&tier!==2){
+    const profile=new T.Group();
+    for(const part of g.children.slice(first))profile.add(part);
+    const scale=tier===1?[.86,.8,.86]:tier===3?[1,1.02,1]:[.86,.78,.86];
+    profile.scale.set(...scale);profile.position.y=1.2*(1-scale[1]);g.add(profile);
+  }
+  tierDetails(g,tier,n.kind);
   if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
   // Standardiserade dockplattor i transportbandets höjd. Valfri sida
   // kan anslutas, så rotation låser inte fabrikens vägval.
@@ -158,7 +240,7 @@ export function buildNode(n){
   }
 
   const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
-  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.56,0);g.add(label);
+  const label=textSprite(BULK_TIERS[tier].label.toUpperCase()+' '+names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?(tier===4?2.45:2.05):3.56,0);g.add(label);
 
   const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
   return {g,moving,lamp,highlight,light,n};

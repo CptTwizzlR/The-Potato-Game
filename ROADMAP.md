@@ -3,7 +3,7 @@
 **The Potato Game** är ett 3D-spel i webbläsaren där du driver en chipsfabrik, från potatis till färdig påse, med "How it's made"-känsla.
 Du börjar i ett litet träskjul och gör allt för hand. Du säljer chipsen, betalar hyra och räkningar och köper maskiner som tar över ett steg i taget. Med tiden växer skjulet till en fabrik med fler linjer, fler sorters chips, egen potatisodling och en hel försörjningskedja som du styr från kontorsdatorn. Multiplayer och export finns redan i main. Se respektive steg för kvarstående testning och utveckling.
 
-Den här filen är arbetsordningen för utvecklingen. Ta **ett Next-steg i taget** enligt Ottos senaste prioritering under Nästa fokus; numren är historiska. Ett steg är klart först när alla punkter under *Klart när* stämmer och spelet går att spela i webbläsaren utan fel i konsolen. Bocka av stegen här när de är klara och skriv en rad under *Logg* längst ned.
+Den här filen är arbetsordningen för utvecklingen. Ta **ett Next-steg i taget** enligt Ottos senaste prioritering under Nästa fokus; numren är historiska. Ett steg är klart först när alla punkter under *Klart när* stämmer och spelet går att spela i webbläsaren utan fel i konsolen. Bocka av stegen här när de är klara och lägg till en fil i `changelog/`.
 
 ## Arbetssätt (token-snålt)
 
@@ -490,6 +490,9 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 - Multiplayer och export finns i main; återstående co-op-verifiering enligt Next 11.
 
 ## Logg
+
+Historik till och med 2026-12-29. Nya ändringar skrivs i `changelog/`, en fil per PR, se *Gemensam regel för alla AI:er* i `CLAUDE.md`.
+
 - 2026-12-12: Prototyp 1 (automatisk linje, kameraväxling, dokumentärläge) publicerad som privat artifact.
 - 2026-12-12: Prototyp 2 publicerad: handarbete, maskiner i tre nivåer, haverier, tre linjer, sparning. Spelet heter nu The Potato Game.
 - 2026-12-12: Next 0 klar: Vite-projekt med koden uppdelad i moduler under `src/`, plus CLAUDE.md för Claude Code.

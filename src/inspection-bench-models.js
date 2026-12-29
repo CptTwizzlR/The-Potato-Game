@@ -181,7 +181,7 @@ export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBench
   }
   const D={g,groups,level:0,update(level){level=Math.max(1,Math.min(4,level|0));if(this.level===level)return;for(let i=0;i<groups.length;i++)groups[i].visible=i===level-1;this.level=level;}};
   if(peeling){
-    const bin=new T.Group();bin.name='Peel scraps bin (decorative)';g.add(bin);
+    const bin=new T.Group();bin.name=name==='Peeling'?'Peel scraps bin (decorative)':'Cutting scraps bin (decorative)';g.add(bin);
     round(bin,olive,x,.46,front-.16,.23,.31,.23,.018);
     round(bin,dark,x,.61,front-.16,.19,.018,.19,.009);
     for(const q of [-1,1]){round(bin,yellow,x+q*.111,.62,front-.16,.025,.023,.24,.006);round(bin,yellow,x,.62,front-.16+q*.112,.24,.023,.025,.006);}

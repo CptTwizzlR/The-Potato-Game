@@ -666,6 +666,8 @@ Idéer som Otto vill spara men som inte ska byggas än. Flytta en idé till ett 
 
 - 2026-12-28: Otto godkände att PR #163 publiceras i vanliga spelet efter lokal singleplayer, signerad tvåspelarverifiering, 92/92 tester och godkänt Vercel Preview-bygge, utan att invänta hostad multiplayer. Spelaren beställer och placerar varje industrimodul och bygger egna breda rullband mellan OUT och IN; ingen förbyggd kedja i den ordinarie fabriken. Hosted WebGL/multiplayer, längre sessioner, 3–5 spelare och balans återstår.
 
+- 2026-12-29: Brush Turn och Rinse Angle läggs ihop på samma potatis (cirka 6–7 procentenheter på vågen i stället för 4). Var för sig ger de samma som förut. Admin Playtest är oförändrat.
+
 - 2026-12-29: Förhandsvisning för fristående ordinarie maskiner: beställ nya enheter utan att förlora gamla, leverans och fysisk Build Mode-placering, egen identitet, läge, skick och portar. Separata Machines/Bulk Machines-flikar. Lokal solo och signerad tvåspelar-pilot (Crank/Used/New) inklusive sparning/återanslutning verifierade; nya bulktiers och återförsäljning är separat arbete. Ingen publicering i main.
 
 - 2026-12-29: Otto förtydligade Ordering i draft #180: Hand Tools, Machines, Machines Tier 2; samma stationskategorier och val över flikarna. Banden i Automation, resurser i Supplies, verkliga bulkmodeller som katalogbilder. Ingen balansändring eller nya bulktiers, fortfarande ej i main.

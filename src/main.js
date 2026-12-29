@@ -103,7 +103,7 @@ function tick(now) {
   if (coopRole === 'guest') for (const l of lines) if (l) animateCoopMachinery(l, now);
   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
-  showParcels(mailboxTarget?0:G.orders.filter(o=>o.arrived).length);
+  showParcels(mailboxTarget?[]:G.orders.filter(o=>o.arrived));
   updateTrash(dt, !!session.target?.trash && worstTrash(session.carry) >= 0);
   showMailboxParcels(G.orders); // samma paketbild hos värd och gäst
   for (const l of lines) if (l) for (const s of l.st) {

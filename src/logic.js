@@ -1,3 +1,5 @@
+import {machinePlacementProblem} from './machine-ownership-world.js';
+import {allocateMachineOrder,receiveMachineOrder,placeOwnedMachine,findOwnedMachine,releaseOwnedMachine,ownsMachineTier,machineStockEntry,validMachineId,BASE_STATIONS} from './machine-ownership.js';
 import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
 import {newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
 import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
@@ -19,6 +21,7 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning, canStartSeasoningDose, releaseSeasoningDose } from './seasoning-rules.js';
 import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
 import { beltPathWire, beltPathFromWire, cargoWire, cargoFromWire } from './grid-coop-wire.js';
+import {copyStationAddress,stationAddress,resolveStationAddress,stationAddressKey,sameStationAddress} from './machine-grid-address.js';
 import { safeRecipeName } from './coop-office.js';
 import { officeFurniture, officeDistance } from './office-space.js';
 import { progressAtXp } from './skill-progression.js';
@@ -38,7 +41,7 @@ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST,
 import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
 import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
 import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
-import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
+import { lines, buildLine, buildOwnedMachine, disposeOwnedMachine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
 import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
 import { setTier } from './machines.js';
 import { clearFraction, COL, fitStationCol } from './collision.js';
@@ -659,7 +662,9 @@ const canSwapCutTray = (s) => s.k === 2 && s.data.tier >= 4;
 export const machineInCap = (s) => hasCutHopper(s) ? SLICER_MACHINE.hopper : s.k === 2 && isAuto(s) ? 1 : TRAY_CAP;
 const queuedCutOut = (s) => s.cutReserve?.length || 0;
 export const machineOutCount = (s) => queuedCutOut(s) + s.out.length;
+const ownedSlot=(s,side,i=0)=>stationPoint(s,side*entryOffset(s.k)+(i%2-.5)*.26,BELT_Y+.043,(Math.floor(i/2)-1)*.21);
 const machineInputSlot = (s, i) => {
+  if(s.data.machineId){if(!hasCutHopper(s)||i<TRAY_CAP)return ownedSlot(s,-1,i);const row=i-TRAY_CAP;return stationPoint(s,-.43+(row%3-1)*.19,2.9+Math.floor(row/3)*.055,-.39+Math.floor(row/3)*.23);}
   if (!hasCutHopper(s) || i < TRAY_CAP) return machineSlot(s.inX,s.z,i);
   const row = i - TRAY_CAP;
   return [s.x-.43+(row%3-1)*.19,2.9+Math.floor(row/3)*.055,s.z-.39+Math.floor(row/3)*.23];
@@ -672,9 +677,9 @@ const layoutIn = (s) => {
   });
 };
 const layoutOut = (s) => {
-  layoutTray(s.out, s.outX, s.z);
+  if(s.data.machineId){for(const [i,it] of s.out.entries()){if(it.armFlight)continue;it.g.visible=true;it.g.rotation.set(0,stationYaw(s),0);it.g.position.set(...ownedSlot(s,1,i));}}else layoutTray(s.out, s.outX, s.z);
   if (s.cutReserve?.length) {
-    layoutTray(s.cutReserve, s.outX, s.z);
+    if(s.data.machineId){s.cutReserve.forEach((it,i)=>{if(!it.armFlight){it.g.visible=true;it.g.position.set(...ownedSlot(s,1,i));}});}else layoutTray(s.cutReserve, s.outX, s.z);
     const y = s.outSwapTray?.position.y ?? BELT_Y - .34;
     for (const it of s.cutReserve) it.g.position.y = y + .045;
   }
@@ -1143,9 +1148,9 @@ const INSIDE = { hung: true, back: true, insp: true, pin: true, more: true, busy
 function restoreLine(rec) {
   const line = lines[rec.i];
   if (!line) return;
-  rec.st.forEach((o, k) => {
-    const s = line.st[k];
-    if (!s) return;
+  rec.st.forEach((o, slot) => {
+    const s = line.st[slot];
+    if (!s) return;const k=s.k;
     const mk = (r, key) => { const it = itemFrom(r); it.inside = !!INSIDE[key]; return it; };
     for (const key of BENCH_LISTS) if (o[key]) { if (!s[key]) s[key] = []; s[key].push(...o[key].map((r) => mk(r, key))); }
     for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
@@ -1339,6 +1344,11 @@ export const aimedWork = (part) => part === 'work' || part === 'cutter';
 const aimSurface = (s, side) => stationArea(s, side, trayLayout(s, side));
 export function sliceAreas(s) {
   if (!aimedSlicing(s)) return [];
+  if (isAuto(s)&&s.data.machineId) return [
+    stationArea(s,'in',{x:-entryOffset(s.k),y:BELT_Y+.045,z:0,w:SHELF_W,d:.8}),
+    stationArea(s,'out',{x:entryOffset(s.k),y:BELT_Y+.045,z:0,w:SHELF_W,d:.8}),
+    stationArea(s,'cutter',{x:0,y:BELT_Y+.35,z:0,w:1.2,d:.75}),
+  ];
   if (isAuto(s)) return [
     { part: 'in', xyz: [s.inX, BELT_Y + 0.045, s.z], w: SHELF_W, d: 0.8 },
     { part: 'out', xyz: [s.outX, BELT_Y + 0.045, s.z], w: SHELF_W, d: 0.8 },
@@ -1906,7 +1916,7 @@ export const machineCount = () => G.lines.reduce((a, l) => a + l.st.filter((s) =
 export function dailyBills() {
   const n = machineCount();
   let upkeep = 0;
-  for (const l of G.lines) l.st.forEach((s, k) => { if (s.tier) upkeep += buyCost(k, s.tier) * BILLS.upkeepRate; });
+  for (const l of G.lines) l.st.forEach((s, k) => { if (s.tier) upkeep += buyCost(s.kind??k, s.tier) * BILLS.upkeepRate; });
   return {
     rent: PLACE.rent + (G.annex ? ANNEX.rent : 0), // Next 24: förrådsrummet hyrs per dag
     electricity: n * BILLS.electricityPerMachine,
@@ -2030,7 +2040,7 @@ export function forecast() {
   const daysLeft = perDay > 0 ? (potTotal() + incomingPotatoes()) / perDay : Infinity;
   return { perDay, daily, daysLeft, past };
 }
-export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
+export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && !o.machineId && o.line === li && o.k === k);
 // Fysiska leveranser väntar vid brevlådan, med samma sparade orderposter och kapacitetsreservationer.
 export const PARCEL_KINDS = MAILBOX_PARCELS;
 export const deliveryLocation=()=>mailboxLayout(PLACE)?'mailbox':'office';
@@ -2101,6 +2111,7 @@ function pickParcels(regularOnly=false) {
 }
 function parcelCanInstall(o){
   if(o.kind==='machine'){
+    if(o.k<6)return !!o.machineId&&!!TIERS[o.tier];
     const s=lines[o.line]?.st[o.k];
     return !!s&&!!TIERS[o.tier]&&o.tier>s.data.tier&&!machineSpaceBlock(s.k,o.tier)
       &&(o.tier!==ROBOTICS_TIER||s.data.tier===ROBOTICS_TIER-1)
@@ -2156,6 +2167,10 @@ function applyOrders(due,saveNow=true) {
       }
     }
     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
+    if (o.kind === 'machine' && o.k<6) {
+      if(receiveMachineOrder(G,o))toast('Machine unpacked. Place it in Build Mode. Your existing equipment remains in place.');
+      continue;
+    }
     if (o.kind === 'machine') {
       const s = lines[o.line] && lines[o.line].st[o.k];
       if (!s || !TIERS[o.tier] || o.tier <= s.data.tier || machineSpaceBlock(s.k,o.tier)
@@ -2360,8 +2375,8 @@ const addPotatoes = (v, n, q = 1) => {
   syncPotatoTotals(G);
 };
 export const potatoQ = (v) => G.pq[v] || 1;
-const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
-const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
+const trayRoom = (line,s=line.st[0]) => s.out.length < TRAY_CAP;
+const canSpawn = (line, hand,s=line.st[0]) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line,s));
 function newPotato(line, v = planOf(line.i).variety, guaranteedGood = false, k) {
   const bin = k === undefined ? G.potatoBins.find((items) => items.some((it) => it.v === v)) : binItems(G, k);
   if (!bin?.length) return null;
@@ -2380,14 +2395,14 @@ function newPotato(line, v = planOf(line.i).variety, guaranteedGood = false, k) 
   scene.add(it.g); setStage(it, 0);
   return it;
 }
-function spawnPotato(line, hand) {
-  if (!canSpawn(line, hand)) return false;
+function spawnPotato(line, hand,s=line.st[0]) {
+  if (!canSpawn(line, hand,s)) return false;
   const it = newPotato(line);
   if (!it) return false;
   if (hand) { toHand(it); return true; }
   // Existing automatic intake still runs its own wash and does not inherit manual soil penalties.
   it.wash = null; setStage(it,0);
-  return release(line.st[0], it);
+  return release(s, it);
 }
 
 // Kryddningen (Otto 2026-12-14): det som ligger i trumman bestämmer smaken. Är trumman tom blir chipsen osaltade.
@@ -2798,10 +2813,10 @@ export function updateLine(line, dt) {
   const S = line.st;
   ensureShelf(line);
   if (line.shelves) line.shelves.forEach((g, k) => { g.visible = isAuto(S[k]); }); // IN- och OUT-bord finns bara vid maskiner
-  const s0 = S[0];
-  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
-  for (let k = 1; k < 6; k++) {
-    const s = S[k];
+  for(const s0 of S.filter(s=>s.k===0)){
+  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line,false,s0)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }}
+  for (const s of S.filter(s=>s.k>=1&&s.k<6)) {
+    const k=s.k;
     if (session.heldStation === s) continue;
     if(k===3 && fryTechAt(s))asFryOwner(s,()=>tickFryTechniques(s,dt));
     if (k === 2 && knifeBoard(s) && s.busy && s.prog > 0 && s.prog < 1) {
@@ -2844,8 +2859,8 @@ export function updateLine(line, dt) {
     s.held = false;
   }
   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
-  for (let k = 1; k < 6; k++) {
-    const s = S[k];
+  for (const s of S.filter(s=>s.k>=1&&s.k<6)) {
+    const k=s.k;
     if (session.heldStation === s) continue;
     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
     let moved = false;
@@ -2857,8 +2872,8 @@ export function updateLine(line, dt) {
     if (moved) layoutBench(s);
   }
   // stationer tar nästa vara från hyllan före sig
-  for (let k = 1; k < 6; k++) {
-    const s = S[k];
+  for (const s of S.filter(s=>s.k>=1&&s.k<6)) {
+    const k=s.k;
     if (session.heldStation === s) continue;
     if (!s.busy && s.k === 2 && isAuto(s) && works(s)) {
       s.busy = takeCutChannel(s);
@@ -3599,7 +3614,7 @@ export function moveGridArmProblem(arm,base) {
 }
 function gridDropFor(d){
   if(d?.kind==='station'){
-    const s=lines[d.line]?.st[d.k];
+    const s=resolveStationAddress(lines,d);
     return s&&s.k>=0&&s.k<6&&!(s.k===0&&isAuto(s)) ? {xyz:gridInputPoint(s),s}:null;
   }
   if(!validTile(d?.tile))return null;
@@ -3612,7 +3627,7 @@ export function armGridDropAt(p){
   for(const l of lines)for(const s of l.st){
     if(s.k>=6||s.k===0&&isAuto(s))continue;
     const [x,,z]=gridInputPoint(s),d=Math.hypot(x-p[0],z-p[1]);
-    if(d<dist){dist=d;best={kind:'station',line:l.i,k:s.k};}
+    if(d<dist){dist=d;best={kind:'station',...stationAddress(s)};}
   }
   if(best)return best;
   const t=p.map(tile),b=beltCells.get(tileKey(t));
@@ -3620,25 +3635,25 @@ export function armGridDropAt(p){
 }
 export const armStationPoint=d=>gridDropFor(d)?.xyz;
 export function gridDropLabel(d){
-  const s=d?.kind==='station'&&lines[d.line]?.st[d.k];
-  return s?`Line ${d.line+1} · ${s.d.name} IN`:d?.kind==='belt'?`Belt ${d.id} · tile ${d.tile.join(', ')}`:d?.tile?`Floor · tile ${d.tile.join(', ')}`:'Choose a destination';
+  const s=d?.kind==='station'&&resolveStationAddress(lines,d);
+  return s?`Line ${d.line+1} · ${s.d.name}${s.data.machineId?' '+TIERS[s.data.tier].n+' · '+s.data.machineId:''} IN`:d?.kind==='belt'?`Belt ${d.id} · tile ${d.tile.join(', ')}`:d?.tile?`Floor · tile ${d.tile.join(', ')}`:'Choose a destination';
 }
 function gridSourceStation(src) {
-  const s = src && lines[src.line]?.st[src.k];
+  const s = resolveStationAddress(lines,src);
   return s && s.k >= 0 && s.k < 6 ? s : null;
 }
 export function armSourcePoint(src) {
   const s = gridSourceStation(src);
-  return s ? isAuto(s) ? machineSlot(s.outX,s.z,0) : traySpot(s,'out',0) : null;
+  return s ? isAuto(s) ? (s.data.machineId?ownedSlot(s,1,0):machineSlot(s.outX,s.z,0)) : traySpot(s,'out',0) : null;
 }
 const planar = ([x,,z]) => [x,z];
 export function armStationPorts(side) {
   const out = [];
   for (const l of lines) for (const s of l.st) {
     if (s.k >= 6 || (side === 'in' && s.k === 0 && isAuto(s))) continue;
-    const port = {kind:'station',line:l.i,k:s.k};
+    const port = {kind:'station',...stationAddress(s)};
     const xyz = side === 'in' ? gridInputPoint(s) : armSourcePoint(port);
-    out.push({port,xyz,label:`${s.d.name} ${side.toUpperCase()}`});
+    if(xyz)out.push({port,xyz,label:`${s.d.name}${s.data.machineId?' '+TIERS[s.data.tier].n+' · '+s.data.machineId:''} ${side.toUpperCase()}`});
   }
   return out;
 }
@@ -3652,7 +3667,7 @@ export function gridArmPickupProblem(base,pick,source) {
   if (!validTile(base) || !validTile(pick) || source && !src) return 'Choose a yellow OUT circle.';
   if(source){
     if(!sameTile(pick,planar(src).map(tile)))return 'Choose the station’s yellow OUT circle.';
-    if(pendingMachine(source.line,source.k))return 'Wait for the machine delivery before connecting this arm.';
+    // En ny maskinbeställning ersätter inte stationen som redan står här.
   }else{
     const b=beltCells.get(tileKey(pick))?.belt;
     if(!b||!sameTile(pick,b.rec.path.at(-1)))return 'Choose the conveyor’s yellow OUT circle.';
@@ -3675,9 +3690,9 @@ export function gridArmPlan(pick,drop,id,selectedBase,source) {
   if(pickError)return {error:pickError};
   if(!out || drop.kind==='floor' || drop.kind==='belt'&&!sameTile(drop.tile,out.b.belt.rec.path[0]))
     return {error:'Choose a yellow IN circle.'};
-  if(source && drop.kind==='station' && source.line===drop.line && source.k===drop.k)
+  if(source && drop.kind==='station' && sameStationAddress(source,drop))
     return {error:'Choose a different station for drop-off.'};
-  if(out.s&&pendingMachine(out.s.line.i,out.s.k))return {error:'Wait for the machine delivery before connecting this arm.'};
+  // Väntande fysiska enheter har ännu inga portar och påverkar inte befintliga.
   const P=source?planar(armSourcePoint(source)):pointOfGrid(pick),D=planar(out.xyz),B=pointOfGrid(base);
   if(sameTile(P.map(tile),D.map(tile)))return {error:'Choose a different drop-off point.'};
   const reachError=gridArmReachProblem(dist2(B,D));
@@ -3746,7 +3761,8 @@ export function tickFreeFactory(dt){
   for(const a of gridArms()){
     if(!a.drop||!validTile(a.pick)||session.carriedGridArm===a.id)continue;
     if(a.source){
-      const key=`${a.source.line}:${a.source.k}`;
+      const key=stationAddressKey(a.source);
+      if(!key||!gridSourceStation(a.source))continue;
       if(!stationPickups.has(key))stationPickups.set(key,[]);
       stationPickups.get(key).push(a);continue;
     }
@@ -3783,7 +3799,7 @@ export function tickFreeFactory(dt){
     const out=isAuto(s)?[...(s.cutReserve||[]), ...s.out]:s.k===0?s.insp:[s.ready,...s.rdy].filter(Boolean);
     let relayout=false;
     for(const it of out.slice())if(gridReady(it)&&[
-      ...(stationPickups.get(`${l.i}:${s.k}`) || []), ...(pickups.get(tileKey(itemTile(it))) || [])
+      ...(stationPickups.get(stationAddressKey(stationAddress(s))) || []), ...(pickups.get(tileKey(itemTile(it))) || [])
     ].some(a=>takeGridSource(a,it,gridDropFor(a.drop)))){
       if (isAuto(s)) { const q = s.cutReserve?.includes(it) ? s.cutReserve : s.out; q.splice(q.indexOf(it), 1); }
       else if(out===s.insp)out.splice(out.indexOf(it),1);
@@ -3870,7 +3886,7 @@ export function applyCoopGridFactory(packet) {
   }
   G.gridBelts=[...byBelt.values()].map(b=>b.rec);
   const seenArms=new Set(), arms=[];
-  const stationPort=p=>Number.isSafeInteger(p?.line)&&p.line>=0&&Number.isInteger(p.k)&&p.k>=0&&p.k<6;
+  const stationPort=p=>!!resolveStationAddress(lines,p);
   const usableTile=p=>validTile(p)&&p.every(v=>Math.abs(v)<=4096);
   for(const a of Array.isArray(packet?.arms)?packet.arms.slice(0,TRANSFER_ARMS.max):[]){
     if(!Number.isSafeInteger(a?.id)||a.id<1||seenArms.has(a.id)||!usableTile(a.base))continue;
@@ -3878,12 +3894,12 @@ export function applyCoopGridFactory(packet) {
     const arm={id:a.id,base:a.base,sensor:a.sensor===true,variety:Object.hasOwn(VARIETIES,a.variety)?a.variety:''};
     if(usableTile(a.pick)&&(!a.source||stationPort(a.source))) {
       const d=a.drop;
-      if(d?.kind==='station'&&stationPort(d))arm.drop={kind:d.kind,line:d.line,k:d.k};
+      if(d?.kind==='station'&&stationPort(d))arm.drop={kind:d.kind,...copyStationAddress(d)};
       if(d?.kind==='belt'&&usableTile(d.tile)&&Number.isSafeInteger(d.id)&&d.id>0)arm.drop={kind:d.kind,id:d.id,tile:d.tile};
       if(d?.kind==='floor'&&usableTile(d.tile))arm.drop={kind:d.kind,tile:d.tile};
       if(arm.drop) {
         arm.pick=a.pick;
-        if(a.source)arm.source={line:a.source.line,k:a.source.k};
+        if(a.source)arm.source=copyStationAddress(a.source);
       }
     }
     arms.push(arm);
@@ -4073,7 +4089,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','machineStock','nextMachineId','retiredMachineIds','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
 function snapshotCoopLine(line) {
   const data = G.lines[line.i];
   return { plan: data.plan, recipe: data.recipe, product: productOf(line.i), crateMode: data.crateMode, packer:!!data.packer,
@@ -4113,9 +4129,9 @@ export function clearCoopItem(it) {
   if (it.mat) { it.mat.map?.dispose(); it.mat.dispose(); } // unik chipsyta, geometri delas
 }
 function validCoopLine(b,i) {
-  return b?.line?.i===i && Array.isArray(b.line.st) && b.line.st.length===STATIONS.length &&
-    b.line.st.every(o=>o&&typeof o==='object') && Array.isArray(b.data) && b.data.length===STATIONS.length &&
-    b.data.every(v=>v&&Number.isInteger(v.tier)&&!!TIERS[v.tier]);
+  return b?.line?.i===i && Array.isArray(b.line.st) && b.line.st.length>=STATIONS.length&&b.line.st.length<=STATIONS.length+60 &&
+    b.line.st.every(o=>o&&typeof o==='object') && Array.isArray(b.data) && b.data.length===b.line.st.length &&
+    b.data.every((v,i)=>v&&Number.isInteger(v.tier)&&!!TIERS[v.tier]&&(i<STATIONS.length||validMachineId(v.machineId)&&Number.isInteger(v.kind)&&v.kind>=0&&v.kind<6));
 }
 function applyCoopLine(line,b) {
   const i=line.i, data=G.lines[i], product=Object.hasOwn(PRODUCTS,b.product||'')?b.product:'chips',
@@ -4127,6 +4143,14 @@ function applyCoopLine(line,b) {
   data.crateMode = b.crateMode;
   if(typeof b.packer==='boolean')data.packer=b.packer;
   if(productChanged) for(const s of line.st)s.d=stationDef(i,s.k);
+  // Append independent runtime units using the host's immutable machine IDs.
+  // Removed empty units are reconciled by ID rather than reassigning queues.
+  for(let slot=line.st.length-1;slot>=STATIONS.length;slot--){
+    const old=line.st[slot];if(!b.data.some(d=>d.machineId&&d.machineId===old.data.machineId)){disposeOwnedMachine(line,slot);data.st.splice(slot,1);}
+  }
+  for(let slot=STATIONS.length;slot<b.data.length;slot++){
+    const v=b.data[slot];if(!line.st[slot]){data.st[slot]={...v};buildOwnedMachine(line,slot);}
+  }
   b.data.forEach((v, k) => {
     const s = line.st[k]; if (!s || !v) return;
     const tierChanged = v.tier !== s.data.tier, levelChanged = v.lvl !== s.data.lvl;
@@ -4160,7 +4184,7 @@ function applyCoopLine(line,b) {
   if (b.pack) Object.assign(packState(line), b.pack);
   coopStationPoses[i] = Array.isArray(b.stationPoses) ? b.stationPoses : [];
   b.line.st.forEach((o, k) => {
-    const s = line.st[k]; if(k!==6||b.shopCustomers==null)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+    const s = line.st[k]; if(s.k!==6||b.shopCustomers==null)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
     if(k===0){s.washPid=b.stationPoses?.[k]?.washing||null;s.washUntil=performance.now()+400;}
     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
     if (aimedBagging(s)) {
@@ -4270,7 +4294,7 @@ function stageCoopPremisesMove(next,cost) {
   return draft;
 }
 export function act(type, a = {}) {
-  if(session.coopRole==='guest'&&['bulkBuild','bulkOperate'].includes(type))return !!session.coopDispatch?.(type,a);
+  if(session.coopRole==='guest'&&['bulkBuild','bulkOperate','machineBuild'].includes(type))return !!session.coopDispatch?.(type,a);
   if(session.coopRole==='guest'&&['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt'].includes(type))return !!session.coopDispatch?.(type,a);
   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
   if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
@@ -4373,8 +4397,8 @@ export function act(type, a = {}) {
       const plan=gridArmPlan(a.pick,a.drop,r.id,r.base,a.source);
       if(plan.error){toast(plan.error);return false;}
       r.pick=[...a.pick];
-      if(a.source)r.source={line:a.source.line,k:a.source.k};else delete r.source;
-      r.drop=a.drop.tile?{...a.drop,tile:[...a.drop.tile]}:{...a.drop};
+      if(a.source)r.source=copyStationAddress(a.source);else delete r.source;
+      r.drop=a.drop.kind==='station'?{kind:'station',...copyStationAddress(a.drop)}:{kind:'belt',id:a.drop.id,tile:[...a.drop.tile]};
       syncGridHardware();save();toast('Robot arm programmed.');return true;
     }
     case 'removeGridArm': {
@@ -4513,20 +4537,24 @@ export function act(type, a = {}) {
       spend('parts', c); t.w = 0; if(s.data.repairTuned)delete s.data.repairTuned.tool;
       toast(`New parts fitted on the ${T.n.toLowerCase()}`); save(); break;
     }
-    case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
+    case 'buy': {
       if (!s || !TIERS[a.t] || a.t < 1 || (s.k === 6 && productOf(s.line.i) === 'chips')) return;
-      if (gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k)))
-        return toast('Disconnect the grid arm before changing this machine.');
-      if (a.t === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1) return toast('Robotics requires the Industrial machine at this station.');
-      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t);
-      if (block) return toast(block);
+      const block=machineSpaceBlock(s.k,a.t);if(block)return toast(block);
       const project=machineResearchRequirement(s.k,a.t);
       if(project)return toast(project.experimental?'Complete Robotic Handling at the Prototype Bench first.':`Research ${project.n} first.`);
-      const c = price(buyCost(s.k, a.t));
-      if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
-      spend('machines', c);
-      G.orders.push({ kind: 'machine', line: s.line.i, k: s.k, tier: a.t, eta: G.time + DELIVERY.machine });
-      toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
+      const c=price(buyCost(s.k,a.t));if(G.money<c)return;
+      if(s.k<6){
+        const owned=G.lines[s.line.i].st.length-STATIONS.length+(G.machineStock||[]).filter(v=>v?.line===s.line.i).length+G.orders.filter(v=>v.kind==='machine'&&v.k<6&&v.line===s.line.i).length;
+        if(owned>=60)return toast('This line has reached its machine storage limit.');
+        if(a.t===ROBOTICS_TIER&&!ownsMachineTier(G,s.line.i,s.k,ROBOTICS_TIER-1)&&!ownsMachineTier(G,s.line.i,s.k,ROBOTICS_TIER))return toast('Requires an Industrial machine of this type.');
+        const order=allocateMachineOrder(G,{line:s.line.i,k:s.k,tier:a.t,eta:G.time+DELIVERY.machine});
+        if(!order)return toast('Machine storage is full.');
+        spend('machines',c);G.orders.push(order);
+        toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine. Existing equipment stays.`);save();return true;
+      }
+      if(a.t<=s.data.tier||pendingMachine(s.line.i,s.k))return;
+      if(a.t===ROBOTICS_TIER&&s.data.tier!==ROBOTICS_TIER-1)return;
+      spend('machines',c);G.orders.push({kind:'machine',line:s.line.i,k:s.k,tier:a.t,eta:G.time+DELIVERY.machine});save();return true;
     }
     case 'deliver': deliver(); break;
     case 'pickParcels': if(mailboxLayout(PLACE)?mailboxReach(PLACE,P):!officeFurniture?.carried&&officeDistance(P)<=2.35)pickParcels(a.regularOnly===true); break;
@@ -4642,6 +4670,7 @@ export function act(type, a = {}) {
       save(); break;
     }
     case 'move': {
+      if(PLACE.next!==SHED_EXPANSION.to&&G.lines.some(l=>l.st.length>STATIONS.length))return toast('Store your independent machines before moving premises.');
       if (freeBelts().length || gridArms().length) return toast('Dismantle free belts and grid arms before moving premises.'); // Maskinerna följer med; varor i produktion blir potatis igen.
       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
       if (!nx || G.money < cost || session.moving) return;
@@ -4719,6 +4748,32 @@ export function act(type, a = {}) {
       spend(module?'machines':supply?'supplies':'equipment',cost);
       const o=module?{kind:'bulkModule',module:a.module}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
       G.orders.push({...o,eta:G.time+DELIVERY.equipment});toast('Ordered '+orderName(o)+'. Collect it at the delivery point.');save();return true;
+    }
+    case 'machineBuild': {
+      if(session.panel||(!session.factoryEdit&&!a.remote)||!validMachineId(a.id))return false;
+      const owned=findOwnedMachine(G,a.id), stock=machineStockEntry(G,a.id),target=owned&&lines[owned.line]?.st[owned.slot];
+      if(a.command==='place'){
+        if(!stock)return false;
+        const problem=machinePlacementProblem(stock.k,a.position,P,session.coopPlacementPlayers?.()||[],loose);
+        if(problem)return toast(problem);
+        const info=placeOwnedMachine(G,a.id,a.position);if(!info)return false;
+        buildOwnedMachine(lines[info.line],info.slot);save();return true;
+      }
+      if(!target||owned.data.machineId!==a.id)return false;
+      const connected=gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p?.machineId===a.id));
+      if(connected)return toast('Disconnect the robot arm first.');
+      if(a.command==='move'){
+        if(Math.hypot(target.x-P.x,target.z-P.z)>8.8)return toast('Move closer to the machine first.');
+        const problem=machinePlacementProblem(target.k,a.position,P,session.coopPlacementPlayers?.()||[],loose,target);
+        if(problem)return toast(problem);
+        target.data.position={...a.position};applyManualStationLayout(target);save();return true;
+      }
+      if(a.command==='stow'){
+        if(Math.hypot(target.x-P.x,target.z-P.z)>3.5||stationItems(target).length||target.data.repairJob||target.svc>0)return toast('Empty the machine and finish servicing before storing it.');
+        if(!releaseOwnedMachine(G,a.id,{keep:true}))return false;
+        disposeOwnedMachine(lines[owned.line],owned.slot);save();return true;
+      }
+      return false;
     }
     case 'bulkBuild': {
       if(!bulkUnlocked(G)||!G.bulk||session.panel||(!session.factoryEdit&&!a.remote))return false;

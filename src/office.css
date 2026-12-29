@@ -565,3 +565,5 @@
 #panel.pc:has(.pcCatalogue) .intro{margin:4px 0 6px!important;padding:5px 9px;font-size:12px}
 #panel.pc .pcCatalogue>.tabs.sub{margin:5px 0 12px}
 #panel.pc .pcCatalogue>h3{margin-top:8px}
+/* En vald station med ett enda kort ska inte kräva scroll för att se produkt och Order. */
+#panel.pc .pcCatalogue .shop>.pcard:only-child{grid-template-columns:minmax(84px,min(36%,240px)) minmax(0,1fr)}

@@ -21,9 +21,9 @@ export const layoutOrderBlock = () => 'Return the moved stations to their origin
 export function stationMoveBlock(s) {
   if (!s || s.k < 0 || s.k >= 6) return 'This fixture has a fixed position.';
   if (s.data.tier) return 'Only hand stations can be moved.';
-  if (G.gridArms?.some(a=>[a.source,a.drop?.kind==='station'&&a.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k))) return 'Disconnect the robot arm before moving this station.';
+  if (G.gridArms?.some(a=>[a.source,a.drop?.kind==='station'&&a.drop].some(p=>p&&!p.machineId&&p.line===s.line.i&&p.k===s.k))) return 'Disconnect the robot arm before moving this station.';
   if (G.lines[s.line.i].belt || G.orders.some(o=>o.line===s.line.i && o.kind==='belt')) return 'This line uses a fixed conveyor.';
-  if (G.orders.some(o=>o.kind==='machine' && o.line===s.line.i)) return 'A machine is on its way.';
+  if (G.orders.some(o=>o.kind==='machine' && !o.machineId && o.line===s.line.i)) return 'A machine is on its way.';
   if (s.frying || s.held || s.svc > 0) return 'Finish the current operation before moving this station.';
   return '';
 }

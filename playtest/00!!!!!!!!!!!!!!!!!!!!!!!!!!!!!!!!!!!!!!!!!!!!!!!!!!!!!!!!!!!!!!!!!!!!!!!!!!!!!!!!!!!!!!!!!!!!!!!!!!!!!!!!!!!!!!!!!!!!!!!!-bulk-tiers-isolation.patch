@@ -189,18 +189,21 @@ index 5652970..8f05dcb 100644
    $('build').textContent=buildMode?'✓ Exit build mode':'▦ Build mode';$('build').classList.toggle('active',buildMode);
    $('cancel').hidden=!mode;
 diff --git b/src/bulk-production-view.js a/src/bulk-production-view.js
-index 56c198b..003a553 100644
+index c722b49..003a553 100644
 --- b/src/bulk-production-view.js
 +++ a/src/bulk-production-view.js
-@@ -1,6 +1,6 @@
+@@ -1,9 +1,6 @@
  import * as T from 'three';
  import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
--import { GRID, MACHINES, CASE, BULK_TIERS, bulkTier } from './bulk-production.js';
+-import { GRID, MACHINES, CASE, BULK_TIERS, bulkTier, bulkSpec } from './bulk-production.js';
+-import {buildBulkPeeler,buildBulkChamber,buildBulkWindowControls} from './bulk-window-models.js';
+-import {buildBulkProcessA} from './bulk-window-process-a.js';
+-import {buildBulkProcessB} from './bulk-window-process-b.js';
 +import { GRID, MACHINES, CASE } from './bulk-production.js';
  
  // Gemensamma modeller för Factory Hall och bulklabbet.
  const step=GRID.cell, X=x=>(x-(GRID.cols-1)/2)*step, Z=z=>(z-(GRID.rows-1)/2)*step;
-@@ -56,79 +56,6 @@ function pieces(g,mat,x,y,z,kind,n=7){
+@@ -59,146 +56,81 @@ function pieces(g,mat,x,y,z,kind,n=7){
      const o=kind==='round'?cyl(g,mat,px,y,pz,.14,.045):kind==='bag'?rounded(g,mat,px,y,pz,.18,.30,.095,.03):sphere(g,mat,px,y+(i%2)*.08,pz,.15,.12,.12);objs.push(o);}
    return objs;
  }
@@ -280,32 +283,153 @@ index 56c198b..003a553 100644
  const names={intake:'INTAKE',wash:'WASH',peel:'PEEL',slice:'SLICE',fry:'FRY',season:'SEASON',pack:'PACK',carton:'CASE',dispatch:'DISPATCH'};
  let contactMat;
  function contactShadow(g,w=2.95,d=2.45){
-@@ -137,9 +64,7 @@ function contactShadow(g,w=2.95,d=2.45){
+   if(!contactMat){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');const grad=ctx.createRadialGradient(32,32,12,32,32,31);grad.addColorStop(0,'rgba(9,17,12,.48)');grad.addColorStop(.7,'rgba(9,17,12,.19)');grad.addColorStop(1,'rgba(9,17,12,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);contactMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});}
+   const a=new T.Mesh(new T.PlaneGeometry(w,d),contactMat);a.rotation.x=-Math.PI/2;a.position.y=.025;g.add(a);
  }
+-// Stationernas mekaniska signaturer utanför den gemensamma generationskammaren.
+-// De är kompakta tillbehör, medan hela förädlingsprocessen syns bakom det riktiga glaset.
+-function processExterior(g,kind,tier){
+-  const top=tier===1?2.77:3.04,side=tier===1?.79:1.04;
+-  if(kind==='wash'){
+-    // Vattenledning och liten pump med tryckmätare, bakom fronten.
+-    for(const x of [-.60,.60])pipe(g,x,top-.10,-.62,.075,.36);
+-    box(g,steel,0,top+.23,-.62,1.3,.12,.12);cyl(g,clearBlue,-side*.75,top+.09,-.45,.17,.22);
+-  }else if(kind==='slice'){
+-    // Matningstrattens sågade geometriska form och motor.
+-    const hopper=new T.Group();hopper.position.set(-.49,top+.12,-.12);g.add(hopper);
+-    box(hopper,steel,0,0,0,.57,.10,.53);for(const q of [-1,1]){const wall=box(hopper,steel,q*.28,.14,0,.10,.32,.54);wall.rotation.z=-q*.24;}
+-    for(const q of [-1,1])box(hopper,steel,0,.14,q*.26,.58,.32,.072);
+-    cyl(g,frame,.65,top-.05,-.46,.19,.28).rotation.z=Math.PI/2;
+-  }else if(kind==='fry'){
+-    // Imkanal och liten oljereservoar.
+-    rounded(g,steel,0,top-.04,-.35,1.40,.20,.91,.065);pipe(g,.18,top-.03,-.52,.17,.42);cyl(g,yellow,-side*.67,top+.02,-.58,.16,.25);
+-  }else if(kind==='season'){
+-    // Två kryddbehållare med olika lock, direkt över den interna trumman.
+-    for(const [x,r,col] of [[-.48,.26,ivory],[.48,.21,yellow]]){cyl(g,steel,x,top+.06,-.31,r,.27);cyl(g,col,x,top+.22,-.31,r+.025,.07);}
+-  }else if(kind==='pack'){
+-    // Synlig filmrulle bakom förseglingskammaren.
+-    cyl(g,bag,.49,top+.10,-.36,.18,.51).rotation.z=Math.PI/2;
+-    for(const x of [.21,.77])cyl(g,steel,x,top+.10,-.36,.195,.065).rotation.z=Math.PI/2;
+-  }else if(kind==='carton'){
+-    // Kartongmagasin och tejprulle; själva fyllning/förslutning syns bakom glaset.
+-    for(let i=0;i<4;i++)box(g,card,-.54,top+.02+i*.045,-.36,.63,.035,.43);
+-    cyl(g,rust,.56,top+.13,-.41,.18,.16).rotation.z=Math.PI/2;
+-    cyl(g,steel,.46,top+.13,-.41,.066,.19).rotation.z=Math.PI/2;
+-  }
+-}
+-function windowedProcess(g,n,tier){
+-  const chamber=buildBulkChamber(g,tier,{kind:n.kind});
+-  const controls=buildBulkWindowControls(g,tier);processExterior(g,n.kind,tier);
+-  const factory=['pack','carton'].includes(n.kind)?buildBulkProcessB:buildBulkProcessA;
+-  const p=factory(chamber.interior,n.kind,tier,chamber);
+-  const update=(state,active,dt)=>{
+-    // Endast thumbnail-objektet får en representativ dekorativ jobbfas.
+-    const spec=bulkSpec(state.kind,tier),preview=state.id==='preview';
+-    controls.update(state);p.update(preview?{...state,job:{qty:spec.batch,total:spec.seconds,remaining:spec.seconds*.43}}:state,active,dt);
+-  };
+-  update(n,false,0);return {update,moving:[...p.moving,...controls.moving],root:p.root};
+-}
  export function buildNode(n){
    const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1);const moving=[];contactShadow(g);
 -  const tier=bulkTier(n.tier);
--  let first=g.children.length;
+-  let first=g.children.length,windowProcess=null,intakeFill=null,hopperFill=null;
 -  const base=()=>{tierCasing(g,tier);first=g.children.length;};
 +  const base=()=>casing(g);
    if(n.kind==='intake'){
-     base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
-     box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
-@@ -215,13 +140,6 @@ export function buildNode(n){
++    base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
++    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
++  } else if(n.kind==='wash'){
+     base();
+-    // En riktig återanvändbar transportlåda vid intaget; fyllning visas bara när material finns.
+-    const intakeCrate=bulkCargoUnit(0,CASE);intakeCrate.position.set(-.69,1.20,-.26);g.add(intakeCrate);intakeFill=intakeCrate.getObjectByName('bulkFill');
+-    const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
+-    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);
+-    hopperFill=new T.Group();hopperFill.name='intakePotatoes';hopper.add(hopperFill);pieces(hopperFill,pot,0,.22,0,'whole',9);
+-    moving.push([intakeFill,'x',0],[hopperFill,'x',0]);
+-    intakeFill.visible=n.id==='preview'||!!n.input;hopperFill.visible=n.id==='preview'||!!n.job||!!n.output;
++    // Öppet sköljkar, borstvalsar och synligt överliggande vattenrör.
++    rounded(g,steel,0,1.43,0,2.38,.50,1.94,.075);box(g,clearBlue,0,1.70,0,2.10,.055,1.67);
++    for(const z of [-.50,.50]){
++      const axle=new T.Group();axle.position.set(0,1.86,z);g.add(axle);
++      cyl(axle,frame,0,0,0,.21,1.95).rotation.z=Math.PI/2;
++      for(let j=0;j<8;j++){const a=j*Math.PI/4;box(axle,steel,0,.205*Math.cos(a),.205*Math.sin(a),1.90,.035,.05).rotation.x=a;}
++      moving.push([axle,'x',.85]);
++    }
++    for(const x of [-.92,.92])pipe(g,x,1.6,-.68,.09,1.28);
++    box(g,steel,0,2.85,-.68,1.9,.12,.12);
++    for(let i=0;i<6;i++)cyl(g,clearBlue,-.77+i*.31,2.76,-.68,.038,.15);
++    pieces(g,pot,0,1.81,0,'whole',6);box(g,steel,.86,1.97,.91,.12,.48,.12);dial(g,.86,2.15,1.03);
++  } else if(n.kind==='season'){
++    base();
++    // Lutande roterande kryddtrumma med två doseringsbehållare.
++    const cradle=new T.Group();cradle.position.set(0,1.93,-.03);cradle.rotation.z=-.13;g.add(cradle);
++    const drum=new T.Group();cradle.add(drum);
++    cyl(drum,steel,0,0,0,.80,2.12).rotation.z=Math.PI/2;
++    for(const x of [-1.03,1.03])cyl(drum,dark,x,0,0,.85,.14).rotation.z=Math.PI/2;
++    for(let j=0;j<8;j++){const a=j*Math.PI/4;box(drum,trim,0,.802*Math.cos(a),.802*Math.sin(a),1.75,.038,.09).rotation.x=a;}
++    moving.push([drum,'x',.65]);rounded(g,glass,0,1.90,.80,1.28,.54,.07,.045);
++    cyl(g,steel,-.52,2.95,-.14,.42,.55);cyl(g,ivory,-.52,3.27,-.14,.46,.12);
++    cyl(g,steel,.48,2.96,-.14,.30,.49);cyl(g,yellow,.48,3.23,-.14,.34,.12);
++    tray(g,0,1.2,.92,1.7,.58);pieces(g,chip,0,1.30,1.0,'round',6);
+   } else if(n.kind==='peel'){
+-    base();windowProcess=buildBulkPeeler(g,tier,n);moving.push(...windowProcess.moving);
+-  } else if(['wash','slice','fry','season','pack','carton'].includes(n.kind)){
+-    base();windowProcess=windowedProcess(g,n,tier);moving.push(...windowProcess.moving);
++    base();
++    // Lodrät skaltrumma, servicepanel och avfallsrör.
++    cyl(g,steel,0,2.02,-.08,.96,1.65);cyl(g,paint,0,2.88,-.08,1.01,.24);
++    for(let j=0;j<4;j++)cyl(g,frame,0,1.41+j*.40,-.08,.986,.042);
++    box(g,frame,0,2.06,0,1.6,1.17,1.9);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,3.0,-.25,.19,.34);box(g,rust,.57,1.25,1.10,.47,.21,.46);
++  } else if(n.kind==='slice'){
++    base();rounded(g,steel,0,2.04,0,2.12,1.53,1.9,.13);rounded(g,dark,0,1.93,.98,1.56,1.14,.11,.08);
++    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.02,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
++    tray(g,0,1.20,1.04,1.68,.62);pieces(g,peeled,0,1.29,1.04,'round');
++    box(g,frame,0,2.88,0,1.75,.25,1.76);box(g,yellow,0,2.80,.96,1.78,.08,.05);
++    for(const x of [-.77,.77])box(g,steel,x,1.94,1.1,.10,1.12,.1);
++  } else if(n.kind==='fry'){
++    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,oil,0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
++    for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.05,2.07,t*.82,.10,1.02,.10);
++    rounded(g,steel,0,2.68,0,2.5,.46,2.0,.13);pipe(g,0,2.9,-.35,.24,.63);box(g,glowing(0xe89c38),0,2.42,.58,1.96,.07,.12);
++    for(let x=-.76;x<=.77;x+=.19)box(g,steel,x,1.8,0,.027,.12,1.6);
++    for(const z of [-.60,0,.60])box(g,steel,0,1.8,z,1.9,.12,.027);
++    for(const x of [-.80,.80]){pipe(g,x,2.88,-.53,.1,.38);box(g,yellow,x,1.91,.92,.19,.09,.04);}
++  } else if(n.kind==='pack'){
++    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*.99,1.98,t*.79,.12,1.5,.12);
++    rounded(g,steel,0,2.8,0,2.3,.40,1.90,.12);
++    cyl(g,steel,0,3.16,0,.42,.56);
++    cyl(g,dark,0,2.34,0,.24,.67);
++    // Filmrulle, formningsrör och svetsbackar.
++    const reel=new T.Group();reel.position.set(.66,2.18,-.56);g.add(reel);cyl(reel,bag,0,0,0,.36,.78).rotation.z=Math.PI/2;
++    for(const x of [-.39,.39])cyl(reel,steel,x,0,0,.38,.07).rotation.z=Math.PI/2;
++    moving.push([reel,'x',.45]);box(g,steel,0,1.87,.05,.74,.15,.25);box(g,yellow,0,1.78,.22,.71,.075,.05);
++    tray(g,0,1.22,.55,2.1,1.18);pieces(g,bag,0,1.45,.70,'bag',7);
++  } else if(n.kind==='carton'){
++    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.0,1.96,t*.78,.10,1.6,.10);
++    box(g,steel,0,2.79,0,2.15,.18,1.85);
++    for(const x of [-.9,.9]){box(g,glass,x,2.09,0,.08,1.23,1.77);box(g,yellow,x,1.61,.91,.11,.08,.1);}
++    const tape=new T.Group();tape.position.set(0,2.52,.20);g.add(tape);cyl(tape,rust,0,0,0,.22,.14).rotation.z=Math.PI/2;moving.push([tape,'x',.8]);
++    for(const s of [-1,1])box(g,steel,s*.72,2.38,0,.17,.62,.17);
++    rounded(g,card,0,1.55,0,.91,.68,.77,.035);box(g,rust,0,1.90,0,.10,.04,.77);
++    tray(g,0,1.22,1.14,1.6,.65);rounded(g,card,0,1.53,1.15,.70,.57,.53,.03);
+   } else{
+     for(let i=0;i<4;i++){box(g,card,0,.13,-.70+i*.46,2.5,.12,.27);box(g,rust,-.92+i*.61,.27,0,.28,.18,1.95);}
+     for(let i=0;i<8;i++){
+@@ -208,13 +140,7 @@ export function buildNode(n){
        load.visible=!n.facing&&i<4;
      }
    }
--  if(n.kind!=='dispatch'&&tier!==2){
+-  if(n.kind!=='dispatch'&&!windowProcess&&tier!==2){
 -    const profile=new T.Group();
 -    for(const part of g.children.slice(first))profile.add(part);
 -    const scale=tier===1?[.86,.8,.86]:tier===3?[1,1.02,1]:[.86,.78,.86];
 -    profile.scale.set(...scale);profile.position.y=1.2*(1-scale[1]);g.add(profile);
 -  }
--  tierDetails(g,tier,n.kind);
-   if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
+-  if(!windowProcess){tierDetails(g,tier,n.kind);if(n.kind!=='dispatch')dial(g,.86,.92,1.1);}
++  if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
    // Standardiserade dockplattor i transportbandets höjd. Valfri sida
    // kan anslutas, så rotation låser inte fabrikens vägval.
-@@ -240,7 +158,7 @@ export function buildNode(n){
+   for(let side=0;side<4;side++){
+@@ -232,10 +158,10 @@ export function buildNode(n){
    }
  
    const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
@@ -313,8 +437,12 @@ index 56c198b..003a553 100644
 +  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.56,0);g.add(label);
  
    const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
-   return {g,moving,lamp,highlight,light,n};
-@@ -280,7 +198,7 @@ export function makeBelt(e){
+-  return {g,moving,lamp,highlight,light,n,windowProcess,intakeFill,hopperFill};
++  return {g,moving,lamp,highlight,light,n};
+ }
+ export function beltPoint(path,progress){
+   // Godset börjar och slutar vid de fysiska dockorna, inte inne i maskinerna.
+@@ -272,88 +198,19 @@ export function makeBelt(e){
    const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
    for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
    const cargo=new T.Group();group.add(cargo);
@@ -323,8 +451,11 @@ index 56c198b..003a553 100644
  }
  export function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
  export function animateBulkModel(m,n,s,dt){
-@@ -289,77 +207,10 @@ export function animateBulkModel(m,n,s,dt){
+   const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
+   m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
    if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt;
+-  m.windowProcess?.update(n,active,dt);
+-  if(m.intakeFill){m.intakeFill.visible=!!n.input;m.hopperFill.visible=!!n.job||!!n.output;}
    if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
  }
 -// En standardiserad livsmedelskorg per tolv portioner. Fyllningen
@@ -404,8 +535,15 @@ index 56c198b..003a553 100644
  }
  export function createView(canvas,onCell){
    let renderer;
-@@ -421,7 +272,8 @@ export function createView(canvas,onCell){
-         if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+@@ -409,10 +266,14 @@ export function createView(canvas,onCell){
+   return {rotate(d){angle+=d*.24;position();},zoom(d){zoom=Math.max(.65,Math.min(1.7,zoom*d));},reset(){angle=.13;zoom=1;position();},
+     render(s,selection,dt){if(!alive)return;state=s;selected=selection;if(version!==s.version)rebuild(s);if(!fit())return;
+       for(const n of s.nodes){const m=models.get(n.id);m.highlight.visible=n.id===selected;
+-        animateBulkModel(m,n,s,dt*s.speed);
++        const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
++        m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
++        if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt*s.speed;
++        if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
        }
        for(const e of s.edges){const b=belts.get(e.id),stage=MACHINES[s.nodes.find(n=>n.id===e.from).kind].stage;
 -        animateBulkBelt(b,e,stage);
@@ -628,6 +766,493 @@ index c195a3e..0000000
 -  if(tier>=3&&!done.includes(INDUSTRIAL_BULK_RESEARCH))return 'Industrial Bulk Design required';
 -  if(tier===4&&(!done.includes('robotic_handling')||!done.includes(ROBOTIC_BULK_RESEARCH)||!done.includes('prototype_bench')))return 'Robotic Bulk Handling required';
 -  return null;
+-}
+diff --git b/src/bulk-window-models.js a/src/bulk-window-models.js
+deleted file mode 100644
+index e306cd9..0000000
+--- b/src/bulk-window-models.js
++++ /dev/null
+@@ -1,198 +0,0 @@
+-import * as T from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-
+-// Produktionsfönster: verklig öppning, glas, bakomliggande arbetsutrymme.
+-// Gemensam geometri och material delas mellan värld och katalogbilder.
+-const mat=(color,roughness=.55,metalness=.2,more={})=>{
+-  const m=new T.MeshStandardMaterial({color,roughness,metalness,...more});m.color.convertSRGBToLinear();if(m.emissive)m.emissive.convertSRGBToLinear();return m;
+-};
+-const steel=mat(0xa6afaa,.4,.48),innerSteel=mat(0x7d8b86,.39,.48,{side:T.DoubleSide}),darkSteel=mat(0x46534d,.65,.38),rim=mat(0x252e2e,.56,.27),
+-  bolt=mat(0xb7bbb4,.38,.55),usedSteel=mat(0x8e9185,.78,.4),usedPaint=mat(0x777e47,.78,.19),
+-  olive=mat(0x687541,.5,.28),heavy=mat(0x465b42,.58,.35),teal=mat(0x24434a,.42,.4),
+-  bone=mat(0xd8dcd3,.43,.32),yellow=mat(0xeebc3b,.5,.25),rust=mat(0xa47c45,.83,.10),
+-  amber=mat(0xffcb70,.35,.08,{emissive:0xffae44,emissiveIntensity:.72}),
+-  cyan=mat(0x67d9e7,.35,.07,{emissive:0x39cfe4,emissiveIntensity:.65}),
+-  raw=mat(0xb18348,.74,.02),peeled=mat(0xe8c98c,.55,.01),
+-  pit=mat(0x343b37,.85,.08),gaugeFace=mat(0xdedbc8,.77,.03),
+-  red=mat(0xca5638,.55,.03),green=mat(0x86bb58,.52,.06);
+-const glass=new T.MeshPhysicalMaterial({color:0xc9d9d7,roughness:.13,metalness:0,clearcoat:.75,transparent:true,opacity:.11,depthWrite:false,side:T.DoubleSide});
+-glass.color.convertSRGBToLinear();
+-const glare=new T.MeshBasicMaterial({color:0xe6f5f4,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide});
+-const cube=new T.BoxGeometry(1,1,1),cylinder=new T.CylinderGeometry(1,1,1,20),potatoGeo=new T.SphereGeometry(1,12,8),cache=new Map();
+-function geom(k,make){if(!cache.has(k))cache.set(k,make());return cache.get(k);}
+-function mesh(g,geometry,material,x,y,z,sx=1,sy=1,sz=1){const m=new T.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m);return m;}
+-const box=(g,m,x,y,z,w,h,d)=>mesh(g,cube,m,x,y,z,w,h,d);
+-const cyl=(g,m,x,y,z,r,h)=>mesh(g,cylinder,m,x,y,z,r,h,r);
+-const sphere=(g,m,x,y,z,sx,sy,sz)=>mesh(g,potatoGeo,m,x,y,z,sx,sy,sz);
+-function round(g,m,x,y,z,w,h,d,r=.05){return mesh(g,geom(['round',w,h,d,r].join('/'),()=>new RoundedBoxGeometry(w,h,d,2,r)),m,x,y,z);}
+-function roundedPath(path,w,h,r){
+-  const x=-w/2,y=-h/2;
+-  path.moveTo(x+r,y);path.lineTo(x+w-r,y);path.quadraticCurveTo(x+w,y,x+w,y+r);
+-  path.lineTo(x+w,y+h-r);path.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+-  path.lineTo(x+r,y+h);path.quadraticCurveTo(x,y+h,x,y+h-r);path.lineTo(x,y+r);path.quadraticCurveTo(x,y,x+r,y);
+-  return path;
+-}
+-function apertureFrame(g,material,w,h,r,thick,z,margin){
+-  const key=['frame',w,h,r,thick,margin].join('/');
+-  const geo=geom(key,()=>{
+-    const shape=roundedPath(new T.Shape(),w+2*margin,h+2*margin,r+margin);
+-    shape.holes.push(roundedPath(new T.Path(),w,h,r));
+-    return new T.ExtrudeGeometry(shape,{depth:thick,curveSegments:5,bevelEnabled:true,bevelThickness:.018,bevelSize:.018,bevelSegments:1,steps:1});
+-  });
+-  return mesh(g,geo,material,0,0,z);
+-}
+-const specs={1:{width:1.04,height:.91,depth:1.42,outer:1.64},2:{width:1.63,height:1.25,depth:1.42,outer:2.08},3:{width:1.90,height:1.40,depth:1.42,outer:2.35},4:{width:2.13,height:1.40,depth:1.42,outer:2.57}};
+-export function buildBulkChamber(g,tier,opts={}){
+-  const spec=specs[tier]||specs[2],width=opts.windowWidth||spec.width,height=opts.windowHeight||spec.height,depth=spec.depth;
+-  const chamber=new T.Group();chamber.name='bulkInspectionChamber';chamber.position.set(0,2.06,.08);g.add(chamber);
+-  const y=height/2,outer=spec.outer,wall=tier===1?usedSteel:tier===4?teal:steel;
+-  // Frontens metallring har ett verkligt hål. Sidor och rygg ligger bakom detta,
+-  // aldrig en blå eller ogenomskinlig hel panel över maskinens arbetsmaterial.
+-  round(chamber,darkSteel,0,0,-.79,outer-.16,height+.28,.15,.06);
+-  round(chamber,wall,0,-y-.14,0,outer,height*.15,.1+.95,.05);
+-  for(const s of [-1,1]){
+-    const sideX=s*(width/2+.16);
+-    round(chamber,wall,sideX,0,-.07,.27,height+.25,1.50,.07);
+-  }
+-  round(chamber,wall,0,y+.14,-.07,outer,.25,1.50,.07);
+-  if(tier===1||tier===3){
+-    // Rundad yttre trumma, avslutad bakom öppningens front.
+-    const r=tier===1?.79:1.04;
+-    const arc=geom('shell:'+tier,()=>new T.CylinderGeometry(r,r,height+.22,32,1,true,Math.PI*.40,Math.PI*1.20));
+-    mesh(chamber,arc,wall,0,0,-.09);
+-    cyl(chamber,tier===1?usedPaint:olive,0,y+.28,-.05,r+.02,.21);
+-    for(const q of [-1,0,1]){
+-      const ring=geom('band:'+tier,()=>new T.CylinderGeometry(r+.015,r+.015,.052,32,1,true,Math.PI*.40,Math.PI*1.20));
+-      mesh(chamber,ring,rim,0,q*(height+.15)*.37,-.09);
+-    }
+-    cyl(chamber,steel,0,y+.48,-.19,.18,.30);
+-    cyl(chamber,bolt,0,y+.65,-.19,.22,.055);
+-  }else{
+-    round(chamber,tier===4?bone:olive,0,y+.29,-.04,outer,.25,1.40,.09);
+-    if(tier===2){cyl(chamber,steel,0,y+.54,-.22,.19,.27);box(chamber,olive,0,y+.39,-.10,.64,.19,.90);}
+-    else{
+-      round(chamber,teal,0,y+.45,.08,outer*.84,.23,1.11,.08);
+-      box(chamber,cyan,0,y+.44,.64,outer*.53,.055,.025);
+-    }
+-  }
+-  const frontR=Math.min(height*.21,.19),margin=tier===1?.13:.16;
+-  apertureFrame(chamber,tier===4?bone:wall,width+.19,height+.17,frontR+.02,.095,.59,margin);
+-  apertureFrame(chamber,rim,width,height,frontR,.087,.74,.105);
+-  // Små skruvar runt fönstret bevarar den industriella infästningen.
+-  for(const x of [-width*.39,0,width*.39])for(const s of [-1,1])cyl(chamber,bolt,x,s*(y+.047),.855,.032,.025).rotation.x=Math.PI/2;
+-  for(const s of [-1,1])cyl(chamber,bolt,s*(width/2+.052),0,.855,.032,.025).rotation.x=Math.PI/2;
+-  const pane=mesh(chamber,geom(['pane',width,height,frontR].join('/'),()=>new T.ShapeGeometry(roundedPath(new T.Shape(),width,height,frontR),6)),glass,0,0,.79);
+-  pane.name='bulkInspectionGlass';pane.renderOrder=2;
+-  for(const s of [-1,1]){
+-    const glint=box(chamber,glare,s*width*.29,height*.27,.800,width*.18,.023,.009);glint.rotation.z=.33;glint.renderOrder=3;
+-    round(chamber,amber,s*width*.24,y-.065,.57,width*.24,.047,.09,.014);
+-  }
+-  if(tier===3){
+-    for(const s of [-1,1]){
+-      box(chamber,heavy,s*(width/2+.25),-.035,-.08,.22,height+.5,1.45);
+-      box(chamber,yellow,s*(width/2+.25),-y-.075,.66,.23,.27,.12);
+-      const brace=box(chamber,heavy,s*(width/2+.18),y+.21,-.03,.22,.36,1.45);brace.rotation.z=s*.42;
+-    }
+-  }else if(tier===4){
+-    for(const s of [-1,1])round(chamber,bone,s*(width/2+.23),-.16,-.02,.22,height+.36,1.47,.07);
+-  }
+-  // Ett eget utrymme för rörliga processdelar, samma koordinater i varje fabrik.
+-  const interior=new T.Group();interior.name='bulkWindowInterior';chamber.add(interior);
+-  return {interior,width,height,depth,windowW:width,windowH:height,pane};
+-}
+-function analogPanel(g,dynamic){
+-  round(g,usedPaint,.50,.75,1.08,.85,.42,.15,.035);
+-  cyl(g,rim,.30,.76,1.18,.142,.054).rotation.x=Math.PI/2;
+-  cyl(g,gaugeFace,.30,.76,1.211,.117,.025).rotation.x=Math.PI/2;
+-  const needle=box(dynamic,red,.30,.79,1.228,.018,.155,.012);needle.rotation.z=-.42;
+-  for(let i=0;i<5;i++){const a=(i-2)*.55;box(g,rim,.30+Math.sin(a)*.09,.76+Math.cos(a)*.09,1.23,.017,.024,.009).rotation.z=-a;}
+-  cyl(g,rim,.72,.75,1.19,.102,.10).rotation.x=Math.PI/2;return needle;
+-}
+-const controlProgress=n=>n.id==='preview'?.55:n.job?Math.max(0,Math.min(1,1-n.job.remaining/Math.max(.001,n.job.total))):n.output>0?1:0;
+-export function buildBulkWindowControls(g,tier){
+-  const dynamic=new T.Group();dynamic.name='inspectionControlProgress';g.add(dynamic);
+-  if(tier===1){const needle=analogPanel(g,dynamic);return {moving:[[dynamic,'x',0]],update:n=>{needle.rotation.z=1.05-controlProgress(n)*2.1;}};}
+-  const x=tier===4?0:.78,z=tier===3?1.31:1.16;
+-  round(g,tier===4?teal:steel,x,.75,z,.69,.49,.11,.08);
+-  round(g,rim,x,.75,z+.07,.60,.39,.07,.045);
+-  const lights=Array.from({length:5},(_,i)=>box(dynamic,darkSteel,x+(i-2)*.091,.848,z+.115,.075,.069,.023));
+-  for(const [i,m] of [green,steel,red].entries())cyl(g,m,x+(i-1)*.16,.674,z+.12,.057,.037).rotation.x=Math.PI/2;
+-  box(g,yellow,0,1.31,1.03,.50,.067,.11);
+-  return {moving:[[dynamic,'x',0]],update:n=>{const p=controlProgress(n);lights.forEach((v,i)=>v.material=p>=(i+1)/lights.length?green:darkSteel);}};
+-}
+-function robotArm(interior,s,width,height){
+-  const base=new T.Group();base.name='inspectionRobotArm';base.position.set(s*width*.39,-height*.34,.40);interior.add(base);
+-  round(base,teal,0,-.02,0,.26,.23,.29,.035);
+-  const shoulder=new T.Group();shoulder.position.y=.12;base.add(shoulder);
+-  cyl(shoulder,teal,0,0,0,.13,.17).rotation.x=Math.PI/2;
+-  cyl(shoulder,yellow,0,0,.095,.081,.035).rotation.x=Math.PI/2;
+-  const upper=height*.36,lower=height*.27;
+-  round(shoulder,bone,0,upper*.50,0,.137,upper,.14,.045);
+-  const elbow=new T.Group();elbow.position.y=upper;shoulder.add(elbow);
+-  cyl(elbow,teal,0,0,0,.104,.15).rotation.x=Math.PI/2;
+-  cyl(elbow,yellow,0,0,.085,.064,.03).rotation.x=Math.PI/2;
+-  round(elbow,bone,0,lower*.5,0,.12,lower,.12,.038);
+-  const claw=new T.Group();claw.position.y=lower;elbow.add(claw);
+-  box(claw,teal,0,.015,0,.18,.105,.15);
+-  const jaws=[-1,1].map(q=>box(claw,steel,q*.07,.10,0,.045,.15,.07));
+-  const pose=(t)=>{shoulder.rotation.z=s*(.43+.17*Math.sin(t));elbow.rotation.z=s*(1.16+.38*Math.cos(t));claw.rotation.z=s*.62;for(let i=0;i<2;i++)jaws[i].position.x=(i?1:-1)*(.055+.025*(.5+.5*Math.sin(t)));};
+-  pose(s);return {base,pose};
+-}
+-export function buildBulkPeeler(g,tier,n){
+-  const chamber=buildBulkChamber(g,tier,{kind:'peel'}),{interior,width,height}=chamber;
+-  const controls=buildBulkWindowControls(g,tier);
+-  const radius=height*.43,drumLength=width*.95;
+-  // Öppen bakre halva av den perforerade arbetsvalsen; skenor roterar
+-  // framför den synliga bakre ytan och bakom det klara inspektionsglaset.
+-  const arc=geom(['innerDrum',width,height].join('/'),()=>new T.CylinderGeometry(radius,radius,drumLength,24,1,true,Math.PI*.47,Math.PI*1.06));
+-  const lining=mesh(interior,arc,innerSteel,0,-.015,-.10);lining.rotation.z=Math.PI/2;
+-  const axis=new T.Group();axis.name='peelingDrum';axis.position.set(0,-.015,-.10);interior.add(axis);
+-  for(let i=0;i<5;i++){
+-    const a=2*Math.PI*i/5;
+-    const rib=box(axis,steel,0,Math.sin(a)*radius*.92,Math.cos(a)*radius*.92,drumLength*.89,.026,.043);rib.rotation.x=-a;
+-  }
+-  // Perforeringarna ligger PÅ trummans konkava yta, inte på en flat
+-  // bakpanel. Mörka runda försänkningar följer krökningen i tydliga rader.
+-  for(let i=0;i<8;i++)for(let j=0;j<7;j++){
+-    const a=(j-3)*.33;
+-    const hole=cyl(interior,pit,(i-3.5)*drumLength*.105,Math.sin(a)*radius*.945,-.10-Math.cos(a)*radius*.945,.027,.014);
+-    hole.rotation.x=Math.PI/2+a;
+-  }
+-  for(const s of [-1,1]){
+-    const side=geom(['rimDrum',width,height].join('/'),()=>new T.CylinderGeometry(radius*.98,radius*.98,.045,24,1,true,Math.PI*.47,Math.PI*1.06));
+-    const ring=mesh(interior,side,darkSteel,s*drumLength*.43,-.015,-.10);ring.rotation.z=Math.PI/2;
+-  }
+-  const crop=new T.Group();crop.name='peelingPotatoes';interior.add(crop);
+-  const count=[0,5,7,9,10][tier],sizes=Array.from({length:count},(_,i)=>.112+(i%3)*.009);
+-  const potatoes=sizes.map((r,i)=>{
+-    const p=sphere(crop,i%3===0?peeled:raw,0,0,0,r*1.1,r*.86,r*.92);p.name='inspectionPotato';return p;
+-  });
+-  const arms=tier===4?[-1,1].map(s=>robotArm(interior,s,width,height)):[];
+-  let phase=0;
+-  const update=(state,active,dt)=>{
+-    controls.update(state);
+-    if(active)phase+=Math.min(.10,Math.max(0,dt||0))*2.4;
+-    const preview=state.id==='preview',job=state.job,loaded=preview||!!job||state.input>0||state.output>0;
+-    const progress=preview ? .48 : job?1-job.remaining/Math.max(.001,job.total):state.input>0?0:1;
+-    crop.visible=loaded;
+-    const fraction=preview||job?1:Math.min(1,Math.max(state.input||0,state.output||0)/Math.max(1,[0,12,24,48,96][tier]));
+-    for(let i=0;i<potatoes.length;i++){
+-      const p=potatoes[i],a=i*2.399963;
+-      p.visible=i<Math.max(1,Math.ceil(fraction*count));
+-      p.material=progress>(i+.5)/count?peeled:raw;
+-      const t=phase+a,cols=Math.ceil(count/2),row=Math.floor(i/cols);
+-      const x=((i%cols)/Math.max(1,cols-1)-.5)*width*.65+(row ? .035 : -.035);
+-      const z=(row?-.04:.18)+.05*Math.cos(t);
+-      const bottom=-.015-Math.sqrt(Math.max(0,radius*radius-(z+.10)**2));
+-      // De flesta potatisarna vilar mot trummans botten. Enstaka potatisar
+-      // lyfts kort av valsens kam och faller sedan tillbaka ned i batchen.
+-      const lift=job||preview?Math.max(0,(Math.sin(t)-.74)/.26)*height*.34:0;
+-      p.position.set(x+.021*Math.sin(t),bottom+sizes[i]*.84+lift,z);
+-      p.rotation.set(t*.72,a,t*.4);
+-    }
+-    if(active)axis.rotation.x=phase*.62;
+-    if(active)for(let i=0;i<arms.length;i++)arms[i].pose(phase*1.12+i*2.1);
+-  };
+-  update(n,false,0);
+-  return {update,moving:[[axis,'x',0],[crop,'x',0],...arms.map(a=>[a.base,'x',0]),...controls.moving]};
+-}
+diff --git b/src/bulk-window-process-a.js a/src/bulk-window-process-a.js
+deleted file mode 100644
+index 508fc41..0000000
+--- b/src/bulk-window-process-a.js
++++ /dev/null
+@@ -1,216 +0,0 @@
+-// Arbetsdelar bakom inspektionsglaset. Alla föremål är enbart visuell representation
+-// av nodens auktoritativa jobb. Samma kammare och dockor används av alla fyra nivåer.
+-import * as T from 'three';
+-import {bulkNodeSpec,bulkTier} from './bulk-production.js';
+-
+-const mat=(c,rough=.52,metal=.12)=>{
+-  const m=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal*.65});
+-  m.color.convertSRGBToLinear();return m;
+-};
+-const steel=mat(0xb6c4c0,.33,.62), dark=mat(0x46534c,.63,.36),
+-  brush=mat(0x577c79,.82,.05), brass=mat(0xcfaa63,.52,.33),
+-  raw=mat(0xad7945,.72), washed=mat(0xc39559,.39), peeled=mat(0xe4c993,.65),
+-  slice=mat(0xf4deae,.74), fried=mat(0xe3aa38,.58), seasoned=mat(0xcd802a,.74),
+-  spice=mat(0xa56527,.85), oil=mat(0xa47428,.22,.12), pool=mat(0x4ea2a4,.29,.12),
+-  bubble=mat(0xf7dc91,.24,.05), spray=mat(0x8ddde8,.24,.1);
+-const geom={
+-  box:new T.BoxGeometry(1,1,1),
+-  cyl:new T.CylinderGeometry(1,1,1,16),
+-  ball:new T.SphereGeometry(1,12,8),
+-  ring:new T.TorusGeometry(1,.11,8,24),
+-  shell:new T.CylinderGeometry(1,1,1,24,1,true,Math.PI/2,Math.PI)
+-};
+-const cutShell=mat(0x74827c,.43,.50);
+-cutShell.side=T.DoubleSide;
+-function mesh(g,geometry,material,x,y,z,sx=1,sy=1,sz=1){
+-  const m=new T.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m);return m;
+-}
+-const box=(g,m,x,y,z,w,h,d)=>mesh(g,geom.box,m,x,y,z,w,h,d);
+-const cyl=(g,m,x,y,z,r,h)=>mesh(g,geom.cyl,m,x,y,z,r,h,r);
+-const sphere=(g,m,x,y,z,w,h,d)=>mesh(g,geom.ball,m,x,y,z,w,h,d);
+-function groupAt(g,x=0,y=0,z=0){const p=new T.Group();p.position.set(x,y,z);g.add(p);return p;}
+-function railTray(g,x,y,z,w,d){
+-  box(g,steel,x,y,z,w,.06,d);
+-  for(const s of [-1,1]){
+-    box(g,dark,x+s*w/2,y+.065,z,.046,.16,d);
+-    box(g,dark,x,y+.065,z+s*d/2,w,.16,.046);
+-  }
+-}
+-function rotorBars(g,m,n,r,width){
+-  // En enda instansritning för borstar/tänder kring varje roterande axel.
+-  const a=new T.InstancedMesh(geom.box,m,n);const d=new T.Object3D();
+-  for(let i=0;i<n;i++){
+-    const q=i*Math.PI*2/n;d.position.set(0,r*Math.cos(q),r*Math.sin(q));d.rotation.set(q,0,0);d.scale.set(width,.065,.043);d.updateMatrix();a.setMatrixAt(i,d.matrix);
+-  }
+-  a.instanceMatrix.needsUpdate=true;a.frustumCulled=false;g.add(a);
+-}
+-const clamp=v=>T.MathUtils.clamp(v,0,1);
+-function jobClock(n){
+-  const job=n?.job;
+-  if(!job||!(job.qty>0))return {work:false,phase:0,elapsed:0,qty:0};
+-  const elapsed=Math.max(0,job.total-job.remaining),phase=clamp(elapsed/Math.max(.001,job.total));
+-  return {work:true,phase,elapsed,qty:job.qty};
+-}
+-function countFor(n,max,tier){
+-  const qty=n?.job?.qty||0,capacity=bulkNodeSpec(n)?.batch||12;
+-  return Math.min(max,Math.max(1,Math.ceil(qty/capacity*max)));
+-}
+-function washView(g,tier){
+-  railTray(g,0,-.55,0,1.76,1.12);
+-  box(g,pool,0,-.465,0,1.66,.08,.98);
+-  // Två borstvalsar på kullager, skyddsplåt och sprutramp.
+-  const rollers=[];
+-  for(const z of [-.40,.30]){
+-    const a=groupAt(g,0,-.12,z);
+-    cyl(a,brush,0,0,0,.17,1.56).rotation.z=Math.PI/2;
+-    rotorBars(a,brass,12,.17,1.54);
+-    for(const x of [-.82,.82])cyl(g,steel,x,-.12,z,.215,.11).rotation.z=Math.PI/2;
+-    rollers.push(a);
+-  }
+-  box(g,steel,0,.43,-.11,1.61,.10,.10);
+-  for(const x of [-.73,.73])box(g,steel,x,.07,-.12,.08,.79,.08);
+-  const deposits=groupAt(g),jets=groupAt(g);
+-  const potatoes=[],drops=[];
+-  const max=4+tier;
+-  for(let i=0;i<max;i++){
+-    const a=sphere(deposits,raw,0,0,0,.135,.105,.115);potatoes.push(a);
+-  }
+-  for(let i=0;i<7;i++){
+-    const x=-.68+i*.22;cyl(g,steel,x,.355,-.10,.036,.095);
+-    drops.push(sphere(jets,spray,x,0,-.04,.023,.082,.023));
+-  }
+-  const moving=[...rollers,deposits,jets].map(o=>[o,'x',0]);
+-  return {moving,update(n){
+-    const c=jobClock(n);deposits.visible=c.work;jets.visible=c.work;
+-    rollers.forEach((v,i)=>v.rotation.x=c.work?c.elapsed*(i?-.95:1.05):0);
+-    const count=countFor(n,max,tier);
+-    potatoes.forEach((p,i)=>{
+-      p.visible=c.work&&i<count;p.material=c.phase>.55?washed:raw;
+-      p.position.set(-.65+(i%4)*.43+.06*Math.sin(c.elapsed*2+i),-.34+.035*Math.sin(c.elapsed*3+i),.04+(i>3?.16:0));
+-      p.rotation.set(0,c.elapsed*1.1+i,c.elapsed*1.6+i*.4);
+-    });
+-    drops.forEach((d,i)=>{d.position.y=.30-((c.elapsed*2.7+i*.17)%1)*.64;});
+-  }};
+-}
+-function sliceView(g,tier){
+-  // Matningsbana till en roterande kapskiva och ett underliggande uppsamlingskar.
+-  railTray(g,0,-.55,0,1.79,1.04);
+-  const feed=box(g,dark,-.50,-.20,-.08,.72,.09,.69);feed.rotation.z=-.12;
+-  box(g,steel,-.50,-.12,-.42,.74,.12,.07);
+-  box(g,steel,-.50,-.12,.26,.74,.12,.07);
+-  box(g,dark,.24,.34,-.16,.52,.29,.58);
+-  cyl(g,steel,.24,.16,-.16,.16,.35).rotation.x=Math.PI/2;
+-  const blade=groupAt(g,.24,.02,.08);
+-  cyl(blade,steel,0,0,0,.39,.055).rotation.x=Math.PI/2;
+-  cyl(blade,dark,0,0,.041,.09,.04).rotation.x=Math.PI/2;
+-  // Tänderna markerar att det faktiskt är en skärande skiva.
+-  const teeth=new T.InstancedMesh(geom.box,brass,14),dummy=new T.Object3D();
+-  for(let i=0;i<14;i++){
+-    const p=i*Math.PI*2/14;dummy.position.set(.387*Math.cos(p),.387*Math.sin(p),0);
+-    dummy.rotation.z=p;dummy.scale.set(.075,.045,.045);dummy.updateMatrix();teeth.setMatrixAt(i,dummy.matrix);
+-  }
+-  teeth.instanceMatrix.needsUpdate=true;teeth.frustumCulled=false;blade.add(teeth);
+-  const pieces=groupAt(g),cut=groupAt(g);
+-  const source=[],output=[],max=tier+4;
+-  for(let i=0;i<4;i++)source.push(sphere(pieces,peeled,0,0,0,.145,.12,.12));
+-  for(let i=0;i<max;i++)output.push(cyl(cut,slice,0,0,0,.124,.037));
+-  return {moving:[blade,pieces,cut].map(o=>[o,'x',0]),update(n){
+-    const c=jobClock(n);pieces.visible=cut.visible=c.work;blade.rotation.z=c.work?-c.elapsed*3.1:0;
+-    const pass=(c.elapsed*.46)%1;
+-    source.forEach((p,i)=>{
+-      p.visible=c.work&&i<Math.min(4,Math.max(1,countFor(n,max,tier)-Math.floor(c.phase*3)));
+-      p.position.set(-.75+((pass+i*.27)%1)*.74,-.08+.02*Math.sin(i+c.elapsed),-.11+(i%2)*.12);
+-      p.rotation.z=c.elapsed*.6+i*.2;
+-    });
+-    output.forEach((p,i)=>{
+-      p.visible=c.work&&i<Math.min(max,Math.ceil(c.phase*countFor(n,max,tier)));
+-      p.position.set(.31+(i%3)*.18,-.46+(Math.floor(i/3))*.04,.12+((i%2)-.5)*.24);
+-      p.rotation.set(.13*Math.sin(i),i*1.4,.15*Math.cos(i));
+-    });
+-  }};
+-}
+-function fryView(g,tier){
+-  // Varm olja i ett invändigt rostfritt kar med nedsänkt, perforerad korg.
+-  railTray(g,0,-.56,0,1.82,1.14);
+-  box(g,oil,0,-.45,0,1.69,.13,1.00);
+-  box(g,dark,0,-.23,-.52,1.73,.13,.095);
+-  for(const x of [-.83,.83])box(g,steel,x,-.25,0,.07,.45,1.08);
+-  const basket=groupAt(g,0,-.35,0);
+-  for(let i=0;i<8;i++)box(basket,steel,-.68+i*.19,-.13,0,.023,.043,.86);
+-  for(const z of [-.43,.43])box(basket,steel,0,-.025,z,1.56,.19,.04);
+-  for(const x of [-.77,.77])box(basket,steel,x,-.025,0,.04,.19,.86);
+-  for(const x of [-.65,.65])box(basket,steel,x,.24,-.39,.075,.45,.075);
+-  box(g,dark,0,.49,-.40,1.66,.14,.23);
+-  const chips=groupAt(basket),bubbles=groupAt(g),max=5+tier;
+-  const food=[],foam=[];
+-  for(let i=0;i<max;i++)food.push(cyl(chips,slice,0,0,0,.13,.039));
+-  for(let i=0;i<7;i++)foam.push(sphere(bubbles,bubble,0,0,0,.04,.035,.04));
+-  return {moving:[basket,bubbles].map(o=>[o,'x',0]),update(n){
+-    const c=jobClock(n);chips.visible=bubbles.visible=c.work;
+-    // Korgen lyfts strax före slutet, men står kvar i styrningarna.
+-    basket.position.y=-.35+(c.work?Math.max(0,(c.phase-.80)/.20)*.50:0);
+-    const count=countFor(n,max,tier);
+-    food.forEach((p,i)=>{
+-      p.visible=c.work&&i<count;p.material=c.phase>.52?fried:slice;
+-      p.position.set(-.61+(i%4)*.39,.015+.033*Math.sin(c.elapsed*3+i),-.23+Math.floor(i/4)*.30);
+-      p.rotation.set(.18*Math.sin(c.elapsed+i),i*.8,.14*Math.cos(i+c.elapsed*.8));
+-    });
+-    foam.forEach((p,i)=>{
+-      p.visible=c.work&&c.phase<.84;
+-      const t=(c.elapsed*1.7+i*.19)%1;
+-      p.position.set(-.68+(i%4)*.43,-.36+t*.23,-.20+Math.floor(i/4)*.34);
+-      p.scale.setScalar(.024+t*.021);
+-    });
+-  }};
+-}
+-function seasonView(g,tier){
+-  // Genomskuren trumma med roterande fram- och bakringar, synlig bottenbädd
+-  // och medbringare. Ingen hel cylinder som skulle dölja chipsen bakom glaset.
+-  const cradle=groupAt(g,0,-.04,-.04);cradle.rotation.z=-.06;
+-  const back=mesh(cradle,geom.shell,cutShell,0,0,0,.51,1.68,.51);back.rotation.z=Math.PI/2;
+-  // Cylinderhalvan ligger bakom siktlinjen, inte framför innehållet.
+-  const drum=groupAt(cradle);
+-  for(const x of [-.78,.78]){
+-    mesh(drum,geom.ring,steel,x,0,0,.48,.48,.48).rotation.y=Math.PI/2;
+-    cyl(drum,dark,x,0,-.34,.12,.12).rotation.z=Math.PI/2;
+-  }
+-  // Två tydliga medbringare lyfter bädden och släpper åter till botten.
+-  for(let i=0;i<5;i++){
+-    const a=i*Math.PI*2/5;
+-    const fin=box(drum,steel,0,Math.sin(a)*.41,Math.cos(a)*.41,1.46,.065,.064);fin.rotation.x=-a;
+-  }
+-  box(g,steel,0,.48,-.10,.44,.20,.45);
+-  cyl(g,brass,0,.32,.01,.095,.15);
+-  railTray(g,0,-.58,0,1.73,.98);
+-  const food=groupAt(cradle),dust=groupAt(cradle),pieces=[],particles=[],max=5+tier;
+-  for(let i=0;i<max;i++)pieces.push(cyl(food,fried,0,0,0,.13,.036));
+-  for(let i=0;i<7;i++)particles.push(sphere(dust,spice,0,0,0,.023,.023,.023));
+-  return {moving:[drum,food,dust].map(o=>[o,'x',0]),update(n){
+-    const c=jobClock(n);food.visible=dust.visible=c.work;
+-    drum.rotation.x=c.work?c.elapsed*1.25:0;
+-    const count=countFor(n,max,tier);
+-    pieces.forEach((p,i)=>{
+-      const t=(c.elapsed*.55+i*.19)%1;
+-      p.visible=c.work&&i<count;p.material=c.phase>.45?seasoned:fried;
+-      p.position.set(-.63+(i%4)*.40,-.36+Math.sin(t*Math.PI)*.17,.08+Math.sin(t*Math.PI*2)*.14+(i>3?.10:0));
+-      p.rotation.set(t*1.7,i*.8,t*2);
+-    });
+-    particles.forEach((p,i)=>{
+-      const t=(c.elapsed*2.4+i*.17)%1;
+-      p.visible=c.work&&c.phase<.82;p.position.set(-.12+i*.04,.26-t*.56,.07+Math.sin(i)*.08);
+-    });
+-  }};
+-}
+-
+-const builders={wash:washView,slice:sliceView,fry:fryView,season:seasonView};
+-// Lokala kammarens mått hämtas från det gemensamma chassit. Procedurdelarna är
+-// normaliserade till 2.0 × 1.4 × 1.32 och ligger innanför den främre rutan.
+-export function buildBulkProcessA(interior,kind,tier=2,{width=2,height=1.4,depth=1.32}={}){
+-  if(!Object.hasOwn(builders,kind))return null;
+-  const root=groupAt(interior);root.name='bulkProcess:'+kind;
+-  root.scale.set(width/2,height/1.4,depth/1.32);
+-  const result=builders[kind](root,bulkTier(tier));
+-  // Även nybyggda tomma maskiner har ett helt tomt, stillastående arbetsutrymme.
+-  result.update({kind,tier,job:null},false,0);
+-  return {...result,root};
+-}
+diff --git b/src/bulk-window-process-b.js a/src/bulk-window-process-b.js
+deleted file mode 100644
+index d7b113c..0000000
+--- b/src/bulk-window-process-b.js
++++ /dev/null
+@@ -1,55 +0,0 @@
+-// Synliga processer för påsning och kartongpackning. Modellerna är endast dekor;
+-// framdriften kommer från det auktoritativa jobbets sparade tid, inga nya spelobjekt.
+-import * as T from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import {bulkTier} from './bulk-production.js';
+-const m=(c,rough=.52,metal=.12)=>{const a=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});a.color.convertSRGBToLinear();return a;};
+-const steel=m(0x9caeaa,.38,.55), dark=m(0x30413d,.6,.35), chip=m(0xe4b45c,.72,.03), pouch=m(0xe7be66,.75,.03), label=m(0x5c7950,.65,.1),
+-  board=m(0xbc925f,.80,.02), boardInside=m(0xa5794b,.84,.02), tape=m(0xe2bc7e,.73,.02), bone=m(0xe6e1d3,.45,.2), teal=m(0x2a5457,.48,.25), yellow=m(0xeeb342,.56,.14);
+-const boxG=new T.BoxGeometry(1,1,1),cylG=new T.CylinderGeometry(1,1,1,16),sphereG=new T.SphereGeometry(1,12,8),roundedG=new RoundedBoxGeometry(1,1,1,2,.14);
+-function mesh(g,geo,mat,x,y,z,w=1,h=1,d=1){const a=new T.Mesh(geo,mat);a.position.set(x,y,z);a.scale.set(w,h,d);g.add(a);return a;}
+-const box=(g,mat,x,y,z,w,h,d)=>mesh(g,boxG,mat,x,y,z,w,h,d);
+-const round=(g,mat,x,y,z,w,h,d)=>mesh(g,roundedG,mat,x,y,z,w,h,d);
+-const cyl=(g,mat,x,y,z,r,h)=>mesh(g,cylG,mat,x,y,z,r,h,r);
+-const group=(g,x=0,y=0,z=0)=>{const a=new T.Group();a.position.set(x,y,z);g.add(a);return a;};
+-const clamp=x=>Math.max(0,Math.min(1,x));
+-function clock(n){const j=n?.job;return j?.qty>0?{working:true,p:clamp(1-j.remaining/Math.max(.001,j.total)),elapsed:Math.max(0,j.total-j.remaining),qty:j.qty}:{working:false,p:0,elapsed:0,qty:0};}
+-function tray(g){box(g,steel,0,-.52,0,1.76,.14,1.08);for(const q of [-1,1])box(g,dark,0,-.39,q*.51,1.76,.14,.08);for(let i=0;i<8;i++){const r=cyl(g,steel,-.76+i*.217,-.42,0,.055,.92);r.rotation.x=Math.PI/2;}}
+-function bag(g,x=0,y=0,z=0,scale=1){const a=group(g,x,y,z);a.name='bulkFinishedPouch';a.scale.setScalar(scale);round(a,pouch,0,.19,0,.27,.39,.19);box(a,pouch,0,.36,0,.30,.043,.19);box(a,pouch,0,.023,0,.30,.037,.19);box(a,label,0,.19,.099,.185,.16,.012);return a;}
+-function robotClaw(g,x,y,z){const base=group(g,x,y,z),arm=group(base);cyl(base,teal,0,0,0,.088,.12).rotation.x=Math.PI/2;round(arm,bone,0,-.19,0,.12,.43,.12);cyl(arm,yellow,0,-.40,0,.055,.06).rotation.x=Math.PI/2;const wrist=group(arm,0,-.40,0);box(wrist,teal,0,-.025,0,.22,.07,.092);const jaws=[-1,1].map(q=>box(wrist,steel,q*.07,-.09,0,.046,.16,.07));return {base,pose:(p,s)=>{arm.rotation.z=s*.30*Math.sin(p*2*Math.PI);wrist.rotation.z=-arm.rotation.z;jaws.forEach((v,i)=>v.position.x=(i?1:-1)*(.055+.04*(1-p)));}};}
+-function baggingView(g,tier){
+-  tray(g);const hopper=group(g,-.06,.40,-.16);box(hopper,steel,0,.075,0,.58,.12,.45);for(const q of [-1,1]){const a=box(hopper,steel,q*.20,-.085,0,.20,.34,.45);a.rotation.z=-q*.48;}box(hopper,dark,0,-.21,0,.26,.18,.27);
+-  for(const x of [-.66,.66])box(g,steel,x,.03,-.31,.10,1.13,.10);
+-  const film=cyl(g,pouch,-.69,.36,.15,.13,.31);film.rotation.z=Math.PI/2;
+-  const bagOpen=group(g,-.06,-.34,.04);round(bagOpen,pouch,0,.125,0,.26,.25,.19);box(bagOpen,label,0,.12,.10,.17,.12,.012);box(bagOpen,dark,0,.26,0,.20,.021,.12);
+-  const chips=group(bagOpen,0,.27,0);for(let i=0;i<4;i++){const x=(i%2-.5)*.084,z=(Math.floor(i/2)-.5)*.055;const c=cyl(chips,chip,x,.015,z,.065,.016);c.rotation.x=i*.22;}
+-  const chute=group(g,-.06,.01,.04);const falling=Array.from({length:3},(_,i)=>cyl(chute,chip,(i-1)*.063,0,0,.062,.015));
+-  const sealing=group(g,-.06,-.02,.04),left=box(sealing,dark,-.24,0,0,.18,.085,.29),right=box(sealing,dark,.24,0,0,.18,.085,.29);
+-  const finished=group(g);const pouches=[bag(finished,.24,-.355,.14,.80),bag(finished,.55,-.355,.14,.80)];
+-  const robot=tier===4?robotClaw(g,.65,.51,.08):null;
+-  const update=n=>{const c=clock(n);bagOpen.visible=c.working&&c.p<.74;finished.visible=c.working&&c.p>.52;chute.visible=c.working&&c.p<.63;sealing.visible=true;
+-    chips.visible=c.working&&c.p>.24;falling.forEach((a,i)=>{a.position.y=.12-((c.elapsed*.42+i*.31)%1)*.35;a.rotation.z=c.elapsed*.6+i;});
+-    const close=c.working?Math.sin(Math.PI*clamp((c.p-.55)/.30)):0;left.position.x=-.24+.12*close;right.position.x=.24-.12*close;
+-    pouches.forEach((a,i)=>{a.visible=c.p>.60+i*.12;a.position.x=.18+i*.31+Math.min(.11,Math.max(0,c.p-.68)*.22);});
+-    if(robot)robot.pose(c.working?c.p:0,1);
+-  };return {moving:[bagOpen,chute,sealing,finished,...(robot?[robot.base]:[])].map(o=>[o,'x',0]),update};
+-}
+-function openCarton(g,x,y,z){const root=group(g,x,y,z);root.name='bulkOpenCarton';box(root,boardInside,0,.021,0,.62,.042,.42);for(const s of [-1,1]){box(root,board,s*.31,.13,0,.04,.26,.42);box(root,board,0,.13,s*.21,.62,.26,.035);}const flapA=group(root,-.31,.26,0),flapB=group(root,.31,.26,0);box(flapA,board,-.145,0,0,.29,.035,.43);box(flapB,board,.145,0,0,.29,.035,.43);const smallA=group(root,0,.26,-.21),smallB=group(root,0,.26,.21);box(smallA,board,0,0,-.105,.62,.035,.21);box(smallB,board,0,0,.105,.62,.035,.21);return {root,flaps:[flapA,flapB,smallA,smallB]};}
+-function cartonView(g,tier){
+-  tray(g);const frame=group(g);for(const x of [-.68,.68])box(frame,steel,x,.02,-.31,.10,1.10,.10);box(frame,steel,0,.49,-.31,1.46,.11,.14);
+-  const tapeRoll=cyl(frame,tape,.48,.33,-.12,.13,.19);tapeRoll.rotation.z=Math.PI/2;
+-  const carton=openCarton(g,.04,-.34,.06),load=group(carton.root);const bags=[];for(let i=0;i<4;i++){const a=bag(load,(i%2-.5)*.25,.04,((i>>1)-.5)*.17,.54);a.rotation.z=(i%2?1:-1)*.10;bags.push(a);}
+-  const feed=bag(g,-.60,-.34,.11,.72),pusher=group(g,-.50,.24,.0);box(pusher,dark,0,-.18,0,.17,.37,.11);box(pusher,steel,.10,-.34,0,.25,.085,.20);
+-  const sealed=group(g,.34,-.34,.07);round(sealed,board,0,.14,0,.63,.29,.43);box(sealed,tape,0,.292,0,.09,.014,.43);box(sealed,tape,0,.18,.221,.09,.22,.013);box(sealed,label,-.19,.13,.222,.12,.08,.012);
+-  const robot=tier===4?robotClaw(g,.62,.50,.02):null;
+-  const update=n=>{const c=clock(n);carton.root.visible=c.working&&c.p<.88;sealed.visible=c.working&&c.p>=.82;feed.visible=c.working&&c.p<.48;pusher.visible=true;
+-    bags.forEach((a,i)=>a.visible=c.working&&c.p>.10+i*.13);
+-    const q=clamp((c.p-.56)/.29);carton.flaps[0].rotation.z=-Math.PI*.98*q;carton.flaps[1].rotation.z=Math.PI*.98*q;carton.flaps[2].rotation.x=Math.PI*.98*q;carton.flaps[3].rotation.x=-Math.PI*.98*q;
+-    pusher.position.x=-.52+(c.working?Math.sin(c.p*Math.PI)*.44:0);feed.position.x=-.61+Math.min(.28,c.p*.56);if(robot)robot.pose(c.working?c.p:0,-1);
+-  };return {moving:[carton.root,feed,pusher,sealed,...(robot?[robot.base]:[])].map(o=>[o,'x',0]),update};
+-}
+-export function buildBulkProcessB(interior,kind,tier=2,{width=2,height=1.4,depth=1.32}={}){
+-  if(kind!=='pack'&&kind!=='carton')return null;
+-  const root=group(interior);root.name='bulkProcess:'+kind;root.scale.set(width/2,height/1.4,depth/1.32);
+-  const result=(kind==='pack'?baggingView:cartonView)(root,bulkTier(tier));result.update({kind,tier,job:null});return {...result,root};
 -}
 diff --git b/src/config.js a/src/config.js
 index 4c1c0d4..63a121f 100644

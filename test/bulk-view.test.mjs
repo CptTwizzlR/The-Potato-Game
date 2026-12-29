@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {MACHINES,GRID} from '../src/bulk-production.js';
-import {buildNode,beltPoint,makeBelt,animateBulkBelt} from '../src/bulk-production-view.js';
+import {buildNode,beltPoint,makeBelt,animateBulkBelt,animateBulkModel} from '../src/bulk-production-view.js';
 // Three.js skapar CanvasTexture för skyltar och kontaktskuggan; endast canvas
 // behöver en enkel stub i Node. Geometri, positioner och matriser är riktiga.
 const ctx={fillStyle:'',strokeStyle:'',lineWidth:1,font:'',textAlign:'',textBaseline:'',beginPath(){},roundRect(){},fill(){},stroke(){},fillText(){},fillRect(){},createRadialGradient(){return {addColorStop(){}}}};
@@ -75,5 +75,30 @@ test('partial och äldre dubbla laster visas utan att mutera eller duplicera god
    const bounds=new T.Box3().setFromObject(belt.cargo);
    assert.ok(bounds.max.z-bounds.min.z<=.73);
    assert.ok(bounds.max.x-bounds.min.x<=.88);
+ }
+});
+
+test('skalningens riktiga inspektionsglas och synliga jobb använder samma portgeometri och står stilla vid paus',()=>{
+ for(const tier of [1,2,3,4]){
+   const n={id:'M1',kind:'peel',tier,x:6,z:2,facing:0,input:0,output:0,wear:0,enabled:true,job:null};
+   const m=buildNode(n),glass=m.g.getObjectByName('bulkInspectionGlass');
+   assert.ok(glass.material.transparent && glass.material.opacity<.25 && !glass.material.depthWrite);
+   assert.ok(m.g.getObjectByName('bulkWindowInterior'));
+   const crop=m.g.getObjectByName('peelingPotatoes'),drum=m.g.getObjectByName('peelingDrum');
+   assert.equal(crop.visible,false);
+   const job={qty:48,total:20,remaining:12};
+   animateBulkModel(m,{...n,job},{running:true},.1);
+   assert.equal(crop.visible,true);
+   const p=crop.children[0].position.clone(),r=drum.rotation.x;
+   animateBulkModel(m,{...n,job},{running:true},.1);
+   assert.notDeepEqual(crop.children[0].position,p);
+   assert.notEqual(drum.rotation.x,r);
+   const frozen=crop.children[0].position.clone(),frozenR=drum.rotation.x;
+   animateBulkModel(m,{...n,job},{running:false},.1);
+   assert.deepEqual(crop.children[0].position,frozen);
+   assert.equal(drum.rotation.x,frozenR);
+   animateBulkModel(m,n,{running:false},.1);
+   assert.equal(crop.visible,false);
+   if(tier===4)assert.equal(m.moving.filter(([o])=>o.name==='inspectionRobotArm').length,2);
  }
 });

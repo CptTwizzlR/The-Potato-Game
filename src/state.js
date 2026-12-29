@@ -86,7 +86,7 @@ function load(s) {
       s.rumour = normalizeRumour(s.rumour);
       s.bulk=normalizeFactoryBulk(s.bulk);
       s.cellar=normalizeCellar(s);
-      s.orders = s.orders || [];normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
+      s.orders = s.orders || [];for(const o of s.orders)if(o.kind==='bulkModule'&&o.tier==null)o.tier=2;normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } };
       for(const p of Object.values(s.players)){
         normalizeExtraPlayer(p);

@@ -13,7 +13,7 @@ import { buildMachineFamily } from './machine-families.js';
 import { manualStationPreview } from './benchfx.js';
 import { gridArmPreview } from './grid-arm-view.js';
 import { gridBeltPreview } from './grid-belts.js';
-import { buildNode as bulkNodePreview, makeBelt as bulkBeltPreview } from './bulk-production-view.js';
+import { buildNode as bulkNodePreview, makeBelt as bulkBeltPreview, disposeGroup as disposeBulkPreview } from './bulk-production-view.js';
 import { MACHINES as BULK_MACHINES } from './bulk-production.js';
 import { PARTS, VARIETIES, STATIONS, TIERS } from './config.js';
 import { potatoSack, wovenBasket } from './inventoryfx.js';
@@ -21,10 +21,24 @@ import { potatoSack, wovenBasket } from './inventoryfx.js';
 const W = 256, H = 192;
 const IMG = {}; // nyckel -> data-URL
 let ready = false, busy = false;
+const bulkQueue=new Set(),bulkFailed=new Set();
+let bulkTimer=0,thumbRefresh;
+function requestBulkThumb(k){
+  if(!/^bulk:[a-z]+:[1-4]$/.test(k)||bulkFailed.has(k))return;
+  bulkQueue.add(k);scheduleBulkThumbs();
+}
+function scheduleBulkThumbs(){
+  if(!ready||busy||bulkTimer||!bulkQueue.size)return;
+  bulkTimer=setTimeout(renderBulkThumbs,0);
+}
 export const thumbsReady = () => ready;
 
 // <img> för ett kort, eller en tom ruta medan bilderna ritas.
-export const thumb = (k) => (IMG[k] ? `<img src="${IMG[k]}" alt="" width="${W}" height="${H}">` : '<i class="noimg" aria-hidden="true"></i>');
+export const thumb = (k) => {
+  if(IMG[k])return `<img src="${IMG[k]}" alt="" width="${W}" height="${H}">`;
+  requestBulkThumb(k);
+  return '<i class="noimg" aria-hidden="true"></i>';
+};
 
 const wood = M(0xb5884e, { roughness: 0.9 });
 const red = M(0xc0392b), green = M(0x4f9a3c, { roughness: 1 }), soil = M(0x5a3d22, { roughness: 1 }), card = M(0xc8a06a, { roughness: 0.9 });
@@ -204,8 +218,33 @@ function shot(key, obj, yaw = 0.6, scale = 1) {
   S.remove(obj);
 }
 
+// Bulkprodukterna kan vara ett sent fynd. Ritar bara de synliga korten
+// efter att de efterfrågats, högst fyra i en separat liten renderingsomgång.
+function renderBulkThumbs(){
+  bulkTimer=0;if(!ready||busy)return;
+  const keys=[...bulkQueue].slice(0,4);for(const key of keys)bulkQueue.delete(key);
+  busy=true;
+  try{
+    R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+    R.outputEncoding=THREE.sRGBEncoding;R.setSize(W,H,false);R.setPixelRatio(1);R.setClearColor(0,0);
+    S=new THREE.Scene();C=new THREE.PerspectiveCamera(32,W/H,.05,100);
+    S.add(new THREE.HemisphereLight(0xffffff,0x665040,.9));
+    const sun=new THREE.DirectionalLight(0xfff1de,1.05);sun.position.set(2,4,3);S.add(sun);
+    for(const key of keys){
+      const [,kind,tier]=key.split(':');
+      if(!BULK_MACHINES[kind]){bulkFailed.add(key);continue;}
+      const model=bulkNodePreview({id:'preview',kind,tier:+tier,x:6,z:2,facing:0});
+      model.g.position.set(0,0,0);model.highlight.visible=false;
+      shot(key,model.g,.45,1.08);disposeBulkPreview(model.g);
+    }
+  }catch(e){console.warn('bulk thumbs',e);for(const key of keys)if(!IMG[key])bulkFailed.add(key);}
+  finally{if(R){R.dispose();R.forceContextLoss();R=null;}busy=false;}
+  thumbRefresh?.();scheduleBulkThumbs();
+}
+
 // Ritar alla produktbilder mot transparent bakgrund.
 export async function makeThumbs(onDone) {
+  thumbRefresh=onDone;
   if (ready || busy) return; busy = true;
   try {
     R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -226,12 +265,6 @@ export async function makeThumbs(onDone) {
       if(t===1)IMG['m:'+d.id]=IMG['m:'+d.id+':1'];
     }
     IMG.truck=IMG['m:salj:1'];
-    for(const kind of Object.keys(BULK_MACHINES)){
-      const model=bulkNodePreview({id:'preview',kind,x:6,z:2,facing:0});
-      model.g.position.set(0,0,0);model.highlight.visible=false;
-      // Samma faktiska Tier 2-modell som på fabriks- och labbgolvet, inte handverktygets bild.
-      shot('bulk:'+kind,model.g,.45,1.08);
-    }
     const bulkBelt=bulkBeltPreview({path:[[5,2],[6,2],[7,2]]});
     shot('bulk:belt',bulkBelt.group,.45,1.12);
     [6, 12, 20].forEach((n, i) => shot('pot:' + i, pile(n, 0.18 + i * 0.08)));
@@ -269,4 +302,5 @@ export async function makeThumbs(onDone) {
   if (R) { R.dispose(); R.forceContextLoss(); R = null; }
   ready = true; busy = false;
   if (onDone) onDone();
+  scheduleBulkThumbs();
 }

@@ -6,7 +6,7 @@ const m=(s,kind)=>s.nodes.find(n=>n.kind===kind);
 test('Bulkprototyp: hela kedjan omvandlar 96 portioner till exakt åtta kartonger',()=>{
   const s=createProduction();const before={...s.stock};
   assert.ok(act(s,'load',{id:'M1'}).ok);assert.ok(act(s,'load',{id:'M1'}).ok);
-  act(s,'run',{value:true});run(s,180);
+  act(s,'run',{value:true});run(s,600);
   for(const n of s.nodes)assert.equal(n.processed,96,n.kind);
   assert.equal(s.stock.potatoes,before.potatoes-96);
   assert.equal(s.stock.water,before.water-48);assert.equal(s.stock.oil,before.oil-24);
@@ -19,11 +19,11 @@ test('Bulkprototyp: hela kedjan omvandlar 96 portioner till exakt åtta kartonge
   assert.ok(!act(s,'sell').ok);assert.ok(audit(s).balanced);
 });
 test('Stopp, oljebrist och fullt utflöde bevarar material utan dubbletter',()=>{
-  const s=createProduction();s.stock.oil=0;act(s,'load',{id:'M1'});act(s,'run',{value:true});run(s,90);
+  const s=createProduction();s.stock.oil=0;act(s,'load',{id:'M1'});act(s,'run',{value:true});run(s,180);
   assert.equal(m(s,'fry').processed,0);assert.ok(m(s,'fry').input>0);assert.ok(audit(s).balanced);
-  act(s,'buy',{key:'oil'});run(s,100);assert.equal(s.dispatched,4);
+  act(s,'buy',{key:'oil'});run(s,240);assert.equal(s.dispatched,4);
   act(s,'run',{value:false});const saved=structuredClone(s);run(s,10);assert.deepEqual(s,saved);
-  act(s,'run',{value:true});for(let i=0;i<5;i++){act(s,'load',{id:'M1'});run(s,55);}
+  act(s,'run',{value:true});for(let i=0;i<5;i++){act(s,'load',{id:'M1'});run(s,150);}
   assert.equal(s.nodes.at(-1).output,96);assert.ok(audit(s).balanced);
   assert.ok(s.nodes.every(n=>n.input<=MACHINES[n.kind].buffer&&n.output<=MACHINES[n.kind].buffer));
 });
@@ -33,7 +33,7 @@ test('Parallell fritös får last på båda grenarna och höjer faktiskt kapacit
     // Överskottslager för isolerad jämförelse av kapacitet.
     for(const k of Object.keys(s.stock))s.stock[k]=10000;
     act(s,'run',{value:true});
-    for(let i=0;i<120*4;i++){if(i%8===0)act(s,'load',{id:'M1'});tick(s,.25);if(i%4===0)act(s,'collect',{id:'M9'});}
+    for(let i=0;i<600*4;i++){if(i%8===0)act(s,'load',{id:'M1'});tick(s,.25);if(i%4===0)act(s,'collect',{id:'M9'});}
     assert.ok(audit(s).balanced);
     return s;
   }

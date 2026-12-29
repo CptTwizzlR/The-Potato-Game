@@ -1,6 +1,9 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { GRID, MACHINES, CASE } from './bulk-production.js';
+import { GRID, MACHINES, CASE, BULK_TIERS, bulkTier, bulkSpec } from './bulk-production.js';
+import {buildBulkPeeler,buildBulkChamber,buildBulkWindowControls} from './bulk-window-models.js';
+import {buildBulkProcessA} from './bulk-window-process-a.js';
+import {buildBulkProcessB} from './bulk-window-process-b.js';
 
 // Gemensamma modeller för Factory Hall och bulklabbet.
 const step=GRID.cell, X=x=>(x-(GRID.cols-1)/2)*step, Z=z=>(z-(GRID.rows-1)/2)*step;
@@ -56,81 +59,146 @@ function pieces(g,mat,x,y,z,kind,n=7){
     const o=kind==='round'?cyl(g,mat,px,y,pz,.14,.045):kind==='bag'?rounded(g,mat,px,y,pz,.18,.30,.095,.03):sphere(g,mat,px,y+(i%2)*.08,pz,.15,.12,.12);objs.push(o);}
   return objs;
 }
+// Gemensamt gränssnitt, men olika chassi och maskinprofil per generation.
+const oldPaint=color(0x95886c,.85,.25), oldMetal=color(0x777e76,.77,.45),
+  heavyPaint=color(0x354f48,.58,.4), robotWhite=color(0xcfdad6,.38,.48),
+  robotBlack=color(0x243b43,.4,.45), robotBlue=glowing(0x36b9de);
+function tierCasing(g,tier){
+  if(tier===2){casing(g);return;}
+  if(tier===1){
+    rounded(g,oldMetal,0,1.10,0,2.52,.19,2.04,.045);
+    for(const x of [-1.03,1.03])for(const z of [-.79,.79]){
+      box(g,oldPaint,x,.59,z,.19,1.05,.19);
+      box(g,frame,x,.10,z,.32,.13,.32);
+    }
+    for(const z of [-.79,.79])box(g,oldMetal,0,.39,z,2.14,.12,.15);
+    box(g,oldPaint,-.62,.75,0,.81,.56,1.39);
+    cyl(g,oldMetal,.79,.64,0,.29,.88).rotation.x=Math.PI/2;
+    for(let i=0;i<4;i++)cyl(g,frame,.79,.64,-.31+i*.20,.305,.052).rotation.x=Math.PI/2;
+    box(g,oldPaint,-.65,.72,.72,.7,.39,.08);
+    for(let i=0;i<2;i++)cyl(g,rust,-.79+i*.25,.74,.78,.062,.032).rotation.x=Math.PI/2;
+  }else if(tier===3){
+    rounded(g,heavyPaint,0,.62,0,2.68,1.12,2.48,.085);
+    box(g,steel,0,1.20,0,2.76,.12,2.51);
+    for(const x of [-1.08,1.08]){
+      box(g,frame,x,.66,1.249,.29,1.0,.085);
+      box(g,steel,x,.29,1.28,.30,.15,.085);
+    }
+    for(let i=0;i<7;i++)box(g,frame,-.58,.29+i*.095,1.254,.55,.045,.045);
+    box(g,dark,.45,.67,1.256,.72,.71,.06);
+    for(const z of [-1.16,1.16])box(g,yellow,0,1.05,z,2.52,.09,.07);
+  }else{
+    rounded(g,robotBlack,0,.25,0,2.48,.42,2.16,.11);
+    rounded(g,robotWhite,0,.76,0,2.44,.88,2.12,.18);
+    rounded(g,robotBlack,0,1.16,0,2.57,.14,2.23,.06);
+    rounded(g,robotBlack,0,.69,1.08,1.67,.66,.08,.08);
+    for(const x of [-.73,.73])box(g,robotBlue,x,.69,1.13,.055,.48,.028);
+    box(g,robotBlue,0,.93,1.13,.93,.055,.028);
+    for(const x of [-1.12,1.12])box(g,robotBlack,x,.76,.98,.12,.76,.16);
+  }
+}
+// Mekanisk profil som följer modulens verkliga arbetsdelar. Armarna
+// sitter inne i maskinens ram; dockor och portarnas höjd flyttas aldrig.
+function tierDetails(g,tier,kind){
+  if(tier===1){
+    const y=kind==='dispatch'?.5:1.55;
+    cyl(g,rust,-1.12,y,-.55,.26,.20).rotation.z=Math.PI/2;
+    cyl(g,oldMetal,-1.23,y,-.55,.16,.12).rotation.z=Math.PI/2;
+    box(g,oldPaint,-1.15,y-.32,-.55,.18,.54,.38);
+  }else if(tier===3){
+    const h=kind==='dispatch'?1.72:2.96;
+    for(const x of [-1.29,1.29]){
+      box(g,heavyPaint,x,h/2,-1.02,.16,h,.16);
+      box(g,heavyPaint,x,h/2,1.02,.16,h,.16);
+      box(g,steel,x,h,0,.18,.17,2.19);
+      box(g,yellow,x,1.5,1.02,.18,.24,.18);
+      box(g,frame,x,1.08,0,.17,.13,2.05);
+    }
+    box(g,heavyPaint,0,h,-1.02,2.72,.17,.17);
+  }else if(tier===4){
+    const h=kind==='dispatch'?2.15:3.05;
+    for(const x of [-1.16,1.16]){
+      box(g,robotWhite,x,h/2,-1.08,.22,h,.22);
+      box(g,robotBlack,x,h,-.33,.27,.25,1.7);
+      box(g,robotBlue,x,h-.14,.42,.13,.07,.19);
+      cyl(g,robotBlack,x,h-.32,-.15,.18,.44);
+      const hand=new T.Group();hand.position.set(x,h-.41,-.15);g.add(hand);
+      const u=Math.sign(x);
+      const link=box(hand,robotWhite,-u*.19,-.25,0,.17,.66,.19);link.rotation.z=-u*.6;
+      cyl(hand,robotBlack,-u*.37,-.50,0,.135,.21).rotation.x=Math.PI/2;
+      box(hand,robotWhite,-u*.48,-.64,0,.15,.34,.15).rotation.z=-u*.5;
+      for(const z of [-.105,.105])box(hand,robotBlack,-u*.56,-.84,z,.09,.25,.07);
+    }
+    box(g,robotWhite,0,h,-1.08,2.55,.24,.24);
+  }
+}
 const names={intake:'INTAKE',wash:'WASH',peel:'PEEL',slice:'SLICE',fry:'FRY',season:'SEASON',pack:'PACK',carton:'CASE',dispatch:'DISPATCH'};
 let contactMat;
 function contactShadow(g,w=2.95,d=2.45){
   if(!contactMat){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');const grad=ctx.createRadialGradient(32,32,12,32,32,31);grad.addColorStop(0,'rgba(9,17,12,.48)');grad.addColorStop(.7,'rgba(9,17,12,.19)');grad.addColorStop(1,'rgba(9,17,12,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);contactMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});}
   const a=new T.Mesh(new T.PlaneGeometry(w,d),contactMat);a.rotation.x=-Math.PI/2;a.position.y=.025;g.add(a);
 }
+// Stationernas mekaniska signaturer utanför den gemensamma generationskammaren.
+// De är kompakta tillbehör, medan hela förädlingsprocessen syns bakom det riktiga glaset.
+function processExterior(g,kind,tier){
+  const top=tier===1?2.77:3.04,side=tier===1?.79:1.04;
+  if(kind==='wash'){
+    // Vattenledning och liten pump med tryckmätare, bakom fronten.
+    for(const x of [-.60,.60])pipe(g,x,top-.10,-.62,.075,.36);
+    box(g,steel,0,top+.23,-.62,1.3,.12,.12);cyl(g,clearBlue,-side*.75,top+.09,-.45,.17,.22);
+  }else if(kind==='slice'){
+    // Matningstrattens sågade geometriska form och motor.
+    const hopper=new T.Group();hopper.position.set(-.49,top+.12,-.12);g.add(hopper);
+    box(hopper,steel,0,0,0,.57,.10,.53);for(const q of [-1,1]){const wall=box(hopper,steel,q*.28,.14,0,.10,.32,.54);wall.rotation.z=-q*.24;}
+    for(const q of [-1,1])box(hopper,steel,0,.14,q*.26,.58,.32,.072);
+    cyl(g,frame,.65,top-.05,-.46,.19,.28).rotation.z=Math.PI/2;
+  }else if(kind==='fry'){
+    // Imkanal och liten oljereservoar.
+    rounded(g,steel,0,top-.04,-.35,1.40,.20,.91,.065);pipe(g,.18,top-.03,-.52,.17,.42);cyl(g,yellow,-side*.67,top+.02,-.58,.16,.25);
+  }else if(kind==='season'){
+    // Två kryddbehållare med olika lock, direkt över den interna trumman.
+    for(const [x,r,col] of [[-.48,.26,ivory],[.48,.21,yellow]]){cyl(g,steel,x,top+.06,-.31,r,.27);cyl(g,col,x,top+.22,-.31,r+.025,.07);}
+  }else if(kind==='pack'){
+    // Synlig filmrulle bakom förseglingskammaren.
+    cyl(g,bag,.49,top+.10,-.36,.18,.51).rotation.z=Math.PI/2;
+    for(const x of [.21,.77])cyl(g,steel,x,top+.10,-.36,.195,.065).rotation.z=Math.PI/2;
+  }else if(kind==='carton'){
+    // Kartongmagasin och tejprulle; själva fyllning/förslutning syns bakom glaset.
+    for(let i=0;i<4;i++)box(g,card,-.54,top+.02+i*.045,-.36,.63,.035,.43);
+    cyl(g,rust,.56,top+.13,-.41,.18,.16).rotation.z=Math.PI/2;
+    cyl(g,steel,.46,top+.13,-.41,.066,.19).rotation.z=Math.PI/2;
+  }
+}
+function windowedProcess(g,n,tier){
+  const chamber=buildBulkChamber(g,tier,{kind:n.kind});
+  const controls=buildBulkWindowControls(g,tier);processExterior(g,n.kind,tier);
+  const factory=['pack','carton'].includes(n.kind)?buildBulkProcessB:buildBulkProcessA;
+  const p=factory(chamber.interior,n.kind,tier,chamber);
+  const update=(state,active,dt)=>{
+    // Endast thumbnail-objektet får en representativ dekorativ jobbfas.
+    const spec=bulkSpec(state.kind,tier),preview=state.id==='preview';
+    controls.update(state);p.update(preview?{...state,job:{qty:spec.batch,total:spec.seconds,remaining:spec.seconds*.43}}:state,active,dt);
+  };
+  update(n,false,0);return {update,moving:[...p.moving,...controls.moving],root:p.root};
+}
 export function buildNode(n){
   const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1);const moving=[];contactShadow(g);
-  const base=()=>casing(g);
+  const tier=bulkTier(n.tier);
+  let first=g.children.length,windowProcess=null,intakeFill=null,hopperFill=null;
+  const base=()=>{tierCasing(g,tier);first=g.children.length;};
   if(n.kind==='intake'){
-    base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
-    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
-  } else if(n.kind==='wash'){
     base();
-    // Öppet sköljkar, borstvalsar och synligt överliggande vattenrör.
-    rounded(g,steel,0,1.43,0,2.38,.50,1.94,.075);box(g,clearBlue,0,1.70,0,2.10,.055,1.67);
-    for(const z of [-.50,.50]){
-      const axle=new T.Group();axle.position.set(0,1.86,z);g.add(axle);
-      cyl(axle,frame,0,0,0,.21,1.95).rotation.z=Math.PI/2;
-      for(let j=0;j<8;j++){const a=j*Math.PI/4;box(axle,steel,0,.205*Math.cos(a),.205*Math.sin(a),1.90,.035,.05).rotation.x=a;}
-      moving.push([axle,'x',.85]);
-    }
-    for(const x of [-.92,.92])pipe(g,x,1.6,-.68,.09,1.28);
-    box(g,steel,0,2.85,-.68,1.9,.12,.12);
-    for(let i=0;i<6;i++)cyl(g,clearBlue,-.77+i*.31,2.76,-.68,.038,.15);
-    pieces(g,pot,0,1.81,0,'whole',6);box(g,steel,.86,1.97,.91,.12,.48,.12);dial(g,.86,2.15,1.03);
-  } else if(n.kind==='season'){
-    base();
-    // Lutande roterande kryddtrumma med två doseringsbehållare.
-    const cradle=new T.Group();cradle.position.set(0,1.93,-.03);cradle.rotation.z=-.13;g.add(cradle);
-    const drum=new T.Group();cradle.add(drum);
-    cyl(drum,steel,0,0,0,.80,2.12).rotation.z=Math.PI/2;
-    for(const x of [-1.03,1.03])cyl(drum,dark,x,0,0,.85,.14).rotation.z=Math.PI/2;
-    for(let j=0;j<8;j++){const a=j*Math.PI/4;box(drum,trim,0,.802*Math.cos(a),.802*Math.sin(a),1.75,.038,.09).rotation.x=a;}
-    moving.push([drum,'x',.65]);rounded(g,glass,0,1.90,.80,1.28,.54,.07,.045);
-    cyl(g,steel,-.52,2.95,-.14,.42,.55);cyl(g,ivory,-.52,3.27,-.14,.46,.12);
-    cyl(g,steel,.48,2.96,-.14,.30,.49);cyl(g,yellow,.48,3.23,-.14,.34,.12);
-    tray(g,0,1.2,.92,1.7,.58);pieces(g,chip,0,1.30,1.0,'round',6);
+    // En riktig återanvändbar transportlåda vid intaget; fyllning visas bara när material finns.
+    const intakeCrate=bulkCargoUnit(0,CASE);intakeCrate.position.set(-.69,1.20,-.26);g.add(intakeCrate);intakeFill=intakeCrate.getObjectByName('bulkFill');
+    const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
+    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);
+    hopperFill=new T.Group();hopperFill.name='intakePotatoes';hopper.add(hopperFill);pieces(hopperFill,pot,0,.22,0,'whole',9);
+    moving.push([intakeFill,'x',0],[hopperFill,'x',0]);
+    intakeFill.visible=n.id==='preview'||!!n.input;hopperFill.visible=n.id==='preview'||!!n.job||!!n.output;
   } else if(n.kind==='peel'){
-    base();
-    // Lodrät skaltrumma, servicepanel och avfallsrör.
-    cyl(g,steel,0,2.02,-.08,.96,1.65);cyl(g,paint,0,2.88,-.08,1.01,.24);
-    for(let j=0;j<4;j++)cyl(g,frame,0,1.41+j*.40,-.08,.986,.042);
-    box(g,frame,0,2.06,0,1.6,1.17,1.9);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,3.0,-.25,.19,.34);box(g,rust,.57,1.25,1.10,.47,.21,.46);
-  } else if(n.kind==='slice'){
-    base();rounded(g,steel,0,2.04,0,2.12,1.53,1.9,.13);rounded(g,dark,0,1.93,.98,1.56,1.14,.11,.08);
-    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.02,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
-    tray(g,0,1.20,1.04,1.68,.62);pieces(g,peeled,0,1.29,1.04,'round');
-    box(g,frame,0,2.88,0,1.75,.25,1.76);box(g,yellow,0,2.80,.96,1.78,.08,.05);
-    for(const x of [-.77,.77])box(g,steel,x,1.94,1.1,.10,1.12,.1);
-  } else if(n.kind==='fry'){
-    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,oil,0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
-    for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.05,2.07,t*.82,.10,1.02,.10);
-    rounded(g,steel,0,2.68,0,2.5,.46,2.0,.13);pipe(g,0,2.9,-.35,.24,.63);box(g,glowing(0xe89c38),0,2.42,.58,1.96,.07,.12);
-    for(let x=-.76;x<=.77;x+=.19)box(g,steel,x,1.8,0,.027,.12,1.6);
-    for(const z of [-.60,0,.60])box(g,steel,0,1.8,z,1.9,.12,.027);
-    for(const x of [-.80,.80]){pipe(g,x,2.88,-.53,.1,.38);box(g,yellow,x,1.91,.92,.19,.09,.04);}
-  } else if(n.kind==='pack'){
-    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*.99,1.98,t*.79,.12,1.5,.12);
-    rounded(g,steel,0,2.8,0,2.3,.40,1.90,.12);
-    cyl(g,steel,0,3.16,0,.42,.56);
-    cyl(g,dark,0,2.34,0,.24,.67);
-    // Filmrulle, formningsrör och svetsbackar.
-    const reel=new T.Group();reel.position.set(.66,2.18,-.56);g.add(reel);cyl(reel,bag,0,0,0,.36,.78).rotation.z=Math.PI/2;
-    for(const x of [-.39,.39])cyl(reel,steel,x,0,0,.38,.07).rotation.z=Math.PI/2;
-    moving.push([reel,'x',.45]);box(g,steel,0,1.87,.05,.74,.15,.25);box(g,yellow,0,1.78,.22,.71,.075,.05);
-    tray(g,0,1.22,.55,2.1,1.18);pieces(g,bag,0,1.45,.70,'bag',7);
-  } else if(n.kind==='carton'){
-    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.0,1.96,t*.78,.10,1.6,.10);
-    box(g,steel,0,2.79,0,2.15,.18,1.85);
-    for(const x of [-.9,.9]){box(g,glass,x,2.09,0,.08,1.23,1.77);box(g,yellow,x,1.61,.91,.11,.08,.1);}
-    const tape=new T.Group();tape.position.set(0,2.52,.20);g.add(tape);cyl(tape,rust,0,0,0,.22,.14).rotation.z=Math.PI/2;moving.push([tape,'x',.8]);
-    for(const s of [-1,1])box(g,steel,s*.72,2.38,0,.17,.62,.17);
-    rounded(g,card,0,1.55,0,.91,.68,.77,.035);box(g,rust,0,1.90,0,.10,.04,.77);
-    tray(g,0,1.22,1.14,1.6,.65);rounded(g,card,0,1.53,1.15,.70,.57,.53,.03);
+    base();windowProcess=buildBulkPeeler(g,tier,n);moving.push(...windowProcess.moving);
+  } else if(['wash','slice','fry','season','pack','carton'].includes(n.kind)){
+    base();windowProcess=windowedProcess(g,n,tier);moving.push(...windowProcess.moving);
   } else{
     for(let i=0;i<4;i++){box(g,card,0,.13,-.70+i*.46,2.5,.12,.27);box(g,rust,-.92+i*.61,.27,0,.28,.18,1.95);}
     for(let i=0;i<8;i++){
@@ -140,7 +208,13 @@ export function buildNode(n){
       load.visible=!n.facing&&i<4;
     }
   }
-  if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
+  if(n.kind!=='dispatch'&&!windowProcess&&tier!==2){
+    const profile=new T.Group();
+    for(const part of g.children.slice(first))profile.add(part);
+    const scale=tier===1?[.86,.8,.86]:tier===3?[1,1.02,1]:[.86,.78,.86];
+    profile.scale.set(...scale);profile.position.y=1.2*(1-scale[1]);g.add(profile);
+  }
+  if(!windowProcess){tierDetails(g,tier,n.kind);if(n.kind!=='dispatch')dial(g,.86,.92,1.1);}
   // Standardiserade dockplattor i transportbandets höjd. Valfri sida
   // kan anslutas, så rotation låser inte fabrikens vägval.
   for(let side=0;side<4;side++){
@@ -158,10 +232,10 @@ export function buildNode(n){
   }
 
   const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
-  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.56,0);g.add(label);
+  const label=textSprite(BULK_TIERS[tier].label.toUpperCase()+' '+names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?(tier===4?2.45:2.05):3.56,0);g.add(label);
 
   const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
-  return {g,moving,lamp,highlight,light,n};
+  return {g,moving,lamp,highlight,light,n,windowProcess,intakeFill,hopperFill};
 }
 export function beltPoint(path,progress){
   // Godset börjar och slutar vid de fysiska dockorna, inte inne i maskinerna.
@@ -198,19 +272,88 @@ export function makeBelt(e){
   const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
   for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
   const cargo=new T.Group();group.add(cargo);
-  return {group,cargo,lastStage:-1,e};
+  return {group,cargo,lastCargoKey:null,e};
 }
 export function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
 export function animateBulkModel(m,n,s,dt){
   const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
   m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
   if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt;
+  m.windowProcess?.update(n,active,dt);
+  if(m.intakeFill){m.intakeFill.visible=!!n.input;m.hopperFill.visible=!!n.job||!!n.output;}
   if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
 }
+// En standardiserad livsmedelskorg per tolv portioner. Fyllningen
+// visar material och relativ lastnivå; varje synlig del är dekor, inte ett spelobjekt.
+const crateRim=color(0x447775,.7,.15),crateSlat=color(0x69948a,.72,.10),
+  crateFloor=color(0x335850,.82,.10),washedPot=color(0xa9824f,.42,.12),
+  rawSlice=color(0xf3dec0,.8,.04),seasonChip=color(0xd99338,.75,.03),
+  spiceDust=color(0x9e5429,.78,.02);
+function bulkCargoUnit(stage,qty){
+  const g=new T.Group();g.userData.portions=qty;g.userData.stage=stage;
+  if(stage>=7){
+    g.name='bulkCarton';
+    rounded(g,card,0,.225,0,.62,.45,.56,.035);
+    box(g,rust,0,.456,0,.10,.018,.56);
+    box(g,rust,0,.358,.286,.10,.191,.012);
+    box(g,ivory,-.15,.22,.286,.16,.12,.012);
+    for(let i=0;i<3;i++)box(g,dark,-.15,.19+i*.03,.294,.10,.012,.008);
+    return g;
+  }
+  g.name='bulkFoodCrate';
+  // Lådan är strax under bandets 0,73 m breda lastyta, och har en flat botten.
+  box(g,crateFloor,0,.034,0,.64,.068,.62);
+  for(const x of [-.30,.30])for(const z of [-.29,.29])box(g,crateRim,x,.174,z,.054,.28,.054);
+  for(const y of [.10,.19,.28])for(const v of [-1,1]){
+    box(g,crateSlat,v*.304,y,0,.035,.057,.59);
+    box(g,crateSlat,0,y,v*.295,.61,.057,.035);
+  }
+  for(const v of [-1,1]){
+    box(g,crateRim,v*.303,.323,0,.065,.044,.64);
+    box(g,crateRim,0,.323,v*.295,.64,.044,.063);
+  }
+  const fill=new T.Group();fill.name='bulkFill';g.add(fill);
+  const fraction=Math.min(1,Math.max(0,qty/CASE));
+  const n=Math.max(1,Math.ceil(fraction*(stage===6?8:9)));
+  for(let i=0;i<n;i++){
+    const angle=i*2.399963,rad=.195*Math.sqrt((i+.5)/(stage===6?8:9)),x=Math.sin(angle)*rad,z=Math.cos(angle)*rad;
+    const top=.085+fraction*.12+(i%3)*.035;
+    if(stage===6){
+      const o=rounded(fill,bag,x,top+.085,z,.12,.21,.062,.025);o.rotation.set(-.35-(i%3)*.1,angle,.12*Math.sin(angle));
+      const mark=box(fill,ivory,x,top+.10,z+.035,.07,.07,.009);mark.rotation.y=angle;
+    }else if(stage>=3){
+      const mat=stage===3?rawSlice:stage===5?seasonChip:chip;
+      const o=cyl(fill,mat,x,top,z,.118,.023);o.scale.x=.12+((i%3)-1)*.012;
+      o.rotation.set(.24*Math.sin(angle),angle,.25*Math.cos(angle));
+      if(stage===5&&i%2===0)box(fill,spiceDust,x+.02,top+.018,z,.023,.009,.017);
+    }else{
+      const mat=stage===0?pot:stage===1?washedPot:peeled;
+      const o=sphere(fill,mat,x,top,z,.112,.079,.095);o.rotation.y=angle;
+    }
+  }
+  fill.userData.fillFraction=fraction;return g;
+}
 export function animateBulkBelt(b,e,stage){
-  if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
-  b.cargo.visible=!!e.cargo;
-  if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+  const qty=Number.isFinite(e.cargo)?Math.max(0,e.cargo):0;
+  b.cargo.visible=qty>0;
+  if(!qty)return;
+  // Normalt en enda 12-låda. Äldre sparningar kan redan ha 24 portioner
+  // på bandet; representera två separata bärare utan att ändra sparade mängder.
+  const key=stage+':'+qty;
+  if(b.lastCargoKey!==key){
+    b.cargo.clear();
+    const count=Math.max(1,Math.min(2,Math.ceil(qty/CASE)));
+    for(let i=0;i<count;i++){
+      const carrier=bulkCargoUnit(stage,Math.min(CASE,qty-i*CASE));
+      if(count>1){carrier.scale.x=.65;carrier.position.x=(i-.5)*.44;}
+      b.cargo.add(carrier);
+    }
+    b.lastCargoKey=key;
+  }
+  const progress=e.travel>0?Math.max(0,Math.min(1,1-e.remaining/e.travel)):0;
+  const p=beltPoint(e.path,progress),a=beltPoint(e.path,Math.max(0,progress-.005)),z=beltPoint(e.path,Math.min(1,progress+.005));
+  b.cargo.position.copy(p);
+  b.cargo.rotation.y=Math.atan2(a.z-z.z,z.x-a.x);
 }
 export function createView(canvas,onCell){
   let renderer;
@@ -266,14 +409,10 @@ export function createView(canvas,onCell){
   return {rotate(d){angle+=d*.24;position();},zoom(d){zoom=Math.max(.65,Math.min(1.7,zoom*d));},reset(){angle=.13;zoom=1;position();},
     render(s,selection,dt){if(!alive)return;state=s;selected=selection;if(version!==s.version)rebuild(s);if(!fit())return;
       for(const n of s.nodes){const m=models.get(n.id);m.highlight.visible=n.id===selected;
-        const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
-        m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
-        if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt*s.speed;
-        if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+        animateBulkModel(m,n,s,dt*s.speed);
       }
       for(const e of s.edges){const b=belts.get(e.id),stage=MACHINES[s.nodes.find(n=>n.id===e.from).kind].stage;
-        if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
-        b.cargo.visible=!!e.cargo;if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+        animateBulkBelt(b,e,stage);
       }
       renderer.render(scene,camera);
     }};

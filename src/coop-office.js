@@ -73,7 +73,7 @@ export function officeArgs(type,a={}){
     case 'buyPacker': return line(a,{});
     case 'buyStorage': return owns(STORAGE_UNITS,a.id)?{id:a.id}:null;
     case 'buySpiceRack': return owns(SPICE_RACKS,a.id)?{id:a.id}:null;
-    case 'buyBulkModule': return owns(BULK_MACHINES,a.module)?{module:a.module}:null;
+    case 'buyBulkModule': return owns(BULK_MACHINES,a.module)&&(a.tier===undefined||[1,2,3,4].includes(a.tier))?{module:a.module,tier:a.tier??2}:null;
     case 'buyBulkSupply': return BULK_STOCK.includes(a.item)?{item:a.item}:null;
     case 'buyBulkBeltPack': return {};
     case 'buyGridBeltPack': return [10,25,50].includes(a.n)?{n:a.n}:null;

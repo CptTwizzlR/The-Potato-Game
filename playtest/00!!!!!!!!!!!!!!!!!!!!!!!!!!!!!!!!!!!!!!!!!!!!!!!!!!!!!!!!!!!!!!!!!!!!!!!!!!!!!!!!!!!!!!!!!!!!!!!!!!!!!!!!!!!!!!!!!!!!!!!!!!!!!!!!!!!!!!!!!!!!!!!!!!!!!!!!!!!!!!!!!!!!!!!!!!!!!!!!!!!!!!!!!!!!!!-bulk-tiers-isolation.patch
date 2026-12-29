@@ -1,0 +1,1688 @@
+diff --git b/src/bulk-factory-rules.js a/src/bulk-factory-rules.js
+index 3c29179..bb94ac9 100644
+--- b/src/bulk-factory-rules.js
++++ a/src/bulk-factory-rules.js
+@@ -1,4 +1,4 @@
+-import {GRID,MACHINES,STOCK,CASE,BULK_TIERS,bulkTier,validBulkTier,bulkNodeSpec,createEmptyProduction,act as productionAct,connectionProblem,connectionPath,audit} from './bulk-production.js';
++import {GRID,MACHINES,STOCK,CASE,createEmptyProduction,act as productionAct,connectionProblem,connectionPath,audit} from './bulk-production.js';
+ // Samma golvrutnät som alla andra byggobjekt: 15 x .25 m per stor maskinplats.
+ export const BULK_RESEARCH='bulk_production';
+ export const BULK_GRID_Z=4.25;
+@@ -8,43 +8,23 @@ export const BULK_QUALITY={q:.85,grade:7}; // provisorisk playtestnivå, balanse
+ export const worldBulkCell=([x,z])=>[(x-(GRID.cols-1)/2)*GRID.cell,(z-(GRID.rows-1)/2)*GRID.cell+BULK_GRID_Z];
+ export const bulkCellAt=(x,z)=>[Math.round(x/GRID.cell+(GRID.cols-1)/2),Math.round((z-BULK_GRID_Z)/GRID.cell+(GRID.rows-1)/2)];
+ export const validBulkCell=p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&Number.isInteger(p[1])&&p[0]>=0&&p[0]<GRID.cols&&p[1]>=0&&p[1]<GRID.rows;
+-export const newFactoryBulk=()=>({...createEmptyProduction(),integrated:true,inventory:{},storedModules:[],beltStock:0});
++export const newFactoryBulk=()=>({...createEmptyProduction(),integrated:true,inventory:{},beltStock:0});
+ export const inventorDiscovered=G=>G.inventor?.bulkBlueprint===true;
+ // Provisorisk forskningsväg i väntan på det framtida Inventor-uppdraget.
+ export const bulkResearchReady=G=>G.premises==='hall'&&!!G.research?.done?.includes('industrial_line_design');
+ export const bulkUnlocked=G=>G.premises==='hall'&&!!G.research?.done?.includes(BULK_RESEARCH)&&(bulkResearchReady(G)||inventorDiscovered(G));
+ export const bulkKnown=G=>bulkResearchReady(G)||inventorDiscovered(G)||!!G.bulk?.nodes?.length||!!Object.values(G.bulk?.inventory||{}).some(Boolean);
+ const number=(n,max=1e9)=>Number.isFinite(n)&&n>=0&&n<=max;
+-export const bulkInventoryKey=(kind,tier=2)=>kind+':'+bulkTier(tier);
+-const inventoryQuantity=n=>Number.isSafeInteger(n)&&number(n,1e9)?n:0;
+-// En gammal nyckel ("wash") avser alltid New. Läs även gamla sparningar före migrering.
+-export function bulkInventoryCount(s,kind,tier=2){
+-  if(!Object.hasOwn(MACHINES,kind))return 0;
+-  const t=bulkTier(tier),inv=s.inventory||{};
+-  return inventoryQuantity(inv[bulkInventoryKey(kind,t)])+(t===2?inventoryQuantity(inv[kind]):0);
+-}
+-function setBulkInventory(s,kind,tier,qty){
+-  s.inventory ||= {};
+-  s.inventory[bulkInventoryKey(kind,tier)]=qty;
+-  if(bulkTier(tier)===2)delete s.inventory[kind];
+-}
+-export function bulkReceive(s,kind,tier=2,qty=1){
+-  if(!Object.hasOwn(MACHINES,kind)||!validBulkTier(tier)||!Number.isSafeInteger(qty)||qty<1)return false;
+-  const total=bulkInventoryCount(s,kind,tier)+qty;
+-  if(!inventoryQuantity(total))return false;
+-  setBulkInventory(s,kind,tier,total);
+-  return true;
+-}
+ export function normalizeFactoryBulk(value){
+   if(!value||!value.integrated)return newFactoryBulk();
+   // Valid data preserved exactly; invalid prototype data never imported into the production layer.
+   if(!Array.isArray(value.nodes)||!Array.isArray(value.edges)||value.nodes.length>GRID.maxMachines||value.edges.length>100)return newFactoryBulk();
+   const ids=new Set(),cells=new Set();
+   for(const n of value.nodes){
+-    if(!/^M\d+$/.test(n.id)||ids.has(n.id)||!Object.hasOwn(MACHINES,n.kind)||(n.tier!==undefined&&!validBulkTier(n.tier))||!validBulkCell([n.x,n.z])||cells.has([n.x,n.z].join(','))||
++    if(!/^M\d+$/.test(n.id)||ids.has(n.id)||!Object.hasOwn(MACHINES,n.kind)||!validBulkCell([n.x,n.z])||cells.has([n.x,n.z].join(','))||
+        ![n.input,n.output,n.wear,n.turn,n.processed,n.serviceCount].every(v=>number(v))||
+-       n.input>bulkNodeSpec(n).buffer||n.output>bulkNodeSpec(n).buffer||
+-       (n.job&&(!number(n.job.qty,bulkNodeSpec(n).batch)||!number(n.job.remaining,60)||!number(n.job.total,60))))return newFactoryBulk();
++       n.input>MACHINES[n.kind].buffer||n.output>MACHINES[n.kind].buffer||
++       (n.job&&(!number(n.job.qty,MACHINES[n.kind].batch)||!number(n.job.remaining,60)||!number(n.job.total,60))))return newFactoryBulk();
+     ids.add(n.id);cells.add([n.x,n.z].join(','));
+   }
+   const es=new Set();
+@@ -58,32 +38,18 @@ export function normalizeFactoryBulk(value){
+   }
+   if(!['loaded','collected','dispatched','elapsed','nextNode','nextEdge','version','beltStock'].every(k=>number(value[k])))return newFactoryBulk();
+   if(!audit(value).balanced)return newFactoryBulk();
+-  const out={...newFactoryBulk(),...value,integrated:true,speed:1,flush:value.flush===true,cash:0,cartons:0};
++  const out={...newFactoryBulk(),...value,integrated:true,speed:1,cash:0,cartons:0};
+   delete out.blocked;
+-  out.nodes=value.nodes.map(n=>({...n,tier:bulkTier(n.tier)}));
+-  out.inventory=Object.fromEntries(Object.keys(MACHINES).flatMap(k=>Object.keys(BULK_TIERS).map(t=>[bulkInventoryKey(k,+t),bulkInventoryCount(value,k,+t)])));
+-  // Förvarade moduler räknas i inventory; deras identitet och skick ligger i en separat lista.
+-  out.storedModules=[];
+-  const storedCounts={};
+-  if(Array.isArray(value.storedModules))for(const n of value.storedModules){
+-    const t=bulkTier(n?.tier);
+-    if(!n||!/^M\d+$/.test(n.id)||ids.has(n.id)||!Object.hasOwn(MACHINES,n.kind)||
+-       (n.tier!==undefined&&!validBulkTier(n.tier))||n.input||n.output||n.job||
+-       ![n.wear,n.turn,n.processed,n.serviceCount].every(v=>number(v)))continue;
+-    const k=bulkInventoryKey(n.kind,t);
+-    if((storedCounts[k]||0)>=out.inventory[k])continue;
+-    storedCounts[k]=(storedCounts[k]||0)+1;ids.add(n.id);
+-    out.storedModules.push({...n,tier:t});
+-  }
++  out.inventory=Object.fromEntries(Object.keys(MACHINES).map(k=>[k,Number.isSafeInteger(value.inventory?.[k])&&number(value.inventory[k],100)?value.inventory[k]:0]));
+   out.stock=Object.fromEntries(Object.keys(STOCK).map(k=>[k,number(value.stock?.[k])?value.stock[k]:0]));out.stock.potatoes=0;
+-  out.nextNode=Math.max(out.nextNode,1,...[...out.nodes,...out.storedModules].map(n=>+n.id.slice(1)+1));out.nextEdge=Math.max(out.nextEdge,1,...out.edges.map(e=>+e.id.slice(1)+1));
++  out.nextNode=Math.max(out.nextNode,1,...out.nodes.map(n=>+n.id.slice(1)+1));out.nextEdge=Math.max(out.nextEdge,1,...out.edges.map(e=>+e.id.slice(1)+1));
+   return out;
+ }
+ const fail=message=>({ok:false,message});
+-export function bulkBuildProblem(s,kind,p,blocked=[],tier=2){
++export function bulkBuildProblem(s,kind,p,blocked=[]){
+   if(s.running)return 'Pause bulk production before building.';
+   if(!validBulkCell(p))return 'Aim at a free industrial floor tile.';
+-  if(!Object.hasOwn(MACHINES,kind)||!validBulkTier(tier)||bulkInventoryCount(s,kind,tier)<1)return 'Order and unpack this module first.';
++  if(!Object.hasOwn(MACHINES,kind)||(s.inventory[kind]||0)<1)return 'Order and unpack this module first.';
+   if(blocked.includes(p.join(','))||s.nodes.some(n=>n.x===p[0]&&n.z===p[1])||s.edges.some(e=>e.path.slice(1,-1).some(v=>v.join(',')===p.join(','))))return 'Keep the whole footprint clear.';
+   return '';
+ }
+@@ -98,20 +64,9 @@ export function bulkBuild(s,type,a,blocked=[]){
+   s.blocked=blocked;
+   try{
+     if(type==='place'){
+-      const tier=a.tier===undefined?2:a.tier;
+-      const problem=bulkBuildProblem(s,a.kind,a.cell,blocked,tier);if(problem)return fail(problem);
+-      const r=productionAct(s,'add',{kind:a.kind,tier,x:a.cell[0],z:a.cell[1],facing:a.facing});
+-      if(r.ok){
+-        const index=(s.storedModules||[]).findIndex(n=>n.kind===a.kind&&bulkTier(n.tier)===tier);
+-        if(index>=0){
+-          const stored=s.storedModules.splice(index,1)[0],placed=s.nodes.find(n=>n.id===r.id);
+-          // Den nya platsen/rotationen gäller, men maskinen behåller sin identitet och sitt skick.
+-          const {x,z,facing}=placed;
+-          Object.assign(placed,stored,{x,z,facing,tier});r.id=stored.id;
+-        }
+-        setBulkInventory(s,a.kind,tier,bulkInventoryCount(s,a.kind,tier)-1);
+-      }
+-      return r;
++      const problem=bulkBuildProblem(s,a.kind,a.cell,blocked);if(problem)return fail(problem);
++      const r=productionAct(s,'add',{kind:a.kind,x:a.cell[0],z:a.cell[1],facing:a.facing});
++      if(r.ok)s.inventory[a.kind]--;return r;
+     }
+     if(type==='move'){
+       if(!validBulkCell(a.cell))return fail('Choose a valid floor tile.');
+@@ -126,12 +81,7 @@ export function bulkBuild(s,type,a,blocked=[]){
+     }
+     if(type==='stow'){
+       const n=s.nodes.find(n=>n.id===a.id);if(!n)return fail('Choose a module.');
+-      if(bulkInventoryCount(s,n.kind,n.tier)>=1e9)return fail('Module inventory is full.');
+-      const r=productionAct(s,'remove',{id:a.id});if(r.ok){
+-        bulkReceive(s,n.kind,bulkTier(n.tier));
+-        (s.storedModules ||= []).push({...n,tier:bulkTier(n.tier)});
+-      }
+-      return r;
++      const r=productionAct(s,'remove',{id:a.id});if(r.ok)s.inventory[n.kind]=(s.inventory[n.kind]||0)+1;return r;
+     }
+     return fail('Unknown building action.');
+   }finally{delete s.blocked;}
+diff --git b/src/bulk-factory-world.js a/src/bulk-factory-world.js
+index 80c7bfc..3696052 100644
+--- b/src/bulk-factory-world.js
++++ a/src/bulk-factory-world.js
+@@ -4,7 +4,7 @@ import {COL} from './collision.js';
+ import {G,session} from './state.js';
+ import {P} from './player.js';
+ import {roomBounds,keepClear} from './station-layout.js';
+-import {GRID,MACHINES,BULK_TIERS,bulkTier,bulkNodeSpec,bulkMaterialQty,bulkCrateHint,statusOf,CASE} from './bulk-production.js';
++import {GRID,MACHINES,statusOf,CASE} from './bulk-production.js';
+ import {bulkKnown,bulkUnlocked,worldBulkCell,bulkCellAt,validBulkCell,BULK_GRID_Z} from './bulk-factory-rules.js';
+ import {buildNode,makeBelt,disposeGroup,animateBulkModel,animateBulkBelt,crate,textSprite} from './bulk-production-view.js';
+ import {makeAimPulse,animateAimPulse} from './aim-pulse.js';
+@@ -73,7 +73,7 @@ function install(s){
+     m.g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}if(o.isSprite)o.material.depthTest=true;});
+     if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+     batchBulkStatic(m.g,m.moving.map(([o])=>o));
+-    models.set(n.id,m);root.add(m.g);colFor(cellBounds([n.x,n.z],1.50),n.kind==='dispatch'?(bulkTier(n.tier)===4?2.45:bulkTier(n.tier)===3?1.90:1.7):3.85);
++    models.set(n.id,m);root.add(m.g);colFor(cellBounds([n.x,n.z],1.50),n.kind==='dispatch'?1.7:3.85);
+   }
+   for(const e of s.edges){
+     const b=makeBelt(e);batchBulkStatic(b.group,[b.cargo]);belts.set(e.id,b);root.add(b.group);
+@@ -153,9 +153,8 @@ export function showBulkPort(n,side,neighbor=null){
+   pulse.group.scale.setScalar(1.7);pulse.group.visible=true;animateAimPulse(pulse,performance.now()/1000);
+ }
+ export function bulkPlayHint(n){
+-  const s=G.bulk,d=bulkNodeSpec(n),status=statusOf(s,n);
+-  const state=status==='Waiting for input'&&!s.flush?'Waiting for full batch':status;
+-  const body=`${state}${s.flush?' · FLUSH MODE':''} · Batch ${bulkMaterialQty(d.batch,Math.max(0,d.stage-1))} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)}${bulkCrateHint(s,n)} · Wear ${Math.round(n.wear)}%`;
+-  return {title:`${BULK_TIERS[bulkTier(n.tier)].label} · ${d.label}`,body};
++  const s=G.bulk,d=MACHINES[n.kind],status=statusOf(s,n);
++  const body=`${status} · IN ${n.input}/${d.buffer} · OUT ${n.kind==='dispatch'?`${Math.floor(n.output/CASE)} cartons`:n.output} · Wear ${Math.round(n.wear)}%`;
++  return {title:d.label,body};
+ }
+ export function bulkCursor(x,z){return bulkCellAt(x,z);}
+diff --git b/src/bulk-production-ui.js a/src/bulk-production-ui.js
+index 5652970..8f05dcb 100644
+--- b/src/bulk-production-ui.js
++++ a/src/bulk-production-ui.js
+@@ -52,7 +52,6 @@ for(const [k,d] of Object.entries(STOCK)){
+ $('run').onclick=()=>{if(buildMode)exitBuild();action('run',{value:!s.running});};
+ for(const b of document.querySelectorAll('[data-speed]'))b.onclick=()=>action('speed',{value:Number(b.dataset.speed)});
+ $('load').onclick=()=>action('load',{id:sNode(selected)?.kind==='intake'?selected:(s.nodes.find(n=>n.kind==='intake')?.id)});
+-$('flush').onclick=()=>action('flush',{value:!s.flush});
+ $('collect').onclick=()=>action('collect',{id:sNode(selected)?.kind==='dispatch'?selected:s.nodes.find(n=>n.kind==='dispatch')?.id});
+ $('sell').onclick=()=>action('sell');
+ $('build').onclick=()=>{if(buildMode)exitBuild();else enterBuild();};
+@@ -70,7 +69,7 @@ function refresh(){
+   $('cash').textContent=money(s.cash);$('loaded').textContent=s.loaded;$('finished').textContent=s.dispatched;$('collected').textContent=s.collected;
+   const rates=Object.keys(MACHINES).map(kind=>{const d=MACHINES[kind];return {kind,rate:s.nodes.filter(n=>n.kind===kind&&n.enabled&&n.wear<100).length*d.batch/d.seconds};});
+   const slow=rates.reduce((a,b)=>a.rate<=b.rate?a:b);$('bottleneck').textContent=short[slow.kind];$('rate').textContent='≈ '+Math.floor(slow.rate*60/CASE)+' cartons/min max';
+-  $('run').textContent=s.running?'Ⅱ Pause line':'▶ Start line';$('flush').textContent=s.flush?'Full batches':'Flush remaining';$('flush').classList.toggle('active',s.flush);$('lineState').textContent=s.running?'● RUNNING':'● PAUSED';$('lineState').classList.toggle('running',s.running);
++  $('run').textContent=s.running?'Ⅱ Pause line':'▶ Start line';$('lineState').textContent=s.running?'● RUNNING':'● PAUSED';$('lineState').classList.toggle('running',s.running);
+   for(const b of document.querySelectorAll('[data-speed]'))b.classList.toggle('active',Number(b.dataset.speed)===s.speed);
+   $('build').textContent=buildMode?'✓ Exit build mode':'▦ Build mode';$('build').classList.toggle('active',buildMode);
+   $('cancel').hidden=!mode;
+diff --git b/src/bulk-production-view.js a/src/bulk-production-view.js
+index c722b49..003a553 100644
+--- b/src/bulk-production-view.js
++++ a/src/bulk-production-view.js
+@@ -1,9 +1,6 @@
+ import * as T from 'three';
+ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import { GRID, MACHINES, CASE, BULK_TIERS, bulkTier, bulkSpec } from './bulk-production.js';
+-import {buildBulkPeeler,buildBulkChamber,buildBulkWindowControls} from './bulk-window-models.js';
+-import {buildBulkProcessA} from './bulk-window-process-a.js';
+-import {buildBulkProcessB} from './bulk-window-process-b.js';
++import { GRID, MACHINES, CASE } from './bulk-production.js';
+ 
+ // Gemensamma modeller för Factory Hall och bulklabbet.
+ const step=GRID.cell, X=x=>(x-(GRID.cols-1)/2)*step, Z=z=>(z-(GRID.rows-1)/2)*step;
+@@ -59,146 +56,81 @@ function pieces(g,mat,x,y,z,kind,n=7){
+     const o=kind==='round'?cyl(g,mat,px,y,pz,.14,.045):kind==='bag'?rounded(g,mat,px,y,pz,.18,.30,.095,.03):sphere(g,mat,px,y+(i%2)*.08,pz,.15,.12,.12);objs.push(o);}
+   return objs;
+ }
+-// Gemensamt gränssnitt, men olika chassi och maskinprofil per generation.
+-const oldPaint=color(0x95886c,.85,.25), oldMetal=color(0x777e76,.77,.45),
+-  heavyPaint=color(0x354f48,.58,.4), robotWhite=color(0xcfdad6,.38,.48),
+-  robotBlack=color(0x243b43,.4,.45), robotBlue=glowing(0x36b9de);
+-function tierCasing(g,tier){
+-  if(tier===2){casing(g);return;}
+-  if(tier===1){
+-    rounded(g,oldMetal,0,1.10,0,2.52,.19,2.04,.045);
+-    for(const x of [-1.03,1.03])for(const z of [-.79,.79]){
+-      box(g,oldPaint,x,.59,z,.19,1.05,.19);
+-      box(g,frame,x,.10,z,.32,.13,.32);
+-    }
+-    for(const z of [-.79,.79])box(g,oldMetal,0,.39,z,2.14,.12,.15);
+-    box(g,oldPaint,-.62,.75,0,.81,.56,1.39);
+-    cyl(g,oldMetal,.79,.64,0,.29,.88).rotation.x=Math.PI/2;
+-    for(let i=0;i<4;i++)cyl(g,frame,.79,.64,-.31+i*.20,.305,.052).rotation.x=Math.PI/2;
+-    box(g,oldPaint,-.65,.72,.72,.7,.39,.08);
+-    for(let i=0;i<2;i++)cyl(g,rust,-.79+i*.25,.74,.78,.062,.032).rotation.x=Math.PI/2;
+-  }else if(tier===3){
+-    rounded(g,heavyPaint,0,.62,0,2.68,1.12,2.48,.085);
+-    box(g,steel,0,1.20,0,2.76,.12,2.51);
+-    for(const x of [-1.08,1.08]){
+-      box(g,frame,x,.66,1.249,.29,1.0,.085);
+-      box(g,steel,x,.29,1.28,.30,.15,.085);
+-    }
+-    for(let i=0;i<7;i++)box(g,frame,-.58,.29+i*.095,1.254,.55,.045,.045);
+-    box(g,dark,.45,.67,1.256,.72,.71,.06);
+-    for(const z of [-1.16,1.16])box(g,yellow,0,1.05,z,2.52,.09,.07);
+-  }else{
+-    rounded(g,robotBlack,0,.25,0,2.48,.42,2.16,.11);
+-    rounded(g,robotWhite,0,.76,0,2.44,.88,2.12,.18);
+-    rounded(g,robotBlack,0,1.16,0,2.57,.14,2.23,.06);
+-    rounded(g,robotBlack,0,.69,1.08,1.67,.66,.08,.08);
+-    for(const x of [-.73,.73])box(g,robotBlue,x,.69,1.13,.055,.48,.028);
+-    box(g,robotBlue,0,.93,1.13,.93,.055,.028);
+-    for(const x of [-1.12,1.12])box(g,robotBlack,x,.76,.98,.12,.76,.16);
+-  }
+-}
+-// Mekanisk profil som följer modulens verkliga arbetsdelar. Armarna
+-// sitter inne i maskinens ram; dockor och portarnas höjd flyttas aldrig.
+-function tierDetails(g,tier,kind){
+-  if(tier===1){
+-    const y=kind==='dispatch'?.5:1.55;
+-    cyl(g,rust,-1.12,y,-.55,.26,.20).rotation.z=Math.PI/2;
+-    cyl(g,oldMetal,-1.23,y,-.55,.16,.12).rotation.z=Math.PI/2;
+-    box(g,oldPaint,-1.15,y-.32,-.55,.18,.54,.38);
+-  }else if(tier===3){
+-    const h=kind==='dispatch'?1.72:2.96;
+-    for(const x of [-1.29,1.29]){
+-      box(g,heavyPaint,x,h/2,-1.02,.16,h,.16);
+-      box(g,heavyPaint,x,h/2,1.02,.16,h,.16);
+-      box(g,steel,x,h,0,.18,.17,2.19);
+-      box(g,yellow,x,1.5,1.02,.18,.24,.18);
+-      box(g,frame,x,1.08,0,.17,.13,2.05);
+-    }
+-    box(g,heavyPaint,0,h,-1.02,2.72,.17,.17);
+-  }else if(tier===4){
+-    const h=kind==='dispatch'?2.15:3.05;
+-    for(const x of [-1.16,1.16]){
+-      box(g,robotWhite,x,h/2,-1.08,.22,h,.22);
+-      box(g,robotBlack,x,h,-.33,.27,.25,1.7);
+-      box(g,robotBlue,x,h-.14,.42,.13,.07,.19);
+-      cyl(g,robotBlack,x,h-.32,-.15,.18,.44);
+-      const hand=new T.Group();hand.position.set(x,h-.41,-.15);g.add(hand);
+-      const u=Math.sign(x);
+-      const link=box(hand,robotWhite,-u*.19,-.25,0,.17,.66,.19);link.rotation.z=-u*.6;
+-      cyl(hand,robotBlack,-u*.37,-.50,0,.135,.21).rotation.x=Math.PI/2;
+-      box(hand,robotWhite,-u*.48,-.64,0,.15,.34,.15).rotation.z=-u*.5;
+-      for(const z of [-.105,.105])box(hand,robotBlack,-u*.56,-.84,z,.09,.25,.07);
+-    }
+-    box(g,robotWhite,0,h,-1.08,2.55,.24,.24);
+-  }
+-}
+ const names={intake:'INTAKE',wash:'WASH',peel:'PEEL',slice:'SLICE',fry:'FRY',season:'SEASON',pack:'PACK',carton:'CASE',dispatch:'DISPATCH'};
+ let contactMat;
+ function contactShadow(g,w=2.95,d=2.45){
+   if(!contactMat){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');const grad=ctx.createRadialGradient(32,32,12,32,32,31);grad.addColorStop(0,'rgba(9,17,12,.48)');grad.addColorStop(.7,'rgba(9,17,12,.19)');grad.addColorStop(1,'rgba(9,17,12,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);contactMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});}
+   const a=new T.Mesh(new T.PlaneGeometry(w,d),contactMat);a.rotation.x=-Math.PI/2;a.position.y=.025;g.add(a);
+ }
+-// Stationernas mekaniska signaturer utanför den gemensamma generationskammaren.
+-// De är kompakta tillbehör, medan hela förädlingsprocessen syns bakom det riktiga glaset.
+-function processExterior(g,kind,tier){
+-  const top=tier===1?2.77:3.04,side=tier===1?.79:1.04;
+-  if(kind==='wash'){
+-    // Vattenledning och liten pump med tryckmätare, bakom fronten.
+-    for(const x of [-.60,.60])pipe(g,x,top-.10,-.62,.075,.36);
+-    box(g,steel,0,top+.23,-.62,1.3,.12,.12);cyl(g,clearBlue,-side*.75,top+.09,-.45,.17,.22);
+-  }else if(kind==='slice'){
+-    // Matningstrattens sågade geometriska form och motor.
+-    const hopper=new T.Group();hopper.position.set(-.49,top+.12,-.12);g.add(hopper);
+-    box(hopper,steel,0,0,0,.57,.10,.53);for(const q of [-1,1]){const wall=box(hopper,steel,q*.28,.14,0,.10,.32,.54);wall.rotation.z=-q*.24;}
+-    for(const q of [-1,1])box(hopper,steel,0,.14,q*.26,.58,.32,.072);
+-    cyl(g,frame,.65,top-.05,-.46,.19,.28).rotation.z=Math.PI/2;
+-  }else if(kind==='fry'){
+-    // Imkanal och liten oljereservoar.
+-    rounded(g,steel,0,top-.04,-.35,1.40,.20,.91,.065);pipe(g,.18,top-.03,-.52,.17,.42);cyl(g,yellow,-side*.67,top+.02,-.58,.16,.25);
+-  }else if(kind==='season'){
+-    // Två kryddbehållare med olika lock, direkt över den interna trumman.
+-    for(const [x,r,col] of [[-.48,.26,ivory],[.48,.21,yellow]]){cyl(g,steel,x,top+.06,-.31,r,.27);cyl(g,col,x,top+.22,-.31,r+.025,.07);}
+-  }else if(kind==='pack'){
+-    // Synlig filmrulle bakom förseglingskammaren.
+-    cyl(g,bag,.49,top+.10,-.36,.18,.51).rotation.z=Math.PI/2;
+-    for(const x of [.21,.77])cyl(g,steel,x,top+.10,-.36,.195,.065).rotation.z=Math.PI/2;
+-  }else if(kind==='carton'){
+-    // Kartongmagasin och tejprulle; själva fyllning/förslutning syns bakom glaset.
+-    for(let i=0;i<4;i++)box(g,card,-.54,top+.02+i*.045,-.36,.63,.035,.43);
+-    cyl(g,rust,.56,top+.13,-.41,.18,.16).rotation.z=Math.PI/2;
+-    cyl(g,steel,.46,top+.13,-.41,.066,.19).rotation.z=Math.PI/2;
+-  }
+-}
+-function windowedProcess(g,n,tier){
+-  const chamber=buildBulkChamber(g,tier,{kind:n.kind});
+-  const controls=buildBulkWindowControls(g,tier);processExterior(g,n.kind,tier);
+-  const factory=['pack','carton'].includes(n.kind)?buildBulkProcessB:buildBulkProcessA;
+-  const p=factory(chamber.interior,n.kind,tier,chamber);
+-  const update=(state,active,dt)=>{
+-    // Endast thumbnail-objektet får en representativ dekorativ jobbfas.
+-    const spec=bulkSpec(state.kind,tier),preview=state.id==='preview';
+-    controls.update(state);p.update(preview?{...state,job:{qty:spec.batch,total:spec.seconds,remaining:spec.seconds*.43}}:state,active,dt);
+-  };
+-  update(n,false,0);return {update,moving:[...p.moving,...controls.moving],root:p.root};
+-}
+ export function buildNode(n){
+   const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1);const moving=[];contactShadow(g);
+-  const tier=bulkTier(n.tier);
+-  let first=g.children.length,windowProcess=null,intakeFill=null,hopperFill=null;
+-  const base=()=>{tierCasing(g,tier);first=g.children.length;};
++  const base=()=>casing(g);
+   if(n.kind==='intake'){
++    base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
++    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
++  } else if(n.kind==='wash'){
+     base();
+-    // En riktig återanvändbar transportlåda vid intaget; fyllning visas bara när material finns.
+-    const intakeCrate=bulkCargoUnit(0,CASE);intakeCrate.position.set(-.69,1.20,-.26);g.add(intakeCrate);intakeFill=intakeCrate.getObjectByName('bulkFill');
+-    const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
+-    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);
+-    hopperFill=new T.Group();hopperFill.name='intakePotatoes';hopper.add(hopperFill);pieces(hopperFill,pot,0,.22,0,'whole',9);
+-    moving.push([intakeFill,'x',0],[hopperFill,'x',0]);
+-    intakeFill.visible=n.id==='preview'||!!n.input;hopperFill.visible=n.id==='preview'||!!n.job||!!n.output;
++    // Öppet sköljkar, borstvalsar och synligt överliggande vattenrör.
++    rounded(g,steel,0,1.43,0,2.38,.50,1.94,.075);box(g,clearBlue,0,1.70,0,2.10,.055,1.67);
++    for(const z of [-.50,.50]){
++      const axle=new T.Group();axle.position.set(0,1.86,z);g.add(axle);
++      cyl(axle,frame,0,0,0,.21,1.95).rotation.z=Math.PI/2;
++      for(let j=0;j<8;j++){const a=j*Math.PI/4;box(axle,steel,0,.205*Math.cos(a),.205*Math.sin(a),1.90,.035,.05).rotation.x=a;}
++      moving.push([axle,'x',.85]);
++    }
++    for(const x of [-.92,.92])pipe(g,x,1.6,-.68,.09,1.28);
++    box(g,steel,0,2.85,-.68,1.9,.12,.12);
++    for(let i=0;i<6;i++)cyl(g,clearBlue,-.77+i*.31,2.76,-.68,.038,.15);
++    pieces(g,pot,0,1.81,0,'whole',6);box(g,steel,.86,1.97,.91,.12,.48,.12);dial(g,.86,2.15,1.03);
++  } else if(n.kind==='season'){
++    base();
++    // Lutande roterande kryddtrumma med två doseringsbehållare.
++    const cradle=new T.Group();cradle.position.set(0,1.93,-.03);cradle.rotation.z=-.13;g.add(cradle);
++    const drum=new T.Group();cradle.add(drum);
++    cyl(drum,steel,0,0,0,.80,2.12).rotation.z=Math.PI/2;
++    for(const x of [-1.03,1.03])cyl(drum,dark,x,0,0,.85,.14).rotation.z=Math.PI/2;
++    for(let j=0;j<8;j++){const a=j*Math.PI/4;box(drum,trim,0,.802*Math.cos(a),.802*Math.sin(a),1.75,.038,.09).rotation.x=a;}
++    moving.push([drum,'x',.65]);rounded(g,glass,0,1.90,.80,1.28,.54,.07,.045);
++    cyl(g,steel,-.52,2.95,-.14,.42,.55);cyl(g,ivory,-.52,3.27,-.14,.46,.12);
++    cyl(g,steel,.48,2.96,-.14,.30,.49);cyl(g,yellow,.48,3.23,-.14,.34,.12);
++    tray(g,0,1.2,.92,1.7,.58);pieces(g,chip,0,1.30,1.0,'round',6);
+   } else if(n.kind==='peel'){
+-    base();windowProcess=buildBulkPeeler(g,tier,n);moving.push(...windowProcess.moving);
+-  } else if(['wash','slice','fry','season','pack','carton'].includes(n.kind)){
+-    base();windowProcess=windowedProcess(g,n,tier);moving.push(...windowProcess.moving);
++    base();
++    // Lodrät skaltrumma, servicepanel och avfallsrör.
++    cyl(g,steel,0,2.02,-.08,.96,1.65);cyl(g,paint,0,2.88,-.08,1.01,.24);
++    for(let j=0;j<4;j++)cyl(g,frame,0,1.41+j*.40,-.08,.986,.042);
++    box(g,frame,0,2.06,0,1.6,1.17,1.9);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,3.0,-.25,.19,.34);box(g,rust,.57,1.25,1.10,.47,.21,.46);
++  } else if(n.kind==='slice'){
++    base();rounded(g,steel,0,2.04,0,2.12,1.53,1.9,.13);rounded(g,dark,0,1.93,.98,1.56,1.14,.11,.08);
++    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.02,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
++    tray(g,0,1.20,1.04,1.68,.62);pieces(g,peeled,0,1.29,1.04,'round');
++    box(g,frame,0,2.88,0,1.75,.25,1.76);box(g,yellow,0,2.80,.96,1.78,.08,.05);
++    for(const x of [-.77,.77])box(g,steel,x,1.94,1.1,.10,1.12,.1);
++  } else if(n.kind==='fry'){
++    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,oil,0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
++    for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.05,2.07,t*.82,.10,1.02,.10);
++    rounded(g,steel,0,2.68,0,2.5,.46,2.0,.13);pipe(g,0,2.9,-.35,.24,.63);box(g,glowing(0xe89c38),0,2.42,.58,1.96,.07,.12);
++    for(let x=-.76;x<=.77;x+=.19)box(g,steel,x,1.8,0,.027,.12,1.6);
++    for(const z of [-.60,0,.60])box(g,steel,0,1.8,z,1.9,.12,.027);
++    for(const x of [-.80,.80]){pipe(g,x,2.88,-.53,.1,.38);box(g,yellow,x,1.91,.92,.19,.09,.04);}
++  } else if(n.kind==='pack'){
++    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*.99,1.98,t*.79,.12,1.5,.12);
++    rounded(g,steel,0,2.8,0,2.3,.40,1.90,.12);
++    cyl(g,steel,0,3.16,0,.42,.56);
++    cyl(g,dark,0,2.34,0,.24,.67);
++    // Filmrulle, formningsrör och svetsbackar.
++    const reel=new T.Group();reel.position.set(.66,2.18,-.56);g.add(reel);cyl(reel,bag,0,0,0,.36,.78).rotation.z=Math.PI/2;
++    for(const x of [-.39,.39])cyl(reel,steel,x,0,0,.38,.07).rotation.z=Math.PI/2;
++    moving.push([reel,'x',.45]);box(g,steel,0,1.87,.05,.74,.15,.25);box(g,yellow,0,1.78,.22,.71,.075,.05);
++    tray(g,0,1.22,.55,2.1,1.18);pieces(g,bag,0,1.45,.70,'bag',7);
++  } else if(n.kind==='carton'){
++    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.0,1.96,t*.78,.10,1.6,.10);
++    box(g,steel,0,2.79,0,2.15,.18,1.85);
++    for(const x of [-.9,.9]){box(g,glass,x,2.09,0,.08,1.23,1.77);box(g,yellow,x,1.61,.91,.11,.08,.1);}
++    const tape=new T.Group();tape.position.set(0,2.52,.20);g.add(tape);cyl(tape,rust,0,0,0,.22,.14).rotation.z=Math.PI/2;moving.push([tape,'x',.8]);
++    for(const s of [-1,1])box(g,steel,s*.72,2.38,0,.17,.62,.17);
++    rounded(g,card,0,1.55,0,.91,.68,.77,.035);box(g,rust,0,1.90,0,.10,.04,.77);
++    tray(g,0,1.22,1.14,1.6,.65);rounded(g,card,0,1.53,1.15,.70,.57,.53,.03);
+   } else{
+     for(let i=0;i<4;i++){box(g,card,0,.13,-.70+i*.46,2.5,.12,.27);box(g,rust,-.92+i*.61,.27,0,.28,.18,1.95);}
+     for(let i=0;i<8;i++){
+@@ -208,13 +140,7 @@ export function buildNode(n){
+       load.visible=!n.facing&&i<4;
+     }
+   }
+-  if(n.kind!=='dispatch'&&!windowProcess&&tier!==2){
+-    const profile=new T.Group();
+-    for(const part of g.children.slice(first))profile.add(part);
+-    const scale=tier===1?[.86,.8,.86]:tier===3?[1,1.02,1]:[.86,.78,.86];
+-    profile.scale.set(...scale);profile.position.y=1.2*(1-scale[1]);g.add(profile);
+-  }
+-  if(!windowProcess){tierDetails(g,tier,n.kind);if(n.kind!=='dispatch')dial(g,.86,.92,1.1);}
++  if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
+   // Standardiserade dockplattor i transportbandets höjd. Valfri sida
+   // kan anslutas, så rotation låser inte fabrikens vägval.
+   for(let side=0;side<4;side++){
+@@ -232,10 +158,10 @@ export function buildNode(n){
+   }
+ 
+   const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
+-  const label=textSprite(BULK_TIERS[tier].label.toUpperCase()+' '+names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?(tier===4?2.45:2.05):3.56,0);g.add(label);
++  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.56,0);g.add(label);
+ 
+   const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
+-  return {g,moving,lamp,highlight,light,n,windowProcess,intakeFill,hopperFill};
++  return {g,moving,lamp,highlight,light,n};
+ }
+ export function beltPoint(path,progress){
+   // Godset börjar och slutar vid de fysiska dockorna, inte inne i maskinerna.
+@@ -272,88 +198,19 @@ export function makeBelt(e){
+   const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
+   for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
+   const cargo=new T.Group();group.add(cargo);
+-  return {group,cargo,lastCargoKey:null,e};
++  return {group,cargo,lastStage:-1,e};
+ }
+ export function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
+ export function animateBulkModel(m,n,s,dt){
+   const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
+   m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
+   if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt;
+-  m.windowProcess?.update(n,active,dt);
+-  if(m.intakeFill){m.intakeFill.visible=!!n.input;m.hopperFill.visible=!!n.job||!!n.output;}
+   if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+ }
+-// En standardiserad livsmedelskorg per tolv portioner. Fyllningen
+-// visar material och relativ lastnivå; varje synlig del är dekor, inte ett spelobjekt.
+-const crateRim=color(0x447775,.7,.15),crateSlat=color(0x69948a,.72,.10),
+-  crateFloor=color(0x335850,.82,.10),washedPot=color(0xa9824f,.42,.12),
+-  rawSlice=color(0xf3dec0,.8,.04),seasonChip=color(0xd99338,.75,.03),
+-  spiceDust=color(0x9e5429,.78,.02);
+-function bulkCargoUnit(stage,qty){
+-  const g=new T.Group();g.userData.portions=qty;g.userData.stage=stage;
+-  if(stage>=7){
+-    g.name='bulkCarton';
+-    rounded(g,card,0,.225,0,.62,.45,.56,.035);
+-    box(g,rust,0,.456,0,.10,.018,.56);
+-    box(g,rust,0,.358,.286,.10,.191,.012);
+-    box(g,ivory,-.15,.22,.286,.16,.12,.012);
+-    for(let i=0;i<3;i++)box(g,dark,-.15,.19+i*.03,.294,.10,.012,.008);
+-    return g;
+-  }
+-  g.name='bulkFoodCrate';
+-  // Lådan är strax under bandets 0,73 m breda lastyta, och har en flat botten.
+-  box(g,crateFloor,0,.034,0,.64,.068,.62);
+-  for(const x of [-.30,.30])for(const z of [-.29,.29])box(g,crateRim,x,.174,z,.054,.28,.054);
+-  for(const y of [.10,.19,.28])for(const v of [-1,1]){
+-    box(g,crateSlat,v*.304,y,0,.035,.057,.59);
+-    box(g,crateSlat,0,y,v*.295,.61,.057,.035);
+-  }
+-  for(const v of [-1,1]){
+-    box(g,crateRim,v*.303,.323,0,.065,.044,.64);
+-    box(g,crateRim,0,.323,v*.295,.64,.044,.063);
+-  }
+-  const fill=new T.Group();fill.name='bulkFill';g.add(fill);
+-  const fraction=Math.min(1,Math.max(0,qty/CASE));
+-  const n=Math.max(1,Math.ceil(fraction*(stage===6?8:9)));
+-  for(let i=0;i<n;i++){
+-    const angle=i*2.399963,rad=.195*Math.sqrt((i+.5)/(stage===6?8:9)),x=Math.sin(angle)*rad,z=Math.cos(angle)*rad;
+-    const top=.085+fraction*.12+(i%3)*.035;
+-    if(stage===6){
+-      const o=rounded(fill,bag,x,top+.085,z,.12,.21,.062,.025);o.rotation.set(-.35-(i%3)*.1,angle,.12*Math.sin(angle));
+-      const mark=box(fill,ivory,x,top+.10,z+.035,.07,.07,.009);mark.rotation.y=angle;
+-    }else if(stage>=3){
+-      const mat=stage===3?rawSlice:stage===5?seasonChip:chip;
+-      const o=cyl(fill,mat,x,top,z,.118,.023);o.scale.x=.12+((i%3)-1)*.012;
+-      o.rotation.set(.24*Math.sin(angle),angle,.25*Math.cos(angle));
+-      if(stage===5&&i%2===0)box(fill,spiceDust,x+.02,top+.018,z,.023,.009,.017);
+-    }else{
+-      const mat=stage===0?pot:stage===1?washedPot:peeled;
+-      const o=sphere(fill,mat,x,top,z,.112,.079,.095);o.rotation.y=angle;
+-    }
+-  }
+-  fill.userData.fillFraction=fraction;return g;
+-}
+ export function animateBulkBelt(b,e,stage){
+-  const qty=Number.isFinite(e.cargo)?Math.max(0,e.cargo):0;
+-  b.cargo.visible=qty>0;
+-  if(!qty)return;
+-  // Normalt en enda 12-låda. Äldre sparningar kan redan ha 24 portioner
+-  // på bandet; representera två separata bärare utan att ändra sparade mängder.
+-  const key=stage+':'+qty;
+-  if(b.lastCargoKey!==key){
+-    b.cargo.clear();
+-    const count=Math.max(1,Math.min(2,Math.ceil(qty/CASE)));
+-    for(let i=0;i<count;i++){
+-      const carrier=bulkCargoUnit(stage,Math.min(CASE,qty-i*CASE));
+-      if(count>1){carrier.scale.x=.65;carrier.position.x=(i-.5)*.44;}
+-      b.cargo.add(carrier);
+-    }
+-    b.lastCargoKey=key;
+-  }
+-  const progress=e.travel>0?Math.max(0,Math.min(1,1-e.remaining/e.travel)):0;
+-  const p=beltPoint(e.path,progress),a=beltPoint(e.path,Math.max(0,progress-.005)),z=beltPoint(e.path,Math.min(1,progress+.005));
+-  b.cargo.position.copy(p);
+-  b.cargo.rotation.y=Math.atan2(a.z-z.z,z.x-a.x);
++  if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
++  b.cargo.visible=!!e.cargo;
++  if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+ }
+ export function createView(canvas,onCell){
+   let renderer;
+@@ -409,10 +266,14 @@ export function createView(canvas,onCell){
+   return {rotate(d){angle+=d*.24;position();},zoom(d){zoom=Math.max(.65,Math.min(1.7,zoom*d));},reset(){angle=.13;zoom=1;position();},
+     render(s,selection,dt){if(!alive)return;state=s;selected=selection;if(version!==s.version)rebuild(s);if(!fit())return;
+       for(const n of s.nodes){const m=models.get(n.id);m.highlight.visible=n.id===selected;
+-        animateBulkModel(m,n,s,dt*s.speed);
++        const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
++        m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
++        if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt*s.speed;
++        if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+       }
+       for(const e of s.edges){const b=belts.get(e.id),stage=MACHINES[s.nodes.find(n=>n.id===e.from).kind].stage;
+-        animateBulkBelt(b,e,stage);
++        if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
++        b.cargo.visible=!!e.cargo;if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+       }
+       renderer.render(scene,camera);
+     }};
+diff --git b/src/bulk-production.js a/src/bulk-production.js
+index a362ff7..b3ae7a3 100644
+--- b/src/bulk-production.js
++++ a/src/bulk-production.js
+@@ -4,50 +4,21 @@ export const GRID = Object.freeze({ cols: 13, rows: 5, maxMachines: 28, cell: 3.
+ export const CASE = 12;
+ const machine = (label, stage, batch, seconds, power, price, wear, requirements = {}) =>
+   Object.freeze({label, stage, batch, seconds, power, price, wear, requirements, buffer: batch * 4});
+-// Provisoriska cykeltider (sekunder): Used, New, Industrial, Robotics.
+-export const BULK_TIMINGS=Object.freeze({
+-  intake:Object.freeze([6,9,13,18]),
+-  wash:Object.freeze([10,15,22,32]),
+-  peel:Object.freeze([12,18,26,38]),
+-  slice:Object.freeze([10,15,22,32]),
+-  fry:Object.freeze([14,21,30,43]),
+-  season:Object.freeze([8,12,18,26]),
+-  pack:Object.freeze([10,15,22,32]),
+-  carton:Object.freeze([8,12,18,26]),
+-  dispatch:Object.freeze([4,6,9,13])
+-});
+ export const MACHINES = Object.freeze({
+-  intake: machine('Bulk intake', 0, 24, BULK_TIMINGS.intake[1], .04, 850, .15),
+-  wash: machine('Industrial washer', 1, 24, BULK_TIMINGS.wash[1], .08, 1300, .25, {water:.5}),
+-  peel: machine('Drum peeler', 2, 24, BULK_TIMINGS.peel[1], .09, 1600, .35),
+-  slice: machine('Slicing module', 3, 24, BULK_TIMINGS.slice[1], .08, 1850, .45),
+-  fry: machine('Continuous fryer', 4, 12, BULK_TIMINGS.fry[1], .15, 2600, .55, {oil:.25}),
+-  season: machine('Seasoning drum', 5, 24, BULK_TIMINGS.season[1], .07, 1250, .2, {spice:1}),
+-  pack: machine('Automatic bagger', 6, 24, BULK_TIMINGS.pack[1], .08, 1950, .3, {bags:1}),
+-  carton: machine('Carton packer', 7, 24, BULK_TIMINGS.carton[1], .06, 1700, .25, {cardboard:1/CASE}),
+-  dispatch: machine('Dispatch pallet', 8, 24, BULK_TIMINGS.dispatch[1], .02, 650, .1)
+-});
+-// Tier 2 behåller tidigare kapacitet, pris och förbrukning. Preliminära playtestvärden.
+-export const BULK_TIERS = Object.freeze({
+-  1:Object.freeze({label:'Used',batchScale:.5,priceScale:.5,wearScale:1.65}),
+-  2:Object.freeze({label:'New',batchScale:1,priceScale:1,wearScale:1}),
+-  3:Object.freeze({label:'Industrial',batchScale:2,priceScale:2.4,wearScale:.65}),
+-  4:Object.freeze({label:'Robotics',batchScale:4,priceScale:5,wearScale:.45})
++  intake: machine('Bulk intake', 0, 24, 1.4, .04, 850, .15),
++  wash: machine('Industrial washer', 1, 24, 3.0, .08, 1300, .25, {water:.5}),
++  peel: machine('Drum peeler', 2, 24, 3.1, .09, 1600, .35),
++  slice: machine('Slicing module', 3, 24, 2.5, .08, 1850, .45),
++  fry: machine('Continuous fryer', 4, 12, 5.3, .15, 2600, .55, {oil:.25}),
++  season: machine('Seasoning drum', 5, 24, 3.2, .07, 1250, .2, {spice:1}),
++  pack: machine('Automatic bagger', 6, 24, 3.0, .08, 1950, .3, {bags:1}),
++  carton: machine('Carton packer', 7, 24, 3.4, .06, 1700, .25, {cardboard:1/CASE}),
++  dispatch: machine('Dispatch pallet', 8, 24, 1, .02, 650, .1)
+ });
+-export const validBulkTier=tier=>Number.isInteger(tier)&&Object.hasOwn(BULK_TIERS,tier);
+-export const bulkTier=tier=>validBulkTier(tier)?tier:2;
+-const TIER_SPECS=Object.fromEntries(Object.keys(MACHINES).map(kind=>[kind,Object.fromEntries(Object.entries(BULK_TIERS).map(([tier,v])=>{
+-  const d=MACHINES[kind],batch=d.batch*v.batchScale;
+-  return [+tier,+tier===2?d:machine(d.label,d.stage,batch,BULK_TIMINGS[kind][+tier-1],d.power,Math.round(d.price*v.priceScale),d.wear*v.wearScale,d.requirements)];
+-}))]));
+-export const bulkSpec=(kind,tier=2)=>Object.hasOwn(MACHINES,kind)?TIER_SPECS[kind][bulkTier(tier)]:undefined;
+-export const bulkNodeSpec=n=>bulkSpec(n.kind,n.tier);
+ export const MATERIALS = Object.freeze([
+   'Raw potatoes','Washed potatoes','Peeled potatoes','Raw slices','Fried chips',
+   'Seasoned chips','Sealed bags','Finished cartons','Pickup cartons'
+ ]);
+-// Interna portionsekvivalenter konverteras bara vid visning; en kartong = tolv.
+-export const bulkMaterialQty=(qty,stage)=>stage>=7?`${qty/CASE} cartons`:stage>=6?`${qty} bags`:stage>=3?`${qty} portions`:`${qty} potatoes`;
+ export const STOCK = Object.freeze({
+   potatoes:{label:'Potatoes', unit:'portions', lot:240, price:120},
+   water:{label:'Wash water',unit:'L',lot:180,price:25},
+@@ -58,7 +29,7 @@ export const STOCK = Object.freeze({
+   power:{label:'Power credit',unit:'kWh',lot:240,price:90},
+   parts:{label:'Service kits',unit:'kits',lot:4,price:160}
+ });
+-const node = (id,kind,x,z,tier=2)=>({id,kind,x,z,tier:bulkTier(tier),input:0,output:0,job:null,wear:0,enabled:true,turn:0,processed:0,serviceCount:0});
++const node = (id,kind,x,z)=>({id,kind,x,z,input:0,output:0,job:null,wear:0,enabled:true,turn:0,processed:0,serviceCount:0});
+ const idAt = (s,x,z)=>s.nodes.find(n=>n.x===x&&n.z===z);
+ const get = (s,id)=>s.nodes.find(n=>n.id===id);
+ const validCell=(x,z)=>Number.isInteger(x)&&Number.isInteger(z)&&x>=0&&z>=0&&x<GRID.cols&&z<GRID.rows;
+@@ -68,8 +39,8 @@ const fail=message=>({ok:false,message});
+ const pass=message=>({ok:true,message});
+ const priceRoute=path=>Math.max(1,path.length-1)*25;
+ const stockEnough=(s,k,q)=>s.stock[k]+eps>=q;
+-const available=(s,n)=>bulkNodeSpec(n).buffer-n.input;
+-const outputFree=n=>bulkNodeSpec(n).buffer-n.output;
++const available=(s,n)=>MACHINES[n.kind].buffer-n.input;
++const outputFree=n=>MACHINES[n.kind].buffer-n.output;
+ function edgesFor(s,id){return s.edges.filter(e=>e.from===id);}
+ function pathBetween(s, a,b, ignoredId=null){
+   // Rutnäts-BFS runt andra maskiner. Korsningar kan användas som gemensam transportkorridor.
+@@ -102,28 +73,22 @@ function makeEdge(s,from,to,free=false){
+ }
+ export function createEmptyProduction(){
+   return {nodes:[],edges:[],nextNode:1,nextEdge:1,cash:0,stock:Object.fromEntries(Object.keys(STOCK).map(k=>[k,0])),
+-    elapsed:0,running:false,flush:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
++    elapsed:0,running:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
+ }
+ export function createProduction(){
+   const nodes=[node('M1','intake',0,2),node('M2','wash',2,2),node('M3','peel',4,2),node('M4','slice',6,2),
+     node('M5','fry',8,2),node('M6','season',10,2),node('M7','pack',12,2),node('M8','carton',12,4),node('M9','dispatch',10,4)];
+   const s={nodes,edges:[],nextNode:10,nextEdge:1,cash:18000,stock:{potatoes:480,water:240,oil:120,spice:480,bags:480,cardboard:48,power:240,parts:6},
+-    elapsed:0,running:false,flush:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
++    elapsed:0,running:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
+   for(let i=0;i<nodes.length-1;i++)s.edges.push(makeEdge(s,nodes[i].id,nodes[i+1].id,true));
+   return s;
+ }
+-// En Used-fritös kan ha sex färdiga portioner men nästa back måste innehålla tolv.
+-export function bulkCrateHint(s,n){
+-  const d=bulkNodeSpec(n);
+-  if(s.flush||d.stage>=7||n.output<=0||n.output>=CASE||!s.edges.some(e=>e.from===n.id))return '';
+-  return ` · Waiting for full conveyor crate (${n.output}/${CASE} portions)`;
+-}
+ export function statusOf(s,n){
+   if(!n.enabled)return 'Stopped';
+   if(n.job)return 'Working';
+   if(n.wear>=100-eps)return 'Service required';
+-  const d=bulkNodeSpec(n);
+-  const gran=s.flush?(n.kind==='dispatch'||n.kind==='carton'?CASE:1):d.batch;
++  const d=MACHINES[n.kind];
++  const gran=n.kind==='dispatch'||n.kind==='carton'?CASE:1;
+   if(n.input<gran)return 'Waiting for input';
+   if(outputFree(n)<gran)return 'Output full';
+   for(const [k,q] of Object.entries(d.requirements))if(!stockEnough(s,k,q*gran))return 'Needs '+STOCK[k].label.toLowerCase();
+@@ -138,8 +103,7 @@ function transport(s,dt){
+     if(e.remaining<=eps){
+       const target=get(s,e.to),max=available(s,target);
+       const gran=MACHINES[target.kind].stage===8?CASE:1;
+-      // En ny full back levereras som en enhet. Gamla större/delvisa laster får tömmas enligt tidigare regler.
+-      const qty=e.cargo===CASE?(max>=CASE?CASE:0):Math.floor(Math.min(max,e.cargo)/gran)*gran;
++      const qty=Math.floor(Math.min(max,e.cargo)/gran)*gran;
+       if(qty>0){e.cargo-=qty;target.input+=qty;e.sent+=qty;}
+     }
+   }
+@@ -147,20 +111,20 @@ function transport(s,dt){
+     if(!n.output||n.kind==='dispatch')continue;
+     const es=edgesFor(s,n.id);
+     if(!es.length)continue;
+-    const gran=n.kind==='carton'||!s.flush?CASE:1;
++    const gran=n.kind==='carton'?CASE:1;
+     // Round-robin, backpressure och en transportlast per band.
+     for(let i=0;i<es.length;i++){
+       const index=(n.turn+i)%es.length,e=es[index];
+       const target=get(s,e.to);
+       if(e.cargo||available(s,target)<gran)continue;
+-      const q=Math.floor(Math.min(CASE,n.output,available(s,target))/gran)*gran;
++      const q=Math.floor(Math.min(24,n.output,available(s,target))/gran)*gran;
+       if(!q)continue;
+       n.output-=q;e.cargo=q;e.remaining=e.travel;n.turn=(index+1)%es.length;break;
+     }
+   }
+ }
+ function process(s,n,dt){
+-  const d=bulkNodeSpec(n);
++  const d=MACHINES[n.kind];
+   if(!n.enabled)return;
+   if(n.job){
+     n.job.remaining=Math.max(0,n.job.remaining-dt);
+@@ -178,7 +142,7 @@ function process(s,n,dt){
+   if(qty<gran)return;
+   for(const [k,q] of Object.entries(d.requirements))qty=Math.min(qty,Math.floor((s.stock[k]+eps)/q/gran)*gran);
+   qty=Math.min(qty,Math.floor((s.stock.power+eps)/d.power/gran)*gran);
+-  if(qty<gran||(!s.flush&&qty<d.batch))return;
++  if(qty<gran)return;
+   // Förbrukning debiteras en gång när satsen startar.
+   for(const [k,q] of Object.entries(d.requirements))s.stock[k]=Math.max(0,s.stock[k]-q*qty);
+   s.stock.power=Math.max(0,s.stock.power-d.power*qty);n.input-=qty;
+@@ -199,13 +163,10 @@ function reroute(s){
+ export function act(s,type,p={}){
+   const n=get(s,p.id);
+   if(type==='run'){s.running=!!p.value;return pass(s.running?'Line running':'Line paused');}
+-  if(type==='flush'){if(typeof p.value!=='boolean')return fail('Invalid flush setting');s.flush=p.value;return pass(s.flush?'Flush enabled':'Full batches only');}
+   if(type==='speed'){if(![1,2,4].includes(p.value))return fail('Invalid speed');s.speed=p.value;return pass('Speed '+s.speed+'×');}
+   if(type==='load'){
+     if(!n||n.kind!=='intake')return fail('Select a bulk intake.');
+-    const cap=bulkNodeSpec(n).batch*2;
+-    const requested=Number.isInteger(p.qty)&&p.qty>=0?Math.min(p.qty,cap):cap;
+-    const qty=Math.min(requested,Math.floor(s.stock.potatoes),available(s,n));
++    const qty=Math.min(Number.isInteger(p.qty)&&p.qty>=0&&p.qty<=48?p.qty:48,Math.floor(s.stock.potatoes),available(s,n));
+     if(!qty)return fail('Intake full or stock empty.');
+     s.stock.potatoes-=qty;n.input+=qty;s.loaded+=qty;return pass(qty+' potatoes loaded.');
+   }
+@@ -236,14 +197,13 @@ export function act(s,type,p={}){
+   }
+   if(s.running)return fail('Pause the line before rebuilding.');
+   if(type==='add'){
+-    if(!Object.hasOwn(MACHINES,p.kind)||(p.tier!==undefined&&!validBulkTier(p.tier))||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile and a module.');
++    if(!Object.hasOwn(MACHINES,p.kind)||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile and a module.');
+     if(s.nodes.length>=GRID.maxMachines)return fail('Prototype module limit reached.');
+-    const d=bulkSpec(p.kind,p.tier);
+-    if(!s.integrated&&s.cash<d.price)return fail('Not enough test funds.');
++    if(!s.integrated&&s.cash<MACHINES[p.kind].price)return fail('Not enough test funds.');
+     if(s.integrated&&(s.blocked?.includes(key(p.x,p.z))||s.edges.some(e=>e.path.slice(1,-1).some(v=>key(...v)===key(p.x,p.z)))))return fail('Keep the module clear of other equipment and belts.');
+-    const m=node('M'+s.nextNode,p.kind,p.x,p.z,p.tier);if(s.integrated)m.facing=[0,1,2,3].includes(p.facing)?p.facing:0;s.nodes.push(m);
++    const m=node('M'+s.nextNode,p.kind,p.x,p.z);if(s.integrated)m.facing=[0,1,2,3].includes(p.facing)?p.facing:0;s.nodes.push(m);
+     if(!s.integrated&&!reroute(s)){s.nodes.pop();return fail('Placement would block an existing belt.');}
+-    s.nextNode++;if(!s.integrated)s.cash-=d.price;s.version++;return {ok:true,id:m.id,message:MACHINES[p.kind].label+' placed.'};
++    s.nextNode++;if(!s.integrated)s.cash-=MACHINES[p.kind].price;s.version++;return {ok:true,id:m.id,message:MACHINES[p.kind].label+' placed.'};
+   }
+   if(type==='move'){
+     if(!n||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile.');
+@@ -265,7 +225,7 @@ export function act(s,type,p={}){
+     if(!n)return fail('Choose a machine.');
+     if(n.input||n.output||n.job||s.edges.some(e=>(e.from===n.id||e.to===n.id)&&e.cargo))return fail('Empty this module and its belts first.');
+     if(s.integrated&&s.edges.some(e=>e.from===n.id||e.to===n.id))return fail('Disconnect its belts first.');
+-    s.edges=s.edges.filter(e=>e.from!==n.id&&e.to!==n.id);s.nodes=s.nodes.filter(m=>m!==n);if(!s.integrated)s.cash+=Math.floor(bulkNodeSpec(n).price*.5);s.version++;return pass('Module removed (50% test refund).');
++    s.edges=s.edges.filter(e=>e.from!==n.id&&e.to!==n.id);s.nodes=s.nodes.filter(m=>m!==n);if(!s.integrated)s.cash+=Math.floor(MACHINES[n.kind].price*.5);s.version++;return pass('Module removed (50% test refund).');
+   }
+   if(type==='doubleFryer'){
+     const first=s.nodes.find(m=>m.kind==='fry'),up=s.nodes.find(m=>m.kind==='slice'),down=s.nodes.find(m=>m.kind==='season');
+diff --git b/src/bulk-tier-research.js a/src/bulk-tier-research.js
+deleted file mode 100644
+index c195a3e..0000000
+--- b/src/bulk-tier-research.js
++++ /dev/null
+@@ -1,19 +0,0 @@
+-import {bulkUnlocked} from './bulk-factory-rules.js';
+-// Provisoriska steg i befintliga researchträd, inte ersättare för Inventor-upptäckten.
+-export const INDUSTRIAL_BULK_RESEARCH='industrial_bulk_design';
+-export const ROBOTIC_BULK_RESEARCH='robotic_bulk_handling';
+-export function bulkTierResearchReady(G,tier){
+-  if(!bulkUnlocked(G))return false;
+-  const done=G.research?.done||[];
+-  if(tier===3)return true;
+-  if(tier===4)return done.includes(INDUSTRIAL_BULK_RESEARCH)&&done.includes('robotic_handling')&&done.includes('prototype_bench');
+-  return false;
+-}
+-export function bulkTierRequirement(G,tier){
+-  if(!Number.isInteger(tier)||tier<1||tier>4)return 'Unknown equipment.';
+-  if(!bulkUnlocked(G))return 'Bulk Production Lines required';
+-  const done=G.research?.done||[];
+-  if(tier>=3&&!done.includes(INDUSTRIAL_BULK_RESEARCH))return 'Industrial Bulk Design required';
+-  if(tier===4&&(!done.includes('robotic_handling')||!done.includes(ROBOTIC_BULK_RESEARCH)||!done.includes('prototype_bench')))return 'Robotic Bulk Handling required';
+-  return null;
+-}
+diff --git b/src/bulk-window-models.js a/src/bulk-window-models.js
+deleted file mode 100644
+index e306cd9..0000000
+--- b/src/bulk-window-models.js
++++ /dev/null
+@@ -1,198 +0,0 @@
+-import * as T from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-
+-// Produktionsfönster: verklig öppning, glas, bakomliggande arbetsutrymme.
+-// Gemensam geometri och material delas mellan värld och katalogbilder.
+-const mat=(color,roughness=.55,metalness=.2,more={})=>{
+-  const m=new T.MeshStandardMaterial({color,roughness,metalness,...more});m.color.convertSRGBToLinear();if(m.emissive)m.emissive.convertSRGBToLinear();return m;
+-};
+-const steel=mat(0xa6afaa,.4,.48),innerSteel=mat(0x7d8b86,.39,.48,{side:T.DoubleSide}),darkSteel=mat(0x46534d,.65,.38),rim=mat(0x252e2e,.56,.27),
+-  bolt=mat(0xb7bbb4,.38,.55),usedSteel=mat(0x8e9185,.78,.4),usedPaint=mat(0x777e47,.78,.19),
+-  olive=mat(0x687541,.5,.28),heavy=mat(0x465b42,.58,.35),teal=mat(0x24434a,.42,.4),
+-  bone=mat(0xd8dcd3,.43,.32),yellow=mat(0xeebc3b,.5,.25),rust=mat(0xa47c45,.83,.10),
+-  amber=mat(0xffcb70,.35,.08,{emissive:0xffae44,emissiveIntensity:.72}),
+-  cyan=mat(0x67d9e7,.35,.07,{emissive:0x39cfe4,emissiveIntensity:.65}),
+-  raw=mat(0xb18348,.74,.02),peeled=mat(0xe8c98c,.55,.01),
+-  pit=mat(0x343b37,.85,.08),gaugeFace=mat(0xdedbc8,.77,.03),
+-  red=mat(0xca5638,.55,.03),green=mat(0x86bb58,.52,.06);
+-const glass=new T.MeshPhysicalMaterial({color:0xc9d9d7,roughness:.13,metalness:0,clearcoat:.75,transparent:true,opacity:.11,depthWrite:false,side:T.DoubleSide});
+-glass.color.convertSRGBToLinear();
+-const glare=new T.MeshBasicMaterial({color:0xe6f5f4,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide});
+-const cube=new T.BoxGeometry(1,1,1),cylinder=new T.CylinderGeometry(1,1,1,20),potatoGeo=new T.SphereGeometry(1,12,8),cache=new Map();
+-function geom(k,make){if(!cache.has(k))cache.set(k,make());return cache.get(k);}
+-function mesh(g,geometry,material,x,y,z,sx=1,sy=1,sz=1){const m=new T.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m);return m;}
+-const box=(g,m,x,y,z,w,h,d)=>mesh(g,cube,m,x,y,z,w,h,d);
+-const cyl=(g,m,x,y,z,r,h)=>mesh(g,cylinder,m,x,y,z,r,h,r);
+-const sphere=(g,m,x,y,z,sx,sy,sz)=>mesh(g,potatoGeo,m,x,y,z,sx,sy,sz);
+-function round(g,m,x,y,z,w,h,d,r=.05){return mesh(g,geom(['round',w,h,d,r].join('/'),()=>new RoundedBoxGeometry(w,h,d,2,r)),m,x,y,z);}
+-function roundedPath(path,w,h,r){
+-  const x=-w/2,y=-h/2;
+-  path.moveTo(x+r,y);path.lineTo(x+w-r,y);path.quadraticCurveTo(x+w,y,x+w,y+r);
+-  path.lineTo(x+w,y+h-r);path.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+-  path.lineTo(x+r,y+h);path.quadraticCurveTo(x,y+h,x,y+h-r);path.lineTo(x,y+r);path.quadraticCurveTo(x,y,x+r,y);
+-  return path;
+-}
+-function apertureFrame(g,material,w,h,r,thick,z,margin){
+-  const key=['frame',w,h,r,thick,margin].join('/');
+-  const geo=geom(key,()=>{
+-    const shape=roundedPath(new T.Shape(),w+2*margin,h+2*margin,r+margin);
+-    shape.holes.push(roundedPath(new T.Path(),w,h,r));
+-    return new T.ExtrudeGeometry(shape,{depth:thick,curveSegments:5,bevelEnabled:true,bevelThickness:.018,bevelSize:.018,bevelSegments:1,steps:1});
+-  });
+-  return mesh(g,geo,material,0,0,z);
+-}
+-const specs={1:{width:1.04,height:.91,depth:1.42,outer:1.64},2:{width:1.63,height:1.25,depth:1.42,outer:2.08},3:{width:1.90,height:1.40,depth:1.42,outer:2.35},4:{width:2.13,height:1.40,depth:1.42,outer:2.57}};
+-export function buildBulkChamber(g,tier,opts={}){
+-  const spec=specs[tier]||specs[2],width=opts.windowWidth||spec.width,height=opts.windowHeight||spec.height,depth=spec.depth;
+-  const chamber=new T.Group();chamber.name='bulkInspectionChamber';chamber.position.set(0,2.06,.08);g.add(chamber);
+-  const y=height/2,outer=spec.outer,wall=tier===1?usedSteel:tier===4?teal:steel;
+-  // Frontens metallring har ett verkligt hål. Sidor och rygg ligger bakom detta,
+-  // aldrig en blå eller ogenomskinlig hel panel över maskinens arbetsmaterial.
+-  round(chamber,darkSteel,0,0,-.79,outer-.16,height+.28,.15,.06);
+-  round(chamber,wall,0,-y-.14,0,outer,height*.15,.1+.95,.05);
+-  for(const s of [-1,1]){
+-    const sideX=s*(width/2+.16);
+-    round(chamber,wall,sideX,0,-.07,.27,height+.25,1.50,.07);
+-  }
+-  round(chamber,wall,0,y+.14,-.07,outer,.25,1.50,.07);
+-  if(tier===1||tier===3){
+-    // Rundad yttre trumma, avslutad bakom öppningens front.
+-    const r=tier===1?.79:1.04;
+-    const arc=geom('shell:'+tier,()=>new T.CylinderGeometry(r,r,height+.22,32,1,true,Math.PI*.40,Math.PI*1.20));
+-    mesh(chamber,arc,wall,0,0,-.09);
+-    cyl(chamber,tier===1?usedPaint:olive,0,y+.28,-.05,r+.02,.21);
+-    for(const q of [-1,0,1]){
+-      const ring=geom('band:'+tier,()=>new T.CylinderGeometry(r+.015,r+.015,.052,32,1,true,Math.PI*.40,Math.PI*1.20));
+-      mesh(chamber,ring,rim,0,q*(height+.15)*.37,-.09);
+-    }
+-    cyl(chamber,steel,0,y+.48,-.19,.18,.30);
+-    cyl(chamber,bolt,0,y+.65,-.19,.22,.055);
+-  }else{
+-    round(chamber,tier===4?bone:olive,0,y+.29,-.04,outer,.25,1.40,.09);
+-    if(tier===2){cyl(chamber,steel,0,y+.54,-.22,.19,.27);box(chamber,olive,0,y+.39,-.10,.64,.19,.90);}
+-    else{
+-      round(chamber,teal,0,y+.45,.08,outer*.84,.23,1.11,.08);
+-      box(chamber,cyan,0,y+.44,.64,outer*.53,.055,.025);
+-    }
+-  }
+-  const frontR=Math.min(height*.21,.19),margin=tier===1?.13:.16;
+-  apertureFrame(chamber,tier===4?bone:wall,width+.19,height+.17,frontR+.02,.095,.59,margin);
+-  apertureFrame(chamber,rim,width,height,frontR,.087,.74,.105);
+-  // Små skruvar runt fönstret bevarar den industriella infästningen.
+-  for(const x of [-width*.39,0,width*.39])for(const s of [-1,1])cyl(chamber,bolt,x,s*(y+.047),.855,.032,.025).rotation.x=Math.PI/2;
+-  for(const s of [-1,1])cyl(chamber,bolt,s*(width/2+.052),0,.855,.032,.025).rotation.x=Math.PI/2;
+-  const pane=mesh(chamber,geom(['pane',width,height,frontR].join('/'),()=>new T.ShapeGeometry(roundedPath(new T.Shape(),width,height,frontR),6)),glass,0,0,.79);
+-  pane.name='bulkInspectionGlass';pane.renderOrder=2;
+-  for(const s of [-1,1]){
+-    const glint=box(chamber,glare,s*width*.29,height*.27,.800,width*.18,.023,.009);glint.rotation.z=.33;glint.renderOrder=3;
+-    round(chamber,amber,s*width*.24,y-.065,.57,width*.24,.047,.09,.014);
+-  }
+-  if(tier===3){
+-    for(const s of [-1,1]){
+-      box(chamber,heavy,s*(width/2+.25),-.035,-.08,.22,height+.5,1.45);
+-      box(chamber,yellow,s*(width/2+.25),-y-.075,.66,.23,.27,.12);
+-      const brace=box(chamber,heavy,s*(width/2+.18),y+.21,-.03,.22,.36,1.45);brace.rotation.z=s*.42;
+-    }
+-  }else if(tier===4){
+-    for(const s of [-1,1])round(chamber,bone,s*(width/2+.23),-.16,-.02,.22,height+.36,1.47,.07);
+-  }
+-  // Ett eget utrymme för rörliga processdelar, samma koordinater i varje fabrik.
+-  const interior=new T.Group();interior.name='bulkWindowInterior';chamber.add(interior);
+-  return {interior,width,height,depth,windowW:width,windowH:height,pane};
+-}
+-function analogPanel(g,dynamic){
+-  round(g,usedPaint,.50,.75,1.08,.85,.42,.15,.035);
+-  cyl(g,rim,.30,.76,1.18,.142,.054).rotation.x=Math.PI/2;
+-  cyl(g,gaugeFace,.30,.76,1.211,.117,.025).rotation.x=Math.PI/2;
+-  const needle=box(dynamic,red,.30,.79,1.228,.018,.155,.012);needle.rotation.z=-.42;
+-  for(let i=0;i<5;i++){const a=(i-2)*.55;box(g,rim,.30+Math.sin(a)*.09,.76+Math.cos(a)*.09,1.23,.017,.024,.009).rotation.z=-a;}
+-  cyl(g,rim,.72,.75,1.19,.102,.10).rotation.x=Math.PI/2;return needle;
+-}
+-const controlProgress=n=>n.id==='preview'?.55:n.job?Math.max(0,Math.min(1,1-n.job.remaining/Math.max(.001,n.job.total))):n.output>0?1:0;
+-export function buildBulkWindowControls(g,tier){
+-  const dynamic=new T.Group();dynamic.name='inspectionControlProgress';g.add(dynamic);
+-  if(tier===1){const needle=analogPanel(g,dynamic);return {moving:[[dynamic,'x',0]],update:n=>{needle.rotation.z=1.05-controlProgress(n)*2.1;}};}
+-  const x=tier===4?0:.78,z=tier===3?1.31:1.16;
+-  round(g,tier===4?teal:steel,x,.75,z,.69,.49,.11,.08);
+-  round(g,rim,x,.75,z+.07,.60,.39,.07,.045);
+-  const lights=Array.from({length:5},(_,i)=>box(dynamic,darkSteel,x+(i-2)*.091,.848,z+.115,.075,.069,.023));
+-  for(const [i,m] of [green,steel,red].entries())cyl(g,m,x+(i-1)*.16,.674,z+.12,.057,.037).rotation.x=Math.PI/2;
+-  box(g,yellow,0,1.31,1.03,.50,.067,.11);
+-  return {moving:[[dynamic,'x',0]],update:n=>{const p=controlProgress(n);lights.forEach((v,i)=>v.material=p>=(i+1)/lights.length?green:darkSteel);}};
+-}
+-function robotArm(interior,s,width,height){
+-  const base=new T.Group();base.name='inspectionRobotArm';base.position.set(s*width*.39,-height*.34,.40);interior.add(base);
+-  round(base,teal,0,-.02,0,.26,.23,.29,.035);
+-  const shoulder=new T.Group();shoulder.position.y=.12;base.add(shoulder);
+-  cyl(shoulder,teal,0,0,0,.13,.17).rotation.x=Math.PI/2;
+-  cyl(shoulder,yellow,0,0,.095,.081,.035).rotation.x=Math.PI/2;
+-  const upper=height*.36,lower=height*.27;
+-  round(shoulder,bone,0,upper*.50,0,.137,upper,.14,.045);
+-  const elbow=new T.Group();elbow.position.y=upper;shoulder.add(elbow);
+-  cyl(elbow,teal,0,0,0,.104,.15).rotation.x=Math.PI/2;
+-  cyl(elbow,yellow,0,0,.085,.064,.03).rotation.x=Math.PI/2;
+-  round(elbow,bone,0,lower*.5,0,.12,lower,.12,.038);
+-  const claw=new T.Group();claw.position.y=lower;elbow.add(claw);
+-  box(claw,teal,0,.015,0,.18,.105,.15);
+-  const jaws=[-1,1].map(q=>box(claw,steel,q*.07,.10,0,.045,.15,.07));
+-  const pose=(t)=>{shoulder.rotation.z=s*(.43+.17*Math.sin(t));elbow.rotation.z=s*(1.16+.38*Math.cos(t));claw.rotation.z=s*.62;for(let i=0;i<2;i++)jaws[i].position.x=(i?1:-1)*(.055+.025*(.5+.5*Math.sin(t)));};
+-  pose(s);return {base,pose};
+-}
+-export function buildBulkPeeler(g,tier,n){
+-  const chamber=buildBulkChamber(g,tier,{kind:'peel'}),{interior,width,height}=chamber;
+-  const controls=buildBulkWindowControls(g,tier);
+-  const radius=height*.43,drumLength=width*.95;
+-  // Öppen bakre halva av den perforerade arbetsvalsen; skenor roterar
+-  // framför den synliga bakre ytan och bakom det klara inspektionsglaset.
+-  const arc=geom(['innerDrum',width,height].join('/'),()=>new T.CylinderGeometry(radius,radius,drumLength,24,1,true,Math.PI*.47,Math.PI*1.06));
+-  const lining=mesh(interior,arc,innerSteel,0,-.015,-.10);lining.rotation.z=Math.PI/2;
+-  const axis=new T.Group();axis.name='peelingDrum';axis.position.set(0,-.015,-.10);interior.add(axis);
+-  for(let i=0;i<5;i++){
+-    const a=2*Math.PI*i/5;
+-    const rib=box(axis,steel,0,Math.sin(a)*radius*.92,Math.cos(a)*radius*.92,drumLength*.89,.026,.043);rib.rotation.x=-a;
+-  }
+-  // Perforeringarna ligger PÅ trummans konkava yta, inte på en flat
+-  // bakpanel. Mörka runda försänkningar följer krökningen i tydliga rader.
+-  for(let i=0;i<8;i++)for(let j=0;j<7;j++){
+-    const a=(j-3)*.33;
+-    const hole=cyl(interior,pit,(i-3.5)*drumLength*.105,Math.sin(a)*radius*.945,-.10-Math.cos(a)*radius*.945,.027,.014);
+-    hole.rotation.x=Math.PI/2+a;
+-  }
+-  for(const s of [-1,1]){
+-    const side=geom(['rimDrum',width,height].join('/'),()=>new T.CylinderGeometry(radius*.98,radius*.98,.045,24,1,true,Math.PI*.47,Math.PI*1.06));
+-    const ring=mesh(interior,side,darkSteel,s*drumLength*.43,-.015,-.10);ring.rotation.z=Math.PI/2;
+-  }
+-  const crop=new T.Group();crop.name='peelingPotatoes';interior.add(crop);
+-  const count=[0,5,7,9,10][tier],sizes=Array.from({length:count},(_,i)=>.112+(i%3)*.009);
+-  const potatoes=sizes.map((r,i)=>{
+-    const p=sphere(crop,i%3===0?peeled:raw,0,0,0,r*1.1,r*.86,r*.92);p.name='inspectionPotato';return p;
+-  });
+-  const arms=tier===4?[-1,1].map(s=>robotArm(interior,s,width,height)):[];
+-  let phase=0;
+-  const update=(state,active,dt)=>{
+-    controls.update(state);
+-    if(active)phase+=Math.min(.10,Math.max(0,dt||0))*2.4;
+-    const preview=state.id==='preview',job=state.job,loaded=preview||!!job||state.input>0||state.output>0;
+-    const progress=preview ? .48 : job?1-job.remaining/Math.max(.001,job.total):state.input>0?0:1;
+-    crop.visible=loaded;
+-    const fraction=preview||job?1:Math.min(1,Math.max(state.input||0,state.output||0)/Math.max(1,[0,12,24,48,96][tier]));
+-    for(let i=0;i<potatoes.length;i++){
+-      const p=potatoes[i],a=i*2.399963;
+-      p.visible=i<Math.max(1,Math.ceil(fraction*count));
+-      p.material=progress>(i+.5)/count?peeled:raw;
+-      const t=phase+a,cols=Math.ceil(count/2),row=Math.floor(i/cols);
+-      const x=((i%cols)/Math.max(1,cols-1)-.5)*width*.65+(row ? .035 : -.035);
+-      const z=(row?-.04:.18)+.05*Math.cos(t);
+-      const bottom=-.015-Math.sqrt(Math.max(0,radius*radius-(z+.10)**2));
+-      // De flesta potatisarna vilar mot trummans botten. Enstaka potatisar
+-      // lyfts kort av valsens kam och faller sedan tillbaka ned i batchen.
+-      const lift=job||preview?Math.max(0,(Math.sin(t)-.74)/.26)*height*.34:0;
+-      p.position.set(x+.021*Math.sin(t),bottom+sizes[i]*.84+lift,z);
+-      p.rotation.set(t*.72,a,t*.4);
+-    }
+-    if(active)axis.rotation.x=phase*.62;
+-    if(active)for(let i=0;i<arms.length;i++)arms[i].pose(phase*1.12+i*2.1);
+-  };
+-  update(n,false,0);
+-  return {update,moving:[[axis,'x',0],[crop,'x',0],...arms.map(a=>[a.base,'x',0]),...controls.moving]};
+-}
+diff --git b/src/bulk-window-process-a.js a/src/bulk-window-process-a.js
+deleted file mode 100644
+index 508fc41..0000000
+--- b/src/bulk-window-process-a.js
++++ /dev/null
+@@ -1,216 +0,0 @@
+-// Arbetsdelar bakom inspektionsglaset. Alla föremål är enbart visuell representation
+-// av nodens auktoritativa jobb. Samma kammare och dockor används av alla fyra nivåer.
+-import * as T from 'three';
+-import {bulkNodeSpec,bulkTier} from './bulk-production.js';
+-
+-const mat=(c,rough=.52,metal=.12)=>{
+-  const m=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal*.65});
+-  m.color.convertSRGBToLinear();return m;
+-};
+-const steel=mat(0xb6c4c0,.33,.62), dark=mat(0x46534c,.63,.36),
+-  brush=mat(0x577c79,.82,.05), brass=mat(0xcfaa63,.52,.33),
+-  raw=mat(0xad7945,.72), washed=mat(0xc39559,.39), peeled=mat(0xe4c993,.65),
+-  slice=mat(0xf4deae,.74), fried=mat(0xe3aa38,.58), seasoned=mat(0xcd802a,.74),
+-  spice=mat(0xa56527,.85), oil=mat(0xa47428,.22,.12), pool=mat(0x4ea2a4,.29,.12),
+-  bubble=mat(0xf7dc91,.24,.05), spray=mat(0x8ddde8,.24,.1);
+-const geom={
+-  box:new T.BoxGeometry(1,1,1),
+-  cyl:new T.CylinderGeometry(1,1,1,16),
+-  ball:new T.SphereGeometry(1,12,8),
+-  ring:new T.TorusGeometry(1,.11,8,24),
+-  shell:new T.CylinderGeometry(1,1,1,24,1,true,Math.PI/2,Math.PI)
+-};
+-const cutShell=mat(0x74827c,.43,.50);
+-cutShell.side=T.DoubleSide;
+-function mesh(g,geometry,material,x,y,z,sx=1,sy=1,sz=1){
+-  const m=new T.Mesh(geometry,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m);return m;
+-}
+-const box=(g,m,x,y,z,w,h,d)=>mesh(g,geom.box,m,x,y,z,w,h,d);
+-const cyl=(g,m,x,y,z,r,h)=>mesh(g,geom.cyl,m,x,y,z,r,h,r);
+-const sphere=(g,m,x,y,z,w,h,d)=>mesh(g,geom.ball,m,x,y,z,w,h,d);
+-function groupAt(g,x=0,y=0,z=0){const p=new T.Group();p.position.set(x,y,z);g.add(p);return p;}
+-function railTray(g,x,y,z,w,d){
+-  box(g,steel,x,y,z,w,.06,d);
+-  for(const s of [-1,1]){
+-    box(g,dark,x+s*w/2,y+.065,z,.046,.16,d);
+-    box(g,dark,x,y+.065,z+s*d/2,w,.16,.046);
+-  }
+-}
+-function rotorBars(g,m,n,r,width){
+-  // En enda instansritning för borstar/tänder kring varje roterande axel.
+-  const a=new T.InstancedMesh(geom.box,m,n);const d=new T.Object3D();
+-  for(let i=0;i<n;i++){
+-    const q=i*Math.PI*2/n;d.position.set(0,r*Math.cos(q),r*Math.sin(q));d.rotation.set(q,0,0);d.scale.set(width,.065,.043);d.updateMatrix();a.setMatrixAt(i,d.matrix);
+-  }
+-  a.instanceMatrix.needsUpdate=true;a.frustumCulled=false;g.add(a);
+-}
+-const clamp=v=>T.MathUtils.clamp(v,0,1);
+-function jobClock(n){
+-  const job=n?.job;
+-  if(!job||!(job.qty>0))return {work:false,phase:0,elapsed:0,qty:0};
+-  const elapsed=Math.max(0,job.total-job.remaining),phase=clamp(elapsed/Math.max(.001,job.total));
+-  return {work:true,phase,elapsed,qty:job.qty};
+-}
+-function countFor(n,max,tier){
+-  const qty=n?.job?.qty||0,capacity=bulkNodeSpec(n)?.batch||12;
+-  return Math.min(max,Math.max(1,Math.ceil(qty/capacity*max)));
+-}
+-function washView(g,tier){
+-  railTray(g,0,-.55,0,1.76,1.12);
+-  box(g,pool,0,-.465,0,1.66,.08,.98);
+-  // Två borstvalsar på kullager, skyddsplåt och sprutramp.
+-  const rollers=[];
+-  for(const z of [-.40,.30]){
+-    const a=groupAt(g,0,-.12,z);
+-    cyl(a,brush,0,0,0,.17,1.56).rotation.z=Math.PI/2;
+-    rotorBars(a,brass,12,.17,1.54);
+-    for(const x of [-.82,.82])cyl(g,steel,x,-.12,z,.215,.11).rotation.z=Math.PI/2;
+-    rollers.push(a);
+-  }
+-  box(g,steel,0,.43,-.11,1.61,.10,.10);
+-  for(const x of [-.73,.73])box(g,steel,x,.07,-.12,.08,.79,.08);
+-  const deposits=groupAt(g),jets=groupAt(g);
+-  const potatoes=[],drops=[];
+-  const max=4+tier;
+-  for(let i=0;i<max;i++){
+-    const a=sphere(deposits,raw,0,0,0,.135,.105,.115);potatoes.push(a);
+-  }
+-  for(let i=0;i<7;i++){
+-    const x=-.68+i*.22;cyl(g,steel,x,.355,-.10,.036,.095);
+-    drops.push(sphere(jets,spray,x,0,-.04,.023,.082,.023));
+-  }
+-  const moving=[...rollers,deposits,jets].map(o=>[o,'x',0]);
+-  return {moving,update(n){
+-    const c=jobClock(n);deposits.visible=c.work;jets.visible=c.work;
+-    rollers.forEach((v,i)=>v.rotation.x=c.work?c.elapsed*(i?-.95:1.05):0);
+-    const count=countFor(n,max,tier);
+-    potatoes.forEach((p,i)=>{
+-      p.visible=c.work&&i<count;p.material=c.phase>.55?washed:raw;
+-      p.position.set(-.65+(i%4)*.43+.06*Math.sin(c.elapsed*2+i),-.34+.035*Math.sin(c.elapsed*3+i),.04+(i>3?.16:0));
+-      p.rotation.set(0,c.elapsed*1.1+i,c.elapsed*1.6+i*.4);
+-    });
+-    drops.forEach((d,i)=>{d.position.y=.30-((c.elapsed*2.7+i*.17)%1)*.64;});
+-  }};
+-}
+-function sliceView(g,tier){
+-  // Matningsbana till en roterande kapskiva och ett underliggande uppsamlingskar.
+-  railTray(g,0,-.55,0,1.79,1.04);
+-  const feed=box(g,dark,-.50,-.20,-.08,.72,.09,.69);feed.rotation.z=-.12;
+-  box(g,steel,-.50,-.12,-.42,.74,.12,.07);
+-  box(g,steel,-.50,-.12,.26,.74,.12,.07);
+-  box(g,dark,.24,.34,-.16,.52,.29,.58);
+-  cyl(g,steel,.24,.16,-.16,.16,.35).rotation.x=Math.PI/2;
+-  const blade=groupAt(g,.24,.02,.08);
+-  cyl(blade,steel,0,0,0,.39,.055).rotation.x=Math.PI/2;
+-  cyl(blade,dark,0,0,.041,.09,.04).rotation.x=Math.PI/2;
+-  // Tänderna markerar att det faktiskt är en skärande skiva.
+-  const teeth=new T.InstancedMesh(geom.box,brass,14),dummy=new T.Object3D();
+-  for(let i=0;i<14;i++){
+-    const p=i*Math.PI*2/14;dummy.position.set(.387*Math.cos(p),.387*Math.sin(p),0);
+-    dummy.rotation.z=p;dummy.scale.set(.075,.045,.045);dummy.updateMatrix();teeth.setMatrixAt(i,dummy.matrix);
+-  }
+-  teeth.instanceMatrix.needsUpdate=true;teeth.frustumCulled=false;blade.add(teeth);
+-  const pieces=groupAt(g),cut=groupAt(g);
+-  const source=[],output=[],max=tier+4;
+-  for(let i=0;i<4;i++)source.push(sphere(pieces,peeled,0,0,0,.145,.12,.12));
+-  for(let i=0;i<max;i++)output.push(cyl(cut,slice,0,0,0,.124,.037));
+-  return {moving:[blade,pieces,cut].map(o=>[o,'x',0]),update(n){
+-    const c=jobClock(n);pieces.visible=cut.visible=c.work;blade.rotation.z=c.work?-c.elapsed*3.1:0;
+-    const pass=(c.elapsed*.46)%1;
+-    source.forEach((p,i)=>{
+-      p.visible=c.work&&i<Math.min(4,Math.max(1,countFor(n,max,tier)-Math.floor(c.phase*3)));
+-      p.position.set(-.75+((pass+i*.27)%1)*.74,-.08+.02*Math.sin(i+c.elapsed),-.11+(i%2)*.12);
+-      p.rotation.z=c.elapsed*.6+i*.2;
+-    });
+-    output.forEach((p,i)=>{
+-      p.visible=c.work&&i<Math.min(max,Math.ceil(c.phase*countFor(n,max,tier)));
+-      p.position.set(.31+(i%3)*.18,-.46+(Math.floor(i/3))*.04,.12+((i%2)-.5)*.24);
+-      p.rotation.set(.13*Math.sin(i),i*1.4,.15*Math.cos(i));
+-    });
+-  }};
+-}
+-function fryView(g,tier){
+-  // Varm olja i ett invändigt rostfritt kar med nedsänkt, perforerad korg.
+-  railTray(g,0,-.56,0,1.82,1.14);
+-  box(g,oil,0,-.45,0,1.69,.13,1.00);
+-  box(g,dark,0,-.23,-.52,1.73,.13,.095);
+-  for(const x of [-.83,.83])box(g,steel,x,-.25,0,.07,.45,1.08);
+-  const basket=groupAt(g,0,-.35,0);
+-  for(let i=0;i<8;i++)box(basket,steel,-.68+i*.19,-.13,0,.023,.043,.86);
+-  for(const z of [-.43,.43])box(basket,steel,0,-.025,z,1.56,.19,.04);
+-  for(const x of [-.77,.77])box(basket,steel,x,-.025,0,.04,.19,.86);
+-  for(const x of [-.65,.65])box(basket,steel,x,.24,-.39,.075,.45,.075);
+-  box(g,dark,0,.49,-.40,1.66,.14,.23);
+-  const chips=groupAt(basket),bubbles=groupAt(g),max=5+tier;
+-  const food=[],foam=[];
+-  for(let i=0;i<max;i++)food.push(cyl(chips,slice,0,0,0,.13,.039));
+-  for(let i=0;i<7;i++)foam.push(sphere(bubbles,bubble,0,0,0,.04,.035,.04));
+-  return {moving:[basket,bubbles].map(o=>[o,'x',0]),update(n){
+-    const c=jobClock(n);chips.visible=bubbles.visible=c.work;
+-    // Korgen lyfts strax före slutet, men står kvar i styrningarna.
+-    basket.position.y=-.35+(c.work?Math.max(0,(c.phase-.80)/.20)*.50:0);
+-    const count=countFor(n,max,tier);
+-    food.forEach((p,i)=>{
+-      p.visible=c.work&&i<count;p.material=c.phase>.52?fried:slice;
+-      p.position.set(-.61+(i%4)*.39,.015+.033*Math.sin(c.elapsed*3+i),-.23+Math.floor(i/4)*.30);
+-      p.rotation.set(.18*Math.sin(c.elapsed+i),i*.8,.14*Math.cos(i+c.elapsed*.8));
+-    });
+-    foam.forEach((p,i)=>{
+-      p.visible=c.work&&c.phase<.84;
+-      const t=(c.elapsed*1.7+i*.19)%1;
+-      p.position.set(-.68+(i%4)*.43,-.36+t*.23,-.20+Math.floor(i/4)*.34);
+-      p.scale.setScalar(.024+t*.021);
+-    });
+-  }};
+-}
+-function seasonView(g,tier){
+-  // Genomskuren trumma med roterande fram- och bakringar, synlig bottenbädd
+-  // och medbringare. Ingen hel cylinder som skulle dölja chipsen bakom glaset.
+-  const cradle=groupAt(g,0,-.04,-.04);cradle.rotation.z=-.06;
+-  const back=mesh(cradle,geom.shell,cutShell,0,0,0,.51,1.68,.51);back.rotation.z=Math.PI/2;
+-  // Cylinderhalvan ligger bakom siktlinjen, inte framför innehållet.
+-  const drum=groupAt(cradle);
+-  for(const x of [-.78,.78]){
+-    mesh(drum,geom.ring,steel,x,0,0,.48,.48,.48).rotation.y=Math.PI/2;
+-    cyl(drum,dark,x,0,-.34,.12,.12).rotation.z=Math.PI/2;
+-  }
+-  // Två tydliga medbringare lyfter bädden och släpper åter till botten.
+-  for(let i=0;i<5;i++){
+-    const a=i*Math.PI*2/5;
+-    const fin=box(drum,steel,0,Math.sin(a)*.41,Math.cos(a)*.41,1.46,.065,.064);fin.rotation.x=-a;
+-  }
+-  box(g,steel,0,.48,-.10,.44,.20,.45);
+-  cyl(g,brass,0,.32,.01,.095,.15);
+-  railTray(g,0,-.58,0,1.73,.98);
+-  const food=groupAt(cradle),dust=groupAt(cradle),pieces=[],particles=[],max=5+tier;
+-  for(let i=0;i<max;i++)pieces.push(cyl(food,fried,0,0,0,.13,.036));
+-  for(let i=0;i<7;i++)particles.push(sphere(dust,spice,0,0,0,.023,.023,.023));
+-  return {moving:[drum,food,dust].map(o=>[o,'x',0]),update(n){
+-    const c=jobClock(n);food.visible=dust.visible=c.work;
+-    drum.rotation.x=c.work?c.elapsed*1.25:0;
+-    const count=countFor(n,max,tier);
+-    pieces.forEach((p,i)=>{
+-      const t=(c.elapsed*.55+i*.19)%1;
+-      p.visible=c.work&&i<count;p.material=c.phase>.45?seasoned:fried;
+-      p.position.set(-.63+(i%4)*.40,-.36+Math.sin(t*Math.PI)*.17,.08+Math.sin(t*Math.PI*2)*.14+(i>3?.10:0));
+-      p.rotation.set(t*1.7,i*.8,t*2);
+-    });
+-    particles.forEach((p,i)=>{
+-      const t=(c.elapsed*2.4+i*.17)%1;
+-      p.visible=c.work&&c.phase<.82;p.position.set(-.12+i*.04,.26-t*.56,.07+Math.sin(i)*.08);
+-    });
+-  }};
+-}
+-
+-const builders={wash:washView,slice:sliceView,fry:fryView,season:seasonView};
+-// Lokala kammarens mått hämtas från det gemensamma chassit. Procedurdelarna är
+-// normaliserade till 2.0 × 1.4 × 1.32 och ligger innanför den främre rutan.
+-export function buildBulkProcessA(interior,kind,tier=2,{width=2,height=1.4,depth=1.32}={}){
+-  if(!Object.hasOwn(builders,kind))return null;
+-  const root=groupAt(interior);root.name='bulkProcess:'+kind;
+-  root.scale.set(width/2,height/1.4,depth/1.32);
+-  const result=builders[kind](root,bulkTier(tier));
+-  // Även nybyggda tomma maskiner har ett helt tomt, stillastående arbetsutrymme.
+-  result.update({kind,tier,job:null},false,0);
+-  return {...result,root};
+-}
+diff --git b/src/bulk-window-process-b.js a/src/bulk-window-process-b.js
+deleted file mode 100644
+index d7b113c..0000000
+--- b/src/bulk-window-process-b.js
++++ /dev/null
+@@ -1,55 +0,0 @@
+-// Synliga processer för påsning och kartongpackning. Modellerna är endast dekor;
+-// framdriften kommer från det auktoritativa jobbets sparade tid, inga nya spelobjekt.
+-import * as T from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import {bulkTier} from './bulk-production.js';
+-const m=(c,rough=.52,metal=.12)=>{const a=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});a.color.convertSRGBToLinear();return a;};
+-const steel=m(0x9caeaa,.38,.55), dark=m(0x30413d,.6,.35), chip=m(0xe4b45c,.72,.03), pouch=m(0xe7be66,.75,.03), label=m(0x5c7950,.65,.1),
+-  board=m(0xbc925f,.80,.02), boardInside=m(0xa5794b,.84,.02), tape=m(0xe2bc7e,.73,.02), bone=m(0xe6e1d3,.45,.2), teal=m(0x2a5457,.48,.25), yellow=m(0xeeb342,.56,.14);
+-const boxG=new T.BoxGeometry(1,1,1),cylG=new T.CylinderGeometry(1,1,1,16),sphereG=new T.SphereGeometry(1,12,8),roundedG=new RoundedBoxGeometry(1,1,1,2,.14);
+-function mesh(g,geo,mat,x,y,z,w=1,h=1,d=1){const a=new T.Mesh(geo,mat);a.position.set(x,y,z);a.scale.set(w,h,d);g.add(a);return a;}
+-const box=(g,mat,x,y,z,w,h,d)=>mesh(g,boxG,mat,x,y,z,w,h,d);
+-const round=(g,mat,x,y,z,w,h,d)=>mesh(g,roundedG,mat,x,y,z,w,h,d);
+-const cyl=(g,mat,x,y,z,r,h)=>mesh(g,cylG,mat,x,y,z,r,h,r);
+-const group=(g,x=0,y=0,z=0)=>{const a=new T.Group();a.position.set(x,y,z);g.add(a);return a;};
+-const clamp=x=>Math.max(0,Math.min(1,x));
+-function clock(n){const j=n?.job;return j?.qty>0?{working:true,p:clamp(1-j.remaining/Math.max(.001,j.total)),elapsed:Math.max(0,j.total-j.remaining),qty:j.qty}:{working:false,p:0,elapsed:0,qty:0};}
+-function tray(g){box(g,steel,0,-.52,0,1.76,.14,1.08);for(const q of [-1,1])box(g,dark,0,-.39,q*.51,1.76,.14,.08);for(let i=0;i<8;i++){const r=cyl(g,steel,-.76+i*.217,-.42,0,.055,.92);r.rotation.x=Math.PI/2;}}
+-function bag(g,x=0,y=0,z=0,scale=1){const a=group(g,x,y,z);a.name='bulkFinishedPouch';a.scale.setScalar(scale);round(a,pouch,0,.19,0,.27,.39,.19);box(a,pouch,0,.36,0,.30,.043,.19);box(a,pouch,0,.023,0,.30,.037,.19);box(a,label,0,.19,.099,.185,.16,.012);return a;}
+-function robotClaw(g,x,y,z){const base=group(g,x,y,z),arm=group(base);cyl(base,teal,0,0,0,.088,.12).rotation.x=Math.PI/2;round(arm,bone,0,-.19,0,.12,.43,.12);cyl(arm,yellow,0,-.40,0,.055,.06).rotation.x=Math.PI/2;const wrist=group(arm,0,-.40,0);box(wrist,teal,0,-.025,0,.22,.07,.092);const jaws=[-1,1].map(q=>box(wrist,steel,q*.07,-.09,0,.046,.16,.07));return {base,pose:(p,s)=>{arm.rotation.z=s*.30*Math.sin(p*2*Math.PI);wrist.rotation.z=-arm.rotation.z;jaws.forEach((v,i)=>v.position.x=(i?1:-1)*(.055+.04*(1-p)));}};}
+-function baggingView(g,tier){
+-  tray(g);const hopper=group(g,-.06,.40,-.16);box(hopper,steel,0,.075,0,.58,.12,.45);for(const q of [-1,1]){const a=box(hopper,steel,q*.20,-.085,0,.20,.34,.45);a.rotation.z=-q*.48;}box(hopper,dark,0,-.21,0,.26,.18,.27);
+-  for(const x of [-.66,.66])box(g,steel,x,.03,-.31,.10,1.13,.10);
+-  const film=cyl(g,pouch,-.69,.36,.15,.13,.31);film.rotation.z=Math.PI/2;
+-  const bagOpen=group(g,-.06,-.34,.04);round(bagOpen,pouch,0,.125,0,.26,.25,.19);box(bagOpen,label,0,.12,.10,.17,.12,.012);box(bagOpen,dark,0,.26,0,.20,.021,.12);
+-  const chips=group(bagOpen,0,.27,0);for(let i=0;i<4;i++){const x=(i%2-.5)*.084,z=(Math.floor(i/2)-.5)*.055;const c=cyl(chips,chip,x,.015,z,.065,.016);c.rotation.x=i*.22;}
+-  const chute=group(g,-.06,.01,.04);const falling=Array.from({length:3},(_,i)=>cyl(chute,chip,(i-1)*.063,0,0,.062,.015));
+-  const sealing=group(g,-.06,-.02,.04),left=box(sealing,dark,-.24,0,0,.18,.085,.29),right=box(sealing,dark,.24,0,0,.18,.085,.29);
+-  const finished=group(g);const pouches=[bag(finished,.24,-.355,.14,.80),bag(finished,.55,-.355,.14,.80)];
+-  const robot=tier===4?robotClaw(g,.65,.51,.08):null;
+-  const update=n=>{const c=clock(n);bagOpen.visible=c.working&&c.p<.74;finished.visible=c.working&&c.p>.52;chute.visible=c.working&&c.p<.63;sealing.visible=true;
+-    chips.visible=c.working&&c.p>.24;falling.forEach((a,i)=>{a.position.y=.12-((c.elapsed*.42+i*.31)%1)*.35;a.rotation.z=c.elapsed*.6+i;});
+-    const close=c.working?Math.sin(Math.PI*clamp((c.p-.55)/.30)):0;left.position.x=-.24+.12*close;right.position.x=.24-.12*close;
+-    pouches.forEach((a,i)=>{a.visible=c.p>.60+i*.12;a.position.x=.18+i*.31+Math.min(.11,Math.max(0,c.p-.68)*.22);});
+-    if(robot)robot.pose(c.working?c.p:0,1);
+-  };return {moving:[bagOpen,chute,sealing,finished,...(robot?[robot.base]:[])].map(o=>[o,'x',0]),update};
+-}
+-function openCarton(g,x,y,z){const root=group(g,x,y,z);root.name='bulkOpenCarton';box(root,boardInside,0,.021,0,.62,.042,.42);for(const s of [-1,1]){box(root,board,s*.31,.13,0,.04,.26,.42);box(root,board,0,.13,s*.21,.62,.26,.035);}const flapA=group(root,-.31,.26,0),flapB=group(root,.31,.26,0);box(flapA,board,-.145,0,0,.29,.035,.43);box(flapB,board,.145,0,0,.29,.035,.43);const smallA=group(root,0,.26,-.21),smallB=group(root,0,.26,.21);box(smallA,board,0,0,-.105,.62,.035,.21);box(smallB,board,0,0,.105,.62,.035,.21);return {root,flaps:[flapA,flapB,smallA,smallB]};}
+-function cartonView(g,tier){
+-  tray(g);const frame=group(g);for(const x of [-.68,.68])box(frame,steel,x,.02,-.31,.10,1.10,.10);box(frame,steel,0,.49,-.31,1.46,.11,.14);
+-  const tapeRoll=cyl(frame,tape,.48,.33,-.12,.13,.19);tapeRoll.rotation.z=Math.PI/2;
+-  const carton=openCarton(g,.04,-.34,.06),load=group(carton.root);const bags=[];for(let i=0;i<4;i++){const a=bag(load,(i%2-.5)*.25,.04,((i>>1)-.5)*.17,.54);a.rotation.z=(i%2?1:-1)*.10;bags.push(a);}
+-  const feed=bag(g,-.60,-.34,.11,.72),pusher=group(g,-.50,.24,.0);box(pusher,dark,0,-.18,0,.17,.37,.11);box(pusher,steel,.10,-.34,0,.25,.085,.20);
+-  const sealed=group(g,.34,-.34,.07);round(sealed,board,0,.14,0,.63,.29,.43);box(sealed,tape,0,.292,0,.09,.014,.43);box(sealed,tape,0,.18,.221,.09,.22,.013);box(sealed,label,-.19,.13,.222,.12,.08,.012);
+-  const robot=tier===4?robotClaw(g,.62,.50,.02):null;
+-  const update=n=>{const c=clock(n);carton.root.visible=c.working&&c.p<.88;sealed.visible=c.working&&c.p>=.82;feed.visible=c.working&&c.p<.48;pusher.visible=true;
+-    bags.forEach((a,i)=>a.visible=c.working&&c.p>.10+i*.13);
+-    const q=clamp((c.p-.56)/.29);carton.flaps[0].rotation.z=-Math.PI*.98*q;carton.flaps[1].rotation.z=Math.PI*.98*q;carton.flaps[2].rotation.x=Math.PI*.98*q;carton.flaps[3].rotation.x=-Math.PI*.98*q;
+-    pusher.position.x=-.52+(c.working?Math.sin(c.p*Math.PI)*.44:0);feed.position.x=-.61+Math.min(.28,c.p*.56);if(robot)robot.pose(c.working?c.p:0,-1);
+-  };return {moving:[carton.root,feed,pusher,sealed,...(robot?[robot.base]:[])].map(o=>[o,'x',0]),update};
+-}
+-export function buildBulkProcessB(interior,kind,tier=2,{width=2,height=1.4,depth=1.32}={}){
+-  if(kind!=='pack'&&kind!=='carton')return null;
+-  const root=group(interior);root.name='bulkProcess:'+kind;root.scale.set(width/2,height/1.4,depth/1.32);
+-  const result=(kind==='pack'?baggingView:cartonView)(root,bulkTier(tier));result.update({kind,tier,job:null});return {...result,root};
+-}
+diff --git b/src/config.js a/src/config.js
+index 804272f..b1b8205 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -679,11 +679,9 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
+ export const PROTOTYPE_BENCH = { id:'prototype_bench' };
+ export const RESEARCH = [
+   { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', bulkHallProject:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
+-  { id:'industrial_bulk_design', skill:'premises', lvl:0, tier:5, parent:'bulk_production', bulkTierProject:3, price:2400, seconds:45, n:'Industrial Bulk Design', d:'Unlocks Industrial Tier 2 factory modules with double the New batch size.' },
+-    { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
++  { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
+   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
+   { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks transfer robot arms and Robotics-tier machine upgrades at stations with Industrial equipment.' },
+-  { id:'robotic_bulk_handling', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', bulkTierProject:4, price:4800, seconds:60, n:'Robotic Bulk Handling', d:'Unlocks Robotics Tier 2 factory modules with quadruple the New batch size. Requires Industrial Bulk Design.' },
+   { id:'extended_arm_reach', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:360, seconds:20, n:'Extended Arm Reach', d:'Expands the horizontal reach of every transfer arm from 9 to 12 grid tiles.' },
+   { id:'variety_sorting', skill:'experimental', lvl:0, experimental:true, parent:'robotic_handling', price:320, seconds:20, n:'Variety Sorting', d:'Unlocks a sorting sensor upgrade for each transfer arm. A fitted sensor can filter potatoes by variety.' },
+   { id:'conveyor_belts', skill:'premises', lvl:0, tier:1, needsWorkshop:true, price:120, seconds:15, n:'Conveyor Belts', d:'Order conveyor tiles for $20 each, then unpack and lay them out in Build Mode.' },
+diff --git b/src/coop-office.js a/src/coop-office.js
+index 6a69a78..afe0db6 100644
+--- b/src/coop-office.js
++++ a/src/coop-office.js
+@@ -73,7 +73,7 @@ export function officeArgs(type,a={}){
+     case 'buyPacker': return line(a,{});
+     case 'buyStorage': return owns(STORAGE_UNITS,a.id)?{id:a.id}:null;
+     case 'buySpiceRack': return owns(SPICE_RACKS,a.id)?{id:a.id}:null;
+-    case 'buyBulkModule': return owns(BULK_MACHINES,a.module)&&(a.tier===undefined||[1,2,3,4].includes(a.tier))?{module:a.module,tier:a.tier??2}:null;
++    case 'buyBulkModule': return owns(BULK_MACHINES,a.module)?{module:a.module}:null;
+     case 'buyBulkSupply': return BULK_STOCK.includes(a.item)?{item:a.item}:null;
+     case 'buyBulkBeltPack': return {};
+     case 'buyGridBeltPack': return [10,25,50].includes(a.n)?{n:a.n}:null;
+diff --git b/src/coop.js a/src/coop.js
+index 5673265..698bd88 100644
+--- b/src/coop.js
++++ a/src/coop.js
+@@ -9,10 +9,10 @@ function bulkIntent(type,a){
+     return {type,id:a.id,command:a.command,position:p?{x:p.x,z:p.z,facing:p.facing}:null};
+   }
+   const id=v=>typeof v==='string'&&/^[MB][1-9]\d{0,6}$/.test(v);
+-  if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service','flush'].includes(a.command)?{type,id:a.id,command:a.command}:null;
++  if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
+   if(!Number.isSafeInteger(a.version)||a.version<0)return null;
+   const {command,version}=a;
+-  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&(a.tier===undefined||[1,2,3,4].includes(a.tier))&&validBulkCell(a.cell))return {type,command,kind:a.kind,tier:a.tier??2,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
++  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&validBulkCell(a.cell))return {type,command,kind:a.kind,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+   if(command==='move'&&id(a.id)&&validBulkCell(a.cell))return {type,command,id:a.id,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+   if(command==='connect'&&id(a.from)&&id(a.to))return {type,command,from:a.from,to:a.to,version};
+   if(['disconnect','stow'].includes(command)&&id(a.id))return {type,command,id:a.id,version};
+diff --git b/src/factory-grid-editor.js a/src/factory-grid-editor.js
+index 7a9d115..75e6c3e 100644
+--- b/src/factory-grid-editor.js
++++ a/src/factory-grid-editor.js
+@@ -1,7 +1,7 @@
+ import {machineFootprint,machinePlacementProblem,machineStockPoint} from './machine-ownership-world.js';
+ import {machineStockEntry,findOwnedMachine} from './machine-ownership.js';
+-import {MACHINES as BULK_MACHINES,BULK_TIERS,bulkTier,GRID as BULK_GRID} from './bulk-production.js';
+-import {bulkInventoryCount,bulkUnlocked,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
++import {MACHINES as BULK_MACHINES,GRID as BULK_GRID} from './bulk-production.js';
++import {bulkUnlocked,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+ import {aimedBulk,bulkBlockedCells,bulkPlacementBlocked,bulkCursor,showBulkHighlight,clearBulkHighlights,showBulkPort,bulkPlayHint} from './bulk-factory-world.js';
+ import { bunkerContains } from './rumour-rules.js';
+ import { beltStockPoint, showBeltStock } from './belt-stock.js';
+@@ -206,7 +206,7 @@ function drawBulkRoute(path,problem){
+ }
+ function bulkActions(n){
+   const c=cues(),k=n.kind;
+-  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line · ${pad.active?padLabel('l1'):'R'} ${G.bulk.flush?'return to full batches':'flush remaining material'}`:
++  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line`:
+     k==='dispatch'?`${pad.active?padLabel('l2'):'Q'} collect cartons · ${pad.active?padLabel('triangle'):'F'} service`:
+     `${pad.active?padLabel('cross'):'E'} ${n.enabled?'stop':'enable'} module · ${pad.active?padLabel('triangle'):'F'} service`;
+ }
+@@ -214,33 +214,30 @@ export function bulkPlayKey(code){
+   if(session.factoryEdit||session.panel||session.heldStation)return false;
+   const n=aimedBulk(false)?.node;if(!n)return false;
+   const q=code==='KeyQ'||code==='PadPick',e=code==='KeyE'||code==='PadX';
+-  const flush=n.kind==='intake'&&(code==='KeyR'||code==='PadRotateBench');
+-  const cmd=flush?'flush':q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
++  const cmd=q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
+   if(cmd){act('bulkOperate',{id:n.id,command:cmd});return true;}
+   return q||e;
+ }
+-const stockedBulk=s=>Object.keys(BULK_MACHINES).flatMap(kind=>[1,2,3,4].filter(tier=>bulkInventoryCount(s,kind,tier)>0).map(tier=>({kind,tier,key:`${kind}:${tier}`})));
+-const bulkName=(kind,tier=2)=>BULK_MACHINES[kind]?`${BULK_TIERS[bulkTier(tier)].label} · ${BULK_MACHINES[kind].label}`:'No unpacked modules';
+ function bulkEditorUpdate(c,raw){
+   const s=G.bulk,p=bulkCursor(...raw);draft.cursor=p;
+   spot.visible=false;
+   if(draft.kind==='bulk-place'||draft.kind==='bulk-move'){
+-    const stocked=stockedBulk(s);
+-    if(draft.kind==='bulk-place'&&!stocked.some(v=>v.kind===draft.module&&v.tier===draft.tier)){draft.module=stocked[0]?.kind;draft.tier=stocked[0]?.tier;}
++    const stocked=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
++    if(draft.kind==='bulk-place'&&!stocked.includes(draft.module))draft.module=stocked[0];
+     const n=s.nodes.find(n=>n.id===draft.id);
+-    const module=draft.kind==='bulk-place'?draft.module:n?.kind,tier=draft.kind==='bulk-place'?draft.tier:bulkTier(n?.tier);
++    const module=draft.kind==='bulk-place'?draft.module:n?.kind;
+     const valid=validBulkCell(p),[x,z]=valid?worldBulkCell(p):raw;
+     if(valid){
+       showFloorGrid(x,z);bulkFootprint.position.set(x,.032,z);bulkFootprint.rotation.y=(draft.facing||0)*Math.PI/2;bulkFootprint.visible=true;
+     }
+     const blocked=bulkBlockedCells();
+-    const block=draft.kind==='bulk-place'?bulkBuildProblem(s,module,p,blocked,tier):
++    const block=draft.kind==='bulk-place'?bulkBuildProblem(s,module,p,blocked):
+       s.running?'Pause bulk production first.':!n?'Module no longer exists.':s.edges.some(e=>e.from===n.id||e.to===n.id)?'Disconnect its belts first.':
+       !valid||blocked.includes(p.join(','))||s.nodes.some(o=>o.x===p[0]&&o.z===p[1])||s.edges.some(e=>e.path.slice(1,-1).some(v=>v.join(',')===p.join(',')))?'Keep the footprint clear.':'';
+     draft.block=block||(valid&&bulkPlacementBlocked(p,[P])?'Step out of the footprint.':'');
+     bulkFootprint.material=draft.block?bad:good;
+-    const name=bulkName(module,tier);
+-    text('Build Mode · Bulk equipment',name+(draft.kind==='bulk-place'?` · ${bulkInventoryCount(s,module,tier)} unpacked`:'')+(draft.block?' · '+draft.block:''),
++    const name=module?BULK_MACHINES[module].label:'No unpacked modules';
++    text('Build Mode · Bulk equipment',name+(draft.kind==='bulk-place'?` · ${s.inventory[module]||0} unpacked`:'')+(draft.block?' · '+draft.block:''),
+       `${c.q} place · ${c.undo} rotate · ${draft.kind==='bulk-place'?'1 / 2 choose module · ':''}${c.cancel} cancel`,!!draft.block);return;
+   }
+   if(draft.kind==='bulk-connect'){
+@@ -307,7 +304,7 @@ export function updateFactoryEditor(){
+       if(n){
+         showBulkHighlight(n.id);
+         const connected=s.edges.some(e=>e.from===n.id||e.to===n.id);
+-        text('Build Mode · Bulk equipment',bulkName(n.kind,n.tier),`${connected?'Disconnect belts to move · ':c.q+' move · '}${n.kind!=='dispatch'?c.finish+' connect OUT · ':''}${c.undo} stow empty · ${c.cancel} exit`,s.running);
++        text('Build Mode · Bulk equipment',BULK_MACHINES[n.kind].label,`${connected?'Disconnect belts to move · ':c.q+' move · '}${n.kind!=='dispatch'?c.finish+' connect OUT · ':''}${c.undo} stow empty · ${c.cancel} exit`,s.running);
+       }else if(a.rack)text('Build Mode · Bulk equipment',`${Object.values(s.inventory).reduce((a,b)=>a+b,0)} unpacked modules · ${s.beltStock} belt segments`,`${c.q} pick module · ${c.cancel} exit`);
+       else text('Build Mode · Bulk conveyor',`${a.belt.path.length-1} segments`,`${c.q} disconnect empty belt · ${c.cancel} exit`);
+       return;
+@@ -439,11 +436,11 @@ export function editorKey(code,down){
+     updateFactoryEditor();
+     const s=G.bulk;
+     if(draft.kind==='bulk-place'&&(code==='Digit1'||code==='Digit2'||code==='PadPrev'||code==='PadNext')){
+-      const keys=stockedBulk(s),i=keys.findIndex(v=>v.kind===draft.module&&v.tier===draft.tier);
+-      if(keys.length){const next=keys[(i+(code==='Digit2'||code==='PadNext'?1:keys.length-1))%keys.length];draft.module=next.kind;draft.tier=next.tier;}
++      const keys=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
++      if(keys.length)draft.module=keys[(keys.indexOf(draft.module)+(code==='Digit2'||code==='PadNext'?1:keys.length-1))%keys.length];
+     }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&(code==='Backspace'||code==='PadRotateBench')){draft.facing=((draft.facing||0)+1)%4;
+     }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&select&&!draft.block){
+-      const args={command:draft.kind==='bulk-place'?'place':'move',kind:draft.module,tier:draft.tier,id:draft.id,cell:draft.cursor,facing:draft.facing||0,version:s.version};
++      const args={command:draft.kind==='bulk-place'?'place':'move',kind:draft.module,id:draft.id,cell:draft.cursor,facing:draft.facing||0,version:s.version};
+       if(act('bulkBuild',args))beginBuildMode();
+     }else if(draft.kind==='bulk-connect'){
+       if(select&&draft.candidate&&!draft.block){draft.to=draft.candidate;draft.viewKey='';}
+@@ -483,9 +480,9 @@ export function editorKey(code,down){
+       const b=a.bulk,s=G.bulk;
+       if(s.running){if(select||code==='KeyE'||code==='Backspace')toast('Pause bulk production at an intake first.');return true;}
+       if(b.rack&&select){
+-        const module=stockedBulk(s)[0];
++        const module=Object.keys(BULK_MACHINES).find(k=>s.inventory[k]>0);
+         if(!module)toast('Order and unpack a bulk module first.');
+-        else start({kind:'bulk-place',module:module.kind,tier:module.tier});
++        else start({kind:'bulk-place',module});
+       }else if(b.node){
+         const n=b.node;
+         if(select){
+diff --git b/src/logic.js a/src/logic.js
+index f3c11e8..86644b2 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -1,8 +1,7 @@
+-import {bulkTierRequirement} from './bulk-tier-research.js';
+ import {machinePlacementProblem} from './machine-ownership-world.js';
+ import {allocateMachineOrder,receiveMachineOrder,placeOwnedMachine,findOwnedMachine,releaseOwnedMachine,ownsMachineTier,machineStockEntry,validMachineId,BASE_STATIONS} from './machine-ownership.js';
+-import {MACHINES as BULK_MACHINES,BULK_TIERS,bulkSpec,bulkTier,bulkNodeSpec,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
+-import {bulkReceive,newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
++import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
++import {newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+ import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
+ import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
+ import {weatherOf} from './season.js';
+@@ -2067,7 +2066,7 @@ export function orderName(o) {
+     case 'pack': return BACKPACKS[o.lv].n;
+     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
+     case 'gridArm': return 'Robot arm';
+-    case 'bulkModule': return BULK_MACHINES[o.module]?`${BULK_TIERS[bulkTier(o.tier)].label} · ${BULK_MACHINES[o.module].label}`:'Bulk module';
++    case 'bulkModule': return BULK_MACHINES[o.module]?.label||'Bulk module';
+     case 'bulkBeltPack': return 'Bulk conveyor segments × '+BULK_BELT_PACK.n;
+     case 'bulkSupply': return 'Bulk '+(BULK_SUPPLIES[o.item]?.label||'supply');
+     case 'gridBeltPack': return `Conveyor belt pack × ${o.n}`;
+@@ -2133,8 +2132,8 @@ function parcelCanInstall(o){
+ function applyOrders(due,saveNow=true) {
+   for (const o of due) {
+     if(o.kind==='bulkModule'&&Object.hasOwn(BULK_MACHINES,o.module)){
+-      const s=G.bulk ||= newFactoryBulk();bulkReceive(s,o.module,bulkTier(o.tier),1);
+-      toast('Unpacked '+orderName(o)+'. Visit the bulk equipment crate in Build Mode.');
++      const s=G.bulk ||= newFactoryBulk();s.inventory[o.module]=(s.inventory[o.module]||0)+1;
++      toast('Unpacked '+BULK_MACHINES[o.module].label+'. Visit the bulk equipment crate in Build Mode.');
+     }
+     if(o.kind==='bulkBeltPack'){const s=G.bulk ||= newFactoryBulk();s.beltStock+=BULK_BELT_PACK.n;toast('Unpacked '+BULK_BELT_PACK.n+' bulk conveyor segments.');}
+     if(o.kind==='bulkSupply'&&BULK_STOCK.includes(o.item)){const s=G.bulk ||= newFactoryBulk();s.stock[o.item]+=BULK_SUPPLIES[o.item].lot;toast('Bulk '+BULK_SUPPLIES[o.item].label+' delivered.');}
+@@ -4758,9 +4757,7 @@ export function act(type, a = {}) {
+     case 'buyBulkBeltPack':
+     case 'buyBulkSupply': {
+       if(session.panel!=='office'||!bulkUnlocked(G))return false;
+-      const tier=a.tier??2;
+-      if(type==='buyBulkModule'){const requirement=bulkTierRequirement(G,tier);if(requirement)return toast(requirement);}
+-      const module=type==='buyBulkModule'&&Object.hasOwn(BULK_MACHINES,a.module)?bulkSpec(a.module,tier):null;
++      const module=type==='buyBulkModule'&&Object.hasOwn(BULK_MACHINES,a.module)?BULK_MACHINES[a.module]:null;
+       const supply=type==='buyBulkSupply'&&BULK_STOCK.includes(a.item)?BULK_SUPPLIES[a.item]:null;
+       const d=module||supply||(type==='buyBulkBeltPack'?BULK_BELT_PACK:null);
+       if(!d)return false;
+@@ -4769,7 +4766,7 @@ export function act(type, a = {}) {
+       const cost=price(d.price);
+       if(G.money<cost)return toast('Not enough cash for this order.');
+       spend(module?'machines':supply?'supplies':'equipment',cost);
+-      const o=module?{kind:'bulkModule',module:a.module,tier}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
++      const o=module?{kind:'bulkModule',module:a.module}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
+       G.orders.push({...o,eta:G.time+DELIVERY.equipment});toast('Ordered '+orderName(o)+'. Collect it at the delivery point.');save();return true;
+     }
+     case 'machineBuild': {
+@@ -4825,15 +4822,12 @@ export function act(type, a = {}) {
+       let r;
+       if(a.command==='load'){
+         if(n.kind!=='intake')return false;
+-        const spec=bulkNodeSpec(n),max=Math.min(spec.batch*2,potStock('russet'),spec.buffer-n.input);
++        const max=Math.min(48,potStock('russet'),BULK_MACHINES[n.kind].buffer-n.input);
+         if(max<=0)return toast('Intake full or no Russet potatoes in storage.');
+-        const loadedBefore=b.loaded;
+         b.stock.potatoes=max;r=bulkAct(b,'load',{id:n.id,qty:max});b.stock.potatoes=0;
+         if(r.ok){
+-          // Debitera den mängd som faktiskt accepterades i maskinens IN.
+-          const accepted=b.loaded-loadedBefore;
+-          let left=accepted;for(const bin of G.potatoBins){for(let i=bin.length-1;i>=0&&left>0;i--)if(bin[i].v==='russet'){bin.splice(i,1);left--;}}
+-          syncPotatoTotals(G);G.today.used=(G.today.used||0)+accepted;
++          let left=max;for(const bin of G.potatoBins){for(let i=bin.length-1;i>=0&&left>0;i--)if(bin[i].v==='russet'){bin.splice(i,1);left--;}}
++          syncPotatoTotals(G);G.today.used=(G.today.used||0)+max;
+         }
+       }else if(a.command==='collect'){
+         if(n.kind!=='dispatch')return false;
+@@ -4848,9 +4842,6 @@ export function act(type, a = {}) {
+       }else if(a.command==='run'){
+         if(n.kind!=='intake')return false;
+         r=bulkAct(b,'run',{value:!b.running});
+-      }else if(a.command==='flush'){
+-        if(n.kind!=='intake')return false;
+-        r=bulkAct(b,'flush',{value:!b.flush});
+       }else if(a.command==='toggle'){
+         r=bulkAct(b,'toggle',{id:n.id});
+       }else if(a.command==='service'){
+diff --git b/src/skills.js a/src/skills.js
+index 439fbd0..f0db0c7 100644
+--- b/src/skills.js
++++ a/src/skills.js
+@@ -1,4 +1,3 @@
+-import {bulkTierResearchReady} from './bulk-tier-research.js';
+ import {inventorDiscovered,bulkResearchReady} from './bulk-factory-rules.js';
+ import { surveyVisible, oldVodkaBusiness } from './rumour-rules.js';
+ // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
+@@ -114,7 +113,6 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
+ export function researchNodeExposed(r, state = research()) {
+   if(r.hiddenInventor&&!inventorDiscovered(G))return false;
+   if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
+-  if(r.bulkTierProject&&!savedResearch(r,state)&&!bulkTierResearchReady({...G,research:state},r.bulkTierProject))return false;
+   if(r.secretSurvey && !surveyVisible(G))return false;
+   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
+   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
+diff --git b/src/state.js a/src/state.js
+index 95a2d0d..92581c2 100644
+--- b/src/state.js
++++ a/src/state.js
+@@ -86,7 +86,7 @@ function load(s) {
+       s.rumour = normalizeRumour(s.rumour);
+       s.bulk=normalizeFactoryBulk(s.bulk);
+       s.cellar=normalizeCellar(s);
+-      s.orders = s.orders || [];for(const o of s.orders)if(o.kind==='bulkModule'&&o.tier==null)o.tier=2;normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
++      s.orders = s.orders || [];normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
+       s.players = s.players || { p1: { cls: null } };
+       for(const p of Object.values(s.players)){
+         normalizeExtraPlayer(p);
+diff --git b/src/thumbs.js a/src/thumbs.js
+index 04f211b..2da56e8 100644
+--- b/src/thumbs.js
++++ a/src/thumbs.js
+@@ -13,7 +13,7 @@ import { buildMachineFamily } from './machine-families.js';
+ import { manualStationPreview } from './benchfx.js';
+ import { gridArmPreview } from './grid-arm-view.js';
+ import { gridBeltPreview } from './grid-belts.js';
+-import { buildNode as bulkNodePreview, makeBelt as bulkBeltPreview, disposeGroup as disposeBulkPreview } from './bulk-production-view.js';
++import { buildNode as bulkNodePreview, makeBelt as bulkBeltPreview } from './bulk-production-view.js';
+ import { MACHINES as BULK_MACHINES } from './bulk-production.js';
+ import { PARTS, VARIETIES, STATIONS, TIERS } from './config.js';
+ import { potatoSack, wovenBasket } from './inventoryfx.js';
+@@ -21,24 +21,10 @@ import { potatoSack, wovenBasket } from './inventoryfx.js';
+ const W = 256, H = 192;
+ const IMG = {}; // nyckel -> data-URL
+ let ready = false, busy = false;
+-const bulkQueue=new Set(),bulkFailed=new Set();
+-let bulkTimer=0,thumbRefresh;
+-function requestBulkThumb(k){
+-  if(!/^bulk:[a-z]+:[1-4]$/.test(k)||bulkFailed.has(k))return;
+-  bulkQueue.add(k);scheduleBulkThumbs();
+-}
+-function scheduleBulkThumbs(){
+-  if(!ready||busy||bulkTimer||!bulkQueue.size)return;
+-  bulkTimer=setTimeout(renderBulkThumbs,0);
+-}
+ export const thumbsReady = () => ready;
+ 
+ // <img> för ett kort, eller en tom ruta medan bilderna ritas.
+-export const thumb = (k) => {
+-  if(IMG[k])return `<img src="${IMG[k]}" alt="" width="${W}" height="${H}">`;
+-  requestBulkThumb(k);
+-  return '<i class="noimg" aria-hidden="true"></i>';
+-};
++export const thumb = (k) => (IMG[k] ? `<img src="${IMG[k]}" alt="" width="${W}" height="${H}">` : '<i class="noimg" aria-hidden="true"></i>');
+ 
+ const wood = M(0xb5884e, { roughness: 0.9 });
+ const red = M(0xc0392b), green = M(0x4f9a3c, { roughness: 1 }), soil = M(0x5a3d22, { roughness: 1 }), card = M(0xc8a06a, { roughness: 0.9 });
+@@ -218,33 +204,8 @@ function shot(key, obj, yaw = 0.6, scale = 1) {
+   S.remove(obj);
+ }
+ 
+-// Bulkprodukterna kan vara ett sent fynd. Ritar bara de synliga korten
+-// efter att de efterfrågats, högst fyra i en separat liten renderingsomgång.
+-function renderBulkThumbs(){
+-  bulkTimer=0;if(!ready||busy)return;
+-  const keys=[...bulkQueue].slice(0,4);for(const key of keys)bulkQueue.delete(key);
+-  busy=true;
+-  try{
+-    R=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+-    R.outputEncoding=THREE.sRGBEncoding;R.setSize(W,H,false);R.setPixelRatio(1);R.setClearColor(0,0);
+-    S=new THREE.Scene();C=new THREE.PerspectiveCamera(32,W/H,.05,100);
+-    S.add(new THREE.HemisphereLight(0xffffff,0x665040,.9));
+-    const sun=new THREE.DirectionalLight(0xfff1de,1.05);sun.position.set(2,4,3);S.add(sun);
+-    for(const key of keys){
+-      const [,kind,tier]=key.split(':');
+-      if(!BULK_MACHINES[kind]){bulkFailed.add(key);continue;}
+-      const model=bulkNodePreview({id:'preview',kind,tier:+tier,x:6,z:2,facing:0});
+-      model.g.position.set(0,0,0);model.highlight.visible=false;
+-      shot(key,model.g,.45,1.08);disposeBulkPreview(model.g);
+-    }
+-  }catch(e){console.warn('bulk thumbs',e);for(const key of keys)if(!IMG[key])bulkFailed.add(key);}
+-  finally{if(R){R.dispose();R.forceContextLoss();R=null;}busy=false;}
+-  thumbRefresh?.();scheduleBulkThumbs();
+-}
+-
+ // Ritar alla produktbilder mot transparent bakgrund.
+ export async function makeThumbs(onDone) {
+-  thumbRefresh=onDone;
+   if (ready || busy) return; busy = true;
+   try {
+     R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+@@ -265,6 +226,12 @@ export async function makeThumbs(onDone) {
+       if(t===1)IMG['m:'+d.id]=IMG['m:'+d.id+':1'];
+     }
+     IMG.truck=IMG['m:salj:1'];
++    for(const kind of Object.keys(BULK_MACHINES)){
++      const model=bulkNodePreview({id:'preview',kind,x:6,z:2,facing:0});
++      model.g.position.set(0,0,0);model.highlight.visible=false;
++      // Samma faktiska Tier 2-modell som på fabriks- och labbgolvet, inte handverktygets bild.
++      shot('bulk:'+kind,model.g,.45,1.08);
++    }
+     const bulkBelt=bulkBeltPreview({path:[[5,2],[6,2],[7,2]]});
+     shot('bulk:belt',bulkBelt.group,.45,1.12);
+     [6, 12, 20].forEach((n, i) => shot('pot:' + i, pile(n, 0.18 + i * 0.08)));
+@@ -302,5 +269,4 @@ export async function makeThumbs(onDone) {
+   if (R) { R.dispose(); R.forceContextLoss(); R = null; }
+   ready = true; busy = false;
+   if (onDone) onDone();
+-  scheduleBulkThumbs();
+ }
+diff --git b/src/ui.js a/src/ui.js
+index edd8a8e..10e9c57 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1,6 +1,5 @@
+-import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus,BULK_TIERS,bulkSpec,bulkTier,bulkMaterialQty,bulkCrateHint} from './bulk-production.js';
+-import {bulkTierRequirement} from './bulk-tier-research.js';
+-import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK,bulkInventoryCount} from './bulk-factory-rules.js';
++import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus} from './bulk-production.js';
++import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK} from './bulk-factory-rules.js';
+ import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
+ import {FARM_GEAR} from './farming-rules.js';
+ import { mailboxLayout } from './mailbox-rules.js';
+@@ -234,22 +233,9 @@ function catalogueStationNav(catalogue,opts){
+ function bulkOrderShop(){
+   if(!bulkKnown(G))return '';
+   const unlock=bulkUnlocked(G),s=G.bulk;
+-  let h='<h3>Machines Tier 2</h3><p class="dim">'+(unlock?'Full batches travel in 12-portion transport crates. Flush remaining material at an Intake. Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':bulkRequirement)+'</p>'+catalogueStationNav('bulkMachines');
+-  const k=bulkModuleForStation(sub.machine);
+-  if(BULK_MACHINES[k])h+=shop(Object.keys(BULK_TIERS).map(Number).map(tier=>{
+-    const d=bulkSpec(k,tier),label=BULK_TIERS[tier].label,requirement=bulkTierRequirement(G,tier);
+-    const installed=(s?.nodes||[]).filter(n=>n.kind===k&&bulkTier(n.tier)===tier).length;
+-    const unpacked=bulkInventoryCount(s||{},k,tier),pending=(G.orders||[]).filter(o=>o.kind==='bulkModule'&&o.module===k&&bulkTier(o.tier)===tier).length;
+-    const known=!requirement||installed||unpacked||pending;
+-    const cost=price(d.price),cartons=['carton','dispatch'].includes(k),
+-      amount=cartons?d.batch/BULK_CASE:d.batch,
+-      buffer=cartons?d.buffer/BULK_CASE:d.buffer,
+-      unit=cartons?'cartons':k==='pack'?'bags':['intake','wash','peel','slice'].includes(k)?'potatoes':'portions';
+-    return card(known?'bulk:'+k+':'+tier:null,known?label+' · '+BULK_MACHINES[k].label:label+' technology',
+-      known?`Full batch: ${amount} ${unit} · ${Number(d.seconds.toFixed(2))}s cycle · ${buffer} ${unit} buffer · ${installed} installed · ${unpacked} unpacked · ${pending} on order`:requirement,
+-      requirement?researchRequired():`<button data-a="buyBulkModule" data-t="${k}" data-v="${tier}" ${!unlock||G.money<cost?'disabled':''}>Order · ${money(cost)}</button>`,
+-      '',known&&requirement?requirement:'');
+-  }));
++  let h='<h3>Machines Tier 2</h3><p class="dim">'+(unlock?'Large-batch production machines. Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':bulkRequirement)+'</p>'+catalogueStationNav('bulkMachines');
++  const k=bulkModuleForStation(sub.machine),d=BULK_MACHINES[k];
++  if(d)h+=shop([card('bulk:'+k,d.label,`Up to ${d.batch} portions per batch · ${d.seconds}s cycle · ${s?.inventory?.[k]||0} unpacked`,bulkOrderButton('buyBulkModule',k,price(d.price),'Order'))]);
+   return h;
+ }
+ function bulkConveyorShop(){
+@@ -266,7 +252,7 @@ function bulkFactoryInfo(){
+   if(!bulkKnown(G))return '';
+   const s=G.bulk;
+   if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Machines Tier 2, then Build Mode on the floor.</p>';
+-  return `<h3>Industrial bulk production · ${s.running?'running':'paused'} · ${s.flush?'flush remaining material':'full batches'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_TIERS[bulkTier(n.tier)].label} · ${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${bulkMaterialQty(n.input,Math.max(0,BULK_MACHINES[n.kind].stage-1))} / OUT ${bulkMaterialQty(n.output,BULK_MACHINES[n.kind].stage)}${bulkCrateHint(s,n)}</td></tr>`).join('')}</table>`;
++  return `<h3>Industrial bulk production · ${s.running?'running':'paused'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${n.input} / OUT ${n.output}</td></tr>`).join('')}</table>`;
+ }
+ function tabOrder() {
+   const nDel = G.orders.length;
+@@ -1134,7 +1120,7 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.flush,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.module,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.machineId,s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1545,7 +1531,7 @@ export function initUI() {
+     if (a === 'line') act('line');
+     if (a === 'buyGridArm') act('buyGridArm');
+     if (a === 'buyGridBeltPack') act('buyGridBeltPack',{ n:v });
+-    if(a==='buyBulkModule')act('buyBulkModule',{module:b.dataset.t,tier:v});
++    if(a==='buyBulkModule')act('buyBulkModule',{module:b.dataset.t});
+     if(a==='buyBulkBeltPack')act('buyBulkBeltPack');
+     if(a==='buyBulkSupply')act('buyBulkSupply',{item:b.dataset.t});
+     if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });

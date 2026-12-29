@@ -113,6 +113,7 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
 export function researchNodeExposed(r, state = research()) {
   if(r.hiddenInventor&&!inventorDiscovered(G))return false;
   if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
+  if(r.discovery==='oven_baked_chips'&&!G.homeOven?.discovered)return false;
   if(r.secretSurvey && !surveyVisible(G))return false;
   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
@@ -122,6 +123,7 @@ export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
 export function researchKnownAt(r, state, atLevel) {
   if(r.hiddenInventor)return inventorDiscovered(G)&&G.premises==='hall'&&equipmentParentMet(r,state);
   if(r.bulkHallProject)return savedResearch(r,state)||bulkResearchReady(G);
+  if(r.discovery==='oven_baked_chips')return G.homeOven?.discovered===true;
   if(r.secretSurvey)return surveyVisible(G);
   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;

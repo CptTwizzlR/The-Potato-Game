@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {HOME_OVEN,ovenCommand,ovenPrompt,ovenProgress,normalizeHomeOven,freshHomeOven} from '../src/home-oven-rules.js';
+import {buildHome2} from '../src/neighborhood-home2.js';
+import {walkHome,createNeighborhoodWalk} from '../src/neighborhood-walk.js';
+import {yardLayout} from '../src/yard-layout.js';
+import {neighborhoodLayout} from '../src/neighborhood-layout.js';
+import {neighborhoodLifeLayout} from '../src/neighborhood-life-layout.js';
+import {createNeighborhoodTerrain} from '../src/neighborhood-terrain.js';
+const portion={st:2,q:.82,rid:'classic',sh:3};
+test('öppna, lägg in en portion, baka till gyllene och smaka en gång',()=>{
+ const s=freshHomeOven();
+ assert.equal(ovenCommand(s,'load',0,portion).ok,false);
+ assert.equal(ovenCommand(s,'toggle',0).ok,true);
+ assert.equal(ovenCommand(s,'load',0,{...portion,st:0}).ok,false);
+ assert.equal(ovenCommand(s,'load',0,portion).ok,true);
+ assert.equal(ovenCommand(s,'load',0,portion).ok,false);
+ ovenCommand(s,'toggle',1);
+ assert.equal(s.phase,'baking');assert.equal(s.open,false);
+ assert.equal(ovenCommand(s,'finish',9).ok,false);
+ assert.equal(ovenProgress(s,5.5),.5);
+ assert.equal(ovenCommand(s,'toggle',5).ok,false);
+ assert.equal(ovenCommand(s,'finish',10).ok,true);
+ assert.equal(ovenCommand(s,'taste',10).ok,false);
+ ovenCommand(s,'toggle',10);
+ assert.deepEqual(ovenCommand(s,'taste',10),{ok:true,first:true});
+ assert.equal(s.discovered,true);assert.equal(s.portion,null);
+ assert.equal(ovenCommand(s,'taste',10).ok,false);
+ assert.ok(!ovenPrompt(s,10,false).includes('Oven-Baked Chips'));
+});
+test('råa skivor kan återtas, pågående prov och upptäckt överlever sparning',()=>{
+ const s=freshHomeOven();ovenCommand(s,'toggle',0);ovenCommand(s,'load',0,portion);
+ assert.deepEqual(ovenCommand(s,'unload',0).item,portion);
+ assert.equal(s.portion,null);
+ ovenCommand(s,'load',0,portion);ovenCommand(s,'toggle',0);
+ const restored=normalizeHomeOven(JSON.parse(JSON.stringify(s)));
+ assert.deepEqual(restored,s);
+ ovenCommand(restored,'finish',HOME_OVEN.seconds);ovenCommand(restored,'toggle',HOME_OVEN.seconds);
+ ovenCommand(restored,'taste',HOME_OVEN.seconds);
+ assert.equal(normalizeHomeOven(restored).discovered,true);
+ assert.equal(normalizeHomeOven({phase:'ready',portion:{st:1,q:.5}}).phase,'empty');
+});
+test('den riktiga ugnen har lucka, plåt, prov och färgskifte utan separat modell',()=>{
+ const scene=new THREE.Scene(),h=buildHome2(scene),g=h.groups.oven;
+ assert.ok(g&&g.children.length>8);
+ const door=g.children.find(o=>o.isGroup); // luckan först i gruppen
+ assert.equal(door.rotation.x,0);
+ const s=freshHomeOven();ovenCommand(s,'toggle',0);ovenCommand(s,'load',0,portion);h.updateOven(s,1,0);
+ assert.ok(door.rotation.x>1);
+ ovenCommand(s,'toggle',1);h.updateOven(s,1,1);
+ assert.equal(door.rotation.x,0);
+ h.setView('upper');assert.equal(g.visible,false);
+ h.setView('exterior');assert.equal(g.visible,true);
+});
+test('nå ugnen från hallen runt bordet, endast från nedervåningen och rätt håll',()=>{
+ const p={x:5.4,z:7,floor:0};
+ walkHome(p,0,-3,true);assert.ok(Math.abs(p.z-4)<.001);
+ walkHome(p,-1.45,0,true);assert.ok(p.x<4.0);
+ walkHome(p,0,-2.5,true);assert.ok(p.z<1.6);
+ walkHome(p,-.90,0,true);assert.ok(Math.abs(p.x-HOME_OVEN.x)<.10);
+ const max=yardLayout({shopDivider:{},x0:-9.5,w:26,d:13.6,salesWall:{doorX:3.24,laneX:3.6,exitX:4.96}},{field:true,land:true,annex:true});
+ const plan=neighborhoodLayout(max),terrain=createNeighborhoodTerrain(max,plan),nav=createNeighborhoodWalk(plan,neighborhoodLifeLayout(max,plan),terrain,{doorOpen:true});
+ const world={x:nav.origin.x-p.x,z:nav.origin.z-p.z,homeFloor:0,yaw:Math.PI};
+ assert.ok(nav.ovenTarget(world));assert.ok(!nav.ovenTarget({...world,homeFloor:1}));assert.ok(!nav.ovenTarget({...world,yaw:0}));
+});

@@ -27,7 +27,7 @@ import { wovenBasket } from './inventoryfx.js';
 import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
-import { YARD } from './yard.js';
+import { YARD, NEIGHBORHOOD } from './yard.js';
 import { mailboxAim } from './mailbox-world.js';
 import { trashAim } from './trash-world.js';
 import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
@@ -398,13 +398,27 @@ export function updatePlayer(dt) {
   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
   const l = analog ? Math.max(1, Math.hypot(mx, mz)) : Math.hypot(mx, mz) || 1, moving = mx || mz; // spaken ger mjuk fart
   const dx = (fx * mz + rx * mx) * sp * dt / l, dz = (fz * mz + rz * mx) * sp * dt / l;
-  if (PLACE.shopDivider) {
+  const old={x:P.x,z:P.z};
+  const exploring=NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z);
+  if(exploring){
+    NEIGHBORHOOD.move(P,dx,dz);
+    // Staket och fabrikens befintliga hinder gäller även från utsidan.
+    if(yardContains(YARD,P.x,P.z,1))collide(P,.4);
+  } else if (PLACE.shopDivider) {
     moveWithLoad(P, dx, dz, session.carry.length ? G.equip.carry : -1, G.equip.pack, jarOf());
   } else {
     P.x += dx; P.z += dz;
     collide(P, 0.4);
   }
 
+  const outside=NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z);
+  if(outside&&(session.factoryEdit||session.heldStation)){P.x=old.x;P.z=old.z;}
+  P.exploring=!!(NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z));
+  const base=P.exploring?NEIGHBORHOOD.height(P):0;
+  P.groundY=base;
+  if(!P.exploring)P.homeFloor=0;
+  NEIGHBORHOOD?.model.updateDoor(dt);
+  NEIGHBORHOOD?.model.updateOven(G.homeOven,dt,G.time);
   const cls = myClass();
   if (cls && !requestedModels.has(cls)) requestSkin(cls);
   if (cls && cls !== skinCls && (playersGltf || classModels.has(cls))) applySkin(cls);
@@ -418,8 +432,9 @@ export function updatePlayer(dt) {
   P.stamp = Math.max(0, P.stamp - dt);
   const st = P.stamp > 0 ? 1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
   legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = Math.min(-sw + st, space * 1.6); armR.rotation.x = Math.min(sw + st, space * 1.6);
+  if(P.exploring&&NEIGHBORHOOD.inside(P)){P.jy=0;P.vy=0;}
   P.vy -= JUMP.g * dt; P.jy = Math.max(0, P.jy + P.vy * dt); if (P.jy === 0) P.vy = Math.max(0, P.vy);
-  body.position.set(P.x, P.jy, P.z); body.rotation.y = P.yaw;
+  body.position.set(P.x, base+P.jy, P.z); body.rotation.y = P.yaw;
   // det man bär hålls framför spelaren, staplat
   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
   const c = session.carry, lv = G.equip.carry;
@@ -441,7 +456,7 @@ export function updatePlayer(dt) {
     if (fp) return; // förstaperson: läggs i korgen i bild efter kameran (layoutFp)
     const [r,y,f]=loadSlot(c,lv,i);
     it.g.visible=true; it.g.rotation.set(0,P.yaw,0);
-    it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
+    it.g.position.set(P.x+fx2*f+rx2*r,y+base+P.jy,P.z+fz2*f+rz2*r);
   });
 
   if (session.heldStation || (session.factoryEdit && session.factoryEdit!=='furniture')) {
@@ -455,6 +470,12 @@ export function updatePlayer(dt) {
     if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
     Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
     lookRing.visible=putRing.visible=sliceOutline.visible=false;return;
+  }
+  if(P.exploring){
+    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+    Object.assign(session,{target:NEIGHBORHOOD.ovenTarget(P)?{homeOven:true}:NEIGHBORHOOD.doorTarget(P)?{homeDoor:true,open:NEIGHBORHOOD.model.doorOpen}:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+    lookRing.visible=putRing.visible=sliceOutline.visible=false;
+    return;
   }
   // närmaste station eller kontoret
   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
@@ -577,7 +598,7 @@ export function updateCamera(dt) {
   document.getElementById('cross').style.display = mode === 'fp' && session.started && !session.panel ? 'block' : 'none';
   if (mode === 'fp') {
     // ingen skakning när man arbetar, bara lite gungning när man går (Otto: kameran skakade)
-    cam.position.set(P.x, 1.68 + P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
+    cam.position.set(P.x, 1.68 + (P.groundY||0)+P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
     cam.rotation.set(P.pitch, P.yaw, 0);
     cam.updateMatrixWorld(true);
     layoutFp(); layoutJar();
@@ -586,6 +607,15 @@ export function updateCamera(dt) {
     if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
     const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
     const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
+    if(P.exploring&&NEIGHBORHOOD){
+      const y=(P.groundY||0)+P.jy,inside=NEIGHBORHOOD.inside(P),dist=inside?2.45:d;
+      const vx=-dx*dist,vz=-dz*dist,vy=inside?Math.min(.24,-dy*dist):.8-dy*dist;
+      const eye=y+1.65,f=NEIGHBORHOOD.cameraFraction(P,vx,vz,eye,vy);
+      cam.position.set(P.x+vx*f,eye+vy*f,P.z+vz*f);
+      if(f<.25){body.visible=false;cam.rotation.set(P.pitch,P.yaw,0);}
+      else{body.visible=true;cam.lookAt(P.x+dx*.75,y+1.45+dy*.75,P.z+dz*.75);}
+      return;
+    }
     if(bunkerContains(G,P.x,P.z,.1)){
       tmp.set(clamp(P.x-dx*d,BUNKER.x0+.45,BUNKER.x1-.45),
         clamp(2.4-dy*d,.7,3.04),clamp(P.z-dz*d,BUNKER.z0+.45,BUNKER.z1-.45));

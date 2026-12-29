@@ -1,0 +1,1558 @@
+diff --git b/src/config.js a/src/config.js
+index e6042f2..63a121f 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -679,7 +679,6 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
+ export const PROTOTYPE_BENCH = { id:'prototype_bench' };
+ export const RESEARCH = [
+   { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', bulkHallProject:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
+-  { id:'oven_baked_chips', skill:'fry', lvl:0, tier:0, discovery:'oven_baked_chips', price:0, seconds:15, n:'Oven-Baked Chips', d:'Study the oven-baking discovery and record its factory blueprint. Dedicated production ovens are a separate future upgrade.' },
+   { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
+   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
+   { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks transfer robot arms and Robotics-tier machine upgrades at stations with Industrial equipment.' },
+diff --git b/src/home-oven-rules.js a/src/home-oven-rules.js
+deleted file mode 100644
+index b99a183..0000000
+--- b/src/home-oven-rules.js
++++ /dev/null
+@@ -1,54 +0,0 @@
+-// En provbakning i besöksplatsen, inte en separat produktionslinje.
+-// En portion skivor reserveras exakt en gång och blir ett smakprov.
+-export const OVEN_DISCOVERY='oven_baked_chips';
+-export const HOME_OVEN={x:3.05,z:.96,y:.60,seconds:9};
+-export const freshHomeOven=()=>({open:false,phase:'empty',portion:null,until:null,discovered:false});
+-export function ovenPortionValid(o){
+-  return !!o&&o.st===2&&Number.isFinite(o.q)&&!o.cellarStep&&o.rid!=='vodka'&&o.rid!=='fries';
+-}
+-export function normalizeHomeOven(value){
+-  const n=freshHomeOven();
+-  if(!value||typeof value!=='object')return n;
+-  n.discovered=value.discovered===true;
+-  if(!ovenPortionValid(value.portion)){n.open=value.open===true;return n;}
+-  if(!['loaded','baking','ready'].includes(value.phase))return n;
+-  n.portion={...value.portion};n.phase=value.phase;
+-  n.open=value.phase!=='baking'&&value.open===true;
+-  if(n.phase==='baking'){
+-    if(Number.isFinite(value.until)&&value.until>=0)n.until=value.until;
+-    else{n.phase='loaded';n.open=true;}
+-  }
+-  return n;
+-}
+-export function ovenCommand(s,command,time,portion){
+-  if(command==='toggle'){
+-    if(s.phase==='baking')return {ok:false,reason:'The oven is baking. Wait until the sample is ready.'};
+-    s.open=!s.open;
+-    if(!s.open&&s.phase==='loaded'){s.phase='baking';s.until=time+HOME_OVEN.seconds;}
+-    return {ok:true};
+-  }
+-  if(command==='load'&&s.open&&s.phase==='empty'&&ovenPortionValid(portion)){
+-    s.portion={...portion};s.phase='loaded';return {ok:true};
+-  }
+-  if(command==='unload'&&s.open&&s.phase==='loaded'){
+-    const item=s.portion;s.portion=null;s.phase='empty';return {ok:true,item};
+-  }
+-  if(command==='finish'&&s.phase==='baking'&&time>=s.until){
+-    s.phase='ready';s.until=null;return {ok:true};
+-  }
+-  if(command==='taste'&&s.phase==='ready'&&s.open){
+-    const first=!s.discovered;s.discovered=true;s.portion=null;s.phase='empty';return {ok:true,first};
+-  }
+-  return {ok:false};
+-}
+-export function ovenProgress(s,time){
+-  if(s.phase==='ready')return 1;
+-  return s.phase==='baking'?Math.max(0,Math.min(1,1-(s.until-time)/HOME_OVEN.seconds)):0;
+-}
+-export function ovenPrompt(s,time,hasSlices){
+-  if(s.phase==='baking')return `Baking · ${Math.ceil(Math.max(0,s.until-time))} s<div class="pb"><i style="width:${Math.round(ovenProgress(s,time)*100)}%"></i></div>`;
+-  if(!s.open)return s.phase==='ready'?'<b>E</b> open oven · sample ready':'<b>E</b> open oven';
+-  if(s.phase==='ready')return '<b>Q</b> taste the baked chips · <b>E</b> close';
+-  if(s.phase==='loaded')return '<b>E</b> close & bake · <b>Q</b> take back slices';
+-  return hasSlices?'<b>Q</b> place potato slices on tray · <b>E</b> close':'Bring raw potato slices · <b>E</b> close';
+-}
+diff --git b/src/input.js a/src/input.js
+index 2f2c175..66fc7ff 100644
+--- b/src/input.js
++++ a/src/input.js
+@@ -1,5 +1,4 @@
+ import {bulkPlayKey} from './factory-grid-editor.js';
+-import { NEIGHBORHOOD } from './yard.js';
+ import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
+ import { useBunkerLadder } from './bunker-world.js';
+ import { G, save } from './state.js';
+@@ -40,7 +39,7 @@ let buildHold = null;
+ 
+ export function updateBuildHold(dt) {
+   if(buildHold!==null){
+-    if(P.exploring||!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
++    if(!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
+     else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;beginBuildMode();}
+   }
+   const meter=$('layoutHold');
+@@ -66,17 +65,6 @@ export function initInput() {
+     if (fresh) pressedAt[e.code] = ++pressN;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+-    if(P.exploring&&!session.panel&&!session.factoryEdit&&session.mode!=='tour'){
+-      if(!e.repeat&&(e.code==='KeyE'||e.code==='PadX')){
+-        if(NEIGHBORHOOD?.ovenTarget(P))act('homeOvenToggle');
+-        else NEIGHBORHOOD?.toggle(P);
+-      }
+-      if(!e.repeat&&(e.code==='KeyQ'||e.code==='PadPick')&&NEIGHBORHOOD?.ovenTarget(P))act('homeOvenTransfer');
+-      if(!e.repeat&&e.code==='KeyV')setMode(session.mode==='fp'?'tp':'fp');
+-      if(!e.repeat&&e.code==='Escape')openPanel('menu');
+-      if(e.code==='Space'&&!NEIGHBORHOOD?.inside(P))jump();
+-      return;
+-    }
+     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
+       if(e.code==='KeyB'){
+         if(!e.repeat){if(session.factoryEdit==='furniture')endGridEditor();else if(!session.factoryEdit)buildHold=0;}
+diff --git b/src/logic.js a/src/logic.js
+index 8ba1c27..8f88e15 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -3,8 +3,6 @@ import {allocateMachineOrder,receiveMachineOrder,placeOwnedMachine,findOwnedMach
+ import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
+ import {newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+ import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
+-import {freshHomeOven,ovenCommand,ovenPortionValid,OVEN_DISCOVERY} from './home-oven-rules.js';
+-import { NEIGHBORHOOD } from './yard.js';
+ import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
+ import {weatherOf} from './season.js';
+ import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
+@@ -1952,7 +1950,6 @@ export function updateClock(dt) {
+     if(G.convertFactory?.research&&G.time>=G.convertFactory.research.until)act('convertResearchDone');
+     for(const d of Object.values(EXTRA_CONFIG))if(G.cellarExtras?.[d.key]?.research&&G.time>=G.cellarExtras[d.key].research.until)act('extraResearchDone',{i:d.idx});
+   }
+-  if(G.homeOven?.phase==='baking'&&G.time>=G.homeOven.until)act('homeOvenFinish');
+   if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
+   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
+   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
+@@ -4311,45 +4308,6 @@ export function act(type, a = {}) {
+     }
+   }
+   switch (type) {
+-    case 'homeOvenFinish': {
+-      if(!G.homeOven||!ovenCommand(G.homeOven,'finish',G.time).ok)return;
+-      save();return true;
+-    }
+-    case 'homeOvenToggle':
+-    case 'homeOvenTransfer': {
+-      if(!session.started||session.panel||!P.exploring||!NEIGHBORHOOD?.ovenTarget(P)||session.coopRole)return;
+-      const o=G.homeOven ||= freshHomeOven();
+-      if(type==='homeOvenToggle'){
+-        const r=ovenCommand(o,'toggle',G.time);
+-        if(!r.ok){if(r.reason)toast(r.reason);return;}
+-        save();return true;
+-      }
+-      if(!o.open)return toast('Open the oven first.');
+-      if(o.phase==='empty'){
+-        const i=session.carry.findIndex(it=>!it.jar&&itemProduct(it)==='chips'&&ovenPortionValid(itemRec(it)));
+-        if(i<0)return toast('Bring a portion of raw potato slices from the slicing station.');
+-        const it=session.carry[i];
+-        if(!ovenCommand(o,'load',G.time,itemRec(it)).ok)return;
+-        session.carry.splice(i,1);clearCoopItem(it);save();return true;
+-      }
+-      if(o.phase==='loaded'){
+-        if(session.carry.length>=handCap())return toast('Your hands are full.');
+-        const r=ovenCommand(o,'unload',G.time);
+-        if(r.ok){const it=itemFrom(r.item);it.g.visible=false;session.carry.push(it);save();return true;}
+-        return;
+-      }
+-      if(o.phase==='ready'){
+-        const r=ovenCommand(o,'taste',G.time);
+-        if(!r.ok)return;
+-        if(r.first){
+-          G.research ||= {done:[],seen:[],active:null};
+-          if(!G.research.seen.includes(OVEN_DISCOVERY))G.research.seen.push(OVEN_DISCOVERY);
+-          toast('New discovery: Oven-Baked Chips! Research unlocked on the office computer.');
+-        }else toast('Crispy oven-baked potato chips!');
+-        save();return true;
+-      }
+-      return;
+-    }
+     case 'startShedDeed':
+       if (G.shedDeed) return;
+       G.shedDeed = { total: SHED_DEED.total, remaining: SHED_DEED.total };
+diff --git b/src/main.js a/src/main.js
+index 7522667..be9387c 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -17,7 +17,7 @@ import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
+ import { buildPremises, buildLine, lines, showCartons, showParcels } from './world.js';
+ import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
+ import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
+-import { buildYard, YARD, NEIGHBORHOOD } from './yard.js';
++import { buildYard, YARD } from './yard.js';
+ import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
+ import { updateTrash } from './trash-world.js';
+ import { worstTrash } from './trash-rules.js';
+@@ -96,7 +96,7 @@ function tick(now) {
+   updateWeather(dt); // Next 18
+   updateStorage(); updateSpiceRacks();
+   // ute på fältet tonar ljuset över till dagsljus
+-  if(YARD){const outside=!(P.exploring&&NEIGHBORHOOD?.inside(P))&&!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
++  if(YARD){const outside=!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
+   else if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
+ 
+   const blink = Math.sin(flash * 10) > 0;
+@@ -167,7 +167,7 @@ function tick(now) {
+   tickCoop(dt, now);
+   updateCamera(dt);
+   const below=bunkerContains(G,P.x,P.z);
+-  const inside=below || (P.exploring&&NEIGHBORHOOD?.inside(P)) || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
++  const inside=below || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
+   updateGameAudio(dt,{player:P,started:session.started,panel:session.panel,mode:session.mode,inside,below,yard:YARD,
+     floor:G.flooring,weather:weatherOf(),lines,belts:byBelt.values(),beltCell:meter(1),sold:G.shopBagsSold||0,
+     parcels:G.orders.filter(o=>o.arrived).length,heldStation:session.heldStation,working:works});
+diff --git b/src/neighborhood-home2.js a/src/neighborhood-home2.js
+deleted file mode 100644
+index cdd2f5c..0000000
+--- b/src/neighborhood-home2.js
++++ /dev/null
+@@ -1,361 +0,0 @@
+-import {HOME_OVEN,ovenProgress} from './home-oven-rules.js';
+-import * as THREE from 'three';
+-
+-// Referenshus Home 2: 7,5 × 6,2 m, två våningar, utan spelmekanik.
+-// Lokalt z=6,2 är entrésidan. Alla öppningar följer planritningen.
+-export const HOME2={w:7.5,d:6.2,h:5.75,wall:.20,ground:.16,upper:2.55,eaves:4.69,doorX:5.4};
+-export const HOME2_OPENINGS=[
+-  {floor:0,side:'front',start:1.62,end:3.15,bottom:.91,top:2.06,kind:'window'},
+-  {floor:0,side:'front',start:4.94,end:5.86,bottom:.16,top:2.24,kind:'door'},
+-  {floor:0,side:'back',start:1.20,end:2.65,bottom:1.12,top:2.10,kind:'window'},
+-  {floor:0,side:'back',start:6.45,end:7.03,bottom:1.35,top:2.10,kind:'window'},
+-  {floor:0,side:'left',start:3.85,end:5.2,bottom:.91,top:2.06,kind:'window'},
+-  {floor:1,side:'front',start:.90,end:2.45,bottom:3.19,top:4.30,kind:'window'},
+-  {floor:1,side:'back',start:1.0,end:2.6,bottom:3.19,top:4.30,kind:'window'},
+-  {floor:1,side:'back',start:5.40,end:6.50,bottom:3.37,top:4.30,kind:'window'},
+-  {floor:1,side:'left',start:.93,end:2.10,bottom:3.19,top:4.30,kind:'window'}
+-];
+-const paint=hex=>new THREE.Color(hex).convertSRGBToLinear();
+-const C={red:0x9e4c3a,cream:0xe9d9b8,frame:0xe5d9bb,brick:0x867c6b,roof:0x5d5552,wood:0xb18458,oak:0xa87c50,dark:0x415b59,
+-  plaster:0xece1c9,trim:0xc9b58e,glass:0x8eabb0,white:0xf0e9d8,linen:0xdeceb1,green:0x7d9273,blue:0x6f8796,metal:0x626e6b};
+-export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0){
+-  const root=new THREE.Group();root.name='Home 2 · reference house';root.position.set(position.x,position.y,position.z);root.rotation.y=rotation;parent.add(root);
+-  const groups={};const batches=new Map(),tmp=new THREE.Object3D(),boxGeo=new THREE.BoxGeometry(1,1,1);
+-  function group(name){if(!groups[name]){const g=new THREE.Group();g.name=name;root.add(g);groups[name]=g;}return groups[name];}
+-  function box(g,color,x,y,z,w,h,d,rx=0,ry=0,rz=0,alpha=1){
+-    if(w<=0||h<=0||d<=0)return;
+-    const k=[g,color,alpha].join('|');if(!batches.has(k))batches.set(k,{g,color,alpha,m:[]});
+-    tmp.position.set(x,y,z);tmp.rotation.set(rx,ry,rz);tmp.scale.set(w,h,d);tmp.updateMatrix();batches.get(k).m.push(tmp.matrix.clone());
+-  }
+-  function block(g,c,x0,y0,z0,w,h,d){box(g,c,x0+w/2,y0+h/2,z0+d/2,w,h,d);}
+-  const {w,d,ground,upper,eaves,h}=HOME2;
+-  block('base',C.brick,0,0,0,w,.16,d);
+-  // Grundläggande golv: matt trä, diskreta plankskarvar och badrumsklinker.
+-  const floor=(g,y,x0,z0,x1,z1,c)=>{
+-    block(g,c,x0,y-.065,z0,x1-x0,.065,z1-z0);
+-    for(let x=x0+.15;x<x1-.04;x+=.19)box(g,0x92734e,x,y+.002,(z0+z1)/2,.008,.004,z1-z0);
+-  };
+-  floor('level0',ground,.2,.2,7.3,6,0xc6a273);
+-  floor('level1',upper,.2,.2,6.13,6,0xc6a273);
+-  floor('level1',upper,7.13,.2,7.3,6,0xc6a273);
+-  floor('level1',upper,6.13,.2,7.13,2,0xc6a273);
+-  floor('level1',upper,6.13,5.55,7.13,6,0xc6a273);
+-  // Täta bjälklaget runt trappöppningen, utan att blockera trappan.
+-  for(const [x,z,W,D] of [[0,0,6.13,d],[7.13,0,.37,d],[6.13,0,1,2],[6.13,5.55,1,.65]])
+-    block('level1',C.plaster,x,upper-.18,z,W,.115,D);
+-
+-  const sideInfo={front:{len:w,axis:'x',z:d,sign:1},back:{len:w,axis:'x',z:0,sign:-1},
+-    left:{len:d,axis:'z',x:0,sign:-1},right:{len:d,axis:'z',x:w,sign:1}};
+-  const local=(side,u,y,offset=0)=>{
+-    const s=sideInfo[side];return s.axis==='x'?[u,y,s.z+s.sign*offset]:[s.x+s.sign*offset,y,u];
+-  };
+-  function face(g,c,side,u,y,W,H,T,offset=0,alpha=1){
+-    const s=sideInfo[side],p=local(side,u,y,offset);
+-    box(g,c,...p,s.axis==='x'?W:T,H,s.axis==='x'?T:W,0,0,0,alpha);
+-  }
+-  const spans=(start,end,holes)=>{
+-    const cuts=[start,end,...holes.flatMap(o=>[Math.max(start,o.start),Math.min(end,o.end)]).filter(x=>x>start&&x<end)].sort((a,b)=>a-b);
+-    return cuts.slice(0,-1).map((a,i)=>[a,cuts[i+1]]).filter(([a,b])=>b-a>.0001&&!holes.some(o=>(a+b)/2>o.start&&(a+b)/2<o.end));
+-  };
+-  for(let f=0;f<2;f++)for(const side of Object.keys(sideInfo)){
+-    const info=sideInfo[side],g='wall'+f+'-'+side,y0=f?upper:ground,y1=f?eaves:upper;
+-    const openings=HOME2_OPENINGS.filter(o=>o.floor===f&&o.side===side);
+-    const cuts=[y0,y1,...openings.flatMap(o=>[o.bottom,o.top]).filter(y=>y>y0&&y<y1)].sort((a,b)=>a-b);
+-    // Väggens kärna har riktiga hål, inte målade fönster på en solid kub.
+-    for(let i=0;i<cuts.length-1;i++){
+-      const a=cuts[i],b=cuts[i+1],cy=(a+b)/2;
+-      for(const [lo,hi] of spans(0,info.len,openings.filter(o=>cy>o.bottom&&cy<o.top))){
+-        face(g,C.plaster,side,(lo+hi)/2,cy,hi-lo,b-a,.20,-.10);
+-        face(g,C.red,side,(lo+hi)/2,cy,hi-lo,b-a,.022,.005);
+-      }
+-    }
+-    // Tunna liggande brädor med diskret kulörvariation.
+-    const reds=[0xa34d3b,0xa6523f,0x9c4636,0xa14b39,0xac5843,0x9f4b39];
+-    for(let j=0,y=y0;y<y1-.004;y+=.175,j++){
+-      const top=Math.min(y+.169,y1);if(top-y<.004)continue;
+-      const holes=openings.filter(o=>o.bottom<top&&o.top>y);
+-      for(const [a,b] of spans(.045,info.len-.045,holes))face(g,reds[(j+f*3)%reds.length],side,(a+b)/2,(y+top)/2,b-a,top-y,.035,.027);
+-    }
+-    for(const u of [.065,info.len-.065])face(g,C.cream,side,u,(y0+y1)/2,.13,y1-y0,.075,.045);
+-    // Målad sockellist och skugglist mellan våningarna.
+-    if(!f)for(const [a,b] of spans(0,info.len,openings.filter(o=>o.kind==='door')))
+-      face(g,0xcbbd9e,side,(a+b)/2,y0+.065,b-a,.13,.06,.04);
+-    else face(g,C.cream,side,info.len/2,y0+.025,info.len,.06,.055,.04);
+-    for(const o of openings){
+-      const U=(o.start+o.end)/2,Y=(o.bottom+o.top)/2,W=o.end-o.start,H=o.top-o.bottom;
+-      const border=o.kind==='door'?.105:.09;
+-      for(const x of [o.start-border/2,o.end+border/2])face(g,C.frame,side,x,Y,border,H+border*2,.09,.062);
+-      face(g,C.frame,side,U,o.top+border/2,W+border*2,border,.09,.062);
+-      if(o.kind==='window'){
+-        face(g,C.frame,side,U,o.bottom-border/2,W+border*2,border,.09,.062);
+-        face(g,0xc9bc9c,side,U,o.bottom-.07,W+.25,.055,.16,.085);
+-        face(g,0x73949b,side,U,Y,W-.035,H-.035,.025,-.027,.60);
+-        // Ramar och spröjs på båda sidor om glaset.
+-        face(g,C.frame,side,U,Y,.045,H,.045,.02);
+-        if(W>1)face(g,C.frame,side,U,Y+.08,W,.042,.045,.02);
+-        if(!f&&W>1&&side!=='back'){
+-          face(g,0x986c42,side,U,o.bottom-.235,W+.12,.30,.32,.20);
+-          for(let k=0;k<6;k++){
+-            const u=o.start+(k+.5)*W/6;
+-            face(g,[0x557c3b,0x648345][k%2],side,u,o.bottom-.045,W/5.5,.20,.25,.23);
+-            face(g,[0xe6be59,0xce7e78,0xf2e5b7][k%3],side,u,o.bottom+.085,.12,.10,.12,.26);
+-          }
+-        }
+-      }else{
+-        // Dovt blågrön spegeldörr med glasfält och handtag.
+-        const dg='door';
+-        face(dg,C.dark,side,U,Y,W-.037,H-.035,.10,-.035);
+-        face(dg,0x738b87,side,U,o.top-.43,W-.25,.53,.025,.025,.60);
+-        for(const y of [o.bottom+.40,o.bottom+.90])face(dg,0x536d65,side,U,y,W-.23,.32,.022,.025);
+-        face(dg,0xb99b61,side,o.end-.16,o.bottom+1.02,.08,.08,.05,.035);
+-      }
+-    }
+-  }
+-  block('roof',0xddd3bd,.20,eaves-.075,.20,w-.40,.075,d-.40);
+-  // Takstolar och sadeltak med mörkbruna takpannor. Högsta nock 5,75 m.
+-  const ridge=h-.065,over=.28,run=d/2+over,slope=(ridge-eaves)/(d/2),angle=Math.atan(slope),roofLen=Math.hypot(run,slope*run);
+-  for(const x of [0,w]){
+-    const shape=new THREE.Shape();shape.moveTo(0,eaves);shape.lineTo(d/2,ridge);shape.lineTo(d,eaves);shape.closePath();
+-    const geo=new THREE.ExtrudeGeometry(shape,{depth:.20,bevelEnabled:false});
+-    // Shape coordinates = z/y, extrusion = x.
+-    geo.rotateY(-Math.PI/2);geo.translate(x===0?.20:w,0,0);
+-    const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:paint(C.red),roughness:.93}));m.castShadow=true;m.receiveShadow=true;group('roof').add(m);
+-  }
+-  const tileColors=[0x675651,0x705a51,0x755a50,0x635653,0x755e55,0x695a55];
+-  for(const sign of [-1,1]){
+-    const z=d/2+sign*run/2,y=ridge-slope*run/2,rx=sign*angle;
+-    box('roof',0x504b48,w/2,y,z,w+.56,.115,roofLen,rx);
+-    // Förskjutna platta pannor i överlappande rader.
+-    const cols=23,rows=11,L=(w+.56)/cols,T=roofLen/rows;
+-    for(let j=0;j<rows;j++){
+-      const along=(j+.5)*T,ZZ=d/2+sign*along*Math.cos(angle),YY=ridge-along*Math.sin(angle)+.065;
+-      const shift=j%2?L/2:0;
+-      for(let i=-1;i<cols;i++){
+-        const a=Math.max(0,i*L+shift),b=Math.min(w+.56,(i+1)*L+shift);if(b-a<.025)continue;
+-        box('roof',tileColors[(i+2*j+cols)%tileColors.length],-.28+(a+b)/2,YY,ZZ,b-a-.009,.045,T-.009,rx);
+-      }
+-    }
+-    const edgeZ=d/2+sign*run,edgeY=ridge-slope*run;
+-    box('roof',C.cream,w/2,edgeY-.07,edgeZ,w+.59,.15,.13);
+-    for(const x of [-.29,w+.29])box('roof',C.cream,x,y-.045,z,.10,.15,roofLen+.12,rx);
+-    box('roof',0x555e58,w/2,edgeY-.14,edgeZ+sign*.05,w+.63,.09,.11);
+-  }
+-  box('roof',0x584b45,w/2,ridge+.035,d/2,w+.60,.16,.19);
+-  // Mindre murad skorsten.
+-  block('roof',0x885d4d,5.68,4.90,1.14,.55,.91,.56);
+-  for(let j=0;j<5;j++)box('roof',0xb59177,5.955,5.02+j*.16,1.42,.563,.013,.573);
+-  box('roof',0x67605a,5.955,5.83,1.42,.70,.13,.70);
+-  // Entré: låg stentrappa, enkel liten träskärm och lykta.
+-  block('porch',0x9c9281,4.70,-.025,d,1.42,.16,.53);
+-  block('porch',0x8d8273,4.79,.075,d,1.24,.105,.36);
+-  for(const x of [4.67,6.13])box('porch',C.cream,x,2.38,d+.26,.12,.15,.62,0,0,0);
+-  box('porch',0x5d5148,5.4,2.46,d+.26,1.66,.08,.72,.16);
+-  box('porch',C.cream,5.4,2.38,d+.61,1.67,.10,.08);
+-  box('porch',0x49534b,6.08,1.94,d+.12,.16,.08,.18);
+-  box('porch',0xe8c98a,6.08,1.82,d+.14,.12,.21,.14);
+-  box('porch',0x49534b,6.08,1.68,d+.14,.16,.07,.17);
+-  // Invändiga väggar med öppningar enligt planritningen.
+-  function wall(g,axis,fixed,a,b,y0,y1,doors=[]){
+-    for(const [lo,hi] of spans(a,b,doors))box(g,C.plaster,axis==='x'?(lo+hi)/2:fixed,(y0+y1)/2,axis==='z'?(lo+hi)/2:fixed,axis==='x'?hi-lo:.12,y1-y0,axis==='z'?hi-lo:.12);
+-    for(const o of doors){
+-      const above=Math.min(y1,y0+2.03);
+-      if(y1>above)box(g,C.plaster,axis==='x'?(o.start+o.end)/2:fixed,(above+y1)/2,axis==='z'?(o.start+o.end)/2:fixed,axis==='x'?o.end-o.start:.12,y1-above,axis==='z'?o.end-o.start:.12);
+-      for(const v of [o.start,o.end])box(g,C.trim,axis==='x'?v:fixed,y0+1.02,axis==='z'?v:fixed,axis==='x'?.055:.16,2.04,axis==='z'?.055:.16);
+-    }
+-  }
+-  wall('interior0','z',4.5,.2,6,ground,upper-.18,[{start:3.50,end:4.65}]);
+-  wall('interior0','x',1.91,4.56,7.3,ground,upper-.18,[{start:5.12,end:5.96}]);
+-  wall('interior1','x',3.10,.2,4.5,upper,eaves);
+-  wall('interior1','z',4.5,.2,6,upper,eaves,[{start:2.10,end:2.93},{start:3.65,end:4.48}]);
+-  // Trappan ligger i samma öppning på båda våningarna; stigning 2,39 m.
+-  for(let i=0;i<14;i++){
+-    const stepH=(upper-ground)*(i+1)/14,z=5.55-(i+.5)*3.55/14;
+-    block('stairs',C.oak,6.13,ground,z-3.55/28,1,stepH,3.55/14);
+-    box('stairs',0xbf9a70,6.63,ground+stepH-.025,z,1.04,.05,3.55/14+.024);
+-  }
+-  // Räcke och ledstång vid övre trappöppningen.
+-  for(let i=0;i<=6;i++)box('interior1',C.trim,6.08,upper+.48,2.02+i*.58,.07,.96,.07);
+-  box('interior1',C.oak,6.08,upper+.97,3.80,.10,.09,3.62);
+-  for(let i=0;i<7;i++){
+-    const t=i/6;box('stairs',C.trim,6.08,ground+.48+(upper-ground)*t,5.43-3.35*t,.065,.96,.065);
+-  }
+-  box('stairs',C.oak,6.08,ground+(upper-ground)/2+.97,3.76,.10,.10,Math.hypot(3.35,upper-ground),Math.atan((upper-ground)/3.35));
+-  // Möbler och färgskala: trä, linne, blått, varmt rött och milda gråtoner.
+-  function rug(g,x,z,W,D,col,y){box(g,col,x,y+.012,z,W,.022,D);}
+-  function table(g,x,z,W,D,y,col=C.wood){
+-    box(g,col,x,y+.77,z,W,.09,D);
+-    for(const X of [-1,1])for(const Z of [-1,1])box(g,C.oak,x+X*(W/2-.085),y+.38,z+Z*(D/2-.085),.085,.76,.085);
+-  }
+-  function chair(g,x,z,y,turn=0){
+-    box(g,0x9b7856,x,y+.45,z,.43,.075,.43,0,turn);
+-    for(const dx of [-.16,.16])for(const dz of [-.16,.16])box(g,C.oak,x+dx,y+.22,z+dz,.052,.44,.052);
+-    box(g,C.wood,x+Math.sin(turn)*.19,y+.73,z+Math.cos(turn)*.19,.43,.50,.07,0,turn);
+-  }
+-  const f0='furniture0',f1='furniture1';
+-  // Kökets L-formade bänk, spishäll, diskho och skåp.
+-  block(f0,0x9eaa98,.36,ground,.36,2.24,.87,.56);
+-  block(f0,0x9eaa98,3.50,ground,.36,.69,.87,.56);
+-  block(f0,0x9eaa98,.36,ground,.92,.57,.87,1.25);
+-  block(f0,0xddd0b6,.33,ground+.87,.33,3.90,.07,.62);
+-  block(f0,0xddd0b6,.33,ground+.87,.95,.62,.07,1.25);
+-  for(let x=.67;x<4.2;x+=.62){
+-    if(x+.29>2.59&&x-.29<3.51)continue;
+-    box(f0,0xc9d1bc,x,ground+.42,.935,.58,.68,.028);
+-    box(f0,C.metal,x+.16,ground+.64,.962,.16,.028,.03);
+-  }
+-  box(f0,0x657879,1.37,ground+.947,.64,.65,.025,.37);
+-  box(f0,0xabb7b2,1.37,ground+.960,.64,.49,.018,.24);
+-  box(f0,C.metal,1.37,ground+1.09,.39,.055,.25,.055);
+-  box(f0,C.metal,1.37,ground+1.215,.48,.055,.055,.23);
+-  box(f0,0x303b3c,3.05,ground+.95,.64,.65,.029,.43);
+-  for(let i=0;i<4;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(.087,.087,.015,18),new THREE.MeshStandardMaterial({color:paint(0x626762)}));m.position.set(2.90+(i%2)*.29,ground+.972,.52+Math.floor(i/2)*.24);group(f0).add(m)}
+-  block(f0,0xdedacc,.48,ground,.98,.46,1.84,.76);
+-  box(f0,C.metal,.959,ground+1.02,1.53,.022,.38,.04);
+-  table(f0,2.45,2.55,1.30,.72,ground,0xb88b60);
+-  chair(f0,1.41,2.55,ground,-Math.PI/2);chair(f0,3.49,2.55,ground,Math.PI/2);
+-  for(const x of [2.04,2.86])chair(f0,x,3.15,ground,0);
+-  // Integrerad ugn under spishällen. E manövrerar luckan; plåten glider ut.
+-  const ovenGroup=group('oven'),ovenDoor=new THREE.Group(),tray=new THREE.Group();
+-  ovenGroup.add(ovenDoor,tray);
+-  const makeOvenBox=(parent,col,x,y,z,W,H,D,extra={})=>{
+-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(W,H,D),new THREE.MeshStandardMaterial({color:paint(col),roughness:.72,...extra}));
+-    mesh.position.set(x,y,z);mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
+-  };
+-  const ox=HOME_OVEN.x,oz=HOME_OVEN.z,oy=ground;
+-  const metal=0x5e6664;
+-  makeOvenBox(ovenGroup,0x333b3d,ox,oy+.45,.41,.81,.82,.10);
+-  for(const sx of [-1,1])makeOvenBox(ovenGroup,metal,ox+sx*.405,oy+.45,.68,.08,.82,.56);
+-  makeOvenBox(ovenGroup,metal,ox,oy+.085,.68,.86,.12,.56);
+-  makeOvenBox(ovenGroup,metal,ox,oy+.805,.68,.86,.14,.56);
+-  const panel=makeOvenBox(ovenGroup,0x283638,ox,oy+.805,oz+.018,.80,.125,.047);
+-  const knobs=[-.27,.27];
+-  for(const x of knobs){const knob=new THREE.Mesh(new THREE.CylinderGeometry(.047,.047,.04,16),new THREE.MeshStandardMaterial({color:paint(0xb9beb5),roughness:.48}));knob.rotation.x=Math.PI/2;knob.position.set(ox+x,oy+.804,oz+.058);ovenGroup.add(knob)}
+-  const indicator=makeOvenBox(ovenGroup,0x4c554f,ox,oy+.802,oz+.049,.11,.047,.012,{emissive:0x000000});
+-  ovenDoor.position.set(ox,oy+.14,oz+.005);
+-  makeOvenBox(ovenDoor,0x283435,0,.285,0,.81,.57,.045);
+-  makeOvenBox(ovenDoor,0x657876,0,.285,.027,.63,.36,.012,{metalness:.25,roughness:.30});
+-  makeOvenBox(ovenDoor,0xc0c4ba,0,.516,.075,.63,.048,.075,{metalness:.55});
+-  tray.position.set(ox,oy+.30,.70);
+-  makeOvenBox(tray,0x8c9490,0,0,0,.65,.034,.45,{metalness:.48});
+-  for(const sx of [-1,1])makeOvenBox(tray,0x707975,sx*.32,.032,0,.035,.07,.45,{metalness:.4});
+-  for(const sz of [-1,1])makeOvenBox(tray,0x707975,0,.032,sz*.22,.65,.07,.035,{metalness:.4});
+-  const sample=new THREE.Group();tray.add(sample);
+-  const sampleMat=new THREE.MeshStandardMaterial({color:paint(0xf0dc98),roughness:.84});
+-  const raw=paint(0xf0dc98),gold=paint(0xdf9d40);
+-  for(let i=0;i<9;i++){
+-    const chip=new THREE.Mesh(new THREE.CylinderGeometry(.081,.078,.018,12),sampleMat);
+-    chip.position.set((i%3-1)*.19+Math.sin(i*3.1)*.016,.031,(Math.floor(i/3)-1)*.125+Math.cos(i*2.7)*.018);
+-    chip.scale.z=.72+(i%3)*.10;chip.rotation.y=i*.86;chip.rotation.z=(i%2?.13:-.09);chip.castShadow=true;sample.add(chip);
+-  }
+-  sample.visible=false;
+-  const glow=new THREE.PointLight(0xff9a47,0,.95,2);glow.position.set(ox,oy+.50,.66);ovenGroup.add(glow);
+-  function updateOven(state,dt,time){
+-    if(!state)return;
+-    const target=state.open?Math.PI*.48:0;
+-    ovenDoor.rotation.x+=(target-ovenDoor.rotation.x)*Math.min(1,dt*8);
+-    const trayZ=state.open?1.08:.70;tray.position.z+=(trayZ-tray.position.z)*Math.min(1,dt*8);
+-    sample.visible=!!state.portion;sampleMat.color.copy(raw).lerp(gold,ovenProgress(state,time));
+-    const hot=state.phase==='baking',ready=state.phase==='ready';
+-    indicator.material.color.setHex(hot?0xd75525:ready?0x59be71:0x4c554f);
+-    indicator.material.emissive.setHex(hot?0xa73b0d:ready?0x278c45:0);
+-    glow.intensity=hot?1.4:0;
+-  }
+-  // Vardagsrum, soffa, soffbord, TV och vävd matta.
+-  rug(f0,1.88,4.62,2.72,2.36,0xb49b77,ground);
+-  block(f0,C.blue,.36,ground,3.75,.85,.39,1.92);
+-  block(f0,0x667f8b,.36,ground+.38,3.75,.21,.72,1.92);
+-  for(const z of [3.83,5.45])block(f0,0x788e98,.36,ground+.40,z,.85,.35,.20);
+-  for(const z of [4.18,4.75,5.22])box(f0,0x94a9ae,.82,ground+.43,z,.57,.13,.50);
+-  box(f0,0xd3c0a3,.60,ground+.82,4.08,.23,.27,.25,0,0,.15);
+-  box(f0,0x9f6549,.61,ground+.82,5.36,.23,.27,.25,0,0,-.17);
+-  box(f0,C.wood,2.08,ground+.40,4.49,1.04,.08,.67);
+-  for(const x of [1.65,2.51])for(const z of [4.24,4.74])box(f0,C.oak,x,ground+.20,z,.07,.4,.07);
+-  block(f0,0x8d6c4a,3.74,ground,4.67,.42,.52,1.08);
+-  box(f0,0x2d3536,3.89,ground+.88,5.21,.055,.60,1.0);
+-  box(f0,0x709299,3.85,ground+.89,5.21,.009,.50,.88);
+-  // Badrum: klinker, dusch, handfat, toalett.
+-  for(let x=4.57;x<7.28;x+=.34)for(let z=.21;z<1.84;z+=.34)box(f0,((Math.round(x/.34)+Math.round(z/.34))%2)?0xb2c5bd:0xc3d3cc,x+.16,ground+.012,z+.16,Math.min(.33,7.3-x),.022,Math.min(.33,1.85-z));
+-  block(f0,C.white,6.32,ground,.30,.83,.11,.88);
+-  box(f0,0xabc4c3,6.32,ground+.98,.74,.035,1.80,.88,0,0,0,.28);
+-  box(f0,0xabc4c3,6.74,ground+.98,1.18,.83,1.80,.035,0,0,0,.28);
+-  block(f0,0xe5ded0,4.75,ground,.35,.55,.78,.42);
+-  box(f0,C.white,5.025,ground+.81,.56,.58,.09,.47);
+-  box(f0,0x92b0b0,5.025,ground+1.36,.23,.53,.55,.035);
+-  block(f0,C.white,5.56,ground,.35,.38,.76,.22);
+-  box(f0,C.white,5.75,ground+.41,.77,.43,.14,.53);
+-  // Övervåningen: sovrum med bäddade sängar, garderober och skrivbord.
+-  function bed(x,z,W,L,c){
+-    for(const X of [x+.1,x+W-.1])for(const Z of [z+.12,z+L-.12])box(f1,C.oak,X,upper+.15,Z,.11,.30,.11);
+-    block(f1,C.wood,x,upper+.19,z,W,.18,L);
+-    block(f1,C.linen,x+.025,upper+.37,z+.035,W-.05,.20,L-.07);
+-    block(f1,C.oak,x-.02,upper+.18,z-.02,W+.04,.95,.10);
+-    block(f1,c,x+.035,upper+.56,z+.64,W-.07,.09,L-.67);
+-    for(let p=0;p<(W>1.45?2:1);p++){const n=W>1.45?2:1;box(f1,0xf0e8d6,x+(p+.5)*W/n,upper+.625,z+.33,W/n-.12,.13,.46);}
+-    box(f1,0xd1bb93,x+W/2,upper+.665,z+L-.26,W-.06,.045,.42);
+-  }
+-  bed(.44,.45,1.60,2.05,0x80977c);bed(.46,3.43,1.35,2.06,0x7894a7);
+-  for(const [x,z,W] of [[3.35,.35,.85],[2.03,5.29,1.72]]){
+-    block(f1,C.wood,x,upper,z,W,1.89,.56);
+-    for(let j=0;j<2;j++){box(f1,0xccac81,x+(j+.5)*W/2,upper+.96,z+.58,W/2-.028,1.76,.06);box(f1,C.metal,x+(j+.5)*W/2+.12,upper+1.02,z+.63,.025,.18,.025);}
+-  }
+-  block(f1,C.wood,2.14,upper,.44,.47,.57,.48);
+-  box(f1,0xe6d9bb,2.375,upper+.7,.69,.27,.16,.27);
+-  rug(f1,2.85,2.11,1.92,1.18,0xc6a27c,upper);
+-  rug(f1,2.88,4.36,1.84,1.20,0xb5c6bf,upper);
+-  table(f1,5.66,.60,1.75,.50,upper);chair(f1,5.50,1.23,upper,0);
+-  box(f1,0x4c5754,5.90,upper+1.04,.46,.60,.39,.055);
+-  box(f1,0x92a7a4,5.90,upper+1.04,.50,.54,.33,.014);
+-  box(f1,C.metal,5.90,upper+.84,.53,.10,.10,.12);
+-  for(let k=0;k<4;k++)box(f1,[0x986b54,0x6e8799,0xc3b08a][k%3],5.02+k*.09,upper+.86,.57,.07,.13,.22);
+-
+-  // Små detaljer som ger samma varma stil som verkstaden.
+-  for(const f of [0,1]){
+-    const y=f?upper:ground;
+-    for(const side of Object.keys(sideInfo)){
+-      const g='wall'+f+'-'+side,info=sideInfo[side];
+-      for(const [a,b] of spans(.20,info.len-.20,HOME2_OPENINGS.filter(o=>o.floor===f&&o.side===side&&o.kind==='door')))
+-        face(g,0xd1bb93,side,(a+b)/2,y+.065,b-a,.13,.033,-.215);
+-      for(const o of HOME2_OPENINGS.filter(o=>o.floor===f&&o.side===side&&o.kind==='window')){
+-        const u=(o.start+o.end)/2,H=o.top-o.bottom,W=o.end-o.start;
+-        face(g,0xe0cfaa,side,u,o.bottom-.04,W+.17,.045,.15,-.23);
+-        for(const v of [o.start-.032,o.end+.032])face(g,C.cream,side,v,(o.bottom+o.top)/2,.064,H+.10,.035,-.215);
+-        face(g,C.cream,side,u,o.top+.032,W+.13,.064,.035,-.215);
+-      }
+-    }
+-  }
+-  // Taklampor, tavlor och enkel dukning. Ljuskällor är bara geometri i spelvärlden.
+-  for(const [x,z] of [[2.45,2.55],[2.12,4.52]]){
+-    box(f0,0x89724d,x,2.24,z,.045,.30,.045);
+-    box(f0,0xa28458,x,2.06,z,.38,.16,.38);
+-    box(f0,0xf2dda4,x,1.985,z,.30,.025,.30);
+-  }
+-  box(f0,0x977751,3.98,1.64,3.18,.10,.53,.80);
+-  box(f0,0xd4c59f,3.916,1.64,3.18,.015,.43,.70);
+-  box(f0,0x879a73,3.903,1.60,3.18,.015,.18,.51);
+-  box(f0,0xc0ad87,2.45,ground+.838,2.55,.35,.035,.23);
+-  box(f0,0x657b55,2.45,ground+.946,2.55,.14,.18,.14);
+-  for(const [x,z,y] of [[3.48,5.75,ground],[5.16,.62,upper]]){
+-    box(y===ground?f0:f1,0x9c5e42,x,y+.19,z,.29,.34,.29);
+-    for(let i=0;i<5;i++)box(y===ground?f0:f1,[0x557848,0x68844b,0x779755][i%3],x+(i-2)*.055,y+.50+(i%2)*.10,z+(i%2-.5)*.12,.12,.30,.12,0,0,(i-2)*.19);
+-  }
+-  for(const {g,color,alpha,m} of batches.values()){
+-    const mesh=new THREE.InstancedMesh(boxGeo,new THREE.MeshStandardMaterial({color:paint(color),roughness:alpha<1?.28:.89,transparent:alpha<1,opacity:alpha,depthWrite:alpha===1,side:alpha<1?THREE.DoubleSide:THREE.FrontSide}),m.length);
+-    m.forEach((v,i)=>mesh.setMatrixAt(i,v));mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=alpha===1;mesh.receiveShadow=true;group(g).add(mesh);
+-  }
+-  const hinge=new THREE.Group();hinge.position.set(4.94,0,d-.035);root.add(hinge);
+-  const leaf=groups.door;hinge.add(leaf);leaf.position.set(-4.94,0,-d+.035);
+-  const model={root,groups,doorOpen:false,setView,updateOven,updateDoor(dt){const target=model.doorOpen?-Math.PI/2:0;hinge.rotation.y+=(target-hinge.rotation.y)*Math.min(1,dt*9)}};
+-  // En lampa per våning, lokalt i huset.
+-  for(const [x,y,z] of [[2.3,2.10,3.4],[5.50,2.10,4.5],[3.3,4.46,3.25]]){const l=new THREE.PointLight(0xffe6ba,3.8,5.7,1.65);l.position.set(x,y,z);root.add(l);}
+-  function setView(view='exterior'){
+-    for(const g of Object.values(groups))g.visible=true;
+-    if(view==='ground'){
+-      for(const name of Object.keys(groups))if(name==='roof'||name==='level1'||name==='interior1'||name==='furniture1'||name.startsWith('wall1-')||name==='porch'||name==='wall0-front'||name==='wall0-right'||name==='door')groups[name].visible=false;
+-    }else if(view==='upper'){
+-      for(const name of Object.keys(groups))if(name==='roof'||name==='porch'||name==='wall1-front'||name==='wall1-right'||name==='furniture0'||name==='oven')groups[name].visible=false;
+-    }else if(view==='shell'){
+-      for(const name of Object.keys(groups))if(name.startsWith('furniture')||name==='oven')groups[name].visible=false;
+-    }
+-  }
+-  return model;
+-}
+diff --git b/src/neighborhood-layout.js a/src/neighborhood-layout.js
+deleted file mode 100644
+index 4b6ce58..0000000
+--- b/src/neighborhood-layout.js
++++ /dev/null
+@@ -1,57 +0,0 @@
+-// Blockout: mått i spelmeter. Separata tomter, med plats för trädgårdar och parkering.
+-export function neighborhoodLayout(max) {
+-  const east=max.x1, south=max.z1, north=max.z0, left=max.x0;
+-  const gateRoad=max.base.z1+2.6, junction=east+12, cross=south+20;
+-  const rear=cross+28, west=left-18, half=2.2;
+-  const roads=[
+-    {x0:max.pathX-max.pathWidth/2,x1:east+66,z0:gateRoad-half,z1:gateRoad+half},
+-    {x0:junction-half,x1:junction+half,z0:north-17,z1:cross+half},
+-    {x0:west-half,x1:east+66,z0:cross-half,z1:cross+half},
+-    {x0:west-half,x1:west+half,z0:cross-half,z1:rear+half},
+-    {x0:west-half,x1:east+24,z0:rear-half,z1:rear+half}
+-  ];
+-  // Tomter mellan 224 och 540 m², samtliga mindre än spelaren redan från start.
+-  const lots=[
+-    {id:'cottage-1',type:'home',x:left+1.5,z:cross-9.6,w:16,d:14},
+-    {id:'cottage-2',type:'home',x:left+20.7,z:cross+11.1,w:15,d:17},
+-    {id:'cottage-3',type:'home',x:left+58.7,z:cross+14.6,w:15,d:17},
+-    {id:'cottage-4',type:'home',x:east+26.5,z:gateRoad-11.9,w:15,d:16},
+-    {id:'cottage-5',type:'home',x:east+25.5,z:gateRoad+13.1,w:17,d:18},
+-    {id:'hotel',type:'hotel',x:left-1.3,z:cross+13.6,w:24,d:19},
+-    {id:'farm',type:'farm',x:left+4.7,z:rear+12.6,w:27,d:20},
+-    {id:'warehouse-1',type:'warehouse',x:left+40.7,z:rear+12.6,w:23,d:19},
+-    {id:'warehouse-2',type:'warehouse',x:east+25.5,z:gateRoad-33.4,w:21,d:18},
+-    {id:'small-office',type:'office',x:left+39.7,z:cross+13.6,w:19,d:19},
+-    {id:'tall-office',type:'office',x:east+49.5,z:gateRoad-14.9,w:22,d:22},
+-    {id:'factory',type:'factory',x:east+49,z:gateRoad+13.5,w:23,d:19},
+-    {id:'robotics-lab',type:'lab',x:east+42,z:cross+14,w:23,d:20},
+-    {id:'vegetable-farm',type:'vegetables',x:west-16.5,z:cross+13.5,w:27,d:20},
+-    {id:'country-pub',type:'pub',x:east+16,z:rear+12,w:14,d:16}
+-  ];
+-  const byId=Object.fromEntries(lots.map(l=>[l.id,l]));
+-  const house=(id,name,type,w,d,h,dx=0,dz=0,lot=id)=>{
+-    const l=byId[lot];return {id,name,type,w,d,h,x:l.x+dx,z:l.z+dz,lot};
+-  };
+-  const buildings=[
+-    house('cottage-1','Home 1','home',6.5,6.2,5.1,-.9,-1.2),
+-    house('cottage-2','Home 2','home',7.5,6.2,5.75,1,1.3),
+-    house('cottage-3','Home 3','home',6.5,6.2,6.4,-1.2,1.5),
+-    house('cottage-4','Home 4','home',7.5,6.2,5.1,.7,-1.6),
+-    house('cottage-5','Home 5','home',6.5,6.2,5.75,1.6,1.3),
+-    house('hotel','Hotel','hotel',15,10,13,0,1.8),
+-    house('farmhouse','Farmhouse','farm',7,6,5.3,-7,-3,'farm'),
+-    house('barn','Barn','farm',10,9,6.8,6,-1,'farm'),
+-    house('warehouse-1','Warehouse 1','warehouse',13,10,6.4,1,2.0),
+-    house('warehouse-2','Warehouse 2','warehouse',14,11,7.8,1,0),
+-    house('small-office','Office','office',11,6.8,6.6,-.8,1.5),
+-    house('tall-office','Office tower','office',11,7.4,17,1,-1.6),
+-    house('factory','Millhaven Manufacturing','factory',15,10,7,0,1.3),
+-    house('robotics-lab','Obsidian Applied Science','lab',14,9,7.8,0,1.7),
+-    house('vegetable-greenhouse','Vegetable farm','greenhouse',7,13,3.8,7.5,0,'vegetable-farm'),
+-    house('country-pub','Country Pub','pub',7.4,6.1,4.2,0,1.3)
+-  ];
+-  return {roads,lots,buildings,gateRoad,junction,cross,rear,west};
+-}
+-export function footprint({x,z,w,d}) {return {x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};}
+-export function overlaps(a,b,margin=0) {return a.x0<b.x1+margin&&a.x1>b.x0-margin&&a.z0<b.z1+margin&&a.z1>b.z0-margin;}
+-export function containsRect(a,b,margin=0) {return a.x0+margin<=b.x0&&a.x1-margin>=b.x1&&a.z0+margin<=b.z0&&a.z1-margin>=b.z1;}
+diff --git b/src/neighborhood-life-layout.js a/src/neighborhood-life-layout.js
+deleted file mode 100644
+index ab22356..0000000
+--- b/src/neighborhood-life-layout.js
++++ /dev/null
+@@ -1,162 +0,0 @@
+-import {footprint,overlaps,containsRect,neighborhoodLayout} from './neighborhood-layout.js';
+-
+-// Allt här är tillfälliga rektanglar i samma mått som byggnadsvolymerna.
+-// Inga funktionella NPC:er eller trafiksystem; bara en test av områdets struktur.
+-export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
+-  const structures=plan.buildings.map(footprint), occupied=[...max.rects,...structures,...plan.roads];
+-  const surfaces=[], objects=[];
+-  const surface=(type,x,z,w,d,color)=>{
+-    const f=footprint({x,z,w,d});
+-    if(occupied.some(r=>overlaps(r,f,.08))||surfaces.some(s=>overlaps(footprint(s),f,.08)))return null;
+-    const s={type,x,z,w,d,color};surfaces.push(s);return s;
+-  };
+-  const clear=(x,z,w,d,margin=.15)=>!occupied.some(r=>overlaps(r,footprint({x,z,w,d}),margin))&&!objects.some(o=>overlaps(footprint(o),footprint({x,z,w,d}),margin));
+-  const object=(type,x,z,w,d,h,color)=>{if(!clear(x,z,w,d))return null;const p={type,x,z,w,d,h,color};objects.push(p);return p;};
+-  const park=surface('green',max.pathX+8.5,plan.cross-12,13.4,7.5,0x557c3a);
+-  if(park){
+-    object('tree',park.x-3.6,park.z-1.1,2.1,2.1,4,0x386731);
+-    object('tree',park.x+3.4,park.z+1.25,2.5,2.5,4.4,0x5c8636);
+-    object('bench',park.x,park.z-.6,1.9,.55,.55,0x9a7047);
+-    object('flower',park.x-1.2,park.z+1.4,1.8,.65,.25,0xc17b90);
+-    object('flower',park.x+1.1,park.z+1.4,1.5,.65,.25,0xe2be55);
+-  }
+-  // Långsmal grönyta mot bostadsgatan; ligger efter den maximala odlingsytan.
+-  const verge=surface('green',max.pathX+1.5,plan.cross-3.6,15.0,1.9,0x597c3c);
+-  if(verge){
+-    for(let i=0;i<5;i++){
+-      const x=verge.x-7.5+i*3.75;
+-      if(i===0||i===4)object('tree',x,verge.z,1.6,1.6,3.55,0x4f7735);
+-      else object('hedge',x,verge.z,2.4,.65,.63,0x3c652e);
+-    }
+-  }
+-  // Ett litet fält åt granngården, inte spelarens odlingsmark.
+-  const farm=plan.buildings.find(b=>b.id==='farmhouse');
+-  const field=surface('field',farm.x+6.5,plan.rear+19.0,20.5,4.8,0x86613f);
+-  if(field)for(let i=0;i<6;i++)object('crop',field.x-5.4+i*2.15,field.z,.6,field.d-.4,.26,0x597f35);
+-
+-  // Vägarna möter uppfarter på ett naturligt sätt. Välj kortaste raka förbindelsen.
+-  for(const [i,b] of plan.buildings.entries()){
+-    const f=footprint(b), lot=footprint(plan.lots.find(l=>l.id===b.lot)), links=[];
+-    const entryX=b.id==='cottage-2'?b.x-1.65:b.x;
+-    const width=['warehouse','factory','greenhouse'].includes(b.type)?2.35:['office','hotel','lab'].includes(b.type)?1.65:1.15;
+-    for(const [roadIndex,r] of plan.roads.entries()){
+-      if(entryX-width/2>=r.x0&&entryX+width/2<=r.x1){
+-        if(f.z0>r.z1+.12)links.push({x:entryX,z:(f.z0+r.z1)/2,w:width,d:f.z0-r.z1,axis:'z',sign:-1,roadIndex});
+-        if(f.z1<r.z0-.12)links.push({x:entryX,z:(f.z1+r.z0)/2,w:width,d:r.z0-f.z1,axis:'z',sign:1,roadIndex});
+-      }
+-      if(b.z-width/2>=r.z0&&b.z+width/2<=r.z1){
+-        if(f.x0>r.x1+.12)links.push({x:(f.x0+r.x1)/2,z:b.z,w:f.x0-r.x1,d:width,axis:'x',sign:-1,roadIndex});
+-        if(f.x1<r.x0-.12)links.push({x:(f.x1+r.x0)/2,z:b.z,w:r.x0-f.x1,d:width,axis:'x',sign:1,roadIndex});
+-      }
+-    }
+-    links.sort((a,c)=>(a.axis==='x'?a.w:a.d)-(c.axis==='x'?c.w:c.d));
+-    let chosen=null;
+-    for(const l of links){
+-      const f=footprint(l);
+-      if(occupied.some(r=>overlaps(r,f,-1e-6))||surfaces.some(s=>overlaps(footprint(s),f,.03)))continue;
+-      surfaces.push({...l,buildingId:b.id,type:'driveway',color:['warehouse','factory'].includes(b.type)?0x777e7a:0xb6a58e});chosen=l;break;
+-    }
+-    // Små gröna tomtytor, olika sidor och indragna från gatan.
+-    if(b.type==='home'||b.type==='farm'||b.type==='hotel'||b.type==='pub'){
+-      const corners=[
+-        {x:b.x-b.w/2-3.1,z:b.z,w:5.0,d:5.2},{x:b.x+b.w/2+3.1,z:b.z,w:5.0,d:5.2},
+-        {x:b.x,z:b.z-b.d/2-2.65,w:5.8,d:4.2},{x:b.x,z:b.z+b.d/2+2.65,w:5.8,d:4.2}
+-      ];
+-      for(const q of i%2?[...corners].reverse():corners){
+-        if(!containsRect(lot,footprint(q)))continue;
+-        const lawn=surface('garden',q.x,q.z,q.w,q.d,i%2?0x648944:0x72974a);
+-        if(!lawn)continue;
+-        object('tree',q.x+.35,q.z-.4,1.6,1.6,3.2+i%3*.45,i%2?0x47702e:0x668d38);
+-        object('hedge',q.x,q.z+q.d/2-.3,q.w-.25,.45,.72,0x355d2d);
+-        object('flower',q.x-.55,q.z+.42,.65,.5,.28,i%2?0xb8707b:0xe4c45a);
+-        break;
+-      }
+-    }
+-    // Parkeringsplatser och lastytor; medvetet enkla block i skissfasen.
+-    if(chosen && (['warehouse','factory','office','hotel','lab'].includes(b.type)||i%2===0)){
+-      const q=chosen.axis==='z'?[{x:chosen.x+3.6,z:chosen.z},{x:chosen.x-3.6,z:chosen.z}]:[{x:chosen.x,z:chosen.z+3.6},{x:chosen.x,z:chosen.z-3.6}];
+-      for(const c of q){
+-        const lot=surface('parking',c.x,c.z,chosen.axis==='z'?4.8:3.1,chosen.axis==='z'?3.1:4.8,0x8c9188);
+-        if(!lot)continue;
+-        lot.buildingId=b.id;
+-        for(let j=0;j<2;j++){
+-          const x=c.x+(chosen.axis==='z'?(j?1.1:-1.1):0),z=c.z+(chosen.axis==='x'?(j?1.2:-1.2):0);
+-          // Bilar och leveranslådor som rektangulära volymer.
+-          if(['warehouse','factory'].includes(b.type))object('crate',x,z,.9,.9,.95,0xb38a5b);
+-          else object('car',x,z,chosen.axis==='z'?1.55:2.8,chosen.axis==='z'?2.8:1.55,1.35,[0x9a5743,0x58728f,0x868c65][(i+j)%3]);
+-        }
+-        break;
+-      }
+-    }
+-  }
+-  // Gårdens olika grönsaksbäddar har egen jord och olika gröna skissvolymer.
+-  const veg=plan.lots.find(l=>l.id==='vegetable-farm');
+-  for(const [j,z] of [-4.6,4.6].entries()){
+-    const bed=surface('vegetable-field',veg.x-4.9,veg.z+z,13.2,7.9,0x76513a);
+-    if(bed)for(let i=0;i<6;i++)object('crop',bed.x-5.3+i*2.12,bed.z,.82,bed.d-.55,.30,[0x58874b,0x8db353,0x367342][(i+j)%3]);
+-  }
+-  // Några större parkeringsblock i de lediga ytorna mellan huvudgatorna.
+-  const premises=id=>plan.lots.find(l=>l.id===id);
+-  const tower=premises('tall-office'),hotel=premises('hotel'),warehouse=premises('warehouse-2');
+-  const lots=[
+-    {x:tower.x-4.8,z:tower.z+8.0,w:8.0,d:4.2},
+-    {x:hotel.x+5.0,z:hotel.z-6.6,w:8.0,d:4.6},
+-    {x:warehouse.x-7.5,z:warehouse.z-5.8,w:4.8,d:4.8}
+-  ];
+-  for(const [i,p] of lots.entries()){
+-    if(!surface('parking',p.x,p.z,p.w,p.d,0x899083))continue;
+-    for(const [j,dx] of [-2.4,0,2.4].entries())object(i===2?'crate':'car',p.x+dx,p.z,1.45,2.75,1.25,[0x9a5743,0x58728f,0x868c65][j]);
+-  }
+-  // Först några större träd vid bakre delen, sedan lägre grönska längs vägar.
+-  let seed=9034;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+-  for(let i=0;i<110;i++){
+-    const x=max.x0-9+rand()*(max.x1-max.x0+69),z=max.z0-9+rand()*(max.z1-max.z0+70);
+-    if(surfaces.some(s=>overlaps(footprint(s),footprint({x,z,w:2.5,d:2.5}),.45)))continue;
+-    if(i%3===0){const w=1.7+rand()*.95;object('tree',x,z,w,w,3.1+rand()*2.2,[0x41652d,0x587b39,0x718e43][i%3]);}
+-    else if(i%3===1)object('hedge',x,z,1.8,.8,.75,0x456f32);
+-    else object('flower',x,z,.8,.65,.19,[0xd6ac40,0xb47c8c,0xf2e5ad][i%3]);
+-  }
+-  // Små människor som volymmarkörer vid entréer, inte aktiva NPC:er.
+-  for(const [i,s] of surfaces.filter(s=>s.type==='driveway').slice(0,8).entries()){
+-    const x=s.x+(s.axis==='z'?s.w/2+.5:0),z=s.z+(s.axis==='x'?s.d/2+.5:0);
+-    object('person',x,z,.42,.3,1.68,[0x9d6947,0x537188,0x826341][i%3]);
+-  }
+-  // Tomtgränser i enkla rektangulära volymer. Öppningar följer
+-  // de verkliga uppfarterna och parkeringsytorna, inte godtyckliga glipor.
+-  const boundaries=[];
+-  const styles={
+-    'cottage-1':{type:'plot-hedge',h:1.04,t:.70,color:0x385c30},
+-    'cottage-2':{type:'plot-fence',h:.88,t:.20,color:0xd9ccb0},
+-    'cottage-3':{type:'plot-hedge',h:1.18,t:.78,color:0x466c31},
+-    'cottage-4':{type:'plot-fence',h:.95,t:.22,color:0x936b49},
+-    'cottage-5':{type:'plot-hedge',h:.90,t:.65,color:0x50723a},
+-    'farm':{type:'plot-fence',h:.99,t:.24,color:0x936e4d},
+-    'vegetable-farm':{type:'plot-fence',h:.88,t:.22,color:0x9c8060},
+-    'warehouse-2':{type:'plot-fence',h:1.15,t:.22,color:0x707c73},
+-  };
+-  const accesses=surfaces.filter(s=>s.type==='driveway'||s.type==='parking').map(footprint);
+-  for(const l of plan.lots){
+-    const style=styles[l.id];if(!style)continue;
+-    const r=footprint(l),inset=.45,t=style.t;
+-    const x0=r.x0+inset,x1=r.x1-inset,z0=r.z0+inset,z1=r.z1-inset;
+-    for(const [axis,fixed,start,end] of [
+-      ['x',z0,x0-t/2,x1+t/2],['x',z1,x0-t/2,x1+t/2],
+-      ['z',x0,z0+t/2,z1-t/2],['z',x1,z0+t/2,z1-t/2],
+-    ]){
+-      const cross=axis==='x'?'z':'x';
+-      let spans=[[start,end]];
+-      // Håll minst en halv meters marginal på båda sidor om infarten.
+-      for(const a of accesses){
+-        if(fixed+t/2<a[cross+'0']-.5||fixed-t/2>a[cross+'1']+.5)continue;
+-        const lo=a[axis+'0']-.5,hi=a[axis+'1']+.5;
+-        spans=spans.flatMap(([p,q])=>lo>=q||hi<=p?[[p,q]]:[[p,Math.max(p,lo)],[Math.min(q,hi),q]].filter(([u,v])=>v-u>.25));
+-      }
+-      for(const [p,q] of spans){
+-        const mid=(p+q)/2;
+-        boundaries.push({...style,lotId:l.id,x:axis==='x'?mid:fixed,z:axis==='x'?fixed:mid,w:axis==='x'?q-p:t,d:axis==='z'?q-p:t});
+-      }
+-    }
+-  }
+-  // Träd och mindre dekorationsblock får inte hamna mitt i tomtgränsen.
+-  return {surfaces,objects:objects.filter(o=>!boundaries.some(b=>overlaps(footprint(b),footprint(o),.10))),boundaries};
+-}
+diff --git b/src/neighborhood-terrain-mesh.js a/src/neighborhood-terrain-mesh.js
+deleted file mode 100644
+index 52f4a31..0000000
+--- b/src/neighborhood-terrain-mesh.js
++++ /dev/null
+@@ -1,69 +0,0 @@
+-import * as THREE from 'three';
+-import {TERRAIN_BASE} from './neighborhood-terrain.js';
+-
+-// Gemensam höjdgeometri för ordinarie spel och kvarterets översikt.
+-export function makeTerrainMesh(terrain,material){
+-  const {x0,x1,z0,z1}=terrain.bounds,w=x1-x0,d=z1-z0;
+-  const geometry=new THREE.PlaneGeometry(w,d,terrain.nx,terrain.nz);
+-  geometry.rotateX(-Math.PI/2);
+-  const position=geometry.attributes.position;
+-  const color=new Float32Array(position.count*3);
+-  const cx=(x0+x1)/2,cz=(z0+z1)/2;
+-  for(let i=0;i<position.count;i++){
+-    const x=position.getX(i)+cx,z=position.getZ(i)+cz,h=terrain.gridHeight(i%(terrain.nx+1),Math.floor(i/(terrain.nx+1)));
+-    position.setY(i,h);
+-    const shade=.94+.055*Math.sin(x*.17+z*.08)+.045*Math.cos(z*.13-x*.055)+.055*Math.tanh(h/5);
+-    color.set([shade,shade+.008,shade-.012],i*3);
+-  }
+-  geometry.setAttribute('color',new THREE.BufferAttribute(color,3));
+-  geometry.computeVertexNormals();
+-  material.vertexColors=true;
+-  const mesh=new THREE.Mesh(geometry,material);
+-  mesh.position.set(cx,TERRAIN_BASE,cz);mesh.receiveShadow=true;mesh.name='Rolling neighborhood terrain';
+-  return mesh;
+-}
+-
+-// Klipp varje marktriangel mot den rektangulära ytan. Det ger identiska
+-// höjder även i backar, vid vägkorsningar och under uppfarter.
+-function clip(poly,axis,edge,sign){
+-  const out=[];
+-  for(let i=0;i<poly.length;i++){
+-    const a=poly[i],b=poly[(i+1)%poly.length],A=(a[axis]-edge)*sign,B=(b[axis]-edge)*sign;
+-    if(A>=0)out.push(a);
+-    if((A>=0)!==(B>=0)){
+-      const t=A/(A-B);out.push(a.map((v,k)=>v+(b[k]-v)*t));
+-    }
+-  }
+-  return out;
+-}
+-export function appendTerrainRect(target,terrain,r,offset){
+-  const {bounds:{x0,z0},nx,nz,dx,dz,gridHeight}=terrain;
+-  const i0=Math.max(0,Math.floor((r.x0-x0)/dx)),j0=Math.max(0,Math.floor((r.z0-z0)/dz));
+-  const i1=Math.min(nx-1,Math.floor((r.x1-x0)/dx)),j1=Math.min(nz-1,Math.floor((r.z1-z0)/dz));
+-  const point=(i,j)=>[x0+i*dx,TERRAIN_BASE+gridHeight(i,j)+offset,z0+j*dz];
+-  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+-    const a=point(i,j),b=point(i,j+1),c=point(i+1,j+1),d=point(i+1,j);
+-    for(let poly of [[a,b,d],[b,c,d]]){
+-      for(const [axis,edge,sign] of [[0,r.x0,1],[0,r.x1,-1],[2,r.z0,1],[2,r.z1,-1]]){poly=clip(poly,axis,edge,sign);if(poly.length<3)break}
+-      for(let k=1;k+1<poly.length;k++)target.push(...poly[0],...poly[k],...poly[k+1]);
+-    }
+-  }
+-}
+-
+-// Rektangulär häck/staketvolym med terrängföljande ovansida och
+-// lodräta sidor. Inga svävande raka balkar över sänkor.
+-export function appendTerrainBlock(target,terrain,r,height){
+-  const top=[];appendTerrainRect(top,terrain,r,height+.055);
+-  target.push(...top);
+-  const bottom=p=>[p[0],p[1]-height-.09,p[2]];
+-  const edge=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2])>1e-7 &&
+-    [[0,r.x0],[0,r.x1],[2,r.z0],[2,r.z1]].some(([i,k])=>Math.abs(a[i]-k)<1e-7&&Math.abs(b[i]-k)<1e-7);
+-  for(let i=0;i<top.length;i+=9){
+-    const tri=[top.slice(i,i+3),top.slice(i+3,i+6),top.slice(i+6,i+9)];
+-    for(let j=0;j<3;j++){
+-      const a=tri[j],b=tri[(j+1)%3];if(!edge(a,b))continue;
+-      const A=bottom(a),B=bottom(b);
+-      target.push(...b,...a,...A,...b,...A,...B);
+-    }
+-  }
+-}
+diff --git b/src/neighborhood-terrain.js a/src/neighborhood-terrain.js
+deleted file mode 100644
+index befc1a3..0000000
+--- b/src/neighborhood-terrain.js
++++ /dev/null
+@@ -1,181 +0,0 @@
+-import {footprint,neighborhoodLayout} from './neighborhood-layout.js';
+-import {neighborhoodLifeLayout} from './neighborhood-life-layout.js';
+-
+-// Hela kvarteret kan ligga i kuperad terräng. Potatisfarmen med dess
+-// framtida utbyggnader och den befintliga kundvägen förblir på samma nivå.
+-export const TERRAIN_BASE=-.035;
+-export function terrainBounds(max){
+-  return {x0:max.x0-64,x1:max.x1+104,z0:max.z0-65,z1:max.z1+115};
+-}
+-const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+-const distance=(x,z,r)=>Math.hypot(Math.max(r.x0-x,0,x-r.x1),Math.max(r.z0-z,0,z-r.z1));
+-const bump=(x,z,cx,cz,rx,rz)=>Math.exp(-(((x-cx)/rx)**2+((z-cz)/rz)**2));
+-const expand=(r,m)=>({x0:r.x0-m,x1:r.x1+m,z0:r.z0-m,z1:r.z1+m});
+-export function createNeighborhoodTerrain(max, plan=neighborhoodLayout(max)){
+-  const protectedRects=[
+-    ...max.rects,
+-    // Bevara hela kundvägen inklusive mötet med huvudgatan.
+-    {x0:max.pathX-max.pathWidth/2-.65,x1:max.pathX+max.pathWidth/2+.65,z0:max.hd,z1:plan.gateRoad+2.6}
+-  ];
+-  const townRects=[...plan.lots.map(footprint),...plan.roads,...protectedRects];
+-  const nearest=(x,z,rects)=>{let gap=Infinity;for(const r of rects)gap=Math.min(gap,distance(x,z,r));return gap};
+-  // Ås i öster, lägre stråk vid hotell/bostäder, ny ås längre in i orten.
+-  // Samma höjdfält under gata, tomt och trädgård.
+-  const townHills=[
+-    [max.x1+40,plan.gateRoad-10,32,31,8.0],
+-    [max.x0+55,plan.cross+18,24,29,6.6],
+-    [max.x0+6,plan.cross+10,25,25,-5.2],
+-    [max.x0+8,plan.rear+18,23,20,2.4],
+-    [max.x1+65,plan.cross+27,30,27,-2.5]
+-  ];
+-  const hills=[
+-    [max.x0-25,plan.cross-8,29,25,10.6],
+-    [max.x0-30,plan.rear+25,31,29,12.0],
+-    [max.x1+66,plan.cross+13,32,31,11.0],
+-    [max.x1+16,max.z0-28,32,23,9.5],
+-    [max.x1+20,plan.rear+36,31,26,10.2],
+-    [max.x1+12,plan.cross+13,20,19,4.0],
+-    [max.x0-33,plan.gateRoad-1,19,18,-8.6],
+-    [max.x1+49,plan.rear+14,21,19,-9.6],
+-    [max.x1+46,max.z0-14,22,18,-4.0],
+-    [max.x0-3,plan.rear+38,21,23,-4.0],
+-    [max.x0-13,max.z0-35,31,25,9.4]
+-  ];
+-  const sumHills=(list,x,z)=>{let h=0;for(const [cx,cz,rx,rz,a] of list)h+=a*bump(x,z,cx,cz,rx,rz);return h};
+-  const ownedBlend=(x,z)=>smooth((nearest(x,z,protectedRects)-2.1)/10);
+-  const base=(x,z)=>{
+-    const fade=ownedBlend(x,z);if(!fade)return 0;
+-    const outer=smooth((nearest(x,z,townRects)-.8)/13.5);
+-    return clamp(sumHills(townHills,x,z)*(1-outer)+sumHills(hills,x,z)*outer,-4.9,11.5)*fade;
+-  };
+-  // Långsträckta väglutningar planeras först, samma höjd på båda
+-  // körfälten och plana gemensamma korsningar. Husbackarna anpassas
+-  // sedan till vägen, inte tvärtom.
+-  function profile(anchors,axis){
+-    return (x,z)=>{
+-      const u=axis==='x'?x:z;
+-      for(let i=0;i<anchors.length;i++){
+-        const [p,y,w]=anchors[i];
+-        if(u<=p+w)return y;
+-        const next=anchors[i+1];
+-        if(!next)return y;
+-        const [q,h,v]=next;
+-        if(u<q-v){
+-          const t=smooth((u-p-w)/(q-v-p-w));
+-          return y+(h-y)*t;
+-        }
+-      }
+-      return anchors.at(-1)[1];
+-    };
+-  }
+-  const j=plan.junction,c=plan.cross,r=plan.rear,w=plan.west,g=plan.gateRoad;
+-  // Varje korsning har en fyra meter lång plan del åt båda hållen.
+-  // Maxlutning dimensioneras till ca 12 %, mjuk start och slut.
+-  const gateJ=.35,crossJ=1.7,westCross=-1.7,westRear=-1.8;
+-  const profiles=[
+-    profile([[max.x1+2.7,0,0],[j,gateJ,4],[max.x1+66,4.1,0]],'x'),
+-    profile([[plan.roads[1].z0,2.4,0],[g,gateJ,4],[c,crossJ,4]],'z'),
+-    profile([[w,westCross,4],[j,crossJ,4],[max.x1+66,3.8,0]],'x'),
+-    profile([[c,westCross,4],[r,westRear,4]],'z'),
+-    profile([[w,westRear,4],[max.x1+24,3.6,0]],'x')
+-  ];
+-  const grades=plan.roads.map((r,i)=>({r,level:profiles[i]}));
+-  const roadShoulder=1.65;
+-  const roadBlend=(x,z)=>{
+-    let total=0,weighted=0,strongest=0;
+-    for(const g of grades){
+-      const gap=distance(x,z,g.r);
+-      if(gap<=roadShoulder)return {weight:1,level:g.level(x,z)};
+-      const weight=1-smooth((gap-roadShoulder)/7);
+-      if(weight>0){total+=weight;weighted+=weight*g.level(x,z);strongest=Math.max(strongest,weight)}
+-    }
+-    return {weight:strongest,level:total?weighted/total:0};
+-  };
+-  const distanceBetween=(a,b)=>Math.hypot(Math.max(a.x0-b.x1,b.x0-a.x1,0),Math.max(a.z0-b.z1,b.z0-a.z1,0));
+-  const nearestRoad=f=>grades.reduce((best,g)=>distanceBetween(f,g.r)<distanceBetween(f,best.r)?g:best);
+-  const life=neighborhoodLifeLayout(max,plan),driveways=life.surfaces.filter(s=>s.type==='driveway');
+-  const driveById=new Map(driveways.map(d=>[d.buildingId,d]));
+-  const pads=plan.buildings.map(b=>{
+-    const f=footprint(b),d=driveById.get(b.id),nearest=d?grades[d.roadIndex]:nearestRoad(f);
+-    const gap=d?(d.axis==='x'?d.w:d.d):distanceBetween(f,nearest.r);
+-    const road=nearest.level(b.x,b.z);
+-    // Bevara höjdskillnaderna mellan kvarterets gator, utan att skapa
+-    // hoppbackar från gatan till de enskilda husen.
+-    const allowed=Math.max(.08,(gap-3.15)*.15);
+-    return {id:b.id,r:expand(f,1.25),level:clamp(base(b.x,b.z),road-allowed,road+allowed)};
+-  });
+-  const padLevel=Object.fromEntries(pads.map(p=>[p.id,p.level]));
+-  const access=driveways.map(d=>{
+-    const axis=d.axis,center=axis==='x'?d.x:d.z,len=axis==='x'?d.w:d.d;
+-    const road=grades[d.roadIndex];
+-    const start=center-d.sign*len/2;
+-    const building=padLevel[d.buildingId];
+-    // Plant vid husgrunden och vid vägkanten. Övergången har lång,
+-    // mjuk ramp däremellan och samma tvärfall som vägen vid infarten.
+-    const accessLevel=(x,z)=>{
+-      const u=axis==='x'?x:z;
+-      const t=smooth(((u-start)*d.sign-1.25)/Math.max(.4,len-2.9));
+-      return building+(road.level(x,z)-building)*t;
+-    };
+-    return {id:d.buildingId,r:footprint(d),level:accessLevel,type:'driveway'};
+-  });
+-  const accessById=new Map(access.map(a=>[a.id,a]));
+-  for(const p of life.surfaces.filter(s=>s.type==='parking')){
+-    const f=footprint(p),connection=accessById.get(p.buildingId)||nearestRoad(f);
+-    const nearPad=pads.reduce((best,pad)=>distanceBetween(f,pad.r)<distanceBetween(f,best.r)?pad:best);
+-    const near=distanceBetween(f,nearPad.r);
+-    const target=near<.7?nearPad.level:connection.level(p.x,p.z);
+-    // Parkering är en egen avplanad yta, inte en del av backen.
+-    const parkingRoad=nearestRoad(f);
+-    const level=p.buildingId?connection.level:distanceBetween(f,parkingRoad.r)<2.7?parkingRoad.level:()=>target;
+-    access.push({r:f,level,type:'parking'});
+-  }
+-  function accessBlend(x,z){
+-    let total=0,weighted=0,strongest=0;
+-    for(const a of access)if(a.type==='driveway'&&distance(x,z,a.r)<=.8)return {weight:1,level:a.level(x,z)};
+-    for(const a of access)if(a.type==='parking'&&distance(x,z,a.r)<=1.2)return {weight:1,level:a.level(x,z)};
+-    for(const a of access){
+-      const gap=distance(x,z,a.r);
+-      if(gap<=1.05)return {weight:1,level:a.level(x,z)};
+-      const weight=1-smooth((gap-1.05)/3.2);
+-      if(weight>0){total+=weight;weighted+=weight*a.level(x,z);strongest=Math.max(strongest,weight)}
+-    }
+-    return {weight:strongest,level:total?weighted/total:0};
+-  }
+-  function height(x,z){
+-    const owned=ownedBlend(x,z);if(!owned)return 0;
+-    const graded=roadBlend(x,z);
+-    if(graded.weight===1)return graded.level;
+-    const local=accessBlend(x,z);
+-    for(const p of pads)if(distance(x,z,p.r)===0)return p.level;
+-    if(local.weight===1)return local.level;
+-    const roadY=base(x,z)*(1-graded.weight)+graded.level*graded.weight;
+-    const natural=roadY*(1-local.weight)+local.level*local.weight;
+-    let sum=0,weighted=0,strongest=0;
+-    for(const p of pads){
+-      const gap=distance(x,z,p.r);
+-      const weight=(1-smooth(gap/5.5))*(1-graded.weight)*(1-local.weight);
+-      if(weight>0){sum+=weight;weighted+=weight*p.level;strongest=Math.max(strongest,weight)}
+-    }
+-    return sum?natural*(1-strongest*owned)+weighted/sum*strongest*owned:natural;
+-  }
+-  // Ett gemensamt höjdrutnät. All väg- och tomtgeometri följer exakt
+-  // samma trianglar som marken, så inga svävande vägar eller tomter uppstår.
+-  const bounds=terrainBounds(max);
+-  const nx=Math.ceil(bounds.x1-bounds.x0),nz=Math.ceil(bounds.z1-bounds.z0);
+-  const dx=(bounds.x1-bounds.x0)/nx,dz=(bounds.z1-bounds.z0)/nz;
+-  const samples=new Float64Array((nx+1)*(nz+1));samples.fill(NaN);
+-  const gridHeight=(i,j)=>{
+-    const index=j*(nx+1)+i;
+-    if(Number.isNaN(samples[index]))samples[index]=height(bounds.x0+i*dx,bounds.z0+j*dz);
+-    return samples[index];
+-  };
+-  function sample(x,z){
+-    const U=clamp((x-bounds.x0)/dx,0,nx),V=clamp((z-bounds.z0)/dz,0,nz);
+-    const i=Math.min(Math.floor(U),nx-1),j=Math.min(Math.floor(V),nz-1),u=U-i,v=V-j;
+-    const a=gridHeight(i,j),b=gridHeight(i,j+1),d=gridHeight(i+1,j);
+-    return u+v<=1?a+(d-a)*u+(b-a)*v:gridHeight(i+1,j+1)*(u+v-1)+b*(1-u)+d*(1-v);
+-  }
+-  return {height,sample,bounds,nx,nz,dx,dz,gridHeight,padLevel,protectedRects};
+-}
+diff --git b/src/neighborhood-walk.js a/src/neighborhood-walk.js
+deleted file mode 100644
+index dfe0741..0000000
+--- b/src/neighborhood-walk.js
++++ /dev/null
+@@ -1,117 +0,0 @@
+-import {HOME_OVEN} from './home-oven-rules.js';
+-import {HOME2} from './neighborhood-home2.js';
+-import {footprint} from './neighborhood-layout.js';
+-
+-// Kollisioner i husets lokala meter. Dörrar och trappa följer referensmodellens öppningar.
+-const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
+-const walls=[rect(0,.20,0,6.2),rect(7.30,7.5,0,6.2),rect(0,7.5,0,.20)];
+-const front=[rect(0,4.94,6,6.22),rect(5.86,7.5,6,6.22)];
+-const ground=[
+-  rect(4.44,4.56,.2,3.50),rect(4.44,4.56,4.65,6),
+-  rect(4.56,5.12,1.85,1.97),rect(5.96,7.30,1.85,1.97),
+-  rect(.33,4.23,.33,.95),rect(.33,.96,.95,2.2),
+-  rect(1.80,3.10,2.19,2.91),rect(1.18,1.64,2.32,2.78),rect(3.26,3.72,2.32,2.78),rect(1.80,2.28,2.91,3.40),rect(2.62,3.10,2.91,3.40),rect(.36,1.21,3.75,5.67),
+-  rect(1.56,2.60,4.15,4.83),rect(3.74,4.16,4.67,5.75),
+-  rect(6.32,7.15,.3,1.18),rect(4.75,5.3,.35,.77),rect(5.53,5.98,.35,1.04),
+-  rect(6.03,6.13,2,5.43)
+-];
+-const upper=[
+-  rect(0,7.5,6,6.2),rect(.2,4.5,3.04,3.16),
+-  rect(4.44,4.56,.2,2.1),rect(4.44,4.56,2.93,3.65),rect(4.44,4.56,4.48,6),
+-  rect(.42,2.06,.43,2.5),rect(.44,1.83,3.41,5.49),rect(3.35,4.20,.35,.97),
+-  rect(2.03,3.75,5.29,5.91),rect(2.14,2.61,.44,.92),
+-  rect(4.785,6.535,.35,.85),rect(5.28,5.72,1.01,1.45)
+-];
+-const stairRail=rect(6.03,6.13,2,5.43);
+-const stair=(x,z)=>x>6.13&&x<7.13&&z>=2&&z<=5.55;
+-const indoors=(x,z)=>x>0&&x<HOME2.w&&z>0&&z<HOME2.d;
+-const closeToHouse=(x,z)=>x>-1&&x<8.5&&z>-1&&z<7.5;
+-const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+-export function houseSpace(x,z,floor=0,open=false){
+-  return [...walls,...(floor?upper:[...front,...ground]),...(floor?[stairRail,rect(6.03,7.30,5.53,5.63)]:[]),...(open||floor?[]:[rect(4.94,5.86,6.0,6.2)])];
+-}
+-export function localHeight(x,z,floor){
+-  if(!indoors(x,z))return null;
+-  if(stair(x,z))return HOME2.ground+(HOME2.upper-HOME2.ground)*clamp((5.55-z)/3.55,0,1);
+-  return floor?HOME2.upper:HOME2.ground;
+-}
+-export function insideRect(r,x,z,margin=0){
+-  return x>r.x0-margin&&x<r.x1+margin&&z>r.z0-margin&&z<r.z1+margin;
+-}
+-function blocked(boxes,x,z,r){
+-  return boxes.some(b=>Math.hypot(x-clamp(x,b.x0,b.x1),z-clamp(z,b.z0,b.z1))<r-1e-6);
+-}
+-export function walkHome(p,dx,dz,open){
+-  const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.07));
+-  for(let i=0;i<n;i++){
+-    const x=p.x,z=p.z;
+-    let boxes=houseSpace(x,z,p.floor,open);
+-    // Foten på trappan avgör nivån; vid övre landningen byts våningen.
+-    const onStair=stair(x,z);
+-    if(onStair)boxes=[...walls,...front,stairRail];
+-    if(!blocked(boxes,x+dx/n,z,.225))p.x+=dx/n;
+-    if(!blocked(boxes,p.x,z+dz/n,.225))p.z+=dz/n;
+-    if(onStair && p.z<2 && p.x>6.13)p.floor=1;
+-    if(onStair && p.z>5.55)p.floor=0;
+-    if(!indoors(p.x,p.z))p.floor=0;
+-    // Längs trappan är sidorna stängda; ingen åtkomst genom sidan eller underifrån.
+-    if(onStair&&p.x<6.36&&p.z>=2&&p.z<=5.55)p.x=6.36;
+-  }
+-  return p;
+-}
+-export function createNeighborhoodWalk(plan,life,terrain,model){
+-  const b=plan.buildings.find(o=>o.id==='cottage-2');
+-  const origin={x:b.x+b.w/2,z:b.z+b.d/2,y:terrain.padLevel[b.id]};
+-  const toLocal=(x,z)=>({x:origin.x-x,z:origin.z-z});
+-  const center=()=>({x:origin.x-HOME2.doorX,z:origin.z-HOME2.d});
+-  const blockers=[...plan.buildings.filter(o=>o!==b).map(footprint),...life.boundaries.map(footprint),
+-    ...life.objects.filter(o=>['tree','car','crate','bench','hedge'].includes(o.type)).map(o=>footprint(o.type==='tree'?{...o,w:.28,d:.28}:o))];
+-  const within=(x,z)=>insideRect(terrain.bounds,x,z,-.6);
+-  function near(p){const a=toLocal(p.x,p.z);return closeToHouse(a.x,a.z);}
+-  function inside(p){const a=toLocal(p.x,p.z);return indoors(a.x,a.z);}
+-  function height(p){const a=toLocal(p.x,p.z);return (localHeight(a.x,a.z,p.homeFloor||0)??(terrain.sample(p.x,p.z)-origin.y))+origin.y;}
+-  function move(p,dx,dz){
+-    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.07));
+-    for(let i=0;i<steps;i++){
+-      const a=toLocal(p.x,p.z),u=dx/steps,v=dz/steps;
+-      if(closeToHouse(a.x,a.z)||closeToHouse(a.x-u,a.z-v)){
+-        const q=walkHome({...a,floor:p.homeFloor||0},-u,-v,model.doorOpen);
+-        const X=origin.x-q.x,Z=origin.z-q.z;
+-        if(within(X,Z)&&!blocked(blockers,X,Z,.30)){p.x=X;p.z=Z;p.homeFloor=q.floor;}
+-      }else{
+-        if(within(p.x+u,p.z)&&!blocked(blockers,p.x+u,p.z,.30))p.x+=u;
+-        if(within(p.x,p.z+v)&&!blocked(blockers,p.x,p.z+v,.30))p.z+=v;
+-        p.homeFloor=0;
+-      }
+-    }
+-  }
+-  function doorTarget(p){
+-    const c=center(),dx=c.x-p.x,dz=c.z-p.z,dist=Math.hypot(dx,dz);
+-    return !p.homeFloor&&dist<1.6&&(dist<.5||(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)>dist*.35);
+-  }
+-  function ovenTarget(p){
+-    const l=toLocal(p.x,p.z);
+-    if(p.homeFloor||!inside(p)||l.x<1.78||l.x>4.24||l.z<1.02||l.z>2.18)return false;
+-    const dx=origin.x-HOME_OVEN.x-p.x,dz=origin.z-HOME_OVEN.z-p.z,dist=Math.hypot(dx,dz);
+-    return dist<1.65&&(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)>dist*.45;
+-  }
+-  function toggle(p){
+-    if(!doorTarget(p))return false;
+-    const a=toLocal(p.x,p.z);
+-    if(model.doorOpen&&a.x>4.7&&a.x<6.1&&a.z>5.75&&a.z<6.5)return false;
+-    model.doorOpen=!model.doorOpen;return true;
+-  }
+-  function cameraFraction(p,dx,dz,eye,dy){
+-    const a=toLocal(p.x,p.z),boxes=inside(p)?houseSpace(a.x,a.z,p.homeFloor,model.doorOpen):blockers;
+-    let f=1;
+-    for(let t=.035;t<=1;t+=.035){
+-      const x=p.x+dx*t,z=p.z+dz*t,y=eye+dy*t;
+-      if(inside(p)){
+-        const q=toLocal(x,z);
+-        if(!indoors(q.x,q.z)||blocked(boxes,q.x,q.z,.11)||y>origin.y+(p.homeFloor||stair(a.x,a.z)?HOME2.eaves:HOME2.upper-.18)-.10){f=Math.max(0,t-.035);break;}
+-      }else if(blocked(blockers,x,z,.15)||y<terrain.sample(x,z)+.2||(inside({x,z})&&!inside(p))){f=Math.max(0,t-.035);break;}
+-    }
+-    return f;
+-  }
+-  return {origin,center,within,near,inside,height,move,doorTarget,ovenTarget,toggle,cameraFraction,model};
+-}
+diff --git b/src/neighborhood-world.js a/src/neighborhood-world.js
+deleted file mode 100644
+index dab6fa1..0000000
+--- b/src/neighborhood-world.js
++++ /dev/null
+@@ -1,90 +0,0 @@
+-import * as THREE from 'three';
+-import {neighborhoodLayout,footprint} from './neighborhood-layout.js';
+-import {neighborhoodLifeLayout} from './neighborhood-life-layout.js';
+-import {createNeighborhoodWalk} from './neighborhood-walk.js';
+-import {buildHome2} from './neighborhood-home2.js';
+-import {createNeighborhoodTerrain} from './neighborhood-terrain.js';
+-import {appendTerrainRect,appendTerrainBlock} from './neighborhood-terrain-mesh.js';
+-// Blockout: enkla rektanglar, även för träd, trädgårdar, bilar och personer.
+-export const BLOCK_COLORS={home:0xc2b295,hotel:0xaf8354,farm:0x92573e,warehouse:0x748782,office:0x688299,factory:0xa38369,lab:0x526d7c,greenhouse:0x9ab998,pub:0xb28b56};
+-export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodTerrain(max)) {
+-  const group=new THREE.Group();group.name='Neighborhood blockout';parent.add(group);
+-  const plan=neighborhoodLayout(max),life=neighborhoodLifeLayout(max,plan);
+-  const geo=new THREE.BoxGeometry(1,1,1),batches=new Map(),tmp=new THREE.Object3D();
+-  function box(color,x,y,z,w,h,d,shadow=true,rotation=null){
+-    const key=color+'|'+shadow;if(!batches.has(key))batches.set(key,{color,shadow,matrices:[]});
+-    tmp.position.set(x,y,z);tmp.scale.set(w,h,d);if(rotation)tmp.quaternion.copy(rotation);else tmp.rotation.set(0,0,0);tmp.updateMatrix();batches.get(key).matrices.push(tmp.matrix.clone());
+-  }
+-  const surfaces=new Map();
+-  const rect=(color,r,offset)=>{if(!surfaces.has(color))surfaces.set(color,[]);appendTerrainRect(surfaces.get(color),terrain,r,offset);};
+-  // Hela tomten syns i skissen. Tunna gröna kanter visar även de öppna tomterna.
+-  for(const l of plan.lots){
+-    const r=footprint(l);
+-    rect(0x687d4d,r,.028);
+-    const inner={x0:r.x0+.20,x1:r.x1-.20,z0:r.z0+.20,z1:r.z1-.20};
+-    rect(['warehouse','factory'].includes(l.type)?0x9b9d88:['office','hotel','lab'].includes(l.type)?0x90a574:0x83a15c,inner,.055);
+-  }
+-  for(const r of plan.roads){
+-    rect(0xb7b5a2,{x0:r.x0-.34,x1:r.x1+.34,z0:r.z0-.34,z1:r.z1+.34},.027);
+-    rect(0x646b65,r,.06);
+-    const horizontal=r.x1-r.x0>r.z1-r.z0, from=horizontal?r.x0:r.z0,to=horizontal?r.x1:r.z1;
+-    for(let n=from+3;n<to-2;n+=4.5)rect(0xd8c6a1,footprint({x:horizontal?n:(r.x0+r.x1)/2,z:horizontal?(r.z0+r.z1)/2:n,w:horizontal?1.6:.07,d:horizontal?.07:1.6}),.088);
+-  }
+-  for(const s of life.surfaces)rect(s.color,footprint(s),.084);
+-  for(const [color,positions] of surfaces){
+-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();
+-    const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1}));mesh.receiveShadow=true;mesh.name='Terrain-following streets and plots';group.add(mesh);
+-  }
+-  // Häckar och staket är fortfarande enbart massiva skissblock.
+-  const boundaryBatches=new Map();
+-  for(const b of life.boundaries){
+-    if(!boundaryBatches.has(b.color))boundaryBatches.set(b.color,[]);
+-    appendTerrainBlock(boundaryBatches.get(b.color),terrain,footprint(b),b.h);
+-  }
+-  for(const [color,positions] of boundaryBatches){
+-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();
+-    const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1}));
+-    mesh.name='Plot boundary blocks';mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
+-  }
+-  let homeModel;
+-  const homes=[0xc3b598,0xa56c53,0x869b74,0xa8b5b4,0xc3a777];
+-  for(const p of plan.buildings){
+-    if(p.id==='cottage-2'){homeModel=buildHome2(group,{x:p.x+p.w/2,y:terrain.padLevel[p.id],z:p.z+p.d/2},Math.PI);continue;}
+-    if(p.type==='factory'||p.type==='lab'||p.type==='greenhouse'||p.type==='pub'){
+-      const y=terrain.padLevel[p.id];
+-      box(BLOCK_COLORS[p.type],p.x,p.h/2+y,p.z,p.w,p.h,p.d);
+-      if(p.type==='factory'){box(0x67736d,p.x,p.h+y+.2,p.z,p.w+.3,.4,p.d+.3);box(0x6f7773,p.x+p.w/2-2,y+p.h+2,p.z+2.7,1.4,4,1.4);}
+-      else if(p.type==='lab'){box(0xadc2c8,p.x,y+3.3,p.z-p.d/2-.05,p.w*.82,3.4,.15);box(0x40525c,p.x,y+p.h+.2,p.z,p.w+.3,.4,p.d+.3);}
+-      else if(p.type==='pub'){box(0x754f3c,p.x,y+p.h+.14,p.z,p.w+.35,.28,p.d+.4);box(0x4a6450,p.x,y+2,p.z-p.d/2-.08,3.1,.85,.18);box(0x93724f,p.x,y+.12,p.z-p.d/2-1.0,5.5,.24,1.9);}
+-      else {for(let dz=-p.d/2+.1;dz<p.d/2;dz+=2.6)box(0xd0d8c3,p.x,y+p.h/2,p.z+dz,p.w+.06,p.h+.1,.12);box(0xc0d4c2,p.x,y+p.h+.12,p.z,p.w+.2,.24,p.d+.2);}
+-      continue;
+-    }
+-    box(p.type==='home'?homes[Number(p.id.split('-')[1])-1]:BLOCK_COLORS[p.type],p.x,p.h/2+terrain.padLevel[p.id],p.z,p.w,p.h,p.d);}
+-  for(const o of life.objects){
+-    const {x,z,w,d,h,color,type}=o;
+-    const y=terrain.sample(x,z);
+-    const slopeAligned=['car','bench','crate','crop','hedge'].includes(type);
+-    const normal=new THREE.Vector3(terrain.sample(x-.4,z)-terrain.sample(x+.4,z),.8,terrain.sample(x,z-.4)-terrain.sample(x,z+.4)).normalize();
+-    const q=slopeAligned?new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),normal):null;
+-    const placed=(c,X,Y,Z,W,H,D)=>{const v=new THREE.Vector3(X-x,Y,Z-z);if(q)v.applyQuaternion(q);box(c,x+v.x,y+v.y,z+v.z,W,H,D,true,q);};
+-    if(type==='tree'){
+-      placed(0x77583d,x,h*.23,z,.23,h*.46,.23);
+-      placed(color,x,h*.70,z,w,h*.6,d);
+-      placed(color===0x41652d?0x5b7c3d:0x436d31,x+.18,h*.81,z-.12,w*.75,h*.38,d*.83);
+-    }else if(type==='car'){
+-      placed(color,x,.37,z,w,.73,d);placed(0x718994,x,.86,z,w*.74,.47,d*.64);
+-    }else if(type==='person'){
+-      placed(color,x,1.08,z,w,.66,d);placed(0xb58d6d,x,1.55,z,.24,.25,.24);
+-      placed(0x4c5352,x-.10,.37,z,.15,.74,.18);placed(0x4c5352,x+.10,.37,z,.15,.74,.18);
+-    }else if(type==='bench'){
+-      placed(color,x,.48,z,w,.14,d);placed(0x75614c,x,.23,z,w*.74,.46,d*.65);
+-    }else placed(color,x,h/2,z,w,h,d);
+-  }
+-  for(const {color,shadow,matrices} of batches.values()){
+-    const mesh=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({color,roughness:1}),matrices.length);
+-    matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;
+-    mesh.name='Blockout volumes';mesh.castShadow=shadow;mesh.receiveShadow=true;group.add(mesh);
+-  }
+-  group.userData.navigation=createNeighborhoodWalk(plan,life,terrain,homeModel);
+-  return group;
+-}
+diff --git b/src/player.js a/src/player.js
+index b138167..c795155 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -27,7 +27,7 @@ import { wovenBasket } from './inventoryfx.js';
+ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
+ import { loadModel, prepare } from './models.js';
+ import { plots, outdoorBounds } from './farm.js';
+-import { YARD, NEIGHBORHOOD } from './yard.js';
++import { YARD } from './yard.js';
+ import { mailboxAim } from './mailbox-world.js';
+ import { trashAim } from './trash-world.js';
+ import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
+@@ -398,27 +398,13 @@ export function updatePlayer(dt) {
+   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+   const l = analog ? Math.max(1, Math.hypot(mx, mz)) : Math.hypot(mx, mz) || 1, moving = mx || mz; // spaken ger mjuk fart
+   const dx = (fx * mz + rx * mx) * sp * dt / l, dz = (fz * mz + rz * mx) * sp * dt / l;
+-  const old={x:P.x,z:P.z};
+-  const exploring=NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z);
+-  if(exploring){
+-    NEIGHBORHOOD.move(P,dx,dz);
+-    // Staket och fabrikens befintliga hinder gäller även från utsidan.
+-    if(yardContains(YARD,P.x,P.z,1))collide(P,.4);
+-  } else if (PLACE.shopDivider) {
++  if (PLACE.shopDivider) {
+     moveWithLoad(P, dx, dz, session.carry.length ? G.equip.carry : -1, G.equip.pack, jarOf());
+   } else {
+     P.x += dx; P.z += dz;
+     collide(P, 0.4);
+   }
+ 
+-  const outside=NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z);
+-  if(outside&&(session.factoryEdit||session.heldStation)){P.x=old.x;P.z=old.z;}
+-  P.exploring=!!(NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z));
+-  const base=P.exploring?NEIGHBORHOOD.height(P):0;
+-  P.groundY=base;
+-  if(!P.exploring)P.homeFloor=0;
+-  NEIGHBORHOOD?.model.updateDoor(dt);
+-  NEIGHBORHOOD?.model.updateOven(G.homeOven,dt,G.time);
+   const cls = myClass();
+   if (cls && !requestedModels.has(cls)) requestSkin(cls);
+   if (cls && cls !== skinCls && (playersGltf || classModels.has(cls))) applySkin(cls);
+@@ -432,9 +418,8 @@ export function updatePlayer(dt) {
+   P.stamp = Math.max(0, P.stamp - dt);
+   const st = P.stamp > 0 ? 1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
+   legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = Math.min(-sw + st, space * 1.6); armR.rotation.x = Math.min(sw + st, space * 1.6);
+-  if(P.exploring&&NEIGHBORHOOD.inside(P)){P.jy=0;P.vy=0;}
+   P.vy -= JUMP.g * dt; P.jy = Math.max(0, P.jy + P.vy * dt); if (P.jy === 0) P.vy = Math.max(0, P.vy);
+-  body.position.set(P.x, base+P.jy, P.z); body.rotation.y = P.yaw;
++  body.position.set(P.x, P.jy, P.z); body.rotation.y = P.yaw;
+   // det man bär hålls framför spelaren, staplat
+   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
+   const c = session.carry, lv = G.equip.carry;
+@@ -456,7 +441,7 @@ export function updatePlayer(dt) {
+     if (fp) return; // förstaperson: läggs i korgen i bild efter kameran (layoutFp)
+     const [r,y,f]=loadSlot(c,lv,i);
+     it.g.visible=true; it.g.rotation.set(0,P.yaw,0);
+-    it.g.position.set(P.x+fx2*f+rx2*r,y+base+P.jy,P.z+fz2*f+rz2*r);
++    it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
+   });
+ 
+   if (session.heldStation || (session.factoryEdit && session.factoryEdit!=='furniture')) {
+@@ -471,12 +456,6 @@ export function updatePlayer(dt) {
+     Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+     lookRing.visible=putRing.visible=sliceOutline.visible=false;return;
+   }
+-  if(P.exploring){
+-    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+-    Object.assign(session,{target:NEIGHBORHOOD.ovenTarget(P)?{homeOven:true}:NEIGHBORHOOD.doorTarget(P)?{homeDoor:true,open:NEIGHBORHOOD.model.doorOpen}:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+-    lookRing.visible=putRing.visible=sliceOutline.visible=false;
+-    return;
+-  }
+   // närmaste station eller kontoret
+   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
+   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
+@@ -598,7 +577,7 @@ export function updateCamera(dt) {
+   document.getElementById('cross').style.display = mode === 'fp' && session.started && !session.panel ? 'block' : 'none';
+   if (mode === 'fp') {
+     // ingen skakning när man arbetar, bara lite gungning när man går (Otto: kameran skakade)
+-    cam.position.set(P.x, 1.68 + (P.groundY||0)+P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
++    cam.position.set(P.x, 1.68 + P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
+     cam.rotation.set(P.pitch, P.yaw, 0);
+     cam.updateMatrixWorld(true);
+     layoutFp(); layoutJar();
+@@ -607,15 +586,6 @@ export function updateCamera(dt) {
+     if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
+     const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
+     const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
+-    if(P.exploring&&NEIGHBORHOOD){
+-      const y=(P.groundY||0)+P.jy,inside=NEIGHBORHOOD.inside(P),dist=inside?2.45:d;
+-      const vx=-dx*dist,vz=-dz*dist,vy=inside?Math.min(.24,-dy*dist):.8-dy*dist;
+-      const eye=y+1.65,f=NEIGHBORHOOD.cameraFraction(P,vx,vz,eye,vy);
+-      cam.position.set(P.x+vx*f,eye+vy*f,P.z+vz*f);
+-      if(f<.25){body.visible=false;cam.rotation.set(P.pitch,P.yaw,0);}
+-      else{body.visible=true;cam.lookAt(P.x+dx*.75,y+1.45+dy*.75,P.z+dz*.75);}
+-      return;
+-    }
+     if(bunkerContains(G,P.x,P.z,.1)){
+       tmp.set(clamp(P.x-dx*d,BUNKER.x0+.45,BUNKER.x1-.45),
+         clamp(2.4-dy*d,.7,3.04),clamp(P.z-dz*d,BUNKER.z0+.45,BUNKER.z1-.45));
+diff --git b/src/skills.js a/src/skills.js
+index 263ef62..f0db0c7 100644
+--- b/src/skills.js
++++ a/src/skills.js
+@@ -113,7 +113,6 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
+ export function researchNodeExposed(r, state = research()) {
+   if(r.hiddenInventor&&!inventorDiscovered(G))return false;
+   if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
+-  if(r.discovery==='oven_baked_chips'&&!G.homeOven?.discovered)return false;
+   if(r.secretSurvey && !surveyVisible(G))return false;
+   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
+   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
+@@ -123,7 +122,6 @@ export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
+ export function researchKnownAt(r, state, atLevel) {
+   if(r.hiddenInventor)return inventorDiscovered(G)&&G.premises==='hall'&&equipmentParentMet(r,state);
+   if(r.bulkHallProject)return savedResearch(r,state)||bulkResearchReady(G);
+-  if(r.discovery==='oven_baked_chips')return G.homeOven?.discovered===true;
+   if(r.secretSurvey)return surveyVisible(G);
+   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
+   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
+diff --git b/src/state.js a/src/state.js
+index df08846..92581c2 100644
+--- b/src/state.js
++++ a/src/state.js
+@@ -1,6 +1,5 @@
+ import {normalizeMachineOwnership} from './machine-ownership.js';
+ import {newFactoryBulk,normalizeFactoryBulk} from './bulk-factory-rules.js';
+-import {freshHomeOven,normalizeHomeOven} from './home-oven-rules.js';
+ import {emptyCellarSales,normalizeCellarSales} from './cellar-sales.js';
+ import {extraDefaults,normalizeExtraFactories,normalizeExtraPlayer,emptyCellarPacking,normalizeCellarPacking} from './cellar-extra-rules.js';
+ import {convertDefault,normalizeConvertFactory,CONVERT_NODES} from './convert-rules.js';
+@@ -36,7 +35,6 @@ export const fresh = () => ({
+   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+   cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),cellarExtras:extraDefaults(),cellarPacking:emptyCellarPacking(),cellarSales:emptyCellarSales(),
+   bulk:newFactoryBulk(), machineStock:[], nextMachineId:1,
+-  homeOven:freshHomeOven(),
+   rumour: null, // hemligt uppdrag låses upp av en betalande kund
+   time: 0, // spelade sekunder, ger dag och klocka
+   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
+@@ -87,7 +85,6 @@ function load(s) {
+     if (s && s.v === 4 && s.lines && s.lines.length) {
+       s.rumour = normalizeRumour(s.rumour);
+       s.bulk=normalizeFactoryBulk(s.bulk);
+-      s.homeOven=normalizeHomeOven(s.homeOven);
+       s.cellar=normalizeCellar(s);
+       s.orders = s.orders || [];normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
+       s.players = s.players || { p1: { cls: null } };
+diff --git b/src/style.css a/src/style.css
+index 19ebe05..8c5a724 100644
+--- b/src/style.css
++++ a/src/style.css
+@@ -529,6 +529,3 @@ body.pad-xbox .ps.x{color:#65df77}body.pad-xbox .ps.o{color:#ff6b6b}body.pad-xbo
+ .rumourLetter{padding:10px 13px;background:#eee1c6;border-left:4px solid #a87b41;color:#493b2c;margin:0 0 10px;border-radius:4px;}
+ .rumourLetter p{margin:5px 0;font-size:.87rem;}
+ .rumourLetter small{color:#766045;}
+-
+-/* Visa instruktionen vid sidan av plåten, så att chipsen inte skyms. */
+-@media (min-width:760px){#prompt.houseOvenPrompt{left:auto;right:16px;bottom:78px;transform:none;max-width:min(315px,31vw);text-align:left}}
+diff --git b/src/tree.js a/src/tree.js
+index e5cbe77..e13eab6 100644
+--- b/src/tree.js
++++ a/src/tree.js
+@@ -134,7 +134,7 @@ const RESEARCH_HINT = {
+ };
+ let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
+ let researchSelected = null;
+-export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup==='fry'?!!G.homeOven?.discovered:false, researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? [G.equip.carry,G.rumour?.stage] : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
++export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? [G.equip.carry,G.rumour?.stage] : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
+ const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
+ export function researchGo(skill) {
+   if (!RESEARCH_GROUPS.includes(skill)) return;
+diff --git b/src/ui.js a/src/ui.js
+index aada12a..29b6067 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1,6 +1,5 @@
+ import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus} from './bulk-production.js';
+ import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK} from './bulk-factory-rules.js';
+-import {ovenPrompt,freshHomeOven} from './home-oven-rules.js';
+ import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
+ import {FARM_GEAR} from './farming-rules.js';
+ import { mailboxLayout } from './mailbox-rules.js';
+@@ -1984,9 +1983,6 @@ export function shopAimPrompt(s, part) {
+ function promptText() {
+   const s = session.target;
+   if (session.panel || session.mode === 'tour') return '';
+-  if(s?.homeOven)return ovenPrompt(G.homeOven||freshHomeOven(),G.time,session.carry.some(it=>it.stage===2&&!it.cellarStep&&!it.r?.product));
+-  if(s?.homeDoor)return '<b>E</b> '+(s.open?'close':'open')+' front door';
+-  if(P.exploring)return '';
+   if(s?.mailbox&&!session.look){const n=parcels().length;return n?`<b>Q</b> collect ${n} deliver${n===1?'y':'ies'}`:'No deliveries waiting';}
+   if(s?.backroom)return '<b>E</b> open '+s.name;
+   if(s?.cellar&&!session.look){
+@@ -2301,8 +2297,6 @@ hudLayout.observe($('goal'));
+ 
+ function stationLabel(s) {
+   if (!s || session.look) return '';
+-  if(s.homeOven)return 'Kitchen oven';
+-  if(s.homeDoor)return 'Front door';
+   if(s.mailbox)return 'Mailbox & deliveries';
+   if(s.trash)return 'Trash';
+   if (s === 'office') return 'Office';
+@@ -2320,7 +2314,6 @@ function stationLabel(s) {
+ 
+ export function updateHUD(dt) {
+   updateRumourUI();
+-  $('prompt').classList.toggle('houseOvenPrompt',!!session.target?.homeOven&&!session.panel);
+   const port=aimedGridPort();
+   const hint=session.factoryEdit||session.heldStation?'':port&&!session.look
+     ? (port.side==='out'?'Belt pickup · <b>Q</b> collect':'Belt infeed · <b>Q</b> load'):promptText();
+diff --git b/src/yard.js a/src/yard.js
+index 4ed632c..c401fc1 100644
+--- b/src/yard.js
++++ a/src/yard.js
+@@ -1,7 +1,3 @@
+-import {coopRole} from './coop-config.js';
+-import { buildNeighborhoodBlockout } from './neighborhood-world.js';
+-import { createNeighborhoodTerrain } from './neighborhood-terrain.js';
+-import { makeTerrainMesh } from './neighborhood-terrain-mesh.js';
+ import { buildMailbox } from './mailbox-world.js';
+ import { buildTrash } from './trash-world.js';
+ import { bunkerContains } from './rumour-rules.js';
+@@ -9,10 +5,9 @@ import { bunkerContains } from './rumour-rules.js';
+ import * as THREE from 'three';
+ import { scene, M, box, cyl, ctex } from './engine.js';
+ import { COL, collide } from './collision.js';
+-import { PLACE, PREMISES, ANNEX, FARM_SITE } from './config.js';
++import { PLACE, ANNEX, FARM_SITE } from './config.js';
+ import { G } from './state.js';
+ import { yardLayout, yardBoundary, yardContains, nearestYardPoint } from './yard-layout.js';
+-export let NEIGHBORHOOD = null;
+ export let YARD = yardLayout(PLACE);
+ let built=false, boundaryGroup=null, boundaryColliders=[], signState='';
+ function groundMaterial(colors,tileSize,w,d) {
+@@ -48,14 +43,12 @@ export function buildYard() {
+ }
+ function buildScenery(y){
+   const group=new THREE.Group();group.name='Starter yard';scene.add(group);
+-  scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);scene.fog.near=55;scene.fog.far=150;
+-  const max=yardLayout(PREMISES.starter_extended,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+-  const terrain=createNeighborhoodTerrain(max),t=terrain.bounds;
+-  group.add(makeTerrainMesh(terrain,groundMaterial(meadow,4,t.x1-t.x0,t.z1-t.z0)));
++  scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);
++  const max=yardLayout(PLACE,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
++  ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4);
+   const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
+   ground(group,a,b,y.hd+1.35,y.base.z1+2.6,gravel,-.012,'Customer gravel path',2);
+-  const neighborhood=buildNeighborhoodBlockout(group,max,terrain);
+-  if(!coopRole) NEIGHBORHOOD=neighborhood.userData.navigation;
++  ground(group,a,y.base.x1+14,y.base.z1+1.2,y.base.z1+4.0,gravel,-.020,'Country road',4);
+   const w=y.work;
+   ground(group,w.x-w.w/2,w.x+w.w/2,w.z-w.d/2,w.z+w.d/2,gravel,-.012,'Work yard gravel',2);
+   ground(group,b-.12,y.right+2.35,y.hd+.75,y.hd+2.35,gravel,-.010,'Service path',2);
+@@ -76,7 +69,7 @@ function buildScenery(y){
+     const z=side===2?max.z0-4: max.z0+3+i*(max.z1-max.z0)/14;
+     const h=2.9+(i%5)*.57,tx=x+Math.sin(i*9.17)*1.3;let tz=z+Math.cos(i*5.7)*1.5;
+     if(tx>a-2&&tz>y.base.z1-.8&&tz<y.base.z1+6)tz=y.base.z1+6.6;
+-    const tree=new THREE.Group();tree.position.set(tx,terrain.sample(tx,tz),tz);group.add(tree);
++    const tree=new THREE.Group();tree.position.set(tx,0,tz);group.add(tree);
+     cyl(.12,.22,h,trunk,0,h/2,0,tree,8);
+     for(let j=0;j<3;j++){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),leaf[(i+j)%3]);m.position.set((j-1)*.52,h+.15+(j%2)*.7,(j%2)*.4);m.scale.set(1.35,1.50,1.3);m.castShadow=true;tree.add(m);}
+   }
+@@ -107,8 +100,8 @@ function buildBoundary(y){
+     const gate=z===Z&&Math.abs(z-y.base.z1)<1e-6&&X>a-.18&&x<b+.18;
+     if(gate){if(x<a-.18)fence(x,z,a-.18,z);if(X>b+.18)fence(b+.18,z,X,z);}
+     else fence(x,z,X,Z);
+-    const add=(l,r)=>{if(r-l<.001&&z===Z)return;const col=[Math.min(l,r)-.08,Math.max(l,r)+.08,Math.min(z,Z)-.08,Math.max(z,Z)+.08];col.height=1.1;COL.push(col);boundaryColliders.push(col);};
+-    if(gate&&NEIGHBORHOOD){if(x<a-.18)add(x,a-.18);if(X>b+.18)add(b+.18,X);}else add(x,X);
++    const col=[Math.min(x,X)-.08,Math.max(x,X)+.08,Math.min(z,Z)-.08,Math.max(z,Z)+.08];
++    col.height=1.1;COL.push(col);boundaryColliders.push(col);
+   }
+   const instance=(shapes,mat,name)=>{
+     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,shapes.length),o=new THREE.Object3D();

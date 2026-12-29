@@ -679,6 +679,7 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
 export const PROTOTYPE_BENCH = { id:'prototype_bench' };
 export const RESEARCH = [
   { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', bulkHallProject:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
+  { id:'oven_baked_chips', skill:'fry', lvl:0, tier:0, discovery:'oven_baked_chips', price:0, seconds:15, n:'Oven-Baked Chips', d:'Study the oven-baking discovery and record its factory blueprint. Dedicated production ovens are a separate future upgrade.' },
   { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
   { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks transfer robot arms and Robotics-tier machine upgrades at stations with Industrial equipment.' },

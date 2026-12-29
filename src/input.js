@@ -1,4 +1,5 @@
 import {bulkPlayKey} from './factory-grid-editor.js';
+import { NEIGHBORHOOD } from './yard.js';
 import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
 import { useBunkerLadder } from './bunker-world.js';
 import { G, save } from './state.js';
@@ -39,7 +40,7 @@ let buildHold = null;
 
 export function updateBuildHold(dt) {
   if(buildHold!==null){
-    if(!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
+    if(P.exploring||!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
     else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;beginBuildMode();}
   }
   const meter=$('layoutHold');
@@ -65,6 +66,17 @@ export function initInput() {
     if (fresh) pressedAt[e.code] = ++pressN;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+    if(P.exploring&&!session.panel&&!session.factoryEdit&&session.mode!=='tour'){
+      if(!e.repeat&&(e.code==='KeyE'||e.code==='PadX')){
+        if(NEIGHBORHOOD?.ovenTarget(P))act('homeOvenToggle');
+        else NEIGHBORHOOD?.toggle(P);
+      }
+      if(!e.repeat&&(e.code==='KeyQ'||e.code==='PadPick')&&NEIGHBORHOOD?.ovenTarget(P))act('homeOvenTransfer');
+      if(!e.repeat&&e.code==='KeyV')setMode(session.mode==='fp'?'tp':'fp');
+      if(!e.repeat&&e.code==='Escape')openPanel('menu');
+      if(e.code==='Space'&&!NEIGHBORHOOD?.inside(P))jump();
+      return;
+    }
     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
       if(e.code==='KeyB'){
         if(!e.repeat){if(session.factoryEdit==='furniture')endGridEditor();else if(!session.factoryEdit)buildHold=0;}

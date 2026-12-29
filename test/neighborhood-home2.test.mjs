@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {HOME2,HOME2_OPENINGS,buildHome2} from '../src/neighborhood-home2.js';
+import {neighborhoodLayout} from '../src/neighborhood-layout.js';
+import {neighborhoodLifeLayout} from '../src/neighborhood-life-layout.js';
+import {yardLayout} from '../src/yard-layout.js';
+import {buildNeighborhoodBlockout} from '../src/neighborhood-world.js';
+import {createNeighborhoodTerrain} from '../src/neighborhood-terrain.js';
+const max=yardLayout({shopDivider:{},x0:-9.5,w:26,d:13.6,salesWall:{doorX:3.24,laneX:3.6,exitX:4.96}},{field:true,land:true,annex:true});
+test('referenshusets yttermått är 7,5 × 6,2 m och planritningens entré ligger vid uppfarten',()=>{
+  const plan=neighborhoodLayout(max),b=plan.buildings.find(b=>b.id==='cottage-2');
+  assert.deepEqual([b.w,b.d,b.h],[HOME2.w,HOME2.d,HOME2.h]);
+  assert.equal(2*b.w*b.d,93);
+  const a=neighborhoodLifeLayout(max,plan).surfaces.find(s=>s.type==='driveway'&&s.buildingId===b.id);
+  assert.equal(a.axis,'z');assert.equal(a.sign,-1);
+  assert.ok(Math.abs(a.x-(b.x+b.w/2-HOME2.doorX))<1e-8);
+  assert.equal(HOME2_OPENINGS.filter(x=>x.kind==='door').length,1);
+  for(const o of HOME2_OPENINGS){
+    assert.ok(o.start>0&&o.end<=(['front','back'].includes(o.side)?b.w:b.d));
+    assert.ok(o.bottom>=(o.floor?HOME2.upper:HOME2.ground)&&o.top<(o.floor?HOME2.eaves:HOME2.upper));
+  }
+});
+test('referenshuset har individuella våningar, tak, trappa och möbler med separata skärningsvyer',()=>{
+  const scene=new THREE.Scene(),h=buildHome2(scene);
+  for(const k of ['roof','level0','level1','stairs','interior0','interior1','furniture0','furniture1'])
+    assert.ok(h.groups[k].children.length>0,k);
+  for(const g of Object.values(h.groups))g.traverse(m=>{if(m.isInstancedMesh){assert.ok(m.count>0);for(const n of m.instanceMatrix.array)assert.ok(Number.isFinite(n))}});
+  h.setView('ground');assert.equal(h.groups.roof.visible,false);assert.equal(h.groups.level1.visible,false);assert.equal(h.groups.furniture0.visible,true);
+  h.setView('upper');assert.equal(h.groups.level1.visible,true);assert.equal(h.groups.furniture1.visible,true);assert.equal(h.groups.furniture0.visible,false);
+  h.setView('exterior');for(const g of Object.values(h.groups))assert.ok(g.visible);
+});
+test('bara Home 2 byts ut i kvarteret och modellen står på rätt husgrund',()=>{
+  const world=new THREE.Scene(),p=neighborhoodLayout(max),t=createNeighborhoodTerrain(max,p),b=p.buildings.find(o=>o.id==='cottage-2');
+  buildNeighborhoodBlockout(world,max,t);
+  let count=0;world.traverse(o=>{if(o.name==='Home 2 · reference house'){
+    count++;assert.equal(o.position.x,b.x+b.w/2);assert.equal(o.position.y,t.padLevel[b.id]);assert.equal(o.position.z,b.z+b.d/2);assert.equal(o.rotation.y,Math.PI);
+  }});
+  assert.equal(count,1);
+});

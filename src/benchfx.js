@@ -20,7 +20,7 @@ import { emit, pm } from './particles.js';
 import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G, session } from './state.js';
-import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
+import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput, populateSeasoningPreview } from './seasonfx.js';
 import { buildSlicingBoard, styleSlicerPress, populateSlicingPreview } from "./slicing-bench-models.js";
 import { buildPeelingBoard, buildPeelCatch, buildCrankPeelers, animateCrankPeeler, populatePeelingPreview } from './peelerfx.js';
 import { buildFryerProgression, dressFryerGrip, populateFryingPreview } from './frying-bench-models.js';
@@ -750,7 +750,7 @@ function animateInspect(s, dt) {
 // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
 export function manualStationPreview(id,level=2) {
   const k=STATIONS.findIndex(d=>d.id===id);
-  if(k<0||k>5||!(['in','skal','skiv','fry'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
+  if(k<0||k>5||!(['in','skal','skiv','fry','krydd'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
   buildTools(s,FLAVORS[0].c);
@@ -785,17 +785,7 @@ export function manualStationPreview(id,level=2) {
     T.progression.update(level,.15,.65);populateFryingPreview(s,g,level);
   }else if(id==='krydd'){
     s.tool.g.visible=s.tool.bowl.visible=false; s.ht.g.visible=false;
-    const w=s.seasonWorkspace;
-    w.g.visible=true; w.jar.visible=false;
-    const bowlIndex=has?(lv?2:1):0,shakerIndex=lv?2:1;
-    for(const [i,b] of w.bowls.entries())b.visible=i===bowlIndex;
-    for(const [i,H] of w.shakers.entries()){
-      H.g.visible=i===shakerIndex;
-      H.bands.forEach((b,j)=>{
-        b.visible=true;b.material.color.set(j===0?'#e5e6ee':j===1?'#e8b482':'#d7c890');
-        b.scale.y=.8;b.position.y=.026+(H.h-.062)*b.scale.y/2;
-      });
-    }
+    populateSeasoningPreview(s,g,level);
   }else if(id==='pase'){
     s.tool.holder.visible=false;
     s.ht.rows[1].visible=has&&lv===1;

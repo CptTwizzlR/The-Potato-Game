@@ -1630,7 +1630,7 @@ function firstBagHint(l, q, e) {
   for (let k = 5; k >= 1; k--) {
     const s = l.st[k], title = `${k+1}. ${name[k]}:`;
     if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
-    if (s.hung.length) return `${title} aim at the basket and press ${q} to empty it onto OUT.`;
+    if (s.hung.length) return `${title} the raised basket empties automatically when OUT has room.`;
     if (s.busy || s.pin?.length || s.inQ.length) {
       if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
       if (k === 1 && s.peelMask) return `${title} release and hold ${e} again to clean the remaining skin.`;
@@ -1743,7 +1743,7 @@ export function fryingAimPrompt(s, part) {
   }
   if (s.hung.length) {
     const pct = ` <span class="dim">(${s.hung.map(it => `${itemPct(it)} %`).join(', ')})</span>`;
-    return fryOutFull(s) ? `The chips are resting in the basket. Collect from OUT to make room${pct}` : `<b>Q</b> empty the basket onto the OUT tray${pct}`;
+    return fryOutFull(s) ? `The chips are safe above the oil. Collect from OUT; the basket empties automatically${pct}` : `Automatically emptying the basket onto OUT${pct}`;
   }
   if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
   const worn = Math.round((s.data.oil || 0) * 100);

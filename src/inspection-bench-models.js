@@ -142,14 +142,14 @@ export function buildInspectionModels(parent){
 }
 // En faktisk låg hylla, bänkskiva och skåpdetaljer. Bänkens originala
 // IN/OUT och arbetsytor är identiska på alla fyra varianter.
-export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBenchDetails",peeling=false}={}){
+export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBenchDetails",peeling=false,steelAt3=false}={}){
   const q=benchLayout(s),{x,z,w,d,front}=q;
   const g=new T.Group();g.name=name+' furniture details';p.add(g);
   const groups=[];
   for(let level=1;level<=4;level++){
     const a=new T.Group();a.name=name+' furniture level '+level;g.add(a);groups.push(a);
-    if(level===2||level===4)box(w-.008,.005,d-.008,steel,x,TOP+.002,z,a);
-    box(w-.16,.055,d-.165,level===1||level===3?wood:steel,x,.272,z,a);
+    if(level===2||level===4||(steelAt3&&level===3))box(w-.008,.005,d-.008,steel,x,TOP+.002,z,a);
+    box(w-.16,.055,d-.165,level===1||(level===3&&!steelAt3)?wood:steel,x,.272,z,a);
     for(const t of [-1,1]){
       box(.064,.093,.069,yellow,x+t*(w/2-.025),TOP-.039,front-.022,a);
       cyl(.014,.014,.016,steel,x+t*(w/2-.078),.78,front-.024,a,12).rotation.x=Math.PI/2;
@@ -181,7 +181,7 @@ export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBench
   }
   const D={g,groups,level:0,update(level){level=Math.max(1,Math.min(4,level|0));if(this.level===level)return;for(let i=0;i<groups.length;i++)groups[i].visible=i===level-1;this.level=level;}};
   if(peeling){
-    const bin=new T.Group();bin.name=name==='Peeling'?'Peel scraps bin (decorative)':'Cutting scraps bin (decorative)';g.add(bin);
+    const bin=new T.Group();bin.name=name==='Peeling'?'Peel scraps bin (decorative)':name==='Frying'?'Frying waste bin (decorative)':'Cutting scraps bin (decorative)';g.add(bin);
     round(bin,olive,x,.46,front-.16,.23,.31,.23,.018);
     round(bin,dark,x,.61,front-.16,.19,.018,.19,.009);
     for(const q of [-1,1]){round(bin,yellow,x+q*.111,.62,front-.16,.025,.023,.24,.006);round(bin,yellow,x,.62,front-.16+q*.112,.24,.023,.025,.006);}

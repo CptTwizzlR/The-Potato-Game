@@ -560,11 +560,59 @@ function fryer(g,s,t){
   };
   return hatch;
 }
+// Ordinarie kryddtrummans fyra generationer. Trummans rotorer,
+// spice-band och materialbanor behåller sina tidigare positioner.
+function seasonFrame(g,t,w){
+  if(t===1){
+    // Öppen äldre blå ram, åtkomlig mekanik och enkla reglage.
+    for(const x of [-w*.40,w*.40]){
+      p(g,blue,x,1.81,-.44,.14,1.16,.33);
+      p(g,steel,x,1.36,-.245,.19,.09,.16);
+      p(g,rust,x,1.56,-.25,.095,.075,.016);
+    }
+    p(g,blue,0,2.29,-.45,w*.88,.14,.38);
+    p(g,steel,0,2.23,-.27,w*.78,.045,.36);
+    toggle(g,-w*.34,1.92,-.235);
+  }else if(t===2){
+    // Rundad olivgrön kåpa med fri lucka för insyn i trumman.
+    rounded(g,olive,0,2.26,-.38,w*.92,.28,.66,.095);
+    for(const x of [-w*.40,w*.40]){
+      rounded(g,olive,x,1.83,-.35,.27,.87,.61,.087);
+      p(g,ivory,x,1.90,-.027,.14,.60,.028);
+    }
+    rounded(g,ivory,0,2.26,-.018,w*.76,.14,.085,.025);
+    display(g,w*.27,2.27,.046,.26);
+  }else if(t===3){
+    // Kraftiga rostfria trumfästen, skyddsfönster utanför inmatningen.
+    p(g,dark,0,1.85,-.63,w*.95,.94,.13);
+    p(g,steel,0,2.32,-.33,w*.96,.17,.80);
+    for(const x of [-w*.44,w*.44]){
+      p(g,steel,x,1.82,-.26,.15,1.02,.92);
+      p(g,amber,x,1.51,.21,.17,.17,.021);
+      p(g,steel,x,2.19,.21,.18,.11,.056);
+      const side=p(g,washSight,x*.96,1.83,.18,.20,.53,.019);side.castShadow=false;
+    }
+    p(g,steel,0,1.28,-.35,w*.96,.12,.68);
+    display(g,w*.28,2.31,.10,.34);
+    stripe(g,.60,2.31,.088);
+  }else{
+    // Fristående ivory/teal-ram så griparna når samma portar.
+    rounded(g,ivory,0,2.29,-.39,w*.92,.23,.55,.09);
+    rounded(g,teal,0,2.24,-.085,w*.78,.14,.16,.04);
+    p(g,mint,0,2.253,.011,w*.45,.034,.014);
+    for(const x of [-w*.40,w*.40]){
+      rounded(g,ivory,x,1.81,-.40,.23,.92,.35,.075);
+      p(g,teal,x,1.81,-.201,.13,.69,.07);
+      rounded(g,dark,x*.68,2.26,.039,.22,.115,.16,.035);
+      const lens=p(g,sensorLens,x*.68,2.26,.127,.13,.06,.02);lens.castShadow=false;
+    }
+  }
+}
 function season(g,s,t){
   const w=t===3?2.89:t===1?2.22:2.52,d=1.72;
   const hatch=base(g,s,t,w,d,1.04);
-  header(g,t,w*.89,.79,1.95,-.34,1.16);
-  barrel(g,s,0,1.78,-.01,t===3?.67:.57,.88,t);
+  seasonFrame(g,t,w);
+  const drum=barrel(g,s,0,1.78,-.01,t===3?.67:.57,.88,t);
   for(const x of [-.54,.54]){
     rounded(g,enamel[t],x,1.30,-.20,.271,.58,.61,.063);
     p(g,steel,x,1.14,.075,.27,.11,.11);
@@ -581,7 +629,18 @@ function season(g,s,t){
   loadArea(g,1.11,.91,.58,.69,.63);
   const raw=stageProp(g,s,3,o=>chips(o,golden)), out=stageProp(g,s,4,o=>chips(o,golden));
   const arms=t===4?twin(g,teal,1.10,1.42,.33):null;
-  s.familyAct=transfer(g,arms,pt(-1.13,1.03,.56),pt(-.38,1.81,.44),pt(.45,1.57,.57),pt(1.11,1.03,.58),raw,out);
+  const transferSeason=transfer(g,arms,pt(-1.13,1.03,.56),pt(-.38,1.81,.44),pt(.45,1.57,.57),pt(1.11,1.03,.58),raw,out);
+  const tumbling=stageProp(drum,s,3,o=>chips(o,golden));
+  tumbling.position.set(0,-(t===3?.67:.57)*.56,.30);
+  tumbling.scale.setScalar(.81);tumbling.visible=false;
+  s.familyAct=(phase,it,force)=>{
+    transferSeason(phase,it,force);
+    tumbling.visible=!!it&&phase>=.44&&phase<.66;
+    if(tumbling.visible){
+      tumbling.position.x=.07*Math.sin(phase*30);
+      tumbling.rotation.z=.20*Math.sin(phase*38);
+    }
+  };
   return hatch;
 }
 function bagging(g,s,t){

@@ -64,7 +64,7 @@ import { EVENTS, SHED_DEED, loanMoney } from './config.js';
 import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
 import { orderBuyerOpen, wholesaleOpen } from './sales.js';
 import { STARTER_TOOLS, manualStationLevel } from './config.js';
-import { stationUpgradeOffer, handToolOffer, showsEquipmentImage } from './ordering-ui-rules.js';
+import { stationUpgradeOffer, handToolOffer, showsEquipmentImage, equipmentCatalogueTabs, machineCatalogueCounts } from './ordering-ui-rules.js';
 import { starterToolPending } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
@@ -227,7 +227,7 @@ function bulkOrderShop(){
   if(!bulkKnown(G))return '';
   const unlock=bulkUnlocked(G),s=G.bulk,icons={intake:'m:in',wash:'m:in',peel:'tool:skal',slice:'tool:skiv',fry:'m:fry',season:'spice',pack:'m:pase',carton:'carton',dispatch:'carton'};
   const btn=(action,id,c,label)=>`<button data-a="${action}" data-t="${id}" ${!unlock||G.money<c?'disabled':''}>${label} · ${money(c)}</button>`;
-  let h='<h3>Industrial bulk modules</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires Factory hall, Industrial Line Design and Bulk Production Lines research.')+'</p>';
+  let h='<h3>Bulk Machines · Industrial Bulk</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires Factory hall, Industrial Line Design and Bulk Production Lines research.')+'</p>';
   const cards=Object.entries(BULK_MACHINES).map(([k,d])=>card(icons[k],d.label,`Up to ${d.batch} portions per batch · ${d.seconds}s cycle · ${s?.inventory?.[k]||0} unpacked`,btn('buyBulkModule',k,price(d.price),'Order')));
   cards.push(card('carton','Bulk conveyor pack',`${BULK_BELT_PACK.n} segments · ${s?.beltStock||0} unpacked. Connect matching OUT and IN in Build Mode.`,btn('buyBulkBeltPack','pack',price(BULK_BELT_PACK.price),'Order')));
   h+=shop(cards)+'<h3>Bulk supplies</h3>'+shop(BULK_STOCK.map(k=>{const d=BULK_SUPPLIES[k];return card(k==='spice'?'spice':'carton',d.label,`${Math.floor(s?.stock?.[k]||0)} ${d.unit} in stock · pack of ${d.lot}`,btn('buyBulkSupply',k,price(d.price),'Order'));}));
@@ -236,7 +236,7 @@ function bulkOrderShop(){
 function bulkFactoryInfo(){
   if(!bulkKnown(G))return '';
   const s=G.bulk;
-  if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Machines, then Build Mode on the floor.</p>';
+  if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Bulk Machines, then Build Mode on the floor.</p>';
   return `<h3>Industrial bulk production · ${s.running?'running':'paused'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${n.input} / OUT ${n.output}</td></tr>`).join('')}</table>`;
 }
 function tabOrder() {
@@ -244,7 +244,7 @@ function tabOrder() {
   const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
     ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']];
   const equipment=sub.order==='keep';
-  let h = intro(equipment?(mailboxLayout(PLACE)?'Equipment delivery: collect parcels at the mailbox with Q.':'Equipment delivery: collect parcels at the office with Q.'):(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.'));
+  let h = intro(equipment?(mailboxLayout(PLACE)?'Equipment delivery: collect parcels at the mailbox with Q. Place unpacked machines in Build Mode.':'Equipment delivery: collect parcels at the office with Q. Place unpacked machines in Build Mode.'):(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.'));
   const starter = starterShopStep();
   if (starter) {
     const resupply = starterResupply(starter);
@@ -266,12 +266,15 @@ function tabOrder() {
   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + partsTable() + seedBuy();
   // Filtren påverkar bara vyn. Startuppdraget använder sin egen begränsade butik ovan.
   h += '<div class="pcEquipment pcCatalogue" aria-label="Equipment catalogue">';
-  h += subTabs('workshop', [['upgrades','Station upgrades'],['handtools','Hand tools'],['machines','Machines'],['automation','Automation'],['gear','Carrying & storage'],['site','Expansion']]);
+  const catalogue=equipmentCatalogueTabs(bulkKnown(G));
+  if(!catalogue.some(([key])=>key===sub.workshop))sub.workshop='upgrades';
+  h += subTabs('workshop',catalogue);
   const show=group=>sub.workshop===group;
   if(show('gear'))h+=equipTable()+storageUnits();
   if(show('upgrades'))h+=stationUpgradeShop()+surfShop();
   if(show('handtools'))h+=handToolShop();
-  if(show('machines'))h+=lineShop()+bulkOrderShop();
+  if(show('machines'))h+=lineShop();
+  if(show('bulkMachines'))h+=bulkOrderShop();
   if(show('automation'))h+=armOrderShop()+beltOrderShop();
   if (!show('site')) return h + '</div>';
   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
@@ -544,7 +547,7 @@ function stationUpgradeShop(){
   for(const l of lines){
     if(!l)continue;
     if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
-    h+=shop(l.st.filter(s=>STARTER_TOOLS[s.d.id]).map(s=>{
+    h+=shop(l.st.slice(0,6).filter(s=>STARTER_TOOLS[s.d.id]).map(s=>{
       const level=manualStationLevel(s),T=STARTER_TOOLS[s.d.id],pend=starterToolPending(s)|| (level===1?toolPending(s):null);
       const state=stationUpgradeOffer({level,pending:!!pend}),c=price(T.price);
       const foot=state==='owned'?'<span class="ok">✓ Level 2 completed</span>':state==='pending'?`<span class="dim">On its way · ${eta(pend)}</span>`:`<button data-a="starterTool" data-l="${l.i}" data-k="${s.k}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`;
@@ -558,7 +561,7 @@ function handToolShop(){
   for(const l of lines){
     if(!l)continue;
     if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
-    h+=shop(l.st.filter(s=>TOOLS[s.d.id]).map(s=>{
+    h+=shop(l.st.slice(0,6).filter(s=>TOOLS[s.d.id]).map(s=>{
       const level=manualStationLevel(s),tl=s.data.tool,current=tl?toolDef(s):null,next=nextTool(s);
       const starterPending=starterToolPending(s),pending=toolPending(s),unlock=next?toolResearchRequirement(s):null;
       const state=handToolOffer({level,starterPending:!!starterPending,toolPending:!!pending,next:!!next,researchBlocked:!!unlock});
@@ -587,7 +590,7 @@ function surfShop() {
   for (const l of lines) {
     if (!l) continue;
     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
-    h += shop(l.st.filter((s) => s.k < 6).map((s) => {
+    h += shop(l.st.slice(0,6).filter((s) => s.k < 6).map((s) => {
       const btn = (side) => {
         const lv = surfLv(s, side), nx = SURFACES[side][lv + 1], pend = surfPending(s, side), lab = side === 'in' ? 'IN' : 'OUT';
         if (pend) return `<span class="dim">${lab} on its way · ${eta(pend)}</span>`;
@@ -600,12 +603,23 @@ function surfShop() {
   }
   return h;
 }
+function ordinaryMachineStock(){
+  const stock=G.machineStock||[];
+  if(!stock.length)return '';
+  const groups=new Map();
+  for(const d of stock){
+    if(!TIERS[d.tier]||!STATIONS[d.k])continue;
+    const label=TIERS[d.tier].n+' '+STATIONS[d.k].name.toLowerCase()+' machine · Line '+(d.line+1);
+    groups.set(label,(groups.get(label)||0)+1);
+  }
+  return '<h3>Unpacked machines</h3><p class="dim">These are yours and ready to place in Build Mode. The machines you already have stay in the factory.</p><table class="fin">'+[...groups].map(([label,n])=>`<tr><td>${label}</td><td>${n} ready to place</td></tr>`).join('')+'</table>';
+}
 function lineShop() {
-  if(G.premises===SHED_EXPANSION.from)return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>';
+  if(G.premises===SHED_EXPANSION.from)return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>'+ordinaryMachineStock();
   const stationTabs=PLACE.opening?[[STATIONS[2].id,STATIONS[2].name]]:STATIONS.slice(0,6).map(d=>[d.id,d.name]);
   if(!PLACE.opening){if(lines.some(l=>l&&productOf(l.i)!=='chips'))stationTabs.push([STATIONS[6].id,STATIONS[6].name]);stationTabs.push(['dispatch','Dispatch']);}
   if(!stationTabs.some(([id])=>id===sub.machine))sub.machine=stationTabs[0][0];
-  let h='<h3>Machines</h3><p class="dim">Choose a station. Each model below shows the actual machine tier you will order.</p>'+subTabs('machine',stationTabs);
+  let h='<h3>Machines</h3><p class="dim">Each purchase is a separate machine. Collect it at the delivery point, then place it in Build Mode. Your existing hand tools and machines stay in the factory.</p>'+ordinaryMachineStock()+subTabs('machine',stationTabs);
   for(const l of lines){
     if(!l)continue;
     if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
@@ -614,21 +628,42 @@ function lineShop() {
       h+=shop([...(productOf(l.i)==='chips'?[card('m:salj:'+(tier||1),'Dispatch loader',tier?`${TIERS[tier].n} · matches the Bagging machine`:'Included with an automatic Bagging machine','<small class="dim">Loads outbound cartons. Counter sales and shipping from the office work as before.</small>')]:[]),card(!lp&&packerProject?null:'packer',lp||!packerProject?'Carton packer':'Carton packing equipment',lp||!packerProject?'Packs a carton when 12 bags of one recipe are on the chips shelf':'Discover this equipment through Research.',lp?owned():packerProject?researchRequired():`<button data-a="packer" data-l="${l.i}" ${G.money<pc?'disabled':''}>Order · ${money(pc)}</button>`,'','',lp?'own':'')]);
       continue;
     }
-    const s=l.st.find(s=>s.d.id===sub.machine);
+    const s=l.st.slice(0,7).find(s=>s.d.id===sub.machine);
     if(!s)continue;
-    const t=s.data.tier,lv=s.data.lvl,pend=pendingMachine(l.i,s.k),cards=[];
-    if(t){
-      const fix=!pend&&lv<MAX_LEVEL?`<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money<price(upgradeCost(s.k,t,lv))?'disabled':''}>Speed ${lv+2} · ${money(price(upgradeCost(s.k,t,lv)))}</button>`:'';
-      cards.push(card('m:'+s.d.id+':'+t,TIERS[t].n+' · Installed',`Speed ${lv+1}${s.broken?' · Broken':''}`,owned()+fix,s.d.name,'','own'));
-    }
-    if(pend)cards.push(card('m:'+s.d.id+':'+pend.tier,TIERS[pend.tier].n+' machine',TIERS[pend.tier].d,`<span class="dim">On its way · ${eta(pend)}</span>`,s.d.name));
-    else for(let k=t+1;k<TIERS.length;k++){
-      const c=price(buyCost(s.k,k)),block=machineSpaceBlock(s.k,k);
-      if(block){if(k===1&&s.k===2)cards.push(card(null,TIERS[k].n+' machine',block,'<span class="lock">Space required</span>',s.d.name));continue;}
-      const unlock=machineResearchRequirement(s.k,k);
-      if(unlock){if(k!==4)cards.push(card(null,TIERS[k].n+' machine','Research the equipment before ordering.',researchRequired(),s.d.name));continue;}
-      if(k===4&&t<3){cards.push(card(null,TIERS[k].n+' machine','Install the Industrial machine at this station first.','<span class="lock">Industrial required</span>',s.d.name));continue;}
-      cards.push(card('m:'+s.d.id+':'+k,TIERS[k].n+' machine',TIERS[k].d,`<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="Breaks about 1 in ${Math.round(1/TIERS[k].brk)} potatoes" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,s.d.name));
+    const cards=[];
+    const isLegacyDispatch=s.k===6;
+    if(isLegacyDispatch){
+      // Kassamaskinen för specialprodukter behåller sin äldre fasta plats.
+      const t=s.data.tier,lv=s.data.lvl,pend=pendingMachine(l.i,s.k);
+      if(t){
+        const fix=!pend&&lv<MAX_LEVEL?`<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money<price(upgradeCost(s.k,t,lv))?'disabled':''}>Speed ${lv+2} · ${money(price(upgradeCost(s.k,t,lv)))}</button>`:'';
+        cards.push(card('m:'+s.d.id+':'+t,TIERS[t].n+' · Installed',`Speed ${lv+1}${s.broken?' · Broken':''}`,owned()+fix,s.d.name,'','own'));
+      }
+      if(pend)cards.push(card('m:'+s.d.id+':'+pend.tier,TIERS[pend.tier].n+' machine',TIERS[pend.tier].d,`<span class="dim">On its way · ${eta(pend)}</span>`,s.d.name));
+      else for(let tier=t+1;tier<TIERS.length;tier++){
+        const c=price(buyCost(s.k,tier)),block=machineSpaceBlock(s.k,tier),unlock=machineResearchRequirement(s.k,tier);
+        if(block)continue;
+        if(unlock){if(tier!==4)cards.push(card(null,TIERS[tier].n+' machine','Research the equipment before ordering.',researchRequired(),s.d.name));continue;}
+        if(tier===4&&t<3){cards.push(card(null,TIERS[tier].n+' machine','Install the Industrial machine at this station first.','<span class="lock">Industrial required</span>',s.d.name));continue;}
+        cards.push(card('m:'+s.d.id+':'+tier,TIERS[tier].n+' machine',TIERS[tier].d,`<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${tier}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,s.d.name));
+      }
+    }else{
+      const installed=l.st.filter(unit=>unit?.k===s.k&&unit.data.tier);
+      installed.forEach((unit,i)=>{
+        const tier=unit.data.tier,lv=unit.data.lvl||0,slot=unit.slot??l.st.indexOf(unit);
+        const fix=lv<MAX_LEVEL?`<button data-a="up" data-l="${l.i}" data-k="${slot}" ${G.money<price(upgradeCost(s.k,tier,lv))?'disabled':''}>Speed ${lv+2} · ${money(price(upgradeCost(s.k,tier,lv)))}</button>`:'';
+        cards.push(card('m:'+s.d.id+':'+tier,TIERS[tier].n+' · Installed '+(i+1),`Speed ${lv+1}${unit.broken?' · Broken':''}`,owned()+fix,s.d.name,'','own'));
+      });
+      const industrial=machineCatalogueCounts(G,l.i,s.k,3), robotics=machineCatalogueCounts(G,l.i,s.k,4);
+      for(let tier=1;tier<TIERS.length;tier++){
+        const c=price(buyCost(s.k,tier)),block=machineSpaceBlock(s.k,tier),unlock=machineResearchRequirement(s.k,tier);
+        if(block){if(tier===1&&s.k===2)cards.push(card(null,TIERS[tier].n+' machine',block,'<span class="lock">Space required</span>',s.d.name));continue;}
+        if(unlock){if(tier!==4)cards.push(card(null,TIERS[tier].n+' machine','Research the equipment before ordering.',researchRequired(),s.d.name));continue;}
+        if(tier===4&&!industrial.installed&&!industrial.unpacked&&!robotics.installed&&!robotics.unpacked){cards.push(card(null,TIERS[tier].n+' machine','Own an Industrial machine of this type first.','<span class="lock">Industrial required</span>',s.d.name));continue;}
+        const counts=machineCatalogueCounts(G,l.i,s.k,tier);
+        const note=`${counts.installed} installed · ${counts.unpacked} unpacked · ${counts.pending} on order`;
+        cards.push(card('m:'+s.d.id+':'+tier,TIERS[tier].n+' machine',TIERS[tier].d,`<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${tier}" title="Breaks about 1 in ${Math.round(1/TIERS[tier].brk)} potatoes" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,s.d.name,note));
+      }
     }
     h+=cards.length?shop(cards):'<p class="dim">No machines available for this station yet.</p>';
   }
@@ -651,17 +686,17 @@ function tabFactory() {
   let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.');
   const recovery=G.retiredBeltCargo?.length||0;
   if(recovery)h+=`<h3>Recovered conveyor cargo</h3><p class="dim">${recovery} item${recovery===1?'':'s'} saved from old fixed conveyors.</p><button data-a="recoverLegacyBeltItem">Recover next item</button>`;
-  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + gridLogistics() + bulkFactoryInfo();
+  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + ordinaryMachineStock() + gridLogistics() + bulkFactoryInfo();
   for (const l of lines) {
     if (!l) continue;
     const gl = G.lines[l.i];
     h += `<h3>Line ${l.i + 1}</h3><p class="dim">${hasBelt(l) ? 'Conveyor belt' : 'No belt, you carry by hand'} · ${gl.packer ? 'carton packer' : 'packing by hand'} · makes ${lineRecipe(l.i).n}</p><table class="fin parts">`;
     h += l.st.map((s) => {
-      const t = s.data.tier, pend = pendingMachine(l.i, s.k), tl = s.data.tool, T = TOOLS[s.d.id];
+      const t = s.data.tier, pend = s.k===6?pendingMachine(l.i,s.k):null, tl = s.data.tool, T = TOOLS[s.d.id];
       const m = t ? `${TIERS[t].n}, level ${s.data.lvl + 1}${s.broken ? ` · <span class="bad">broken ${PARTS[s.part].n.toLowerCase()}</span>` : ' · <span class="ok">running</span>'}` : 'Hand work';
       const tool = tl && T ? `<small class="${tl.w >= 0.8 ? 'bad' : 'dim'}">${toolDef(s).n} · ${Math.round(tl.w * 100)} % worn${t ? ' · stored while the machine runs' : ''}</small>` : '';
       const fix = tl && tl.w >= 0.05 ? `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < toolFixCost(s) ? 'disabled' : ''}>New parts ${money(toolFixCost(s))}</button>` : '';
-      return `<tr><td><b>${s.k + 1}. ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${fix}</td></tr>`;
+      return `<tr><td><b>${s.data.machineId?'Machine':(s.k+1)+'.'} ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${fix}</td></tr>`;
     }).join('') + '</table>';
   }
   return h + `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} per day.</p><p class="dim">Order a bigger place under Ordering.</p>`;
@@ -1071,8 +1106,8 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
-    lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+    lines.map((l) => l && l.st.map((s) => [s.data.machineId,s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
     if (pcTab === 'research') updateResearchProgress($('pBody').querySelector('.rsScreen'), active);
@@ -1136,11 +1171,11 @@ function renderOffice() {
 
 // Stationspanelen visar bara information, köp sker på kontorsdatorn.
 function renderStation(s) {
-  const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
+  const t = s.data.tier, l = s.data.lvl, pend = s.k===6?pendingMachine(s.line.i,s.k):null;
   const fryTech=s.k===3?fryTechniqueView(s):null;
-  const ns = JSON.stringify([repairView(s),s.data.wear,s.data.tool?.w,s.data.repairTuned,pad.active, pad.family, s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+  const ns = JSON.stringify([repairView(s),s.data.wear,s.data.tool?.w,s.data.repairTuned,pad.active, pad.family, s.line.i, s.k, s.data.machineId, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
   if (ns === sig) return; sig = ns;
-  let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
+  let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.data.machineId?'machine '+s.data.machineId:(s.k+1)+' of 7'}</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
   h += s.broken
     ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Use the service hatch below to fit a replacement.</p>`
     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;

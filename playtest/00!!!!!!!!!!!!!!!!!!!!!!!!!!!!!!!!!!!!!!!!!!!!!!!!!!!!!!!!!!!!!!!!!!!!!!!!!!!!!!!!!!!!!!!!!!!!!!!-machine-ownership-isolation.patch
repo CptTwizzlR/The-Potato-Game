@@ -1,0 +1,1422 @@
+diff --git b/src/coop-office.js a/src/coop-office.js
+index afe0db6..9978cd0 100644
+--- b/src/coop-office.js
++++ a/src/coop-office.js
+@@ -1,4 +1,3 @@
+-import {validMachineId} from './machine-ownership.js';
+ import {MACHINES as BULK_MACHINES} from './bulk-production.js';
+ import {BULK_STOCK} from './bulk-factory-rules.js';
+ import {FARM_GEAR} from './farming-rules.js';
+@@ -69,7 +68,7 @@ export function officeArgs(type,a={}){
+     case 'buySurf': return ['in','out'].includes(a.side)&&station(a)?{...station(a),side:a.side}:null;
+     case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a);
+     case 'buy': return index(a.t,TIERS.length,1)&&station(a,7)?{...station(a,7),t:a.t}:null;
+-    case 'upgrade': return validMachineId(a.machineId)&&index(a.k,6)?line(a,{k:a.k,machineId:a.machineId}):station(a,7);
++    case 'upgrade': return station(a,7);
+     case 'buyPacker': return line(a,{});
+     case 'buyStorage': return owns(STORAGE_UNITS,a.id)?{id:a.id}:null;
+     case 'buySpiceRack': return owns(SPICE_RACKS,a.id)?{id:a.id}:null;
+diff --git b/src/coop.js a/src/coop.js
+index 698bd88..8c39bb5 100644
+--- b/src/coop.js
++++ a/src/coop.js
+@@ -1,13 +1,7 @@
+-import {validMachineId,findOwnedMachine} from './machine-ownership.js';
+ import {MACHINES as BULK_MACHINES} from './bulk-production.js';
+ import {validBulkCell} from './bulk-factory-rules.js';
+-const bulkTypes=new Set(['bulkBuild','bulkOperate','machineBuild']);
++const bulkTypes=new Set(['bulkBuild','bulkOperate']);
+ function bulkIntent(type,a){
+-  if(type==='machineBuild'){
+-    if(!validMachineId(a.id)||!['place','move','stow'].includes(a.command))return null;
+-    const p=a.position;if(a.command!=='stow'&&(!p||![p.x,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<100)||![0,1,2,3].includes(p.facing)))return null;
+-    return {type,id:a.id,command:a.command,position:p?{x:p.x,z:p.z,facing:p.facing}:null};
+-  }
+   const id=v=>typeof v==='string'&&/^[MB][1-9]\d{0,6}$/.test(v);
+   if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
+   if(!Number.isSafeInteger(a.version)||a.version<0)return null;
+@@ -52,7 +46,6 @@ import { aimedSeasoning, seasonControls } from './seasonfx.js';
+ import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, sellingOfficeAction, sellingOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
+ import { partOpen, researchById } from './skills.js';
+ import { validTile, meter, byBelt } from './grid-belts.js';
+-import {copyStationAddress,resolveStationAddress} from './machine-grid-address.js';
+ import { prototypeTarget } from './prototype-bench.js';
+ import { stateWire, makeStateAssembler } from './coop-state-wire.js';
+ 
+@@ -287,11 +280,9 @@ function stationRef(s, line) {
+   if (s?.store) return 'store-' + s.k;
+   if (s?.pack || line?.pack) return lineRef((s?.line||line).i,'pack');
+   if (s?.bagShelf) return lineRef(s.line.i,'shelf');
+-  if(validMachineId(s?.data?.machineId))return s.data.machineId;
+   return Number.isInteger(s?.k) ? lineRef(s.line?.i,s.k) : null;
+ }
+ function resolve(ref) {
+-  if(validMachineId(ref)){const v=findOwnedMachine(G,ref);return v?lines[v.line]?.st[v.slot]:null;}
+   if(typeof ref==='string'&&/^plot-[0-9]{1,2}$/.test(ref))return plots[Number(ref.slice(5))];
+   if (Number.isInteger(ref)) return ref>=0&&ref<7 ? lines[0]?.st[ref] : null;
+   if (ref === 'pack') return lines[0]?.pack;
+@@ -405,7 +396,6 @@ function asGuest(g, p, f) {
+ const fixtureRef=s=>s?.fixtureId?'fixture-'+s.fixtureId:s?.store?'store-'+s.k:stationRef(s);
+ function fixtureTarget(ref){
+   if(typeof ref==='string'&&/^fixture-[a-z][a-z0-9-]{1,39}$/.test(ref))return furnitureTargets.find(t=>'fixture-'+t.fixtureId===ref);
+-  if(validMachineId(ref))return resolve(ref);
+   if(Number.isInteger(ref)||typeof ref==='string'&&/^line-[12]-[0-5]$/.test(ref)){const s=resolve(ref);return s?.k<6?s:null;}
+   if(typeof ref==='string' && /^store-[0-9]{1,3}$/.test(ref))return storeTargets().find(t=>t.k===Number(ref.slice(6)));
+ }
+@@ -470,7 +460,7 @@ function guestOfficeAction(g,a,p){
+   if((type==='buySeeds'||type==='fieldVar') && !partOpen('variety',args.v))return;
+   if(args.line!==undefined&&!lines[args.line])return;
+   if(Number.isInteger(args.k)){
+-    if(args.machineId){const v=findOwnedMachine(G,args.machineId);args.s=v&&v.line===args.line?lines[v.line]?.st[v.slot]:null;}else args.s=lines[args.line]?.st[args.k];
++    args.s=lines[args.line]?.st[args.k];
+     if(!args.s)return;
+     delete args.k;
+   }
+@@ -535,11 +525,11 @@ function guestHardwareAction(g,a,p,now){
+       args={id:a.id,base:a.base};
+     }else{
+       const d=a.drop, src=a.source;
+-      const stationPoint=x=>!!resolveStationAddress(lines,x);
++      const stationPoint=x=>x&&Number.isInteger(x.line)&&Number.isInteger(x.k)&&x.k>=0&&x.k<6&&!!lines[x.line]?.st[x.k];
+       if(!nearTile(p,h.anchors[0],8.5)||!validTile(a.pick)||(src!=null&&!stationPoint(src))||
+         !(d?.kind==='station'&&stationPoint(d)||d?.kind==='belt'&&validTile(d.tile)&&gridId(d.id)))return;
+-      const drop=d.kind==='station'?{kind:d.kind,...copyStationAddress(d)}:{kind:d.kind,id:d.id,tile:d.tile};
+-      args={id:a.id,pick:a.pick,source:src?copyStationAddress(src):null,drop};
++      const drop=d.kind==='station'?{kind:d.kind,line:d.line,k:d.k}:{kind:d.kind,id:d.id,tile:d.tile};
++      args={id:a.id,pick:a.pick,source:src?{line:src.line,k:src.k}:null,drop};
+     }
+   }
+   if(asGuest(g,p,()=>act(type,args))){
+@@ -699,7 +689,7 @@ function dispatch(type, a) {
+   }
+   if (!guestActive()) return false;
+   if(bulkTypes.has(type)){
+-    if((type==='bulkBuild'||type==='machineBuild')?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
++    if(type==='bulkBuild'?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
+     const intent=bulkIntent(type,a);if(!intent)return false;
+     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:intent};
+     fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+@@ -709,7 +699,7 @@ function dispatch(type, a) {
+     const lab=labAction(type),atBench=type==='startResearch'&&session.panel?.prototypeBench;
+     const post=type==='pickParcels'&&mailboxLayout(PLACE);
+     const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
+-    const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line,machineId:a.s?.data?.machineId});
++    const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line});
+     if(!args||!(post?!session.panel&&session.target?.mailbox&&mailboxReach(PLACE,P):lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
+     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):sellingOfficeAction(type)?sellingOfficeVersion(G,args.id):type==='pickParcels'||atBench?officeVersion(G):session.coopOfficeVersion}};
+     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
+diff --git b/src/factory-grid-editor.js a/src/factory-grid-editor.js
+index 75e6c3e..e5c4677 100644
+--- b/src/factory-grid-editor.js
++++ a/src/factory-grid-editor.js
+@@ -1,5 +1,3 @@
+-import {machineFootprint,machinePlacementProblem,machineStockPoint} from './machine-ownership-world.js';
+-import {machineStockEntry,findOwnedMachine} from './machine-ownership.js';
+ import {MACHINES as BULK_MACHINES,GRID as BULK_GRID} from './bulk-production.js';
+ import {bulkUnlocked,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+ import {aimedBulk,bulkBlockedCells,bulkPlacementBlocked,bulkCursor,showBulkHighlight,clearBulkHighlights,showBulkPort,bulkPlayHint} from './bulk-factory-world.js';
+@@ -15,7 +13,7 @@ import { cam, scene, clamp, ctex } from './engine.js';
+ import { G, session } from './state.js';
+ import { P } from './player.js';
+ import { pad, padLabel } from './gamepad.js';
+-import { FACTORY_GRID as C, BELT_Y,STATIONS,TIERS } from './config.js';
++import { FACTORY_GRID as C, BELT_Y } from './config.js';
+ import { meter, tile, tileKey, byBelt, extendRoute, routeProblem, endItem, runs } from './grid-belts.js';
+ import { act, armStationPorts, gridArmPickupProblem, gridArmPlan, gridArms, availableBeltTiles, gridBeltMoveBlock, gridBeltBlock, moveGridArmProblem } from './logic.js';
+ import { showGridArm, gridArmVisualBusy } from './grid-arm-view.js';
+@@ -164,8 +162,6 @@ export function endGridEditor(){
+   draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();bulkRouteRoot.clear();hideFloorGrid();hud().hidden=true;
+ }
+ function buildTarget(){
+-  const machineStock=machineStockPoint();
+-  if(machineStock&&Math.hypot(P.x-machineStock[0],P.z-machineStock[2])<3&&aimPort([{xyz:machineStock,radius:.65}]))return {machineStock:true};
+   const bulk=aimedBulk(true);if(bulk)return {bulk};
+   const arm=aimedGridArm();
+   if(arm)return {arm,block:gridArmVisualBusy(arm.id)?'Wait for the arm to finish.':''};
+@@ -184,7 +180,7 @@ function buildTarget(){
+   const [x0,x1,z0,z1,h]=bounds;
+   furnitureOutline.position.set((x0+x1)/2,h/2,(z0+z1)/2);
+   furnitureOutline.scale.set(x1-x0+.12,Math.max(.4,h)+.10,z1-z0+.12);
+-  const block=s.data?.machineId?'':s.fixtureId?furnitureMoveBlock(s):s.store?storageMoveBlock(s):stationMoveBlock(s);
++  const block=s.fixtureId?furnitureMoveBlock(s):s.store?storageMoveBlock(s):stationMoveBlock(s);
+   furnitureOutline.material.color.setHex(block?0xff855c:0xffd675);
+   furnitureOutline.visible=true;
+   return {fixture:s.fixtureId?s:null,storage:s.store?s:null,station:s.d&&!s.fixtureId?s:null,block};
+@@ -253,7 +249,7 @@ function bulkEditorUpdate(c,raw){
+   }
+ }
+ export function updateFactoryEditor(){
+-  showBeltStock(availableBeltTiles());machineStockPoint();
++  showBeltStock(availableBeltTiles());
+   clearBulkHighlights();bulkFootprint.visible=false;bulkRouteRoot.visible=false;
+   if(!draft){
+     const bulk=!session.heldStation&&aimedBulk(false)?.node;
+@@ -272,16 +268,7 @@ export function updateFactoryEditor(){
+   draft.cursor=p;
+   pickMark.visible=dropMark.visible=cursorRing.visible=baseMark.visible=portGroup.visible=false;
+   pickBadge.visible=dropBadge.visible=aimPickBadge.visible=aimDropBadge.visible=false;
+-  if(draft.kind.startsWith('machine-')){
+-    spot.visible=false;const row=draft.kind==='machine-place'?machineStockEntry(G,draft.id):findOwnedMachine(G,draft.id);
+-    const k=row?.k??row?.data?.kind;
+-    const pos={x,z,facing:draft.facing||0};draft.position=pos;
+-    const s=row?.slot!=null?lines[row.line]?.st[row.slot]:null;
+-    draft.block=row?machinePlacementProblem(k,pos,P,[],[],s):'Machine unavailable';
+-    if(row){const f=machineFootprint(k,pos);bulkFootprint.position.set((f[0]+f[1])/2,.032,(f[2]+f[3])/2);bulkFootprint.rotation.y=0;bulkFootprint.scale.set((f[1]-f[0])/3.38,1,(f[3]-f[2])/3.38);bulkFootprint.visible=true;bulkFootprint.material=draft.block?bad:good;}
+-    text('Build Mode · Machines',row?(`${TIERS[row.tier??row.data.tier].n} ${STATIONS[k].name} · ${draft.block||'Ready to place'}`):'No machine',`${c.q} place · ${c.undo} rotate · 1/2 choose · ${c.cancel} cancel`,!!draft.block);return;
+-  }
+-  if(draft.kind.startsWith('bulk-')){bulkFootprint.scale.set(1,1,1);bulkRouteRoot.visible=true;bulkEditorUpdate(c,raw);return;}
++  if(draft.kind.startsWith('bulk-')){bulkRouteRoot.visible=true;bulkEditorUpdate(c,raw);return;}
+   if(draft.kind==='arm-move'){
+     spot.visible=false;
+     const arm=draft.carry||aimedGridArm();
+@@ -309,8 +296,6 @@ export function updateFactoryEditor(){
+       else text('Build Mode · Bulk conveyor',`${a.belt.path.length-1} segments`,`${c.q} disconnect empty belt · ${c.cancel} exit`);
+       return;
+     }
+-    if(target?.machineStock){text('Build Mode · Machines',`${G.machineStock.length} unpacked machines`,c.q+' choose machine · '+c.cancel+' exit');return;}
+-    if(target?.station?.data.machineId){text('Build Mode · Machines',target.station.d.name,c.q+' move · Backspace store empty · '+c.cancel+' exit');return;}
+     const label=target?.arm?`Robot arm ${target.arm.id}`:target?.stock?`Conveyor tiles · ${availableBeltTiles()} available`:
+       target?.belt?`Conveyor ${target.belt.rec.id}`:target?.fixture?target.fixture.name:target?.storage?storageName(target.storage):target?.station?.d?.name;
+     text('Build Mode',label||'Walk up and aim at the whole station, table or storage container.',
+@@ -381,7 +366,7 @@ export function updateFactoryEditor(){
+   for(const a of ports){
+     const {port,xyz}=a;
+     const t=port.tile||[tile(xyz[0]),tile(xyz[2])];
+-    const source=port.kind==='station'?{line:port.line,k:port.k,...(port.machineId?{machineId:port.machineId}:{})}:null;
++    const source=port.kind==='station'?{line:port.line,k:port.k}:null;
+     const problem=pick?gridArmPickupProblem(draft.base,t,source):gridArmPlan(draft.pick,port,draft.id,draft.base,draft.source).error;
+     const candidate={...a,t,source};
+     if(problem===GRID_ARM_TOO_FAR)tooFar.push({...candidate,tooFar:true});
+@@ -423,15 +408,7 @@ export function editorKey(code,down){
+   if(!draft)return false;
+   const select=code==='KeyQ'||code==='PadX';
+   if(!down){if(select&&draft.drawing)commitStretch();return true;}
+-  if(code==='Escape'){if(['belt','belt-move','arm-move'].includes(draft.kind)||draft.kind.startsWith('bulk-')||draft.kind.startsWith('machine-'))beginBuildMode();else endGridEditor();return true;}
+-  if(draft.kind.startsWith('machine-')){
+-    updateFactoryEditor();
+-    if(draft.kind==='machine-place'&&['Digit1','Digit2','PadPrev','PadNext'].includes(code)){
+-      const a=G.machineStock.filter(x=>machineStockEntry(G,x?.machineId));if(a.length)draft.id=a[(a.findIndex(x=>x.machineId===draft.id)+(['Digit2','PadNext'].includes(code)?1:a.length-1))%a.length].machineId;
+-    }else if(code==='Backspace'||code==='PadRotateBench'||code==='KeyR'){draft.facing=(draft.facing+1)%4;}
+-    else if(select&&!draft.block&&act('machineBuild',{id:draft.id,command:draft.kind==='machine-place'?'place':'move',position:draft.position}))beginBuildMode();
+-    return true;
+-  }
++  if(code==='Escape'){if(['belt','belt-move','arm-move'].includes(draft.kind)||draft.kind.startsWith('bulk-'))beginBuildMode();else endGridEditor();return true;}
+   if(draft.kind.startsWith('bulk-')){
+     updateFactoryEditor();
+     const s=G.bulk;
+@@ -470,12 +447,6 @@ export function editorKey(code,down){
+   if(draft.kind==='furniture'){
+     updateFactoryEditor();
+     const a=draft.target;
+-    if(a?.machineStock&&select){const row=G.machineStock.find(v=>machineStockEntry(G,v?.machineId));if(row)start({kind:'machine-place',id:row.machineId,facing:0});return true;}
+-    if(a?.station?.data.machineId){
+-      if(select)start({kind:'machine-move',id:a.station.data.machineId,facing:a.station.facing||0});
+-      else if(code==='Backspace'||code==='PadRotateBench')act('machineBuild',{command:'stow',id:a.station.data.machineId});
+-      return true;
+-    }
+     if(a?.bulk){
+       const b=a.bulk,s=G.bulk;
+       if(s.running){if(select||code==='KeyE'||code==='Backspace')toast('Pause bulk production at an intake first.');return true;}
+diff --git b/src/logic.js a/src/logic.js
+index 8f88e15..a9eecc5 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -1,5 +1,3 @@
+-import {machinePlacementProblem} from './machine-ownership-world.js';
+-import {allocateMachineOrder,receiveMachineOrder,placeOwnedMachine,findOwnedMachine,releaseOwnedMachine,ownsMachineTier,machineStockEntry,validMachineId,BASE_STATIONS} from './machine-ownership.js';
+ import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
+ import {newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+ import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
+@@ -21,7 +19,6 @@ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
+ import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning, canStartSeasoningDose, releaseSeasoningDose } from './seasoning-rules.js';
+ import { FRY_TECH, fryPressMode, fryingOilGuide, restedFryTime, fryDipTime } from './frying-techniques.js';
+ import { beltPathWire, beltPathFromWire, cargoWire, cargoFromWire } from './grid-coop-wire.js';
+-import {copyStationAddress,stationAddress,resolveStationAddress,stationAddressKey,sameStationAddress} from './machine-grid-address.js';
+ import { safeRecipeName } from './coop-office.js';
+ import { officeFurniture, officeDistance } from './office-space.js';
+ import { progressAtXp } from './skill-progression.js';
+@@ -41,7 +38,7 @@ import { SHED_EXPANSION, STATIONS, TIERS, FLAVORS, STATION_X, LINE_Z, LINE_COST,
+ import { SHED_DEED, loanMoney, FLOORING, floorLevel } from './config.js';
+ import { unseen, headline, effectsOf, eventDelay, phaseOf } from './events.js';
+ import { SKILL_OF_STATION, level, mainLevelInfo, skillSpeed, effV, sk, nodeById, nodeBlock, me, partOpen, researchById, researchVisible, hasResearch, research, researchRemaining, researchDurationLabel, SLICING_RESEARCH, coopResearchSummary } from './skills.js';
+-import { lines, buildLine, buildOwnedMachine, disposeOwnedMachine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
++import { lines, buildLine, drawSign, buildOfficeExtras, buildSurf, placeStation, updateShedDeedSign, updateMainFloor } from './world.js';
+ import { defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, validateFurnitureMove, furnitureAttachmentBlocked } from './furniture.js';
+ import { setTier } from './machines.js';
+ import { clearFraction, COL, fitStationCol } from './collision.js';
+@@ -662,9 +659,7 @@ const canSwapCutTray = (s) => s.k === 2 && s.data.tier >= 4;
+ export const machineInCap = (s) => hasCutHopper(s) ? SLICER_MACHINE.hopper : s.k === 2 && isAuto(s) ? 1 : TRAY_CAP;
+ const queuedCutOut = (s) => s.cutReserve?.length || 0;
+ export const machineOutCount = (s) => queuedCutOut(s) + s.out.length;
+-const ownedSlot=(s,side,i=0)=>stationPoint(s,side*entryOffset(s.k)+(i%2-.5)*.26,BELT_Y+.043,(Math.floor(i/2)-1)*.21);
+ const machineInputSlot = (s, i) => {
+-  if(s.data.machineId){if(!hasCutHopper(s)||i<TRAY_CAP)return ownedSlot(s,-1,i);const row=i-TRAY_CAP;return stationPoint(s,-.43+(row%3-1)*.19,2.9+Math.floor(row/3)*.055,-.39+Math.floor(row/3)*.23);}
+   if (!hasCutHopper(s) || i < TRAY_CAP) return machineSlot(s.inX,s.z,i);
+   const row = i - TRAY_CAP;
+   return [s.x-.43+(row%3-1)*.19,2.9+Math.floor(row/3)*.055,s.z-.39+Math.floor(row/3)*.23];
+@@ -677,9 +672,9 @@ const layoutIn = (s) => {
+   });
+ };
+ const layoutOut = (s) => {
+-  if(s.data.machineId){for(const [i,it] of s.out.entries()){if(it.armFlight)continue;it.g.visible=true;it.g.rotation.set(0,stationYaw(s),0);it.g.position.set(...ownedSlot(s,1,i));}}else layoutTray(s.out, s.outX, s.z);
++  layoutTray(s.out, s.outX, s.z);
+   if (s.cutReserve?.length) {
+-    if(s.data.machineId){s.cutReserve.forEach((it,i)=>{if(!it.armFlight){it.g.visible=true;it.g.position.set(...ownedSlot(s,1,i));}});}else layoutTray(s.cutReserve, s.outX, s.z);
++    layoutTray(s.cutReserve, s.outX, s.z);
+     const y = s.outSwapTray?.position.y ?? BELT_Y - .34;
+     for (const it of s.cutReserve) it.g.position.y = y + .045;
+   }
+@@ -1148,9 +1143,9 @@ const INSIDE = { hung: true, back: true, insp: true, pin: true, more: true, busy
+ function restoreLine(rec) {
+   const line = lines[rec.i];
+   if (!line) return;
+-  rec.st.forEach((o, slot) => {
+-    const s = line.st[slot];
+-    if (!s) return;const k=s.k;
++  rec.st.forEach((o, k) => {
++    const s = line.st[k];
++    if (!s) return;
+     const mk = (r, key) => { const it = itemFrom(r); it.inside = !!INSIDE[key]; return it; };
+     for (const key of BENCH_LISTS) if (o[key]) { if (!s[key]) s[key] = []; s[key].push(...o[key].map((r) => mk(r, key))); }
+     for (const key of BENCH_ONE) if (o[key]) s[key] = mk(o[key], key);
+@@ -1344,11 +1339,6 @@ export const aimedWork = (part) => part === 'work' || part === 'cutter';
+ const aimSurface = (s, side) => stationArea(s, side, trayLayout(s, side));
+ export function sliceAreas(s) {
+   if (!aimedSlicing(s)) return [];
+-  if (isAuto(s)&&s.data.machineId) return [
+-    stationArea(s,'in',{x:-entryOffset(s.k),y:BELT_Y+.045,z:0,w:SHELF_W,d:.8}),
+-    stationArea(s,'out',{x:entryOffset(s.k),y:BELT_Y+.045,z:0,w:SHELF_W,d:.8}),
+-    stationArea(s,'cutter',{x:0,y:BELT_Y+.35,z:0,w:1.2,d:.75}),
+-  ];
+   if (isAuto(s)) return [
+     { part: 'in', xyz: [s.inX, BELT_Y + 0.045, s.z], w: SHELF_W, d: 0.8 },
+     { part: 'out', xyz: [s.outX, BELT_Y + 0.045, s.z], w: SHELF_W, d: 0.8 },
+@@ -1916,7 +1906,7 @@ export const machineCount = () => G.lines.reduce((a, l) => a + l.st.filter((s) =
+ export function dailyBills() {
+   const n = machineCount();
+   let upkeep = 0;
+-  for (const l of G.lines) l.st.forEach((s, k) => { if (s.tier) upkeep += buyCost(s.kind??k, s.tier) * BILLS.upkeepRate; });
++  for (const l of G.lines) l.st.forEach((s, k) => { if (s.tier) upkeep += buyCost(k, s.tier) * BILLS.upkeepRate; });
+   return {
+     rent: PLACE.rent + (G.annex ? ANNEX.rent : 0), // Next 24: förrådsrummet hyrs per dag
+     electricity: n * BILLS.electricityPerMachine,
+@@ -2040,7 +2030,7 @@ export function forecast() {
+   const daysLeft = perDay > 0 ? (potTotal() + incomingPotatoes()) / perDay : Infinity;
+   return { perDay, daily, daysLeft, past };
+ }
+-export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && !o.machineId && o.line === li && o.k === k);
++export const pendingMachine = (li, k) => G.orders.find((o) => o.kind === 'machine' && o.line === li && o.k === k);
+ // Fysiska leveranser väntar vid brevlådan, med samma sparade orderposter och kapacitetsreservationer.
+ export const PARCEL_KINDS = MAILBOX_PARCELS;
+ export const deliveryLocation=()=>mailboxLayout(PLACE)?'mailbox':'office';
+@@ -2111,7 +2101,6 @@ function pickParcels(regularOnly=false) {
+ }
+ function parcelCanInstall(o){
+   if(o.kind==='machine'){
+-    if(o.k<6)return !!o.machineId&&!!TIERS[o.tier];
+     const s=lines[o.line]?.st[o.k];
+     return !!s&&!!TIERS[o.tier]&&o.tier>s.data.tier&&!machineSpaceBlock(s.k,o.tier)
+       &&(o.tier!==ROBOTICS_TIER||s.data.tier===ROBOTICS_TIER-1)
+@@ -2167,10 +2156,6 @@ function applyOrders(due,saveNow=true) {
+       }
+     }
+     if (o.kind === 'part') { G.stock.parts[o.part] = partsInStock(o.part) + o.n; toast(`Delivery: ${o.n} × ${PARTS[o.part].n.toLowerCase()} in storage`); }
+-    if (o.kind === 'machine' && o.k<6) {
+-      if(receiveMachineOrder(G,o))toast('Machine unpacked. Place it in Build Mode. Your existing equipment remains in place.');
+-      continue;
+-    }
+     if (o.kind === 'machine') {
+       const s = lines[o.line] && lines[o.line].st[o.k];
+       if (!s || !TIERS[o.tier] || o.tier <= s.data.tier || machineSpaceBlock(s.k,o.tier)
+@@ -2375,8 +2360,8 @@ const addPotatoes = (v, n, q = 1) => {
+   syncPotatoTotals(G);
+ };
+ export const potatoQ = (v) => G.pq[v] || 1;
+-const trayRoom = (line,s=line.st[0]) => s.out.length < TRAY_CAP;
+-const canSpawn = (line, hand,s=line.st[0]) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line,s));
++const trayRoom = (line) => (hasBelt(line) ? spotFree(line, line.st[0].outX) || line.st[0].out.length < TRAY_CAP : line.st[0].out.length < TRAY_CAP);
++const canSpawn = (line, hand) => potStock(lineRecipe(line.i).variety) > 0 && (hand ? !invFull() : trayRoom(line));
+ function newPotato(line, v = planOf(line.i).variety, guaranteedGood = false, k) {
+   const bin = k === undefined ? G.potatoBins.find((items) => items.some((it) => it.v === v)) : binItems(G, k);
+   if (!bin?.length) return null;
+@@ -2395,14 +2380,14 @@ function newPotato(line, v = planOf(line.i).variety, guaranteedGood = false, k)
+   scene.add(it.g); setStage(it, 0);
+   return it;
+ }
+-function spawnPotato(line, hand,s=line.st[0]) {
+-  if (!canSpawn(line, hand,s)) return false;
++function spawnPotato(line, hand) {
++  if (!canSpawn(line, hand)) return false;
+   const it = newPotato(line);
+   if (!it) return false;
+   if (hand) { toHand(it); return true; }
+   // Existing automatic intake still runs its own wash and does not inherit manual soil penalties.
+   it.wash = null; setStage(it,0);
+-  return release(s, it);
++  return release(line.st[0], it);
+ }
+ 
+ // Kryddningen (Otto 2026-12-14): det som ligger i trumman bestämmer smaken. Är trumman tom blir chipsen osaltade.
+@@ -2813,10 +2798,10 @@ export function updateLine(line, dt) {
+   const S = line.st;
+   ensureShelf(line);
+   if (line.shelves) line.shelves.forEach((g, k) => { g.visible = isAuto(S[k]); }); // IN- och OUT-bord finns bara vid maskiner
+-  for(const s0 of S.filter(s=>s.k===0)){
+-  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line,false,s0)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }}
+-  for (const s of S.filter(s=>s.k>=1&&s.k<6)) {
+-    const k=s.k;
++  const s0 = S[0];
++  if (works(s0)) { s0.t += dt; if (s0.t >= ptime(s0) && spawnPotato(line)) { s0.t = 0; s0.done++; gainXp('wash', SKILL.xpMachine); maybeBreak(s0); } }
++  for (let k = 1; k < 6; k++) {
++    const s = S[k];
+     if (session.heldStation === s) continue;
+     if(k===3 && fryTechAt(s))asFryOwner(s,()=>tickFryTechniques(s,dt));
+     if (k === 2 && knifeBoard(s) && s.busy && s.prog > 0 && s.prog < 1) {
+@@ -2859,8 +2844,8 @@ export function updateLine(line, dt) {
+     s.held = false;
+   }
+   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
+-  for (const s of S.filter(s=>s.k>=1&&s.k<6)) {
+-    const k=s.k;
++  for (let k = 1; k < 6; k++) {
++    const s = S[k];
+     if (session.heldStation === s) continue;
+     if (isAuto(s) || hasBelt(line) || !s.pin || !s.pin.length) continue;
+     let moved = false;
+@@ -2872,8 +2857,8 @@ export function updateLine(line, dt) {
+     if (moved) layoutBench(s);
+   }
+   // stationer tar nästa vara från hyllan före sig
+-  for (const s of S.filter(s=>s.k>=1&&s.k<6)) {
+-    const k=s.k;
++  for (let k = 1; k < 6; k++) {
++    const s = S[k];
+     if (session.heldStation === s) continue;
+     if (!s.busy && s.k === 2 && isAuto(s) && works(s)) {
+       s.busy = takeCutChannel(s);
+@@ -3614,7 +3599,7 @@ export function moveGridArmProblem(arm,base) {
+ }
+ function gridDropFor(d){
+   if(d?.kind==='station'){
+-    const s=resolveStationAddress(lines,d);
++    const s=lines[d.line]?.st[d.k];
+     return s&&s.k>=0&&s.k<6&&!(s.k===0&&isAuto(s)) ? {xyz:gridInputPoint(s),s}:null;
+   }
+   if(!validTile(d?.tile))return null;
+@@ -3627,7 +3612,7 @@ export function armGridDropAt(p){
+   for(const l of lines)for(const s of l.st){
+     if(s.k>=6||s.k===0&&isAuto(s))continue;
+     const [x,,z]=gridInputPoint(s),d=Math.hypot(x-p[0],z-p[1]);
+-    if(d<dist){dist=d;best={kind:'station',...stationAddress(s)};}
++    if(d<dist){dist=d;best={kind:'station',line:l.i,k:s.k};}
+   }
+   if(best)return best;
+   const t=p.map(tile),b=beltCells.get(tileKey(t));
+@@ -3635,25 +3620,25 @@ export function armGridDropAt(p){
+ }
+ export const armStationPoint=d=>gridDropFor(d)?.xyz;
+ export function gridDropLabel(d){
+-  const s=d?.kind==='station'&&resolveStationAddress(lines,d);
+-  return s?`Line ${d.line+1} · ${s.d.name}${s.data.machineId?' '+TIERS[s.data.tier].n+' · '+s.data.machineId:''} IN`:d?.kind==='belt'?`Belt ${d.id} · tile ${d.tile.join(', ')}`:d?.tile?`Floor · tile ${d.tile.join(', ')}`:'Choose a destination';
++  const s=d?.kind==='station'&&lines[d.line]?.st[d.k];
++  return s?`Line ${d.line+1} · ${s.d.name} IN`:d?.kind==='belt'?`Belt ${d.id} · tile ${d.tile.join(', ')}`:d?.tile?`Floor · tile ${d.tile.join(', ')}`:'Choose a destination';
+ }
+ function gridSourceStation(src) {
+-  const s = resolveStationAddress(lines,src);
++  const s = src && lines[src.line]?.st[src.k];
+   return s && s.k >= 0 && s.k < 6 ? s : null;
+ }
+ export function armSourcePoint(src) {
+   const s = gridSourceStation(src);
+-  return s ? isAuto(s) ? (s.data.machineId?ownedSlot(s,1,0):machineSlot(s.outX,s.z,0)) : traySpot(s,'out',0) : null;
++  return s ? isAuto(s) ? machineSlot(s.outX,s.z,0) : traySpot(s,'out',0) : null;
+ }
+ const planar = ([x,,z]) => [x,z];
+ export function armStationPorts(side) {
+   const out = [];
+   for (const l of lines) for (const s of l.st) {
+     if (s.k >= 6 || (side === 'in' && s.k === 0 && isAuto(s))) continue;
+-    const port = {kind:'station',...stationAddress(s)};
++    const port = {kind:'station',line:l.i,k:s.k};
+     const xyz = side === 'in' ? gridInputPoint(s) : armSourcePoint(port);
+-    if(xyz)out.push({port,xyz,label:`${s.d.name}${s.data.machineId?' '+TIERS[s.data.tier].n+' · '+s.data.machineId:''} ${side.toUpperCase()}`});
++    out.push({port,xyz,label:`${s.d.name} ${side.toUpperCase()}`});
+   }
+   return out;
+ }
+@@ -3667,7 +3652,7 @@ export function gridArmPickupProblem(base,pick,source) {
+   if (!validTile(base) || !validTile(pick) || source && !src) return 'Choose a yellow OUT circle.';
+   if(source){
+     if(!sameTile(pick,planar(src).map(tile)))return 'Choose the station’s yellow OUT circle.';
+-    // En ny maskinbeställning ersätter inte stationen som redan står här.
++    if(pendingMachine(source.line,source.k))return 'Wait for the machine delivery before connecting this arm.';
+   }else{
+     const b=beltCells.get(tileKey(pick))?.belt;
+     if(!b||!sameTile(pick,b.rec.path.at(-1)))return 'Choose the conveyor’s yellow OUT circle.';
+@@ -3690,9 +3675,9 @@ export function gridArmPlan(pick,drop,id,selectedBase,source) {
+   if(pickError)return {error:pickError};
+   if(!out || drop.kind==='floor' || drop.kind==='belt'&&!sameTile(drop.tile,out.b.belt.rec.path[0]))
+     return {error:'Choose a yellow IN circle.'};
+-  if(source && drop.kind==='station' && sameStationAddress(source,drop))
++  if(source && drop.kind==='station' && source.line===drop.line && source.k===drop.k)
+     return {error:'Choose a different station for drop-off.'};
+-  // Väntande fysiska enheter har ännu inga portar och påverkar inte befintliga.
++  if(out.s&&pendingMachine(out.s.line.i,out.s.k))return {error:'Wait for the machine delivery before connecting this arm.'};
+   const P=source?planar(armSourcePoint(source)):pointOfGrid(pick),D=planar(out.xyz),B=pointOfGrid(base);
+   if(sameTile(P.map(tile),D.map(tile)))return {error:'Choose a different drop-off point.'};
+   const reachError=gridArmReachProblem(dist2(B,D));
+@@ -3761,8 +3746,7 @@ export function tickFreeFactory(dt){
+   for(const a of gridArms()){
+     if(!a.drop||!validTile(a.pick)||session.carriedGridArm===a.id)continue;
+     if(a.source){
+-      const key=stationAddressKey(a.source);
+-      if(!key||!gridSourceStation(a.source))continue;
++      const key=`${a.source.line}:${a.source.k}`;
+       if(!stationPickups.has(key))stationPickups.set(key,[]);
+       stationPickups.get(key).push(a);continue;
+     }
+@@ -3799,7 +3783,7 @@ export function tickFreeFactory(dt){
+     const out=isAuto(s)?[...(s.cutReserve||[]), ...s.out]:s.k===0?s.insp:[s.ready,...s.rdy].filter(Boolean);
+     let relayout=false;
+     for(const it of out.slice())if(gridReady(it)&&[
+-      ...(stationPickups.get(stationAddressKey(stationAddress(s))) || []), ...(pickups.get(tileKey(itemTile(it))) || [])
++      ...(stationPickups.get(`${l.i}:${s.k}`) || []), ...(pickups.get(tileKey(itemTile(it))) || [])
+     ].some(a=>takeGridSource(a,it,gridDropFor(a.drop)))){
+       if (isAuto(s)) { const q = s.cutReserve?.includes(it) ? s.cutReserve : s.out; q.splice(q.indexOf(it), 1); }
+       else if(out===s.insp)out.splice(out.indexOf(it),1);
+@@ -3886,7 +3870,7 @@ export function applyCoopGridFactory(packet) {
+   }
+   G.gridBelts=[...byBelt.values()].map(b=>b.rec);
+   const seenArms=new Set(), arms=[];
+-  const stationPort=p=>!!resolveStationAddress(lines,p);
++  const stationPort=p=>Number.isSafeInteger(p?.line)&&p.line>=0&&Number.isInteger(p.k)&&p.k>=0&&p.k<6;
+   const usableTile=p=>validTile(p)&&p.every(v=>Math.abs(v)<=4096);
+   for(const a of Array.isArray(packet?.arms)?packet.arms.slice(0,TRANSFER_ARMS.max):[]){
+     if(!Number.isSafeInteger(a?.id)||a.id<1||seenArms.has(a.id)||!usableTile(a.base))continue;
+@@ -3894,12 +3878,12 @@ export function applyCoopGridFactory(packet) {
+     const arm={id:a.id,base:a.base,sensor:a.sensor===true,variety:Object.hasOwn(VARIETIES,a.variety)?a.variety:''};
+     if(usableTile(a.pick)&&(!a.source||stationPort(a.source))) {
+       const d=a.drop;
+-      if(d?.kind==='station'&&stationPort(d))arm.drop={kind:d.kind,...copyStationAddress(d)};
++      if(d?.kind==='station'&&stationPort(d))arm.drop={kind:d.kind,line:d.line,k:d.k};
+       if(d?.kind==='belt'&&usableTile(d.tile)&&Number.isSafeInteger(d.id)&&d.id>0)arm.drop={kind:d.kind,id:d.id,tile:d.tile};
+       if(d?.kind==='floor'&&usableTile(d.tile))arm.drop={kind:d.kind,tile:d.tile};
+       if(arm.drop) {
+         arm.pick=a.pick;
+-        if(a.source)arm.source=copyStationAddress(a.source);
++        if(a.source)arm.source={line:a.source.line,k:a.source.k};
+       }
+     }
+     arms.push(arm);
+@@ -4089,7 +4073,7 @@ export function applyCoopStationVisuals(dt = 0) {
+ }
+ const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
+-  'export','licenses','annex','earned','grown','loose','beltTiles','machineStock','nextMachineId','retiredMachineIds','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
++  'export','licenses','annex','earned','grown','loose','beltTiles','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
+ function snapshotCoopLine(line) {
+   const data = G.lines[line.i];
+   return { plan: data.plan, recipe: data.recipe, product: productOf(line.i), crateMode: data.crateMode, packer:!!data.packer,
+@@ -4129,9 +4113,9 @@ export function clearCoopItem(it) {
+   if (it.mat) { it.mat.map?.dispose(); it.mat.dispose(); } // unik chipsyta, geometri delas
+ }
+ function validCoopLine(b,i) {
+-  return b?.line?.i===i && Array.isArray(b.line.st) && b.line.st.length>=STATIONS.length&&b.line.st.length<=STATIONS.length+60 &&
+-    b.line.st.every(o=>o&&typeof o==='object') && Array.isArray(b.data) && b.data.length===b.line.st.length &&
+-    b.data.every((v,i)=>v&&Number.isInteger(v.tier)&&!!TIERS[v.tier]&&(i<STATIONS.length||validMachineId(v.machineId)&&Number.isInteger(v.kind)&&v.kind>=0&&v.kind<6));
++  return b?.line?.i===i && Array.isArray(b.line.st) && b.line.st.length===STATIONS.length &&
++    b.line.st.every(o=>o&&typeof o==='object') && Array.isArray(b.data) && b.data.length===STATIONS.length &&
++    b.data.every(v=>v&&Number.isInteger(v.tier)&&!!TIERS[v.tier]);
+ }
+ function applyCoopLine(line,b) {
+   const i=line.i, data=G.lines[i], product=Object.hasOwn(PRODUCTS,b.product||'')?b.product:'chips',
+@@ -4143,14 +4127,6 @@ function applyCoopLine(line,b) {
+   data.crateMode = b.crateMode;
+   if(typeof b.packer==='boolean')data.packer=b.packer;
+   if(productChanged) for(const s of line.st)s.d=stationDef(i,s.k);
+-  // Append independent runtime units using the host's immutable machine IDs.
+-  // Removed empty units are reconciled by ID rather than reassigning queues.
+-  for(let slot=line.st.length-1;slot>=STATIONS.length;slot--){
+-    const old=line.st[slot];if(!b.data.some(d=>d.machineId&&d.machineId===old.data.machineId)){disposeOwnedMachine(line,slot);data.st.splice(slot,1);}
+-  }
+-  for(let slot=STATIONS.length;slot<b.data.length;slot++){
+-    const v=b.data[slot];if(!line.st[slot]){data.st[slot]={...v};buildOwnedMachine(line,slot);}
+-  }
+   b.data.forEach((v, k) => {
+     const s = line.st[k]; if (!s || !v) return;
+     const tierChanged = v.tier !== s.data.tier, levelChanged = v.lvl !== s.data.lvl;
+@@ -4184,7 +4160,7 @@ function applyCoopLine(line,b) {
+   if (b.pack) Object.assign(packState(line), b.pack);
+   coopStationPoses[i] = Array.isArray(b.stationPoses) ? b.stationPoses : [];
+   b.line.st.forEach((o, k) => {
+-    const s = line.st[k]; if(s.k!==6||b.shopCustomers==null)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
++    const s = line.st[k]; if(k!==6||b.shopCustomers==null)s.prog = o.prog || 0; s.t = o.t || 0; s.frying = !!o.frying;
+     if(k===0){s.washPid=b.stationPoses?.[k]?.washing||null;s.washUntil=performance.now()+400;}
+     if (b.stationPoses?.[k]) s.wt = b.stationPoses[k].wt;
+     if (aimedBagging(s)) {
+@@ -4294,7 +4270,7 @@ function stageCoopPremisesMove(next,cost) {
+   return draft;
+ }
+ export function act(type, a = {}) {
+-  if(session.coopRole==='guest'&&['bulkBuild','bulkOperate','machineBuild'].includes(type))return !!session.coopDispatch?.(type,a);
++  if(session.coopRole==='guest'&&['bulkBuild','bulkOperate'].includes(type))return !!session.coopDispatch?.(type,a);
+   if(session.coopRole==='guest'&&['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt'].includes(type))return !!session.coopDispatch?.(type,a);
+   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
+   if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
+@@ -4397,8 +4373,8 @@ export function act(type, a = {}) {
+       const plan=gridArmPlan(a.pick,a.drop,r.id,r.base,a.source);
+       if(plan.error){toast(plan.error);return false;}
+       r.pick=[...a.pick];
+-      if(a.source)r.source=copyStationAddress(a.source);else delete r.source;
+-      r.drop=a.drop.kind==='station'?{kind:'station',...copyStationAddress(a.drop)}:{kind:'belt',id:a.drop.id,tile:[...a.drop.tile]};
++      if(a.source)r.source={line:a.source.line,k:a.source.k};else delete r.source;
++      r.drop=a.drop.tile?{...a.drop,tile:[...a.drop.tile]}:{...a.drop};
+       syncGridHardware();save();toast('Robot arm programmed.');return true;
+     }
+     case 'removeGridArm': {
+@@ -4537,24 +4513,20 @@ export function act(type, a = {}) {
+       spend('parts', c); t.w = 0; if(s.data.repairTuned)delete s.data.repairTuned.tool;
+       toast(`New parts fitted on the ${T.n.toLowerCase()}`); save(); break;
+     }
+-    case 'buy': {
++    case 'buy': { // beställ en maskin, den levereras och installeras efter DELIVERY.machine sekunder
+       if (!s || !TIERS[a.t] || a.t < 1 || (s.k === 6 && productOf(s.line.i) === 'chips')) return;
+-      const block=machineSpaceBlock(s.k,a.t);if(block)return toast(block);
++      if (gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k)))
++        return toast('Disconnect the grid arm before changing this machine.');
++      if (a.t === ROBOTICS_TIER && s.data.tier !== ROBOTICS_TIER-1) return toast('Robotics requires the Industrial machine at this station.');
++      const block = (hasManualLayout(s.line) && layoutOrderBlock()) || machineSpaceBlock(s.k, a.t);
++      if (block) return toast(block);
+       const project=machineResearchRequirement(s.k,a.t);
+       if(project)return toast(project.experimental?'Complete Robotic Handling at the Prototype Bench first.':`Research ${project.n} first.`);
+-      const c=price(buyCost(s.k,a.t));if(G.money<c)return;
+-      if(s.k<6){
+-        const owned=G.lines[s.line.i].st.length-STATIONS.length+(G.machineStock||[]).filter(v=>v?.line===s.line.i).length+G.orders.filter(v=>v.kind==='machine'&&v.k<6&&v.line===s.line.i).length;
+-        if(owned>=60)return toast('This line has reached its machine storage limit.');
+-        if(a.t===ROBOTICS_TIER&&!ownsMachineTier(G,s.line.i,s.k,ROBOTICS_TIER-1)&&!ownsMachineTier(G,s.line.i,s.k,ROBOTICS_TIER))return toast('Requires an Industrial machine of this type.');
+-        const order=allocateMachineOrder(G,{line:s.line.i,k:s.k,tier:a.t,eta:G.time+DELIVERY.machine});
+-        if(!order)return toast('Machine storage is full.');
+-        spend('machines',c);G.orders.push(order);
+-        toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine. Existing equipment stays.`);save();return true;
+-      }
+-      if(a.t<=s.data.tier||pendingMachine(s.line.i,s.k))return;
+-      if(a.t===ROBOTICS_TIER&&s.data.tier!==ROBOTICS_TIER-1)return;
+-      spend('machines',c);G.orders.push({kind:'machine',line:s.line.i,k:s.k,tier:a.t,eta:G.time+DELIVERY.machine});save();return true;
++      const c = price(buyCost(s.k, a.t));
++      if (G.money < c || a.t <= s.data.tier || pendingMachine(s.line.i, s.k)) return;
++      spend('machines', c);
++      G.orders.push({ kind: 'machine', line: s.line.i, k: s.k, tier: a.t, eta: G.time + DELIVERY.machine });
++      toast(`Ordered: ${TIERS[a.t].n} ${STATIONS[s.k].name.toLowerCase()} machine`); save(); break;
+     }
+     case 'deliver': deliver(); break;
+     case 'pickParcels': if(mailboxLayout(PLACE)?mailboxReach(PLACE,P):!officeFurniture?.carried&&officeDistance(P)<=2.35)pickParcels(a.regularOnly===true); break;
+@@ -4670,7 +4642,6 @@ export function act(type, a = {}) {
+       save(); break;
+     }
+     case 'move': {
+-      if(PLACE.next!==SHED_EXPANSION.to&&G.lines.some(l=>l.st.length>STATIONS.length))return toast('Store your independent machines before moving premises.');
+       if (freeBelts().length || gridArms().length) return toast('Dismantle free belts and grid arms before moving premises.'); // Maskinerna följer med; varor i produktion blir potatis igen.
+       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
+       if (!nx || G.money < cost || session.moving) return;
+@@ -4749,32 +4720,6 @@ export function act(type, a = {}) {
+       const o=module?{kind:'bulkModule',module:a.module}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
+       G.orders.push({...o,eta:G.time+DELIVERY.equipment});toast('Ordered '+orderName(o)+'. Collect it at the delivery point.');save();return true;
+     }
+-    case 'machineBuild': {
+-      if(session.panel||(!session.factoryEdit&&!a.remote)||!validMachineId(a.id))return false;
+-      const owned=findOwnedMachine(G,a.id), stock=machineStockEntry(G,a.id),target=owned&&lines[owned.line]?.st[owned.slot];
+-      if(a.command==='place'){
+-        if(!stock)return false;
+-        const problem=machinePlacementProblem(stock.k,a.position,P,session.coopPlacementPlayers?.()||[],loose);
+-        if(problem)return toast(problem);
+-        const info=placeOwnedMachine(G,a.id,a.position);if(!info)return false;
+-        buildOwnedMachine(lines[info.line],info.slot);save();return true;
+-      }
+-      if(!target||owned.data.machineId!==a.id)return false;
+-      const connected=gridArms().some(r=>[r.source,r.drop?.kind==='station'&&r.drop].some(p=>p?.machineId===a.id));
+-      if(connected)return toast('Disconnect the robot arm first.');
+-      if(a.command==='move'){
+-        if(Math.hypot(target.x-P.x,target.z-P.z)>8.8)return toast('Move closer to the machine first.');
+-        const problem=machinePlacementProblem(target.k,a.position,P,session.coopPlacementPlayers?.()||[],loose,target);
+-        if(problem)return toast(problem);
+-        target.data.position={...a.position};applyManualStationLayout(target);save();return true;
+-      }
+-      if(a.command==='stow'){
+-        if(Math.hypot(target.x-P.x,target.z-P.z)>3.5||stationItems(target).length||target.data.repairJob||target.svc>0)return toast('Empty the machine and finish servicing before storing it.');
+-        if(!releaseOwnedMachine(G,a.id,{keep:true}))return false;
+-        disposeOwnedMachine(lines[owned.line],owned.slot);save();return true;
+-      }
+-      return false;
+-    }
+     case 'bulkBuild': {
+       if(!bulkUnlocked(G)||!G.bulk||session.panel||(!session.factoryEdit&&!a.remote))return false;
+       if(a.version!==G.bulk.version)return toast('The bulk layout changed. Aim and try again.');
+diff --git b/src/machine-grid-address.js a/src/machine-grid-address.js
+deleted file mode 100644
+index 7068061..0000000
+--- b/src/machine-grid-address.js
++++ /dev/null
+@@ -1,29 +0,0 @@
+-import {validMachineId,OWNABLE_MACHINE_KINDS} from './machine-ownership.js';
+-// Gamla primärstationer behåller {line,k}. Extra maskiner adresseras av
+-// sitt beständiga ID: arrayindex kan ändras när någon säljer en annan maskin.
+-export function copyStationAddress(address){
+-  if(!address||!Number.isSafeInteger(address.line)||address.line<0||!Number.isInteger(address.k)||address.k<0||address.k>=OWNABLE_MACHINE_KINDS)return null;
+-  const {line,k}=address;
+-  if(Object.hasOwn(address,'machineId'))return validMachineId(address.machineId)?{line,k,machineId:address.machineId}:null;
+-  return {line,k};
+-}
+-export function stationAddress(s){
+-  return copyStationAddress({line:s?.line?.i,k:s?.k,...(s?.data?.machineId?{machineId:s.data.machineId}:{})});
+-}
+-export function resolveStationAddress(lines,address){
+-  const a=copyStationAddress(address);
+-  if(!a)return null;
+-  const st=lines[a.line]?.st;
+-  if(!Array.isArray(st))return null;
+-  if(a.machineId)return st.find(s=>s?.data?.machineId===a.machineId&&s.k===a.k)||null;
+-  const s=st[a.k];
+-  return s?.k===a.k&&!s.data?.machineId?s:null;
+-}
+-export function stationAddressKey(address){
+-  const a=copyStationAddress(address);
+-  return a?(a.machineId?`id:${a.machineId}`:`legacy:${a.line}:${a.k}`):null;
+-}
+-export function sameStationAddress(a,b){
+-  const ka=stationAddressKey(a),kb=stationAddressKey(b);
+-  return ka!==null&&ka===kb;
+-}
+diff --git b/src/machine-ownership-world.js a/src/machine-ownership-world.js
+deleted file mode 100644
+index 62b5e6f..0000000
+--- b/src/machine-ownership-world.js
++++ /dev/null
+@@ -1,51 +0,0 @@
+-// Visuell utrustningsförvaring och fri golvplacering i den vanliga fabriken.
+-import * as T from 'three';
+-import {scene} from './engine.js';
+-import {G} from './state.js';
+-import {COL} from './collision.js';
+-import {entryOffset,SHELF_W,FACTORY_GRID} from './config.js';
+-import {roomBounds,keepClear} from './station-layout.js';
+-import {stationBounds} from './station-space.js';
+-import {officeFurniture} from './office-space.js';
+-import {crate,textSprite} from './bulk-production-view.js';
+-import {machineStockEntry} from './machine-ownership.js';
+-const root=new T.Group();root.name='Unpacked ordinary machines';
+-let placed=null, bound=null;
+-const overlap=(a,b,gap=0)=>a[0]<b[1]+gap&&a[1]>b[0]-gap&&a[2]<b[3]+gap&&a[3]>b[2]-gap;
+-const inside=(b)=>b.every((v,i)=>i%2===0?v>roomBounds[i]+.08:v<roomBounds[i]-.08);
+-export function machineFootprint(k,p){
+- const rig={...p};return stationBounds(rig,0,0,(entryOffset(k)+SHELF_W/2)*2,2.4);
+-}
+-export function machinePlacementProblem(k,p,player,others=[],items=[],s=null){
+- if(!p||![p.x,p.z].every(Number.isFinite)||![0,1,2,3].includes(p.facing))return 'Choose a floor tile.';
+- if([p.x,p.z].some(v=>Math.abs(v/FACTORY_GRID.cell-Math.round(v/FACTORY_GRID.cell))>.001))return 'Use the floor grid.';
+- if(Math.hypot(p.x-player.x,p.z-player.z)>5.9)return 'Walk closer to the placement.';
+- const footprint=machineFootprint(k,p),approach=stationBounds(p,0,2.1,1.3,1.4);
+- if(!inside(footprint)||!inside(approach))return 'Keep the machine and access inside the room.';
+- const ignore=[s?.col,s?.binCol,s?.loaderCol,...(s?.trayCols||[])];
+- if([...COL.filter(b=>!ignore.includes(b)),...keepClear()].some(b=>overlap(footprint,b,.08)||overlap(approach,b,.08)))return 'Leave space around the machine and its working area.';
+- for(const q of [player,...others,...items.map(i=>i.g.position)]){
+- const r=q===player||others.includes(q)?.46:.18;
+- if(overlap(footprint,[q.x-r,q.x+r,q.z-r,q.z+r]))return 'Clear players and items from the footprint.';
+- }
+- return '';
+-}
+-export function machineStockPoint(){
+- const stock=(G.machineStock||[]).filter(d=>machineStockEntry(G,d?.machineId));
+- if(!stock.length){root.visible=false;if(bound&&COL.includes(bound))COL.splice(COL.indexOf(bound),1);return null;}
+- if(bound&&(!inside(bound)||[...COL.filter(v=>v!==bound),...keepClear()].some(v=>overlap(v,bound,.2)))){if(COL.includes(bound))COL.splice(COL.indexOf(bound),1);placed=null;bound=null;}
+- if(!placed){
+-   const f=officeFurniture, x=f?.x??roomBounds[0]+2,z=f?.z??roomBounds[3]-2;
+-   for(const [dx,dz] of [[2.3,-1.7],[3.3,-2.5],[1.7,-3.3],[4,-1.5],[-2.2,-2.2],[0,-4.1]]){
+-    const p={x:x+dx,z:z+dz},b=[p.x-.75,p.x+.75,p.z-.6,p.z+.6];
+-    if(inside(b)&&![...COL,...keepClear()].some(v=>overlap(v,b,.2))){placed=p;bound=b;break;}
+-   }
+- }
+- if(!placed){root.visible=false;return null;}
+- root.position.set(placed.x,0,placed.z);
+- if(!root.parent){scene.add(root);crate(root,0,0,0,false,1.2);const sign=textSprite('MACHINES',{w:1.75});sign.position.set(0,1.40,0);sign.material.depthTest=true;root.add(sign);}
+- root.visible=true;
+- if(bound&&!COL.includes(bound)){bound.height=.85;COL.push(bound);}
+- return [placed.x,.85,placed.z];
+-}
+-export function machineStockReach(p){const a=machineStockPoint();return !!a&&Math.hypot(a[0]-p.x,a[2]-p.z)<=3.25;}
+diff --git b/src/machine-ownership.js a/src/machine-ownership.js
+deleted file mode 100644
+index 5217eb7..0000000
+--- b/src/machine-ownership.js
++++ /dev/null
+@@ -1,147 +0,0 @@
+-// Fysisk äganderätt för fristående arbetsmaskiner. Spelreglerna (pris,
+-// forskning, plats, kollisionskontroll och gods) valideras av värdens act().
+-// De första sju stationsplatserna är alltid den gamla linjens egna stationer.
+-export const BASE_STATIONS=7;
+-export const OWNABLE_MACHINE_KINDS=6;
+-export const machineIdSerial=id=>{
+-  const m=typeof id==='string'&&/^machine-([1-9]\d*)$/.exec(id);
+-  const n=m?Number(m[1]):0;
+-  return Number.isSafeInteger(n)&&n>0&&n<Number.MAX_SAFE_INTEGER?n:0;
+-};
+-export const validMachineId=id=>machineIdSerial(id)>0;
+-const validKind=k=>Number.isInteger(k)&&k>=0&&k<OWNABLE_MACHINE_KINDS;
+-const validTier=t=>Number.isInteger(t)&&t>=1&&t<=4;
+-const validLine=(g,line)=>Number.isInteger(line)&&line>=0&&Array.isArray(g.lines?.[line]?.st)&&g.lines[line].st.length>=BASE_STATIONS;
+-const validDescriptor=(g,d)=>!!d&&validLine(g,d.line)&&validKind(d.k)&&validTier(d.tier);
+-const validPosition=p=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&[0,1,2,3].includes(p.facing);
+-const signature=(line,k,tier)=>`${line}:${k}:${tier}`;
+-const machineRows=g=>Array.isArray(g.lines)?g.lines.flatMap((l,line)=>
+-  Array.isArray(l?.st)?l.st.slice(BASE_STATIONS).map((data,i)=>({line,slot:BASE_STATIONS+i,data})):[]):[];
+-const usedIds=g=>new Set([
+-  ...machineRows(g).map(r=>r.data?.machineId),
+-  ...(Array.isArray(g.machineStock)?g.machineStock.map(d=>d?.machineId):[]),
+-  ...(Array.isArray(g.orders)?g.orders.filter(o=>o?.kind==='machine').map(o=>o.machineId):[]),
+-  ...(Array.isArray(g.retiredMachineIds)?g.retiredMachineIds:[]),
+-].filter(validMachineId));
+-function nextId(g,used=usedIds(g)){
+-  let n=Number.isSafeInteger(g.nextMachineId)&&g.nextMachineId>0&&g.nextMachineId<Number.MAX_SAFE_INTEGER?g.nextMachineId:1;
+-  for(const id of used)n=Math.max(n,machineIdSerial(id)+1);
+-  // En mycket gammal eller trasig räknare får inte göra alla framtida köp omöjliga.
+-  if(n>=Number.MAX_SAFE_INTEGER)n=1;
+-  while(used.has(`machine-${n}`))n++;
+-  g.nextMachineId=n+1;
+-  return `machine-${n}`;
+-}
+-const defaultData=(k,tier)=>{
+-  const data={kind:k,tier,lvl:0};
+-  if(k===3)Object.assign(data,{oil:0,filters:0});
+-  if(k===4)Object.assign(data,{sel:0,tubs:Array.from({length:3},()=>({f:null,n:0}))});
+-  return data;
+-};
+-
+-// Idempotent migrering. Befintliga handverktyg, installerade maskiner och
+-// alla gamla orderfält bevaras; äldre väntande maskinköp får egna ID:n.
+-// Aktiva slotindex ändras aldrig här. En upprepad post för samma redan ägda
+-// fysiska enhet får inte skapa ännu ett exemplar efter en laddning.
+-export function normalizeMachineOwnership(g){
+-  if(!g||typeof g!=='object')return g;
+-  const used=usedIds(g), claimed=new Map();
+-  let n=Number.isSafeInteger(g.nextMachineId)&&g.nextMachineId>0?g.nextMachineId:1;
+-  for(const id of used)n=Math.max(n,machineIdSerial(id)+1);
+-  g.nextMachineId=n<Number.MAX_SAFE_INTEGER?n:1;
+-  const claim=(d,sign,distinct=false)=>{
+-    const id=d.machineId;
+-    if(validMachineId(id)&&!claimed.has(id)){claimed.set(id,sign);return true;}
+-    if(!distinct&&validMachineId(id)&&claimed.get(id)===sign)return false;
+-    d.machineId=nextId(g,used);used.add(d.machineId);claimed.set(d.machineId,sign);return true;
+-  };
+-  for(const {line,data} of machineRows(g)){
+-    if(!data||!validKind(data.kind)||!validTier(data.tier))continue;
+-    // Dubbel-ID på två redan placerade fysiska slotar repareras utan att
+-    // ta bort någon av maskinerna eller deras varor.
+-    claim(data,signature(line,data.kind,data.tier),true);
+-  }
+-  g.machineStock=(Array.isArray(g.machineStock)?g.machineStock:[]).filter(d=>
+-    !validDescriptor(g,d)||claim(d,signature(d.line,d.k,d.tier)));
+-  // Avyttrade ID:n är aldrig tillgängliga igen, även om en gammal
+-  // leverans skickas om. Om en korrupt äldre lista pekar på en redan
+-  // placerad eller lagrad fysisk enhet har den fysiska enheten företräde.
+-  g.retiredMachineIds=[...new Set((Array.isArray(g.retiredMachineIds)?g.retiredMachineIds:[])
+-    .filter(id=>validMachineId(id)&&!claimed.has(id)))];
+-  const retired=new Set(g.retiredMachineIds);
+-  if(Array.isArray(g.orders))g.orders=g.orders.filter(o=>o?.kind!=='machine'||
+-    !validDescriptor(g,o)||!retired.has(o.machineId)&&claim(o,signature(o.line,o.k,o.tier)));
+-  return g;
+-}
+-
+-// Anropas först när act() validerat pris/forskning. Anroparen bokför köpet
+-// och lägger ordern på transportlistan, precis som övriga inköp.
+-export function allocateMachineOrder(g,details){
+-  if(!validDescriptor(g,details))return null;
+-  return {...details,kind:'machine',machineId:nextId(g)};
+-}
+-
+-export function findOwnedMachine(g,machineId){
+-  if(!validMachineId(machineId))return null;
+-  return machineRows(g).find(r=>r.data?.machineId===machineId)||null;
+-}
+-export function machineStockEntry(g,machineId){
+-  if(!validMachineId(machineId))return null;
+-  return (g.machineStock||[]).find(d=>d?.machineId===machineId&&validDescriptor(g,d))||null;
+-}
+-export function ownsMachineTier(g,line,k,tier){
+-  if(!validDescriptor(g,{line,k,tier}))return false;
+-  return g.lines[line].st[k]?.tier===tier||
+-    machineRows(g).some(r=>r.line===line&&r.data?.kind===k&&r.data?.tier===tier)||
+-    (g.machineStock||[]).some(d=>d?.line===line&&d.k===k&&d.tier===tier);
+-}
+-
+-// Leveransen övergår till lager. Den gamla stationens data lämnas orörd.
+-// Vid återspelning av samma paket är resultatet null och inget dupliceras.
+-export function receiveMachineOrder(g,order){
+-  if(order?.kind!=='machine'||!validDescriptor(g,order))return null;
+-  if(!validMachineId(order.machineId))order.machineId=nextId(g);
+-  if(findOwnedMachine(g,order.machineId)||(g.machineStock||[]).some(d=>d?.machineId===order.machineId)||(g.retiredMachineIds||[]).includes(order.machineId))return null;
+-  if(!Array.isArray(g.machineStock))g.machineStock=[];
+-  const entry={machineId:order.machineId,line:order.line,k:order.k,tier:order.tier};
+-  g.machineStock.push(entry);
+-  g.nextMachineId=Math.max(Number.isSafeInteger(g.nextMachineId)?g.nextMachineId:1,machineIdSerial(entry.machineId)+1);
+-  return entry;
+-}
+-
+-// Placeringen skapar en ny maskinslot. Individuell data från tidigare
+-// stuvning följer samma fysiska maskin; positionen är alltid den nya platsen.
+-export function placeOwnedMachine(g,machineId,position){
+-  const entry=machineStockEntry(g,machineId);
+-  if(!entry||!validPosition(position)||findOwnedMachine(g,machineId))return null;
+-  const {line,k,tier}=entry,st=g.lines[line].st;
+-  const restored=entry.data&&typeof entry.data==='object'?entry.data:{};
+-  const data={...defaultData(k,tier),...restored,machineId,kind:k,tier,position:{...position}};
+-  const slot=st.length;
+-  st.push(data);
+-  g.machineStock.splice(g.machineStock.indexOf(entry),1);
+-  return {line,slot,data};
+-}
+-
+-// Maskinen kan lämnas tillbaka till utrustningslagret eller avyttras.
+-// Anroparen måste först garantera att maskinen är tom, lossa armar och
+-// uppdatera runtime-slotar; ID:t är aldrig beroende av arrayindex.
+-export function releaseOwnedMachine(g,machineId,{keep=false}={}){
+-  const found=findOwnedMachine(g,machineId);
+-  if(!found)return null;
+-  const {line,slot,data}=found;
+-  if(keep&&(g.machineStock||[]).some(d=>d?.machineId===machineId))return null;
+-  const st=g.lines[line].st;
+-  let entry=null;
+-  if(keep){
+-    const stored={...data};delete stored.position;
+-    entry={machineId,line,k:data.kind,tier:data.tier,data:stored};
+-    if(!Array.isArray(g.machineStock))g.machineStock=[];
+-    g.machineStock.push(entry);
+-  }else{
+-    if(!Array.isArray(g.retiredMachineIds))g.retiredMachineIds=[];
+-    if(!g.retiredMachineIds.includes(machineId))g.retiredMachineIds.push(machineId);
+-  }
+-  st.splice(slot,1);
+-  return {...found,entry};
+-}
+diff --git b/src/machine-parcels.js a/src/machine-parcels.js
+deleted file mode 100644
+index f5668c3..0000000
+--- b/src/machine-parcels.js
++++ /dev/null
+@@ -1,26 +0,0 @@
+-// Visuell layout för stora maskinkollin på befintlig paketpall.
+-// Påsar och små kartonger behåller sin tidigare skala. Begränsat antal
+-// synliga paket är bara en illustration; orderlistan är alltid auktoritativ.
+-export const largeMachineParcel=o=>['machine','bulkModule'].includes(o?.kind);
+-export function mailboxParcelLayout(orders){
+-  const arrived=orders.filter(o=>o.arrived);
+-  const large=arrived.filter(largeMachineParcel).slice(0,2);
+-  const regular=arrived.filter(o=>!largeMachineParcel(o));
+-  const result=[];
+-  // Pallens bredd 1,62 m; en stor maskinlåda använder halva pallen.
+-  const sides=[-.40,.40];
+-  for(let i=0;i<large.length;i++)result.push({order:large[i],x:sides[i],z:0,y:.19,w:.74,h:.72,d:.9,large:true});
+-  if(!large.length){
+-    for(let i=0;i<Math.min(regular.length,8);i++){
+-      const layer=Math.floor(i/6);
+-      result.push({order:regular[i],x:((i%3)-1)*.52,z:(Math.floor(i/3)%2)*.48-.24,y:.2+layer*.35,w:.47,h:.26,d:.43});
+-    }
+-    return result;
+-  }
+-  // Små kollin på ledig halvpall först och sedan ovanpå lådorna.
+-  const cells=[];
+-  for(let i=large.length;i<2;i++)for(const z of [-.24,.24])cells.push({x:sides[i],z,y:.19});
+-  for(let i=0;i<large.length;i++)for(const z of [-.24,.24])cells.push({x:sides[i],z,y:.92});
+-  for(let i=0;i<Math.min(cells.length,regular.length);i++)result.push({order:regular[i],...cells[i],w:.47,h:.26,d:.43});
+-  return result;
+-}
+diff --git b/src/mailbox-rules.js a/src/mailbox-rules.js
+index 61f382c..3f23e13 100644
+--- b/src/mailbox-rules.js
++++ a/src/mailbox-rules.js
+@@ -17,7 +17,5 @@ export const MAILBOX_PARCELS=[...LEGACY_PARCELS,'potatoes','machine','storage','
+ export const parcelKind=(kind,hasMailbox)=> (hasMailbox?MAILBOX_PARCELS:LEGACY_PARCELS).includes(kind);
+ export function dueDeliveries(orders,time,hasMailbox){
+   const due=orders.filter(o=>!o.arrived&&o.eta<=time);
+-  // Nya fristående maskiner är också verkliga paket i äldre lokaler: hämta vid kontoret när brevlåda saknas.
+-  const physical=o=>parcelKind(o.kind,hasMailbox)||(o.kind==='machine'&&!!o.machineId);
+-  return {packages:due.filter(physical),building:due.filter(o=>!physical(o))};
++  return {packages:due.filter(o=>parcelKind(o.kind,hasMailbox)),building:due.filter(o=>!parcelKind(o.kind,hasMailbox))};
+ }
+diff --git b/src/mailbox-world.js a/src/mailbox-world.js
+index b663bca..54a54c7 100644
+--- b/src/mailbox-world.js
++++ a/src/mailbox-world.js
+@@ -4,7 +4,6 @@ import { scene,M,box,cyl,ctex } from './engine.js';
+ import { addCollider } from './collision.js';
+ import { mailboxLayout,mailboxReach } from './mailbox-rules.js';
+ import { PLACE } from './config.js';
+-import { mailboxParcelLayout } from './machine-parcels.js';
+ export let mailboxTarget=null;
+ let packages=null,flag=null,shown='';
+ const card=M(0xbb9160,{roughness:.94,metalness:0}),tape=M(0xe4c897,{roughness:.89,metalness:0});
+@@ -48,24 +47,18 @@ function removePackages(){
+ export function showMailboxParcels(orders){
+   if(!packages)return;
+   const arrived=orders.filter(o=>o.arrived);
+-  const sig=JSON.stringify(arrived.map(o=>[o.kind,o.machineId,o.tier,o.module,o.n||0]));
++  const sig=JSON.stringify(arrived.map(o=>[o.kind,o.n||0]));
+   if(sig===shown)return;shown=sig;
+   removePackages();flag.rotation.x=arrived.length?0:-Math.PI/2;
+-  for(const p of mailboxParcelLayout(arrived)){
+-    const o=p.order,x=mailboxTarget.parcelX+p.x,z=mailboxTarget.parcelZ+p.z,y=p.y;
++  for(let i=0;i<Math.min(arrived.length,8);i++){
++    const o=arrived[i],x=mailboxTarget.parcelX+((i%3)-1)*.52,z=mailboxTarget.parcelZ+(Math.floor(i/3)%2)*.48-.24,y=.2+Math.floor(i/6)*.35;
+     if(o.kind==='potatoes'){
+       const m=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),sackMat);m.position.set(x,y+.22,z);m.scale.set(1,1.06,.92);m.castShadow=true;packages.add(m);
+       cyl(.058,.095,.07,wood,x,y+.46,z,packages,8);
+     }else{
+-      const h=o.kind==='farmGear'?.38:p.h;
+-      const b=box(p.w,h,p.d,card,x,y+h/2,z,packages);b.castShadow=true;
+-      box(p.large?.09:.08,.003,p.d,tape,x,y+h+.004,z,packages);
+-      if(p.large){
+-        // Kraftigare emballage med trämedar och korsband, inte ett litet postpaket.
+-        for(const dx of [-.25,.25])box(.13,.06,p.d,wood,x+dx,y+.035,z,packages);
+-        box(p.w,.003,.075,tape,x,y+h+.006,z,packages);
+-        for(const dx of [-.24,.24])box(.055,h,.004,tape,x+dx,y+h/2,z-.5*p.d-.004,packages);
+-      }
++      const h=(o.kind==='machine'||o.kind==='farmGear') ? .38 : .26;
++      const b=box(.47,h,.43,card,x,y+h/2,z,packages);b.castShadow=true;
++      box(.08,.003,.43,tape,x,y+h+.004,z,packages);
+     }
+   }
+ }
+diff --git b/src/main.js a/src/main.js
+index be9387c..f11d8b6 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -103,7 +103,7 @@ function tick(now) {
+   if (coopRole === 'guest') for (const l of lines) if (l) animateCoopMachinery(l, now);
+   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
+   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
+-  showParcels(mailboxTarget?[]:G.orders.filter(o=>o.arrived));
++  showParcels(mailboxTarget?0:G.orders.filter(o=>o.arrived).length);
+   updateTrash(dt, !!session.target?.trash && worstTrash(session.carry) >= 0);
+   showMailboxParcels(G.orders); // samma paketbild hos värd och gäst
+   for (const l of lines) if (l) for (const s of l.st) {
+diff --git b/src/ordering-ui-rules.js a/src/ordering-ui-rules.js
+index 23464d0..6bec672 100644
+--- b/src/ordering-ui-rules.js
++++ a/src/ordering-ui-rules.js
+@@ -10,21 +10,3 @@ export function handToolOffer({level,starterPending=false,toolPending=false,next
+   return researchBlocked?'research-required':'available';
+ }
+ export const showsEquipmentImage=state=>['owned','pending','available'].includes(state);
+-
+-// Ordinarie utrustning har en egen katalog, med oförändrade huvudflikar
+-// för verktyg och automation. Bulkkategorin avslöjas först genom befintlig bulkregel.
+-export const equipmentCatalogueTabs=bulkVisible=>[
+-  ['upgrades','Station upgrades'],['handtools','Hand tools'],['machines','Machines'],
+-  ...(bulkVisible?[['bulkMachines','Bulk Machines']]:[]),
+-  ['automation','Automation'],['gear','Carrying & storage'],['site','Expansion']
+-];
+-// Skilda enheter räknas, inte stationens "senaste" nivå. Det fasta gamla
+-// stationsindexet beskriver arbetsmomentet för äldre sparningar.
+-export function machineCatalogueCounts(g,line,k,tier) {
+-  const match=d=>d&&d.tier===tier;
+-  const installed=(g.lines?.[line]?.st||[]).filter((d,slot)=>match(d)&&
+-    (slot<7?slot===k:d.kind===k)).length;
+-  const unpacked=(g.machineStock||[]).filter(d=>match(d)&&d.line===line&&d.k===k).length;
+-  const pending=(g.orders||[]).filter(d=>d.kind==='machine'&&match(d)&&d.line===line&&d.k===k).length;
+-  return {installed,unpacked,pending};
+-}
+diff --git b/src/state.js a/src/state.js
+index 92581c2..6ed6a71 100644
+--- b/src/state.js
++++ a/src/state.js
+@@ -1,4 +1,3 @@
+-import {normalizeMachineOwnership} from './machine-ownership.js';
+ import {newFactoryBulk,normalizeFactoryBulk} from './bulk-factory-rules.js';
+ import {emptyCellarSales,normalizeCellarSales} from './cellar-sales.js';
+ import {extraDefaults,normalizeExtraFactories,normalizeExtraPlayer,emptyCellarPacking,normalizeCellarPacking} from './cellar-extra-rules.js';
+@@ -34,7 +33,7 @@ export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
+ export const fresh = () => ({
+   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+   cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),cellarExtras:extraDefaults(),cellarPacking:emptyCellarPacking(),cellarSales:emptyCellarSales(),
+-  bulk:newFactoryBulk(), machineStock:[], nextMachineId:1,
++  bulk:newFactoryBulk(),
+   rumour: null, // hemligt uppdrag låses upp av en betalande kund
+   time: 0, // spelade sekunder, ger dag och klocka
+   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
+@@ -86,7 +85,7 @@ function load(s) {
+       s.rumour = normalizeRumour(s.rumour);
+       s.bulk=normalizeFactoryBulk(s.bulk);
+       s.cellar=normalizeCellar(s);
+-      s.orders = s.orders || [];normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
++      s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
+       s.players = s.players || { p1: { cls: null } };
+       for(const p of Object.values(s.players)){
+         normalizeExtraPlayer(p);
+diff --git b/src/station-layout.js a/src/station-layout.js
+index a6d0d36..b2f32aa 100644
+--- b/src/station-layout.js
++++ a/src/station-layout.js
+@@ -21,9 +21,9 @@ export const layoutOrderBlock = () => 'Return the moved stations to their origin
+ export function stationMoveBlock(s) {
+   if (!s || s.k < 0 || s.k >= 6) return 'This fixture has a fixed position.';
+   if (s.data.tier) return 'Only hand stations can be moved.';
+-  if (G.gridArms?.some(a=>[a.source,a.drop?.kind==='station'&&a.drop].some(p=>p&&!p.machineId&&p.line===s.line.i&&p.k===s.k))) return 'Disconnect the robot arm before moving this station.';
++  if (G.gridArms?.some(a=>[a.source,a.drop?.kind==='station'&&a.drop].some(p=>p&&p.line===s.line.i&&p.k===s.k))) return 'Disconnect the robot arm before moving this station.';
+   if (G.lines[s.line.i].belt || G.orders.some(o=>o.line===s.line.i && o.kind==='belt')) return 'This line uses a fixed conveyor.';
+-  if (G.orders.some(o=>o.kind==='machine' && !o.machineId && o.line===s.line.i)) return 'A machine is on its way.';
++  if (G.orders.some(o=>o.kind==='machine' && o.line===s.line.i)) return 'A machine is on its way.';
+   if (s.frying || s.held || s.svc > 0) return 'Finish the current operation before moving this station.';
+   return '';
+ }
+diff --git b/src/ui.js a/src/ui.js
+index e537250..0eecb4e 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -64,7 +64,7 @@ import { EVENTS, SHED_DEED, loanMoney } from './config.js';
+ import { knownEvents, phaseOf, headline, storyOf, effectsOf, strength, dayF, warnDays, unseen } from './events.js';
+ import { orderBuyerOpen, wholesaleOpen } from './sales.js';
+ import { STARTER_TOOLS, manualStationLevel } from './config.js';
+-import { stationUpgradeOffer, handToolOffer, showsEquipmentImage, equipmentCatalogueTabs, machineCatalogueCounts } from './ordering-ui-rules.js';
++import { stationUpgradeOffer, handToolOffer, showsEquipmentImage } from './ordering-ui-rules.js';
+ import { starterToolPending } from './logic.js';
+ 
+ const $ = (id) => document.getElementById(id);
+@@ -227,7 +227,7 @@ function bulkOrderShop(){
+   if(!bulkKnown(G))return '';
+   const unlock=bulkUnlocked(G),s=G.bulk,icons={intake:'m:in',wash:'m:in',peel:'tool:skal',slice:'tool:skiv',fry:'m:fry',season:'spice',pack:'m:pase',carton:'carton',dispatch:'carton'};
+   const btn=(action,id,c,label)=>`<button data-a="${action}" data-t="${id}" ${!unlock||G.money<c?'disabled':''}>${label} · ${money(c)}</button>`;
+-  let h='<h3>Bulk Machines · Industrial Bulk</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires Factory hall, Industrial Line Design and Bulk Production Lines research.')+'</p>';
++  let h='<h3>Industrial bulk modules</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires Factory hall, Industrial Line Design and Bulk Production Lines research.')+'</p>';
+   const cards=Object.entries(BULK_MACHINES).map(([k,d])=>card(icons[k],d.label,`Up to ${d.batch} portions per batch · ${d.seconds}s cycle · ${s?.inventory?.[k]||0} unpacked`,btn('buyBulkModule',k,price(d.price),'Order')));
+   cards.push(card('carton','Bulk conveyor pack',`${BULK_BELT_PACK.n} segments · ${s?.beltStock||0} unpacked. Connect matching OUT and IN in Build Mode.`,btn('buyBulkBeltPack','pack',price(BULK_BELT_PACK.price),'Order')));
+   h+=shop(cards)+'<h3>Bulk supplies</h3>'+shop(BULK_STOCK.map(k=>{const d=BULK_SUPPLIES[k];return card(k==='spice'?'spice':'carton',d.label,`${Math.floor(s?.stock?.[k]||0)} ${d.unit} in stock · pack of ${d.lot}`,btn('buyBulkSupply',k,price(d.price),'Order'));}));
+@@ -236,7 +236,7 @@ function bulkOrderShop(){
+ function bulkFactoryInfo(){
+   if(!bulkKnown(G))return '';
+   const s=G.bulk;
+-  if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Bulk Machines, then Build Mode on the floor.</p>';
++  if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Machines, then Build Mode on the floor.</p>';
+   return `<h3>Industrial bulk production · ${s.running?'running':'paused'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${n.input} / OUT ${n.output}</td></tr>`).join('')}</table>`;
+ }
+ function tabOrder() {
+@@ -244,7 +244,7 @@ function tabOrder() {
+   const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
+     ['del', `Deliveries${nDel ? ` (${nDel})` : ''}`], ['varieties', 'Varieties']];
+   const equipment=sub.order==='keep';
+-  let h = intro(equipment?(mailboxLayout(PLACE)?'Equipment delivery: collect parcels at the mailbox with Q. Place unpacked machines in Build Mode.':'Equipment delivery: collect parcels at the office with Q. Place unpacked machines in Build Mode.'):(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.'));
++  let h = intro(equipment?(mailboxLayout(PLACE)?'Equipment delivery: collect parcels at the mailbox with Q.':'Equipment delivery: collect parcels at the office with Q.'):(mailboxLayout(PLACE)?'Collect your deliveries at the mailbox near the gate with Q. Supplies go to storage and equipment is installed when collected.':'Potatoes go straight to storage. Pick up equipment parcels at the office with Q.'));
+   const starter = starterShopStep();
+   if (starter) {
+     const resupply = starterResupply(starter);
+@@ -266,15 +266,12 @@ function tabOrder() {
+   if (sub.order === 'use') return h + potatoSection() + suppliesTable() + partsTable() + seedBuy();
+   // Filtren påverkar bara vyn. Startuppdraget använder sin egen begränsade butik ovan.
+   h += '<div class="pcEquipment pcCatalogue" aria-label="Equipment catalogue">';
+-  const catalogue=equipmentCatalogueTabs(bulkKnown(G));
+-  if(!catalogue.some(([key])=>key===sub.workshop))sub.workshop='upgrades';
+-  h += subTabs('workshop',catalogue);
++  h += subTabs('workshop', [['upgrades','Station upgrades'],['handtools','Hand tools'],['machines','Machines'],['automation','Automation'],['gear','Carrying & storage'],['site','Expansion']]);
+   const show=group=>sub.workshop===group;
+   if(show('gear'))h+=equipTable()+storageUnits();
+   if(show('upgrades'))h+=stationUpgradeShop()+surfShop();
+   if(show('handtools'))h+=handToolShop();
+-  if(show('machines'))h+=lineShop();
+-  if(show('bulkMachines'))h+=bulkOrderShop();
++  if(show('machines'))h+=lineShop()+bulkOrderShop();
+   if(show('automation'))h+=armOrderShop()+beltOrderShop();
+   if (!show('site')) return h + '</div>';
+   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
+@@ -547,7 +544,7 @@ function stationUpgradeShop(){
+   for(const l of lines){
+     if(!l)continue;
+     if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
+-    h+=shop(l.st.slice(0,6).filter(s=>STARTER_TOOLS[s.d.id]).map(s=>{
++    h+=shop(l.st.filter(s=>STARTER_TOOLS[s.d.id]).map(s=>{
+       const level=manualStationLevel(s),T=STARTER_TOOLS[s.d.id],pend=starterToolPending(s)|| (level===1?toolPending(s):null);
+       const state=stationUpgradeOffer({level,pending:!!pend}),c=price(T.price);
+       const foot=state==='owned'?'<span class="ok">✓ Level 2 completed</span>':state==='pending'?`<span class="dim">On its way · ${eta(pend)}</span>`:`<button data-a="starterTool" data-l="${l.i}" data-k="${s.k}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`;
+@@ -561,7 +558,7 @@ function handToolShop(){
+   for(const l of lines){
+     if(!l)continue;
+     if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
+-    h+=shop(l.st.slice(0,6).filter(s=>TOOLS[s.d.id]).map(s=>{
++    h+=shop(l.st.filter(s=>TOOLS[s.d.id]).map(s=>{
+       const level=manualStationLevel(s),tl=s.data.tool,current=tl?toolDef(s):null,next=nextTool(s);
+       const starterPending=starterToolPending(s),pending=toolPending(s),unlock=next?toolResearchRequirement(s):null;
+       const state=handToolOffer({level,starterPending:!!starterPending,toolPending:!!pending,next:!!next,researchBlocked:!!unlock});
+@@ -590,7 +587,7 @@ function surfShop() {
+   for (const l of lines) {
+     if (!l) continue;
+     if (G.lines.length > 1) h += `<h4>Line ${l.i + 1}</h4>`;
+-    h += shop(l.st.slice(0,6).filter((s) => s.k < 6).map((s) => {
++    h += shop(l.st.filter((s) => s.k < 6).map((s) => {
+       const btn = (side) => {
+         const lv = surfLv(s, side), nx = SURFACES[side][lv + 1], pend = surfPending(s, side), lab = side === 'in' ? 'IN' : 'OUT';
+         if (pend) return `<span class="dim">${lab} on its way · ${eta(pend)}</span>`;
+@@ -603,23 +600,12 @@ function surfShop() {
+   }
+   return h;
+ }
+-function ordinaryMachineStock(){
+-  const stock=G.machineStock||[];
+-  if(!stock.length)return '';
+-  const groups=new Map();
+-  for(const d of stock){
+-    if(!TIERS[d.tier]||!STATIONS[d.k])continue;
+-    const label=TIERS[d.tier].n+' '+STATIONS[d.k].name.toLowerCase()+' machine · Line '+(d.line+1);
+-    groups.set(label,(groups.get(label)||0)+1);
+-  }
+-  return '<h3>Unpacked machines</h3><p class="dim">These are yours and ready to place in Build Mode. The machines you already have stay in the factory.</p><table class="fin">'+[...groups].map(([label,n])=>`<tr><td>${label}</td><td>${n} ready to place</td></tr>`).join('')+'</table>';
+-}
+ function lineShop() {
+-  if(G.premises===SHED_EXPANSION.from)return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>'+ordinaryMachineStock();
++  if(G.premises===SHED_EXPANSION.from)return '<h3>Machines</h3><p class="dim">There is no room for machinery yet. Research and build the shed extension to make space for a used slicer.</p>';
+   const stationTabs=PLACE.opening?[[STATIONS[2].id,STATIONS[2].name]]:STATIONS.slice(0,6).map(d=>[d.id,d.name]);
+   if(!PLACE.opening){if(lines.some(l=>l&&productOf(l.i)!=='chips'))stationTabs.push([STATIONS[6].id,STATIONS[6].name]);stationTabs.push(['dispatch','Dispatch']);}
+   if(!stationTabs.some(([id])=>id===sub.machine))sub.machine=stationTabs[0][0];
+-  let h='<h3>Machines</h3><p class="dim">Each purchase is a separate machine. Collect it at the delivery point, then place it in Build Mode. Your existing hand tools and machines stay in the factory.</p>'+ordinaryMachineStock()+subTabs('machine',stationTabs);
++  let h='<h3>Machines</h3><p class="dim">Choose a station. Each model below shows the actual machine tier you will order.</p>'+subTabs('machine',stationTabs);
+   for(const l of lines){
+     if(!l)continue;
+     if(G.lines.length>1)h+=`<h4>Line ${l.i+1}</h4>`;
+@@ -628,42 +614,21 @@ function lineShop() {
+       h+=shop([...(productOf(l.i)==='chips'?[card('m:salj:'+(tier||1),'Dispatch loader',tier?`${TIERS[tier].n} · matches the Bagging machine`:'Included with an automatic Bagging machine','<small class="dim">Loads outbound cartons. Counter sales and shipping from the office work as before.</small>')]:[]),card(!lp&&packerProject?null:'packer',lp||!packerProject?'Carton packer':'Carton packing equipment',lp||!packerProject?'Packs a carton when 12 bags of one recipe are on the chips shelf':'Discover this equipment through Research.',lp?owned():packerProject?researchRequired():`<button data-a="packer" data-l="${l.i}" ${G.money<pc?'disabled':''}>Order · ${money(pc)}</button>`,'','',lp?'own':'')]);
+       continue;
+     }
+-    const s=l.st.slice(0,7).find(s=>s.d.id===sub.machine);
++    const s=l.st.find(s=>s.d.id===sub.machine);
+     if(!s)continue;
+-    const cards=[];
+-    const isLegacyDispatch=s.k===6;
+-    if(isLegacyDispatch){
+-      // Kassamaskinen för specialprodukter behåller sin äldre fasta plats.
+-      const t=s.data.tier,lv=s.data.lvl,pend=pendingMachine(l.i,s.k);
+-      if(t){
+-        const fix=!pend&&lv<MAX_LEVEL?`<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money<price(upgradeCost(s.k,t,lv))?'disabled':''}>Speed ${lv+2} · ${money(price(upgradeCost(s.k,t,lv)))}</button>`:'';
+-        cards.push(card('m:'+s.d.id+':'+t,TIERS[t].n+' · Installed',`Speed ${lv+1}${s.broken?' · Broken':''}`,owned()+fix,s.d.name,'','own'));
+-      }
+-      if(pend)cards.push(card('m:'+s.d.id+':'+pend.tier,TIERS[pend.tier].n+' machine',TIERS[pend.tier].d,`<span class="dim">On its way · ${eta(pend)}</span>`,s.d.name));
+-      else for(let tier=t+1;tier<TIERS.length;tier++){
+-        const c=price(buyCost(s.k,tier)),block=machineSpaceBlock(s.k,tier),unlock=machineResearchRequirement(s.k,tier);
+-        if(block)continue;
+-        if(unlock){if(tier!==4)cards.push(card(null,TIERS[tier].n+' machine','Research the equipment before ordering.',researchRequired(),s.d.name));continue;}
+-        if(tier===4&&t<3){cards.push(card(null,TIERS[tier].n+' machine','Install the Industrial machine at this station first.','<span class="lock">Industrial required</span>',s.d.name));continue;}
+-        cards.push(card('m:'+s.d.id+':'+tier,TIERS[tier].n+' machine',TIERS[tier].d,`<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${tier}" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,s.d.name));
+-      }
+-    }else{
+-      const installed=l.st.filter(unit=>unit?.k===s.k&&unit.data.tier);
+-      installed.forEach((unit,i)=>{
+-        const tier=unit.data.tier,lv=unit.data.lvl||0,slot=unit.slot??l.st.indexOf(unit);
+-        const fix=lv<MAX_LEVEL?`<button data-a="up" data-l="${l.i}" data-k="${slot}" ${G.money<price(upgradeCost(s.k,tier,lv))?'disabled':''}>Speed ${lv+2} · ${money(price(upgradeCost(s.k,tier,lv)))}</button>`:'';
+-        cards.push(card('m:'+s.d.id+':'+tier,TIERS[tier].n+' · Installed '+(i+1),`Speed ${lv+1}${unit.broken?' · Broken':''}`,owned()+fix,s.d.name,'','own'));
+-      });
+-      const industrial=machineCatalogueCounts(G,l.i,s.k,3), robotics=machineCatalogueCounts(G,l.i,s.k,4);
+-      for(let tier=1;tier<TIERS.length;tier++){
+-        const c=price(buyCost(s.k,tier)),block=machineSpaceBlock(s.k,tier),unlock=machineResearchRequirement(s.k,tier);
+-        if(block){if(tier===1&&s.k===2)cards.push(card(null,TIERS[tier].n+' machine',block,'<span class="lock">Space required</span>',s.d.name));continue;}
+-        if(unlock){if(tier!==4)cards.push(card(null,TIERS[tier].n+' machine','Research the equipment before ordering.',researchRequired(),s.d.name));continue;}
+-        if(tier===4&&!industrial.installed&&!industrial.unpacked&&!robotics.installed&&!robotics.unpacked){cards.push(card(null,TIERS[tier].n+' machine','Own an Industrial machine of this type first.','<span class="lock">Industrial required</span>',s.d.name));continue;}
+-        const counts=machineCatalogueCounts(G,l.i,s.k,tier);
+-        const note=`${counts.installed} installed · ${counts.unpacked} unpacked · ${counts.pending} on order`;
+-        cards.push(card('m:'+s.d.id+':'+tier,TIERS[tier].n+' machine',TIERS[tier].d,`<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${tier}" title="Breaks about 1 in ${Math.round(1/TIERS[tier].brk)} potatoes" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,s.d.name,note));
+-      }
++    const t=s.data.tier,lv=s.data.lvl,pend=pendingMachine(l.i,s.k),cards=[];
++    if(t){
++      const fix=!pend&&lv<MAX_LEVEL?`<button data-a="up" data-l="${l.i}" data-k="${s.k}" ${G.money<price(upgradeCost(s.k,t,lv))?'disabled':''}>Speed ${lv+2} · ${money(price(upgradeCost(s.k,t,lv)))}</button>`:'';
++      cards.push(card('m:'+s.d.id+':'+t,TIERS[t].n+' · Installed',`Speed ${lv+1}${s.broken?' · Broken':''}`,owned()+fix,s.d.name,'','own'));
++    }
++    if(pend)cards.push(card('m:'+s.d.id+':'+pend.tier,TIERS[pend.tier].n+' machine',TIERS[pend.tier].d,`<span class="dim">On its way · ${eta(pend)}</span>`,s.d.name));
++    else for(let k=t+1;k<TIERS.length;k++){
++      const c=price(buyCost(s.k,k)),block=machineSpaceBlock(s.k,k);
++      if(block){if(k===1&&s.k===2)cards.push(card(null,TIERS[k].n+' machine',block,'<span class="lock">Space required</span>',s.d.name));continue;}
++      const unlock=machineResearchRequirement(s.k,k);
++      if(unlock){if(k!==4)cards.push(card(null,TIERS[k].n+' machine','Research the equipment before ordering.',researchRequired(),s.d.name));continue;}
++      if(k===4&&t<3){cards.push(card(null,TIERS[k].n+' machine','Install the Industrial machine at this station first.','<span class="lock">Industrial required</span>',s.d.name));continue;}
++      cards.push(card('m:'+s.d.id+':'+k,TIERS[k].n+' machine',TIERS[k].d,`<button data-a="buy" data-l="${l.i}" data-k="${s.k}" data-v="${k}" title="Breaks about 1 in ${Math.round(1/TIERS[k].brk)} potatoes" ${G.money<c?'disabled':''}>Order · ${money(c)}</button>`,s.d.name));
+     }
+     h+=cards.length?shop(cards):'<p class="dim">No machines available for this station yet.</p>';
+   }
+@@ -686,17 +651,17 @@ function tabFactory() {
+   let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.');
+   const recovery=G.retiredBeltCargo?.length||0;
+   if(recovery)h+=`<h3>Recovered conveyor cargo</h3><p class="dim">${recovery} item${recovery===1?'':'s'} saved from old fixed conveyors.</p><button data-a="recoverLegacyBeltItem">Recover next item</button>`;
+-  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + ordinaryMachineStock() + gridLogistics() + bulkFactoryInfo();
++  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + gridLogistics() + bulkFactoryInfo();
+   for (const l of lines) {
+     if (!l) continue;
+     const gl = G.lines[l.i];
+     h += `<h3>Line ${l.i + 1}</h3><p class="dim">${hasBelt(l) ? 'Conveyor belt' : 'No belt, you carry by hand'} · ${gl.packer ? 'carton packer' : 'packing by hand'} · makes ${lineRecipe(l.i).n}</p><table class="fin parts">`;
+     h += l.st.map((s) => {
+-      const t = s.data.tier, pend = s.k===6?pendingMachine(l.i,s.k):null, tl = s.data.tool, T = TOOLS[s.d.id];
++      const t = s.data.tier, pend = pendingMachine(l.i, s.k), tl = s.data.tool, T = TOOLS[s.d.id];
+       const m = t ? `${TIERS[t].n}, level ${s.data.lvl + 1}${s.broken ? ` · <span class="bad">broken ${PARTS[s.part].n.toLowerCase()}</span>` : ' · <span class="ok">running</span>'}` : 'Hand work';
+       const tool = tl && T ? `<small class="${tl.w >= 0.8 ? 'bad' : 'dim'}">${toolDef(s).n} · ${Math.round(tl.w * 100)} % worn${t ? ' · stored while the machine runs' : ''}</small>` : '';
+       const fix = tl && tl.w >= 0.05 ? `<button data-a="fixtool" data-l="${l.i}" data-k="${s.k}" ${G.money < toolFixCost(s) ? 'disabled' : ''}>New parts ${money(toolFixCost(s))}</button>` : '';
+-      return `<tr><td><b>${s.data.machineId?'Machine':(s.k+1)+'.'} ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${fix}</td></tr>`;
++      return `<tr><td><b>${s.k + 1}. ${s.d.name}</b> <span class="dim">${m}</span>${pend ? `<small class="ok">${TIERS[pend.tier].n} machine on its way · ${eta(pend)}</small>` : ''}${tool}</td><td>${fix}</td></tr>`;
+     }).join('') + '</table>';
+   }
+   return h + `<h3>Premises</h3><p>${PLACE.name}: room for ${LINE_Z.length} line${LINE_Z.length > 1 ? 's' : ''} and ${PLACE.slots} storage units. Rent ${money(PLACE.rent)} per day.</p><p class="dim">Order a bigger place under Ordering.</p>`;
+@@ -1106,8 +1071,8 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+-    lines.map((l) => l && l.st.map((s) => [s.data.machineId,s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
++  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++    lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+     if (pcTab === 'research') updateResearchProgress($('pBody').querySelector('.rsScreen'), active);
+@@ -1171,11 +1136,11 @@ function renderOffice() {
+ 
+ // Stationspanelen visar bara information, köp sker på kontorsdatorn.
+ function renderStation(s) {
+-  const t = s.data.tier, l = s.data.lvl, pend = s.k===6?pendingMachine(s.line.i,s.k):null;
++  const t = s.data.tier, l = s.data.lvl, pend = pendingMachine(s.line.i, s.k);
+   const fryTech=s.k===3?fryTechniqueView(s):null;
+-  const ns = JSON.stringify([repairView(s),s.data.wear,s.data.tool?.w,s.data.repairTuned,pad.active, pad.family, s.line.i, s.k, s.data.machineId, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
++  const ns = JSON.stringify([repairView(s),s.data.wear,s.data.tool?.w,s.data.repairTuned,pad.active, pad.family, s.line.i, s.k, t, l, fryTech?.settings, fryTech?.filter, s.fryFilter, fryTech?.available, s.broken, s.open, !!pend, G.stock.parts, s.data.tubs, s.data.sel, Math.round((s.data.oil || 0) * 100), s.data.filters, slicerCut(s), knownParts().cut, fryerFry(s), knownParts().fry]);
+   if (ns === sig) return; sig = ns;
+-  let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.data.machineId?'machine '+s.data.machineId:(s.k+1)+' of 7'}</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
++  let h = `<small class="dim">Line ${s.line.i + 1} · station ${s.k + 1} of 7</small><h2>${s.d.name}</h2><p>${s.d.info}</p>`;
+   h += s.broken
+     ? `<p class="bad">Broken ${PARTS[s.part].n.toLowerCase()}. Use the service hatch below to fit a replacement.</p>`
+     : `<p class="${t ? 'ok' : 'dim'}">${t ? `${TIERS[t].n} machine, level ${l + 1} · ${Math.round(60 / ptime(s))} per min` : 'Manual work. Hold E to do the job yourself.'}</p>`;
+diff --git b/src/world.js a/src/world.js
+index e7be089..d92f05b 100644
+--- b/src/world.js
++++ a/src/world.js
+@@ -6,7 +6,6 @@ import { mountPrototypeBench } from './prototype-bench.js';
+ import { anchoredPosition, customPosition } from './station-layout.js';
+ import { mountFurniture, placeFurniture, setFurnitureAttachment } from './furniture.js';
+ import { officeFurniture, registerOfficeFurniture } from './office-space.js';
+-import { largeMachineParcel } from './machine-parcels.js';
+ export { furnitureTargets, defaultFurniturePosition, applyFurniturePositions, serialiseFurniturePosition, furnitureCustomPosition, furnitureMoveBlock, furnitureYaw, setFurnitureCarried } from './furniture.js';
+ // Lokalen (träskjulet), produktionslinjerna och stationerna (handarbetsbänkar, skyltar, lampor).
+ import * as THREE from 'three';
+@@ -587,34 +586,11 @@ export function buildLine(i) {
+ 
+   lines[i] = line;
+   STATIONS.forEach((d, k) => line.st.push(makeStation(line, k)));
+-  for(let slot=STATIONS.length;slot<G.lines[i].st.length;slot++)buildOwnedMachine(line,slot);
+   line.stockTable.interaction=line.st[6];
+   buildBagShelf(line);
+   return line;
+ }
+ 
+-// Fristående maskiner tillhör receptlinjen men har egna fysiska brickor och id.
+-export function buildOwnedMachine(line,slot) {
+-  const d=G.lines[line.i].st[slot];if(!d?.machineId||d.kind>=6||d.kind<0)return null;
+-  const k=d.kind, group=new THREE.Group();line.shelfG.add(group);line.shelves[slot]=group;
+-  const offsets=k===0?[entryOffset(k)]:[-entryOffset(k),entryOffset(k)];
+-  for(const x of offsets){
+-    const kind=x<0?'in':'out';
+-    box(SHELF_W,.05,.80,mat.wood,x,BELT_Y,0,group);
+-    createSteelTray(group,{x,z:0,w:SHELF_W-.07,d:.72,name:'Machine',side:kind},BELT_Y+.025);
+-    stationLabel(group,kind,kind.toUpperCase(),x,BELT_Y-.025,.4);
+-    for(const a of [-1,1]) for(const b of [-.33,.33])box(.05,BELT_Y,.05,mat.wood,x+a*(SHELF_W/2-.075),BELT_Y/2,b,group);
+-  }
+-  const station=makeStation(line,k,slot);line.st[slot]=station;return station;
+-}
+-export function disposeOwnedMachine(line,slot){
+-  const s=line.st[slot];if(!s?.data?.machineId)return;
+-  s.g.removeFromParent();line.shelves[slot]?.removeFromParent();s.outSwapTray?.removeFromParent();
+-  for(const c of [s.col,s.binCol,s.loaderCol,...(s.trayCols||[])]){const i=COL.indexOf(c);if(i>=0)COL.splice(i,1);}
+-  // Förhindra att ett sent GLTF-svar bygger en kolliderare åt en borttagen maskin.
+-  s.mg=null;line.st.splice(slot,1);line.shelves.splice(slot,1);
+-  line.st.forEach((v,i)=>{v.slot=i;});
+-}
+ import { FACTORY_GRID } from './config.js';
+ import { stationBounds } from './station-space.js';
+ 
+@@ -731,8 +707,6 @@ export function placeStation(s, tier = s.data.tier) {
+   s.z = bay?.z ?? handBenchZ(PLACE, k, line.z, tier);
+   s.turn = !bay && !!PLACE.stationTurn?.[k];
+   s.facing = s.turn ? 1 : 0;
+-  const owned = tier>0 && s.data.machineId && s.data.position;
+-  if(owned)Object.assign(s,{x:owned.x,z:owned.z,facing:owned.facing,turn:!!(owned.facing%2)});
+   const custom = !tier && customPosition(s);
+   if (custom) Object.assign(s, anchoredPosition(s,custom));
+   [s.sx, , s.sz] = k === 6 && PLACE.salesWall
+@@ -743,16 +717,10 @@ export function placeStation(s, tier = s.data.tier) {
+   alignStationMounts(s, tier);
+   s.inX = s.x - entryOffset(k); s.outX = s.x + entryOffset(k);
+   if (s.outSwapTray) s.outSwapTray.position.set(s.outX, s.outSwapTray.position.y, s.z - line.z);
+-  const shelves = line.shelves[s.slot??k];
+-  if(s.data.machineId){
+-    shelves.position.set(s.x,0,s.z-line.z);shelves.rotation.y=stationYaw(s);shelves.visible=true;
+-    for(const c of s.trayCols||[]){const i=COL.indexOf(c);if(i>=0)COL.splice(i,1);}
+-    s.trayCols=[];
+-    for(const x of (k===0?[entryOffset(k)]:[-entryOffset(k),entryOffset(k)])){const c=stationBounds(s,x,0,SHELF_W,.80);c.height=1.15;COL.push(c);s.trayCols.push(c);}
+-    if(s.outSwapTray){const [x,,z]=stationPoint(s,entryOffset(k),0,0);s.outSwapTray.position.set(x,s.outSwapTray.position.y,z-line.z);s.outSwapTray.rotation.y=stationYaw(s);}
+-  } else shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
+-  if (PLACE.folded && !s.data.machineId) shelves.visible = tier > 0 && k === 2;
+-  if (PLACE.shopDivider && k === 2 && !s.data.machineId) {
++  const shelves = line.shelves[k];
++  shelves.position.set(s.x - STATION_X[k], 0, s.z - line.z);
++  if (PLACE.folded) shelves.visible = tier > 0 && k === 2;
++  if (PLACE.shopDivider && k === 2) {
+     for (const c of s.trayCols || []) {
+       const index = COL.indexOf(c);
+       if (index >= 0) COL.splice(index, 1);
+@@ -778,14 +746,14 @@ const benchShade = new THREE.MeshBasicMaterial({
+   })
+ });
+ const shadePlane = new THREE.PlaneGeometry(3.6, 2.45);
+-function makeStation(line, k, slot=k) {
++function makeStation(line, k) {
+   const d = stationDef(line.i, k), x = STATION_X[k]; // Next 26: namn och steg efter linjens produkt
+   const g = new THREE.Group(); g.position.x = x; line.g.add(g);
+   const s = {
+-    d, k, slot, x, z: line.z, line, g,
+-    data: G.lines[line.i].st[slot], // sparad del (nivå, uppgradering)
++    d, k, x, z: line.z, line, g,
++    data: G.lines[line.i].st[k], // sparad del (nivå, uppgradering)
+     busy: null, t: 0, prog: 0, frying: false, repair: 0, done: 0, sp: [], mg: null,
+-    broken: !!G.lines[line.i].st[slot].broken, part: G.lines[line.i].st[slot].broken || null, open: false, // haveri sparas i data.broken
++    broken: !!G.lines[line.i].st[k].broken, part: G.lines[line.i].st[k].broken || null, open: false, // haveri sparas i data.broken
+     sx: x, sz: line.z + 2.45, // platsen där spelaren står för att arbeta
+     inQ: [], out: [], more: [], rdy: [], hung: [], insp: [], toss: [], back: [], pin: [], // hung = färdigt i fritösens lyfta korg, pin = IN-ytan vid handarbete (Otto) // more/rdy = fler varor på bänken med handverktyg (Next 21). varor som väntar på hyllan före och efter stationen
+     inX: x - entryOffset(k), outX: x + entryOffset(k),
+@@ -847,7 +815,6 @@ function makeStation(line, k, slot=k) {
+     if (s.fryBoard) s.fryBoard.d.g.visible = false;
+   }
+   setTier(s, s.data.tier);
+-  if(s.data.machineId){placeStation(s);fitStationCol(s);}
+   return s;
+ }
+ 
+@@ -875,27 +842,16 @@ export function buildSurf(s) {
+ }
+ 
+ // Paket som väntar vid kontoret ligger på skrivbordets vänstra del (högst 6 syns).
+-let parcelG = null, parcelSignature = '';
+-export function showParcels(orders) {
+-  // Äldre verkstäder utan utomhuspost lämnar leveransen till kontoret.
+-  const arrived=Array.isArray(orders)?orders:[];
+-  const signature=JSON.stringify(arrived.map(o=>[o.kind,o.machineId,o.tier,o.module,o.n||0]));
+-  if (!officeFurniture || signature===parcelSignature) return;
+-  parcelSignature=signature;
++let parcelG = null, parcelN = -1;
++export function showParcels(n) {
++  if (!officeFurniture || n === parcelN) return;
++  parcelN = n;
+   if (!parcelG) {
+     parcelG=new THREE.Group(); parcelG.name='Office parcels'; officeFurniture.group.add(parcelG);
+   }
+-  while (parcelG.children.length){const p=parcelG.children[0];parcelG.remove(p);p.traverse(o=>o.geometry?.dispose());}
+-  const card = M(0xc49a63, { roughness: 0.95 }), tape = M(0xe8d9a8, { roughness: 0.9 });
+-  const crates=arrived.filter(largeMachineParcel).slice(0,2),small=arrived.filter(o=>!largeMachineParcel(o));
+-  for(let i=0;i<crates.length;i++){
+-    // Stora lådor får plats innanför bordets befintliga kollisionsyta, på golvet.
+-    const x=crates.length===1?0:(i-.5)*.81;
+-    const b=box(.76,.71,.65,card,x,.365,0,parcelG);b.castShadow=true;
+-    box(.08,.005,.65,tape,x,.723,0,parcelG);box(.76,.005,.08,tape,x,.725,0,parcelG);
+-    for(const dx of [-.25,.25])box(.12,.06,.65,mat.wood,x+dx,.035,0,parcelG);
+-  }
+-  for (let k = 0; k < Math.min(small.length, 6); k++) {
++  while (parcelG.children.length) parcelG.remove(parcelG.children[0]);
++  const card = M(0xc49a63, { roughness: 0.95 }), tape = M(0xe8d9a8, { roughness: 0.4 });
++  for (let k = 0; k < Math.min(n, 6); k++) {
+     const x = .62 - (k%2)*.3, y = .95 + Math.floor(k/2)*.17, z = .02;
+     const b = box(0.27, 0.16, 0.22, card, x, y, z, parcelG); b.rotation.y = (k % 3) * 0.08;
+     box(0.275, 0.005, 0.05, tape, x, y + 0.081, z, parcelG).rotation.y = b.rotation.y;

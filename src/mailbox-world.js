@@ -4,6 +4,7 @@ import { scene,M,box,cyl,ctex } from './engine.js';
 import { addCollider } from './collision.js';
 import { mailboxLayout,mailboxReach } from './mailbox-rules.js';
 import { PLACE } from './config.js';
+import { mailboxParcelLayout } from './machine-parcels.js';
 export let mailboxTarget=null;
 let packages=null,flag=null,shown='';
 const card=M(0xbb9160,{roughness:.94,metalness:0}),tape=M(0xe4c897,{roughness:.89,metalness:0});
@@ -47,18 +48,24 @@ function removePackages(){
 export function showMailboxParcels(orders){
   if(!packages)return;
   const arrived=orders.filter(o=>o.arrived);
-  const sig=JSON.stringify(arrived.map(o=>[o.kind,o.n||0]));
+  const sig=JSON.stringify(arrived.map(o=>[o.kind,o.machineId,o.tier,o.module,o.n||0]));
   if(sig===shown)return;shown=sig;
   removePackages();flag.rotation.x=arrived.length?0:-Math.PI/2;
-  for(let i=0;i<Math.min(arrived.length,8);i++){
-    const o=arrived[i],x=mailboxTarget.parcelX+((i%3)-1)*.52,z=mailboxTarget.parcelZ+(Math.floor(i/3)%2)*.48-.24,y=.2+Math.floor(i/6)*.35;
+  for(const p of mailboxParcelLayout(arrived)){
+    const o=p.order,x=mailboxTarget.parcelX+p.x,z=mailboxTarget.parcelZ+p.z,y=p.y;
     if(o.kind==='potatoes'){
       const m=new THREE.Mesh(new THREE.SphereGeometry(.24,12,8),sackMat);m.position.set(x,y+.22,z);m.scale.set(1,1.06,.92);m.castShadow=true;packages.add(m);
       cyl(.058,.095,.07,wood,x,y+.46,z,packages,8);
     }else{
-      const h=(o.kind==='machine'||o.kind==='farmGear') ? .38 : .26;
-      const b=box(.47,h,.43,card,x,y+h/2,z,packages);b.castShadow=true;
-      box(.08,.003,.43,tape,x,y+h+.004,z,packages);
+      const h=o.kind==='farmGear'?.38:p.h;
+      const b=box(p.w,h,p.d,card,x,y+h/2,z,packages);b.castShadow=true;
+      box(p.large?.09:.08,.003,p.d,tape,x,y+h+.004,z,packages);
+      if(p.large){
+        // Kraftigare emballage med trämedar och korsband, inte ett litet postpaket.
+        for(const dx of [-.25,.25])box(.13,.06,p.d,wood,x+dx,y+.035,z,packages);
+        box(p.w,.003,.075,tape,x,y+h+.006,z,packages);
+        for(const dx of [-.24,.24])box(.055,h,.004,tape,x+dx,y+h/2,z-.5*p.d-.004,packages);
+      }
     }
   }
 }

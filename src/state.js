@@ -1,3 +1,4 @@
+import {normalizeMachineOwnership} from './machine-ownership.js';
 import {newFactoryBulk,normalizeFactoryBulk} from './bulk-factory-rules.js';
 import {emptyCellarSales,normalizeCellarSales} from './cellar-sales.js';
 import {extraDefaults,normalizeExtraFactories,normalizeExtraPlayer,emptyCellarPacking,normalizeCellarPacking} from './cellar-extra-rules.js';
@@ -33,7 +34,7 @@ export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
 export const fresh = () => ({
   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
   cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),cellarExtras:extraDefaults(),cellarPacking:emptyCellarPacking(),cellarSales:emptyCellarSales(),
-  bulk:newFactoryBulk(),
+  bulk:newFactoryBulk(), machineStock:[], nextMachineId:1,
   rumour: null, // hemligt uppdrag låses upp av en betalande kund
   time: 0, // spelade sekunder, ger dag och klocka
   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
@@ -85,7 +86,7 @@ function load(s) {
       s.rumour = normalizeRumour(s.rumour);
       s.bulk=normalizeFactoryBulk(s.bulk);
       s.cellar=normalizeCellar(s);
-      s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
+      s.orders = s.orders || [];normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
       s.players = s.players || { p1: { cls: null } };
       for(const p of Object.values(s.players)){
         normalizeExtraPlayer(p);

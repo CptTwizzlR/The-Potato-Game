@@ -19,3 +19,20 @@ test('upplåst, beställt och ägt verktyg visar faktisk modell',()=>{
   assert.equal(handToolOffer({level:4,next:false}),'owned');
   for(const state of ['available','pending','owned'])assert.equal(showsEquipmentImage(state),true);
 });
+import {equipmentCatalogueTabs,machineCatalogueCounts} from '../src/ordering-ui-rules.js';
+test('bulkmaskiner har egen katalogflik efter upptäckt; handverktyg och automation är separata',()=>{
+  const keys=visible=>equipmentCatalogueTabs(visible).map(([id])=>id);
+  assert.deepEqual(keys(false),['upgrades','handtools','machines','automation','gear','site']);
+  assert.deepEqual(keys(true),['upgrades','handtools','machines','bulkMachines','automation','gear','site']);
+});
+test('gamla stationen, flera placerade exemplar, uppackat lager och order räknas separat',()=>{
+  const st=Array.from({length:7},()=>({tier:0}));
+  st[1]={tier:1};
+  st.push({kind:1,tier:2,machineId:'m1'},{kind:1,tier:1,machineId:'m2'});
+  const g={lines:[{st},{st:[{tier:1}]}],machineStock:[{machineId:'m3',line:0,k:1,tier:1},{machineId:'m4',line:1,k:1,tier:1}],
+    orders:[{kind:'machine',line:0,k:1,tier:1,machineId:'m5'},{kind:'machine',line:0,k:1,tier:1,machineId:'m6',arrived:true}]};
+  assert.deepEqual(machineCatalogueCounts(g,0,1,1),{installed:2,unpacked:1,pending:2});
+  assert.deepEqual(machineCatalogueCounts(g,0,1,2),{installed:1,unpacked:0,pending:0});
+  assert.deepEqual(machineCatalogueCounts(g,0,2,1),{installed:0,unpacked:0,pending:0});
+  assert.deepEqual(machineCatalogueCounts(g,1,1,1),{installed:0,unpacked:1,pending:0});
+});

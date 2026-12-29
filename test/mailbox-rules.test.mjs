@@ -33,3 +33,10 @@ test('Anlända paket förblir väntande efter omladdning och levereras inte dubb
  assert.deepEqual(dueDeliveries(reloaded,4,true),{packages:[],building:[]});
  assert.deepEqual(dueDeliveries(reloaded,21,true).packages,[future]);
 });
+
+test('Fristående maskiner väntar fysiskt vid både brevlåda och äldre kontor',()=>{
+ const machine={kind:'machine',machineId:'machine-1',eta:4},oldDispatch={kind:'machine',k:6,eta:4};
+ for(const hasMailbox of [true,false])assert.ok(dueDeliveries([machine],4,hasMailbox).packages.includes(machine));
+ assert.deepEqual(dueDeliveries([machine,oldDispatch],4,false),{packages:[machine],building:[oldDispatch]});
+ machine.arrived=true;assert.deepEqual(dueDeliveries([machine],5,false),{packages:[],building:[]});
+});

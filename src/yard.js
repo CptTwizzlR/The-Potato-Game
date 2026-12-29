@@ -1,3 +1,7 @@
+import {coopRole} from './coop-config.js';
+import { buildNeighborhoodBlockout } from './neighborhood-world.js';
+import { createNeighborhoodTerrain } from './neighborhood-terrain.js';
+import { makeTerrainMesh } from './neighborhood-terrain-mesh.js';
 import { buildMailbox } from './mailbox-world.js';
 import { buildTrash } from './trash-world.js';
 import { bunkerContains } from './rumour-rules.js';
@@ -5,9 +9,10 @@ import { bunkerContains } from './rumour-rules.js';
 import * as THREE from 'three';
 import { scene, M, box, cyl, ctex } from './engine.js';
 import { COL, collide } from './collision.js';
-import { PLACE, ANNEX, FARM_SITE } from './config.js';
+import { PLACE, PREMISES, ANNEX, FARM_SITE } from './config.js';
 import { G } from './state.js';
 import { yardLayout, yardBoundary, yardContains, nearestYardPoint } from './yard-layout.js';
+export let NEIGHBORHOOD = null;
 export let YARD = yardLayout(PLACE);
 let built=false, boundaryGroup=null, boundaryColliders=[], signState='';
 function groundMaterial(colors,tileSize,w,d) {
@@ -43,12 +48,14 @@ export function buildYard() {
 }
 function buildScenery(y){
   const group=new THREE.Group();group.name='Starter yard';scene.add(group);
-  scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);
-  const max=yardLayout(PLACE,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
-  ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4);
+  scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);scene.fog.near=55;scene.fog.far=150;
+  const max=yardLayout(PREMISES.starter_extended,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+  const terrain=createNeighborhoodTerrain(max),t=terrain.bounds;
+  group.add(makeTerrainMesh(terrain,groundMaterial(meadow,4,t.x1-t.x0,t.z1-t.z0)));
   const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
   ground(group,a,b,y.hd+1.35,y.base.z1+2.6,gravel,-.012,'Customer gravel path',2);
-  ground(group,a,y.base.x1+14,y.base.z1+1.2,y.base.z1+4.0,gravel,-.020,'Country road',4);
+  const neighborhood=buildNeighborhoodBlockout(group,max,terrain);
+  if(!coopRole) NEIGHBORHOOD=neighborhood.userData.navigation;
   const w=y.work;
   ground(group,w.x-w.w/2,w.x+w.w/2,w.z-w.d/2,w.z+w.d/2,gravel,-.012,'Work yard gravel',2);
   ground(group,b-.12,y.right+2.35,y.hd+.75,y.hd+2.35,gravel,-.010,'Service path',2);
@@ -69,7 +76,7 @@ function buildScenery(y){
     const z=side===2?max.z0-4: max.z0+3+i*(max.z1-max.z0)/14;
     const h=2.9+(i%5)*.57,tx=x+Math.sin(i*9.17)*1.3;let tz=z+Math.cos(i*5.7)*1.5;
     if(tx>a-2&&tz>y.base.z1-.8&&tz<y.base.z1+6)tz=y.base.z1+6.6;
-    const tree=new THREE.Group();tree.position.set(tx,0,tz);group.add(tree);
+    const tree=new THREE.Group();tree.position.set(tx,terrain.sample(tx,tz),tz);group.add(tree);
     cyl(.12,.22,h,trunk,0,h/2,0,tree,8);
     for(let j=0;j<3;j++){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),leaf[(i+j)%3]);m.position.set((j-1)*.52,h+.15+(j%2)*.7,(j%2)*.4);m.scale.set(1.35,1.50,1.3);m.castShadow=true;tree.add(m);}
   }
@@ -100,8 +107,8 @@ function buildBoundary(y){
     const gate=z===Z&&Math.abs(z-y.base.z1)<1e-6&&X>a-.18&&x<b+.18;
     if(gate){if(x<a-.18)fence(x,z,a-.18,z);if(X>b+.18)fence(b+.18,z,X,z);}
     else fence(x,z,X,Z);
-    const col=[Math.min(x,X)-.08,Math.max(x,X)+.08,Math.min(z,Z)-.08,Math.max(z,Z)+.08];
-    col.height=1.1;COL.push(col);boundaryColliders.push(col);
+    const add=(l,r)=>{if(r-l<.001&&z===Z)return;const col=[Math.min(l,r)-.08,Math.max(l,r)+.08,Math.min(z,Z)-.08,Math.max(z,Z)+.08];col.height=1.1;COL.push(col);boundaryColliders.push(col);};
+    if(gate&&NEIGHBORHOOD){if(x<a-.18)add(x,a-.18);if(X>b+.18)add(b+.18,X);}else add(x,X);
   }
   const instance=(shapes,mat,name)=>{
     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,shapes.length),o=new THREE.Object3D();

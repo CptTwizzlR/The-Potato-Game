@@ -529,3 +529,6 @@ body.pad-xbox .ps.x{color:#65df77}body.pad-xbox .ps.o{color:#ff6b6b}body.pad-xbo
 .rumourLetter{padding:10px 13px;background:#eee1c6;border-left:4px solid #a87b41;color:#493b2c;margin:0 0 10px;border-radius:4px;}
 .rumourLetter p{margin:5px 0;font-size:.87rem;}
 .rumourLetter small{color:#766045;}
+
+/* Visa instruktionen vid sidan av plåten, så att chipsen inte skyms. */
+@media (min-width:760px){#prompt.houseOvenPrompt{left:auto;right:16px;bottom:78px;transform:none;max-width:min(315px,31vw);text-align:left}}

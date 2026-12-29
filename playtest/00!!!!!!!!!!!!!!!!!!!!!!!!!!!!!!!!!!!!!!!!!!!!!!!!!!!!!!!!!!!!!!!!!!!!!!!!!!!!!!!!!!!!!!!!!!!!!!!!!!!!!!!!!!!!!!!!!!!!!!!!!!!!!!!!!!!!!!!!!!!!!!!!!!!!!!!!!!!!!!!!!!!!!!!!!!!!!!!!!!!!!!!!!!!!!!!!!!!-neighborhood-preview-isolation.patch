@@ -1,0 +1,420 @@
+diff --git b/src/config.js a/src/config.js
+index d7befc5..804272f 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -679,7 +679,6 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
+ export const PROTOTYPE_BENCH = { id:'prototype_bench' };
+ export const RESEARCH = [
+   { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', bulkHallProject:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
+-  { id:'oven_baked_chips', skill:'fry', lvl:0, tier:0, discovery:'oven_baked_chips', price:0, seconds:15, n:'Oven-Baked Chips', d:'Study the oven-baking discovery and record its factory blueprint. Dedicated production ovens are a separate future upgrade.' },
+   { id:'industrial_bulk_design', skill:'premises', lvl:0, tier:5, parent:'bulk_production', bulkTierProject:3, price:2400, seconds:45, n:'Industrial Bulk Design', d:'Unlocks Industrial Tier 2 factory modules with double the New batch size.' },
+     { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
+   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
+diff --git b/src/input.js a/src/input.js
+index 64716fc..66fc7ff 100644
+--- b/src/input.js
++++ a/src/input.js
+@@ -1,5 +1,4 @@
+ import {bulkPlayKey} from './factory-grid-editor.js';
+-import { NEIGHBORHOOD } from './yard.js';
+ import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
+ import { useBunkerLadder } from './bunker-world.js';
+ import { G, save } from './state.js';
+@@ -40,7 +39,7 @@ let buildHold = null;
+ 
+ export function updateBuildHold(dt) {
+   if(buildHold!==null){
+-    if(P.exploring||!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
++    if(!keys.KeyB||!session.started||session.panel||session.mode==='tour'||session.heldStation||document.hidden)buildHold=null;
+     else if((buildHold+=dt)>=BUILD_HOLD_SECONDS){buildHold=null;beginBuildMode();}
+   }
+   const meter=$('layoutHold');
+@@ -66,17 +65,6 @@ export function initInput() {
+     if (fresh) pressedAt[e.code] = ++pressN;
+     keys[e.code] = true;
+     if (/Arrow|Space/.test(e.code)) e.preventDefault();
+-    if(P.exploring&&!session.panel&&!session.factoryEdit&&session.mode!=='tour'){
+-      if(!e.repeat&&(e.code==='KeyE'||e.code==='PadX')){
+-        if(NEIGHBORHOOD?.ovenTarget(P))act('homeOvenToggle');
+-        else NEIGHBORHOOD?.toggle(P);
+-      }
+-      if(!e.repeat&&(e.code==='KeyQ'||e.code==='PadPick')){if(NEIGHBORHOOD?.ovenTarget(P))act('homeOvenTransfer');else NEIGHBORHOOD?.cycleLift?.(P);}
+-      if(!e.repeat&&e.code==='KeyV')setMode(session.mode==='fp'?'tp':'fp');
+-      if(!e.repeat&&e.code==='Escape')openPanel('menu');
+-      if(e.code==='Space'&&!NEIGHBORHOOD?.inside(P))jump();
+-      return;
+-    }
+     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
+       if(e.code==='KeyB'){
+         if(!e.repeat){if(session.factoryEdit==='furniture')endGridEditor();else if(!session.factoryEdit)buildHold=0;}
+diff --git b/src/logic.js a/src/logic.js
+index 84ffc3a..f3c11e8 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -4,8 +4,6 @@ import {allocateMachineOrder,receiveMachineOrder,placeOwnedMachine,findOwnedMach
+ import {MACHINES as BULK_MACHINES,BULK_TIERS,bulkSpec,bulkTier,bulkNodeSpec,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
+ import {bulkReceive,newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+ import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
+-import {freshHomeOven,ovenCommand,ovenPortionValid,OVEN_DISCOVERY} from './home-oven-rules.js';
+-import { NEIGHBORHOOD } from './yard.js';
+ import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
+ import {weatherOf} from './season.js';
+ import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
+@@ -1962,7 +1960,6 @@ export function updateClock(dt) {
+     if(G.convertFactory?.research&&G.time>=G.convertFactory.research.until)act('convertResearchDone');
+     for(const d of Object.values(EXTRA_CONFIG))if(G.cellarExtras?.[d.key]?.research&&G.time>=G.cellarExtras[d.key].research.until)act('extraResearchDone',{i:d.idx});
+   }
+-  if(G.homeOven?.phase==='baking'&&G.time>=G.homeOven.until)act('homeOvenFinish');
+   if (G.research && G.research.active && researchRemaining(G.research.active) <= 0) act('researchDone'); // Next 29
+   if (G.office >= 2 && G.rules.length && G.time >= G.nextAuto) act('autoBuy');
+   if (G.export && G.export.trips.some((t) => (!t.paid && t.arrive <= G.time) || t.back <= G.time)) act('exportTick');
+@@ -4332,45 +4329,6 @@ export function act(type, a = {}) {
+     }
+   }
+   switch (type) {
+-    case 'homeOvenFinish': {
+-      if(!G.homeOven||!ovenCommand(G.homeOven,'finish',G.time).ok)return;
+-      save();return true;
+-    }
+-    case 'homeOvenToggle':
+-    case 'homeOvenTransfer': {
+-      if(!session.started||session.panel||!P.exploring||!NEIGHBORHOOD?.ovenTarget(P)||session.coopRole)return;
+-      const o=G.homeOven ||= freshHomeOven();
+-      if(type==='homeOvenToggle'){
+-        const r=ovenCommand(o,'toggle',G.time);
+-        if(!r.ok){if(r.reason)toast(r.reason);return;}
+-        save();return true;
+-      }
+-      if(!o.open)return toast('Open the oven first.');
+-      if(o.phase==='empty'){
+-        const i=session.carry.findIndex(it=>!it.jar&&itemProduct(it)==='chips'&&ovenPortionValid(itemRec(it)));
+-        if(i<0)return toast('Bring a portion of raw potato slices from the slicing station.');
+-        const it=session.carry[i];
+-        if(!ovenCommand(o,'load',G.time,itemRec(it)).ok)return;
+-        session.carry.splice(i,1);clearCoopItem(it);save();return true;
+-      }
+-      if(o.phase==='loaded'){
+-        if(session.carry.length>=handCap())return toast('Your hands are full.');
+-        const r=ovenCommand(o,'unload',G.time);
+-        if(r.ok){const it=itemFrom(r.item);it.g.visible=false;session.carry.push(it);save();return true;}
+-        return;
+-      }
+-      if(o.phase==='ready'){
+-        const r=ovenCommand(o,'taste',G.time);
+-        if(!r.ok)return;
+-        if(r.first){
+-          G.research ||= {done:[],seen:[],active:null};
+-          if(!G.research.seen.includes(OVEN_DISCOVERY))G.research.seen.push(OVEN_DISCOVERY);
+-          toast('New discovery: Oven-Baked Chips! Research unlocked on the office computer.');
+-        }else toast('Crispy oven-baked potato chips!');
+-        save();return true;
+-      }
+-      return;
+-    }
+     case 'startShedDeed':
+       if (G.shedDeed) return;
+       G.shedDeed = { total: SHED_DEED.total, remaining: SHED_DEED.total };
+diff --git b/src/main.js a/src/main.js
+index 7522667..be9387c 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -17,7 +17,7 @@ import { BELT_SPEED, PLACE, DAY_LENGTH, CLASSES } from './config.js';
+ import { buildPremises, buildLine, lines, showCartons, showParcels } from './world.js';
+ import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
+ import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
+-import { buildYard, YARD, NEIGHBORHOOD } from './yard.js';
++import { buildYard, YARD } from './yard.js';
+ import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
+ import { updateTrash } from './trash-world.js';
+ import { worstTrash } from './trash-rules.js';
+@@ -96,7 +96,7 @@ function tick(now) {
+   updateWeather(dt); // Next 18
+   updateStorage(); updateSpiceRacks();
+   // ute på fältet tonar ljuset över till dagsljus
+-  if(YARD){const outside=!(P.exploring&&NEIGHBORHOOD?.inside(P))&&!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
++  if(YARD){const outside=!bunkerContains(G,P.x,P.z)&&outdoorsAt(YARD,P.x,P.z)&&!inAnnex(P.x,P.z);lights.blend(lights.k+((outside?1:0)-lights.k)*Math.min(1,dt*4));}
+   else if (G.field) lights.blend(Math.max(0, Math.min(1, (P.z - PLACE.d / 2 + 0.5) / 2.5)));
+ 
+   const blink = Math.sin(flash * 10) > 0;
+@@ -167,7 +167,7 @@ function tick(now) {
+   tickCoop(dt, now);
+   updateCamera(dt);
+   const below=bunkerContains(G,P.x,P.z);
+-  const inside=below || (P.exploring&&NEIGHBORHOOD?.inside(P)) || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
++  const inside=below || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
+   updateGameAudio(dt,{player:P,started:session.started,panel:session.panel,mode:session.mode,inside,below,yard:YARD,
+     floor:G.flooring,weather:weatherOf(),lines,belts:byBelt.values(),beltCell:meter(1),sold:G.shopBagsSold||0,
+     parcels:G.orders.filter(o=>o.arrived).length,heldStation:session.heldStation,working:works});
+diff --git b/src/player.js a/src/player.js
+index 234f81d..c795155 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -27,7 +27,7 @@ import { wovenBasket } from './inventoryfx.js';
+ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceRackReach } from './storeroom.js';
+ import { loadModel, prepare } from './models.js';
+ import { plots, outdoorBounds } from './farm.js';
+-import { YARD, NEIGHBORHOOD } from './yard.js';
++import { YARD } from './yard.js';
+ import { mailboxAim } from './mailbox-world.js';
+ import { trashAim } from './trash-world.js';
+ import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
+@@ -398,27 +398,13 @@ export function updatePlayer(dt) {
+   const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+   const l = analog ? Math.max(1, Math.hypot(mx, mz)) : Math.hypot(mx, mz) || 1, moving = mx || mz; // spaken ger mjuk fart
+   const dx = (fx * mz + rx * mx) * sp * dt / l, dz = (fz * mz + rz * mx) * sp * dt / l;
+-  const old={x:P.x,z:P.z};
+-  const exploring=NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z);
+-  if(exploring){
+-    NEIGHBORHOOD.move(P,dx,dz);
+-    // Staket och fabrikens befintliga hinder gäller även från utsidan.
+-    if(yardContains(YARD,P.x,P.z,1))collide(P,.4);
+-  } else if (PLACE.shopDivider) {
++  if (PLACE.shopDivider) {
+     moveWithLoad(P, dx, dz, session.carry.length ? G.equip.carry : -1, G.equip.pack, jarOf());
+   } else {
+     P.x += dx; P.z += dz;
+     collide(P, 0.4);
+   }
+ 
+-  const outside=NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z);
+-  if(outside&&(session.factoryEdit||session.heldStation)){P.x=old.x;P.z=old.z;}
+-  P.exploring=!!(NEIGHBORHOOD&&!yardContains(YARD,P.x,P.z)&&!bunkerContains(G,P.x,P.z)&&!inAnnex(P.x,P.z));
+-  const base=P.exploring?NEIGHBORHOOD.height(P):0;
+-  P.groundY=base;
+-  if(!P.exploring)P.homeFloor=0;
+-  NEIGHBORHOOD?.model.updateDoor(dt);
+-  NEIGHBORHOOD?.model.updateOven(G.homeOven,dt,G.time);
+   const cls = myClass();
+   if (cls && !requestedModels.has(cls)) requestSkin(cls);
+   if (cls && cls !== skinCls && (playersGltf || classModels.has(cls))) applySkin(cls);
+@@ -432,9 +418,8 @@ export function updatePlayer(dt) {
+   P.stamp = Math.max(0, P.stamp - dt);
+   const st = P.stamp > 0 ? 1.4 * Math.sin((P.stamp / 0.25) * Math.PI) : 0;
+   legL.rotation.x = sw; legR.rotation.x = -sw; armL.rotation.x = Math.min(-sw + st, space * 1.6); armR.rotation.x = Math.min(sw + st, space * 1.6);
+-  if(P.exploring&&NEIGHBORHOOD.inside(P)){P.jy=0;P.vy=0;}
+   P.vy -= JUMP.g * dt; P.jy = Math.max(0, P.jy + P.vy * dt); if (P.jy === 0) P.vy = Math.max(0, P.vy);
+-  body.position.set(P.x, base+P.jy, P.z); body.rotation.y = P.yaw;
++  body.position.set(P.x, P.jy, P.z); body.rotation.y = P.yaw;
+   // det man bär hålls framför spelaren, staplat
+   // Otto: korgen eller lådan hålls i händerna med varorna i. Det som inte får plats där ligger i ryggsäcken (syns inte).
+   const c = session.carry, lv = G.equip.carry;
+@@ -456,7 +441,7 @@ export function updatePlayer(dt) {
+     if (fp) return; // förstaperson: läggs i korgen i bild efter kameran (layoutFp)
+     const [r,y,f]=loadSlot(c,lv,i);
+     it.g.visible=true; it.g.rotation.set(0,P.yaw,0);
+-    it.g.position.set(P.x+fx2*f+rx2*r,y+base+P.jy,P.z+fz2*f+rz2*r);
++    it.g.position.set(P.x+fx2*f+rx2*r,y+P.jy,P.z+fz2*f+rz2*r);
+   });
+ 
+   if (session.heldStation || (session.factoryEdit && session.factoryEdit!=='furniture')) {
+@@ -471,12 +456,6 @@ export function updatePlayer(dt) {
+     Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+     lookRing.visible=putRing.visible=sliceOutline.visible=false;return;
+   }
+-  if(P.exploring){
+-    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+-    Object.assign(session,{target:NEIGHBORHOOD.ovenTarget(P)?{homeOven:true}:NEIGHBORHOOD.doorTarget(P)?{homeDoor:true,open:NEIGHBORHOOD.model.doorOpen,...NEIGHBORHOOD.describe?.(P)}:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+-    lookRing.visible=putRing.visible=sliceOutline.visible=false;
+-    return;
+-  }
+   // närmaste station eller kontoret
+   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
+   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
+@@ -598,7 +577,7 @@ export function updateCamera(dt) {
+   document.getElementById('cross').style.display = mode === 'fp' && session.started && !session.panel ? 'block' : 'none';
+   if (mode === 'fp') {
+     // ingen skakning när man arbetar, bara lite gungning när man går (Otto: kameran skakade)
+-    cam.position.set(P.x, 1.68 + (P.groundY||0)+P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
++    cam.position.set(P.x, 1.68 + P.jy + Math.abs(Math.sin(P.walk)) * 0.04, P.z);
+     cam.rotation.set(P.pitch, P.yaw, 0);
+     cam.updateMatrixWorld(true);
+     layoutFp(); layoutJar();
+@@ -607,15 +586,6 @@ export function updateCamera(dt) {
+     if (!(orbit.pad || keys.KeyC)) { const k = 1 - Math.pow(0.02, dt); orbit.yaw += (wrap(orbit.yaw) - orbit.yaw); orbit.yaw -= orbit.yaw * k; orbit.pitch -= orbit.pitch * k; }
+     const yaw = P.yaw + orbit.yaw, p = clamp(P.pitch + orbit.pitch, -1.1, 0.5), d = 5.5;
+     const dx = -Math.sin(yaw) * Math.cos(p), dy = Math.sin(p), dz = -Math.cos(yaw) * Math.cos(p);
+-    if(P.exploring&&NEIGHBORHOOD){
+-      const y=(P.groundY||0)+P.jy,inside=NEIGHBORHOOD.inside(P),dist=inside?2.45:d;
+-      const vx=-dx*dist,vz=-dz*dist,vy=inside?Math.min(.24,-dy*dist):.8-dy*dist;
+-      const eye=y+1.65,f=NEIGHBORHOOD.cameraFraction(P,vx,vz,eye,vy);
+-      cam.position.set(P.x+vx*f,eye+vy*f,P.z+vz*f);
+-      if(f<.25){body.visible=false;cam.rotation.set(P.pitch,P.yaw,0);}
+-      else{body.visible=true;cam.lookAt(P.x+dx*.75,y+1.45+dy*.75,P.z+dz*.75);}
+-      return;
+-    }
+     if(bunkerContains(G,P.x,P.z,.1)){
+       tmp.set(clamp(P.x-dx*d,BUNKER.x0+.45,BUNKER.x1-.45),
+         clamp(2.4-dy*d,.7,3.04),clamp(P.z-dz*d,BUNKER.z0+.45,BUNKER.z1-.45));
+diff --git b/src/skills.js a/src/skills.js
+index 45afbb5..439fbd0 100644
+--- b/src/skills.js
++++ a/src/skills.js
+@@ -114,7 +114,6 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
+ export function researchNodeExposed(r, state = research()) {
+   if(r.hiddenInventor&&!inventorDiscovered(G))return false;
+   if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
+-  if(r.discovery==='oven_baked_chips'&&!G.homeOven?.discovered)return false;
+   if(r.bulkTierProject&&!savedResearch(r,state)&&!bulkTierResearchReady({...G,research:state},r.bulkTierProject))return false;
+   if(r.secretSurvey && !surveyVisible(G))return false;
+   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
+@@ -125,7 +124,6 @@ export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
+ export function researchKnownAt(r, state, atLevel) {
+   if(r.hiddenInventor)return inventorDiscovered(G)&&G.premises==='hall'&&equipmentParentMet(r,state);
+   if(r.bulkHallProject)return savedResearch(r,state)||bulkResearchReady(G);
+-  if(r.discovery==='oven_baked_chips')return G.homeOven?.discovered===true;
+   if(r.secretSurvey)return surveyVisible(G);
+   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
+   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
+diff --git b/src/state.js a/src/state.js
+index 42a36d8..95a2d0d 100644
+--- b/src/state.js
++++ a/src/state.js
+@@ -1,6 +1,5 @@
+ import {normalizeMachineOwnership} from './machine-ownership.js';
+ import {newFactoryBulk,normalizeFactoryBulk} from './bulk-factory-rules.js';
+-import {freshHomeOven,normalizeHomeOven} from './home-oven-rules.js';
+ import {emptyCellarSales,normalizeCellarSales} from './cellar-sales.js';
+ import {extraDefaults,normalizeExtraFactories,normalizeExtraPlayer,emptyCellarPacking,normalizeCellarPacking} from './cellar-extra-rules.js';
+ import {convertDefault,normalizeConvertFactory,CONVERT_NODES} from './convert-rules.js';
+@@ -36,7 +35,6 @@ export const fresh = () => ({
+   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+   cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),cellarExtras:extraDefaults(),cellarPacking:emptyCellarPacking(),cellarSales:emptyCellarSales(),
+   bulk:newFactoryBulk(), machineStock:[], nextMachineId:1,
+-  homeOven:freshHomeOven(),
+   rumour: null, // hemligt uppdrag låses upp av en betalande kund
+   time: 0, // spelade sekunder, ger dag och klocka
+   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
+@@ -87,7 +85,6 @@ function load(s) {
+     if (s && s.v === 4 && s.lines && s.lines.length) {
+       s.rumour = normalizeRumour(s.rumour);
+       s.bulk=normalizeFactoryBulk(s.bulk);
+-      s.homeOven=normalizeHomeOven(s.homeOven);
+       s.cellar=normalizeCellar(s);
+       s.orders = s.orders || [];for(const o of s.orders)if(o.kind==='bulkModule'&&o.tier==null)o.tier=2;normalizeMachineOwnership(s); // sparningar från Next 2 saknar beställningar
+       s.players = s.players || { p1: { cls: null } };
+diff --git b/src/style.css a/src/style.css
+index 19ebe05..8c5a724 100644
+--- b/src/style.css
++++ a/src/style.css
+@@ -529,6 +529,3 @@ body.pad-xbox .ps.x{color:#65df77}body.pad-xbox .ps.o{color:#ff6b6b}body.pad-xbo
+ .rumourLetter{padding:10px 13px;background:#eee1c6;border-left:4px solid #a87b41;color:#493b2c;margin:0 0 10px;border-radius:4px;}
+ .rumourLetter p{margin:5px 0;font-size:.87rem;}
+ .rumourLetter small{color:#766045;}
+-
+-/* Visa instruktionen vid sidan av plåten, så att chipsen inte skyms. */
+-@media (min-width:760px){#prompt.houseOvenPrompt{left:auto;right:16px;bottom:78px;transform:none;max-width:min(315px,31vw);text-align:left}}
+diff --git b/src/tree.js a/src/tree.js
+index e5cbe77..e13eab6 100644
+--- b/src/tree.js
++++ a/src/tree.js
+@@ -134,7 +134,7 @@ const RESEARCH_HINT = {
+ };
+ let researchGroup = RESEARCH_GROUPS.includes('slice') ? 'slice' : RESEARCH_GROUPS[0];
+ let researchSelected = null;
+-export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup==='fry'?!!G.homeOven?.discovered:false, researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? [G.equip.carry,G.rumour?.stage] : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
++export const researchSig = () => [researchGroup, researchSelected, bestLevel(researchGroup), researchGroup === 'peel' ? RESEARCH.filter(r => r.peelSkills || r.needsPeelingTool).map(peelingResearchBlock) : 0, RESEARCH.some(r => r.skill === researchGroup && r.chipPotatoes != null) ? G.chipPotatoes : 0, researchGroup === 'sell' ? G.shopBagsSold : researchGroup === 'premises' ? [G.equip.carry,G.rumour?.stage] : researchGroup === 'farm' ? [!!G.field, !!G.field?.land] : 0];
+ const nextResearchGroup = (skill, d) => RESEARCH_GROUPS[(RESEARCH_GROUPS.indexOf(skill) + d + RESEARCH_GROUPS.length) % RESEARCH_GROUPS.length];
+ export function researchGo(skill) {
+   if (!RESEARCH_GROUPS.includes(skill)) return;
+diff --git b/src/ui.js a/src/ui.js
+index 0d51ad3..edd8a8e 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1,7 +1,6 @@
+ import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus,BULK_TIERS,bulkSpec,bulkTier,bulkMaterialQty,bulkCrateHint} from './bulk-production.js';
+ import {bulkTierRequirement} from './bulk-tier-research.js';
+ import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK,bulkInventoryCount} from './bulk-factory-rules.js';
+-import {ovenPrompt,freshHomeOven} from './home-oven-rules.js';
+ import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
+ import {FARM_GEAR} from './farming-rules.js';
+ import { mailboxLayout } from './mailbox-rules.js';
+@@ -1998,9 +1997,6 @@ export function shopAimPrompt(s, part) {
+ function promptText() {
+   const s = session.target;
+   if (session.panel || session.mode === 'tour') return '';
+-  if(s?.homeOven)return ovenPrompt(G.homeOven||freshHomeOven(),G.time,session.carry.some(it=>it.stage===2&&!it.cellarStep&&!it.r?.product));
+-  if(s?.homeDoor)return s.prompt||'<b>E</b> '+(s.open?'close':'open')+' '+(s.name||'front door');
+-  if(P.exploring)return '';
+   if(s?.mailbox&&!session.look){const n=parcels().length;return n?`<b>Q</b> collect ${n} deliver${n===1?'y':'ies'}`:'No deliveries waiting';}
+   if(s?.backroom)return '<b>E</b> open '+s.name;
+   if(s?.cellar&&!session.look){
+@@ -2315,8 +2311,6 @@ hudLayout.observe($('goal'));
+ 
+ function stationLabel(s) {
+   if (!s || session.look) return '';
+-  if(s.homeOven)return 'Kitchen oven';
+-  if(s.homeDoor)return s.name||'Front door';
+   if(s.mailbox)return 'Mailbox & deliveries';
+   if(s.trash)return 'Trash';
+   if (s === 'office') return 'Office';
+@@ -2334,7 +2328,6 @@ function stationLabel(s) {
+ 
+ export function updateHUD(dt) {
+   updateRumourUI();
+-  $('prompt').classList.toggle('houseOvenPrompt',!!session.target?.homeOven&&!session.panel);
+   const port=aimedGridPort();
+   const hint=session.factoryEdit||session.heldStation?'':port&&!session.look
+     ? (port.side==='out'?'Belt pickup · <b>Q</b> collect':'Belt infeed · <b>Q</b> load'):promptText();
+diff --git b/src/yard.js a/src/yard.js
+index 4ed632c..c401fc1 100644
+--- b/src/yard.js
++++ a/src/yard.js
+@@ -1,7 +1,3 @@
+-import {coopRole} from './coop-config.js';
+-import { buildNeighborhoodBlockout } from './neighborhood-world.js';
+-import { createNeighborhoodTerrain } from './neighborhood-terrain.js';
+-import { makeTerrainMesh } from './neighborhood-terrain-mesh.js';
+ import { buildMailbox } from './mailbox-world.js';
+ import { buildTrash } from './trash-world.js';
+ import { bunkerContains } from './rumour-rules.js';
+@@ -9,10 +5,9 @@ import { bunkerContains } from './rumour-rules.js';
+ import * as THREE from 'three';
+ import { scene, M, box, cyl, ctex } from './engine.js';
+ import { COL, collide } from './collision.js';
+-import { PLACE, PREMISES, ANNEX, FARM_SITE } from './config.js';
++import { PLACE, ANNEX, FARM_SITE } from './config.js';
+ import { G } from './state.js';
+ import { yardLayout, yardBoundary, yardContains, nearestYardPoint } from './yard-layout.js';
+-export let NEIGHBORHOOD = null;
+ export let YARD = yardLayout(PLACE);
+ let built=false, boundaryGroup=null, boundaryColliders=[], signState='';
+ function groundMaterial(colors,tileSize,w,d) {
+@@ -48,14 +43,12 @@ export function buildYard() {
+ }
+ function buildScenery(y){
+   const group=new THREE.Group();group.name='Starter yard';scene.add(group);
+-  scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);scene.fog.near=55;scene.fog.far=150;
+-  const max=yardLayout(PREMISES.starter_extended,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
+-  const terrain=createNeighborhoodTerrain(max),t=terrain.bounds;
+-  group.add(makeTerrainMesh(terrain,groundMaterial(meadow,4,t.x1-t.x0,t.z1-t.z0)));
++  scene.background=new THREE.Color(0xa6c9df);scene.fog.color.set(0xa6c9df);
++  const max=yardLayout(PLACE,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
++  ground(group,max.x0-32,max.x1+32,max.z0-35,max.z1+35,meadow,-.035,'Rolling meadow',4);
+   const a=y.pathX-y.pathWidth/2,b=y.pathX+y.pathWidth/2;
+   ground(group,a,b,y.hd+1.35,y.base.z1+2.6,gravel,-.012,'Customer gravel path',2);
+-  const neighborhood=buildNeighborhoodBlockout(group,max,terrain);
+-  if(!coopRole) NEIGHBORHOOD=neighborhood.userData.navigation;
++  ground(group,a,y.base.x1+14,y.base.z1+1.2,y.base.z1+4.0,gravel,-.020,'Country road',4);
+   const w=y.work;
+   ground(group,w.x-w.w/2,w.x+w.w/2,w.z-w.d/2,w.z+w.d/2,gravel,-.012,'Work yard gravel',2);
+   ground(group,b-.12,y.right+2.35,y.hd+.75,y.hd+2.35,gravel,-.010,'Service path',2);
+@@ -76,7 +69,7 @@ function buildScenery(y){
+     const z=side===2?max.z0-4: max.z0+3+i*(max.z1-max.z0)/14;
+     const h=2.9+(i%5)*.57,tx=x+Math.sin(i*9.17)*1.3;let tz=z+Math.cos(i*5.7)*1.5;
+     if(tx>a-2&&tz>y.base.z1-.8&&tz<y.base.z1+6)tz=y.base.z1+6.6;
+-    const tree=new THREE.Group();tree.position.set(tx,terrain.sample(tx,tz),tz);group.add(tree);
++    const tree=new THREE.Group();tree.position.set(tx,0,tz);group.add(tree);
+     cyl(.12,.22,h,trunk,0,h/2,0,tree,8);
+     for(let j=0;j<3;j++){const m=new THREE.Mesh(new THREE.IcosahedronGeometry(1,1),leaf[(i+j)%3]);m.position.set((j-1)*.52,h+.15+(j%2)*.7,(j%2)*.4);m.scale.set(1.35,1.50,1.3);m.castShadow=true;tree.add(m);}
+   }
+@@ -107,8 +100,8 @@ function buildBoundary(y){
+     const gate=z===Z&&Math.abs(z-y.base.z1)<1e-6&&X>a-.18&&x<b+.18;
+     if(gate){if(x<a-.18)fence(x,z,a-.18,z);if(X>b+.18)fence(b+.18,z,X,z);}
+     else fence(x,z,X,Z);
+-    const add=(l,r)=>{if(r-l<.001&&z===Z)return;const col=[Math.min(l,r)-.08,Math.max(l,r)+.08,Math.min(z,Z)-.08,Math.max(z,Z)+.08];col.height=1.1;COL.push(col);boundaryColliders.push(col);};
+-    if(gate&&NEIGHBORHOOD){if(x<a-.18)add(x,a-.18);if(X>b+.18)add(b+.18,X);}else add(x,X);
++    const col=[Math.min(x,X)-.08,Math.max(x,X)+.08,Math.min(z,Z)-.08,Math.max(z,Z)+.08];
++    col.height=1.1;COL.push(col);boundaryColliders.push(col);
+   }
+   const instance=(shapes,mat,name)=>{
+     const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat,shapes.length),o=new THREE.Object3D();

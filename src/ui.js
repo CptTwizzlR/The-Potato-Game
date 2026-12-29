@@ -1,6 +1,7 @@
 import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus,BULK_TIERS,bulkSpec,bulkTier,bulkMaterialQty,bulkCrateHint} from './bulk-production.js';
 import {bulkTierRequirement} from './bulk-tier-research.js';
 import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK,bulkInventoryCount} from './bulk-factory-rules.js';
+import {ovenPrompt,freshHomeOven} from './home-oven-rules.js';
 import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
 import {FARM_GEAR} from './farming-rules.js';
 import { mailboxLayout } from './mailbox-rules.js';
@@ -1997,6 +1998,9 @@ export function shopAimPrompt(s, part) {
 function promptText() {
   const s = session.target;
   if (session.panel || session.mode === 'tour') return '';
+  if(s?.homeOven)return ovenPrompt(G.homeOven||freshHomeOven(),G.time,session.carry.some(it=>it.stage===2&&!it.cellarStep&&!it.r?.product));
+  if(s?.homeDoor)return s.prompt||'<b>E</b> '+(s.open?'close':'open')+' '+(s.name||'front door');
+  if(P.exploring)return '';
   if(s?.mailbox&&!session.look){const n=parcels().length;return n?`<b>Q</b> collect ${n} deliver${n===1?'y':'ies'}`:'No deliveries waiting';}
   if(s?.backroom)return '<b>E</b> open '+s.name;
   if(s?.cellar&&!session.look){
@@ -2311,6 +2315,8 @@ hudLayout.observe($('goal'));
 
 function stationLabel(s) {
   if (!s || session.look) return '';
+  if(s.homeOven)return 'Kitchen oven';
+  if(s.homeDoor)return s.name||'Front door';
   if(s.mailbox)return 'Mailbox & deliveries';
   if(s.trash)return 'Trash';
   if (s === 'office') return 'Office';
@@ -2328,6 +2334,7 @@ function stationLabel(s) {
 
 export function updateHUD(dt) {
   updateRumourUI();
+  $('prompt').classList.toggle('houseOvenPrompt',!!session.target?.homeOven&&!session.panel);
   const port=aimedGridPort();
   const hint=session.factoryEdit||session.heldStation?'':port&&!session.look
     ? (port.side==='out'?'Belt pickup · <b>Q</b> collect':'Belt infeed · <b>Q</b> load'):promptText();

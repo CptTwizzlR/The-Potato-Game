@@ -344,24 +344,97 @@ function inspection(g,s,t){
   s.familyAct=(progress,item,force)=>{for(const jet of jets)jet.visible=!!item||!!s.preview;move(progress,item,force);};
   return hatch;
 }
+// Fyra generationer av ordinarie skivverk. Samma skärrotor,
+// matning, utkast och robotbanor som stationens befintliga funktion.
+const bladeFace=paint(0xc8d1d2,{metalness:.85,roughness:.26});
+const bladeHub=paint(0x536163,{metalness:.76,roughness:.36});
+function sliceFrame(g,t,w){
+  if(t===1){
+    // Gammalt öppet stativ, drivremskydd och synlig rund skärkammare.
+    for(const x of [-w*.40,w*.40]){
+      p(g,blue,x,1.52,-.47,.16,.91,.35);
+      p(g,rust,x,1.44,-.275,.09,.075,.016);
+      p(g,steel,x,1.17,-.28,.27,.12,.19);
+    }
+    p(g,blue,0,2.28,-.48,w*.91,.15,.28);
+    p(g,blue,-w*.31,1.72,-.29,.21,.76,.17);
+    for(let i=0;i<5;i++)p(g,steel,-w*.31,1.47+i*.09,-.196,.13,.024,.016);
+  }else if(t===2){
+    // Rundad helkåpa med kontrasterande front och enkel manöverpanel.
+    rounded(g,olive,0,1.83,-.35,w*.94,1.05,.88,.15);
+    rounded(g,ivory,0,1.86,.125,w*.80,.91,.12,.10);
+    display(g,w*.31,2.29,.235,.25);
+    for(const x of [-w*.39,w*.39])p(g,dark,x,1.37,.185,.092,.17,.034);
+  }else if(t===3){
+    // Dubbla skärkanaler innanför en förstärkt inspektionsfront.
+    p(g,dark,0,1.76,-.38,w*.91,1.04,.80);
+    for(const x of [-w*.45,w*.45]){
+      p(g,steel,x,1.80,-.13,.14,1.11,1.01);
+      p(g,amber,x,1.51,.396,.13,.16,.038);
+      for(const y of [1.32,2.24])p(g,bladeFace,x,y,.412,.10,.045,.02);
+    }
+    p(g,steel,0,2.29,-.12,w*.96,.17,1.02);
+    p(g,steel,0,1.31,-.12,w*.96,.14,1.02);
+    p(g,steel,0,1.80,.420,.12,.89,.075);
+    display(g,w*.27,2.29,.425,.30);
+  }else{
+    // Fristående futuristisk dubbel skärmodul, fritt utrymme för armarna.
+    rounded(g,ivory,0,2.28,-.28,w*.95,.25,.77,.10);
+    rounded(g,teal,0,2.26,.125,w*.82,.13,.12,.055);
+    p(g,mint,0,2.263,.198,w*.57,.035,.014);
+    for(const x of [-w*.42,w*.42]){
+      rounded(g,ivory,x,1.80,-.36,.21,.94,.52,.065);
+      p(g,teal,x,1.76,-.076,.12,.70,.074);
+      rounded(g,dark,x*.61,2.25,.25,.22,.14,.24,.035);
+      const lens=p(g,sensorLens,x*.61,2.25,.374,.12,.07,.018);lens.castShadow=false;
+    }
+  }
+}
+function sliceChannel(g,s,t,x,two){
+  const outer=two?.445:.57, radius=two?.357:.468;
+  const shroud=c(g,t===1?blue:t===2?olive:t===3?steel:ivory,x,1.85,.13,outer,.44);
+  shroud.rotation.x=Math.PI/2;
+  const liner=c(g,rubber,x,1.85,.355,outer*.91,.10);liner.rotation.x=Math.PI/2;
+  const rotor=group(g,x,1.85,.395);
+  c(rotor,steel,0,0,0,radius,.069).rotation.x=Math.PI/2;
+  c(rotor,bladeHub,0,0,.026,radius*.92,.012).rotation.x=Math.PI/2;
+  // Ett verkligt synligt knivhjul, med skäreggar och radiella öppningar
+  // i stället för en platt bild. Hjulet följer exakt den äldre rotorn.
+  for(let k=0;k<4;k++){
+    const theta=k*Math.PI/2+.24;
+    const blade=group(rotor,0,0,.045);blade.rotation.z=theta;
+    p(blade,rubber,0,radius*.47,0,radius*.25,radius*.76,.012);
+    p(blade,bladeFace,-radius*.10,radius*.49,.017,radius*.12,radius*.80,.028);
+    p(blade,steel,-radius*.17,radius*.49,.028,.022,radius*.78,.018);
+  }
+  c(rotor,steel,0,0,.064,radius*.22,.08).rotation.x=Math.PI/2;
+  for(let i=0;i<4;i++){
+    const th=i*Math.PI/2;
+    c(g,bladeFace,x+Math.cos(th)*outer*.88,1.85+Math.sin(th)*outer*.88,.472,.027,.023).rotation.x=Math.PI/2;
+  }
+  s.sp.push([rotor,'z',x<0?-9:9]);
+  const sight=p(g,washSight,x,1.85,.498,two?.73:.86,two?.66:.78,.013);sight.castShadow=false;
+  // Synlig råvara i skärfickan under den befintliga dolda arbetsfasen.
+  // Endast renderobjekt, aldrig nya spelvaror eller lagerposter.
+  const cut=stageProp(g,s,2,o=>chips(o,rawChip));
+  cut.position.set(x,1.85-radius*.73,.481);
+  cut.userData.restY=cut.position.y;cut.scale.setScalar(two?.60:.76);cut.visible=false;
+  return cut;
+}
 function slicer(g,s,t){
   const w=t===1?1.69:t===3?2.48:2.08,d=t===1?1.39:1.55;
   const hatch=base(g,s,t,w,d,1.09);
-  const body=enamel[t];
-  const tower= t===3?2.04:2.13;
-  header(g,t,w*.98,1.05,tower-.18,-.21,1.33);
-  for(const x of [-w*.36,w*.36])rounded(g,body,x,1.49,-.47,.32,1.23,.72,.095);
-  const two=t>=3;
-  const makeChannel=(x)=>{
-    const shroud=c(g,dark,x,1.85,.13,two?.445:.57,.44);shroud.rotation.x=Math.PI/2;
-    const rotor=group(g,x,1.85,.395), radius=two?.357:.468;
-    c(rotor,steel,0,0,0,radius,.096).rotation.x=Math.PI/2;
-    for(let k=0;k<4;k++)p(rotor,dark,0,0,.053,radius*1.56,.027,.02).rotation.z=k*.785;
-    s.sp.push([rotor,'z',x<0?-9:9]);
-    window(g,x,1.85,.498,two?.73:.86,two?.66:.78);
-  };
-  if(two){makeChannel(-.45);makeChannel(.45);}else makeChannel(0);
-  funnel(g,body,-.43,2.61,-.35,t===1?.83:t===3?1.20:1);
+  const body=enamel[t], two=t>=3;
+  sliceFrame(g,t,w);
+  const cuts=two?[sliceChannel(g,s,t,-.45,two),sliceChannel(g,s,t,.45,two)]:[sliceChannel(g,s,t,0,two)];
+  funnel(g,t===1?blue:t===2?steel:body,-.43,2.61,-.35,t===1?.83:t===3?1.20:1);
+  p(g,t===1?blue:steel,-.43,2.38,-.35,.31,.26,.30);
+  // Samma in-/utmatningspunkter och utkastbricka; förstärk synligt
+  // materialflöde med en kort ränna under varje skärhuvud.
+  for(const x of two?[-.45,.45]:[0]){
+    const slide=p(g,steel,x,1.45,.36,two?.48:.64,.046,.33);slide.rotation.x=.24;
+    for(const side of [-1,1])p(g,steel,x+side*(two?.23:.31),1.49,.36,.038,.090,.33).rotation.x=.24;
+  }
   loadArea(g,-1.16,.90,.48,.54,.59);
   loadArea(g,.89,.93,.58,.67,.67);
   const exit=loadArea(g,.36,1.34,.40,.55,.58);exit.rotation.x=-.25;
@@ -375,7 +448,13 @@ function slicer(g,s,t){
     const swapping=!!(arms&&s.cutSwapClock>0&&s.outSwapTray);
     work(phase,it,wasSwapping&&!swapping);
     wasSwapping=swapping;
-    second?.(phase,s.more?.[0]);
+    const items=[it,s.more?.[0]];
+    second?.(phase,items[1]);
+    for(let i=0;i<cuts.length;i++){
+      cuts[i].visible=!!items[i]&&phase>=.44&&phase<.66;
+      cuts[i].position.y=cuts[i].userData.restY+(1.51-cuts[i].userData.restY)*smooth((phase-.49)/.17);
+      cuts[i].position.z=.481+.035*smooth((phase-.49)/.17);
+    }
     if(swapping){
       // Utarmens grepp följer den fulla brickan in i reservfacket.
       arms[1].pose(pt(s.outX-s.x,s.outSwapTray.position.y+.10,.12),1,.8);

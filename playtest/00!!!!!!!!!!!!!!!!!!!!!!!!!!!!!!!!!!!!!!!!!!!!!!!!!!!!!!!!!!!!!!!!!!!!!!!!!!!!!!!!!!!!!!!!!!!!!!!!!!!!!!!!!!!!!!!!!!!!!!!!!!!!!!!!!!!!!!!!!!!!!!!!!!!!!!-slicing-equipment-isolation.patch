@@ -1,0 +1,333 @@
+diff --git b/src/benchfx.js a/src/benchfx.js
+index acf20e4..3bbce16 100644
+--- b/src/benchfx.js
++++ a/src/benchfx.js
+@@ -21,7 +21,6 @@ import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
+ import { recipeById, potStock, lineRecipe } from './recipes.js';
+ import { G, session } from './state.js';
+ import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
+-import { buildSlicingBoard, styleSlicerPress, populateSlicingPreview } from "./slicing-bench-models.js";
+ import { buildPeelingBoard, buildPeelCatch, buildCrankPeelers, animateCrankPeeler, populatePeelingPreview } from './peelerfx.js';
+ import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, animateFryDrain } from './fryerfx.js';
+ 
+@@ -152,7 +151,6 @@ function leverSlicer(p, n) {
+   box(.067,.058,.068,metal,arm.position.x,arm.position.y,arm.position.z,g);
+   box(0.034, 0.034, 0.46, metal, 0, 0, 0.23, arm);
+   box(0.054, 0.052, 0.15, grip, 0, 0, 0.44, arm);
+-  styleSlicerPress(g, arm, grid, n, {w, PRESS_Z, PRESS_Y, PAN_Y, LANE_GAP});
+   g.visible = false; p.add(g);
+   return { kind: 'lever', g, arm, grid, a: -0.55 };
+ }
+@@ -202,9 +200,16 @@ function buildPeel(s, p) {
+ }
+ 
+ function buildSlice(s, p) {
+-  const T=buildSlicingBoard(p);
+-  s.tool={kind:'skiv',...T,rest:new THREE.Vector3(-.12,.931,1.395)};
+-  const {g}=T;
++  const board = box(.74,.055,.48,M(0xcd9f6b),-.12,.9475,1.05,p); // skärbräda
++  // kokkniv: bladet står i y–z-planet, handtaget pekar mot spelaren. Origo = eggens mitt.
++  const g = new THREE.Group();
++  const grip = box(0.022, 0.034, 0.13, M(0x3a2a1e), 0, 0.045, 0.13, g);
++  const blade = box(0.005, 0.07, 0.26, mat.steel, 0, 0.035, -0.05, g);
++  const betterGrip = box(.028,.039,.153,M(0x944c2d),0,.049,.142,g);
++  const bolster = box(.029,.039,.018,mat.steel,0,.049,.069,g);
++  betterGrip.visible = bolster.visible = false;
++  p.add(g);
++  s.tool = { kind:'skiv', g, board, grip, blade, betterGrip, bolster, rest:new THREE.Vector3(-.12,.931,1.395) };
+   g.position.copy(s.tool.rest); g.rotation.set(0,Math.PI/2,-Math.PI/2);
+ }
+ 
+@@ -338,7 +343,6 @@ export function animateTools(s, dt) {
+   const seasonModern = aimedSeasoning(s);
+   if (s.seasonWorkspace) animateSeasonWorkspace(s, seasonModern, dt);
+   if (seasonModern) animateSeasonOutput(s, dt);
+-  if (s.leverModels) s.sliceBenchDetails?.update(manualStationLevel(s));
+   const handTool = s.leverModels ? s.leverModels[s.data.tool?.lv ? 1 : 0] : s.ht;
+   if (s.leverModels) for (const model of s.leverModels) model.g.visible = has && model === handTool;
+   else if (handTool) handTool.g.visible = has && !peeler && !seasonModern;
+@@ -381,7 +385,6 @@ export function animateTools(s, dt) {
+ function showStarterUpgrade(s, T) {
+   const upgraded = starterToolActive(s);
+   if (T?.betterGrip) { T.grip.visible = !upgraded; T.betterGrip.visible = upgraded; }
+-  if (T?.boardStyle) T.boardStyle(upgraded);
+   if (T?.blade) { T.blade.scale.y = upgraded ? 1.36 : 1; T.blade.position.y = upgraded ? .0476 : .035; T.bolster.visible = upgraded; }
+   if (T?.scoop) T.scoop.scale.set(upgraded ? 1.25 : 1, 1, 1);
+ }
+@@ -745,7 +748,7 @@ function animateInspect(s, dt) {
+ // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
+ export function manualStationPreview(id,level=2) {
+   const k=STATIONS.findIndex(d=>d.id===id);
+-  if(k<0||k>5||!(['in','skal','skiv'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
++  if(k<0||k>5||!(['in','skal'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
+   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
+   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+   buildTools(s,FLAVORS[0].c);
+@@ -770,7 +773,6 @@ export function manualStationPreview(id,level=2) {
+       m.g.visible=has&&i===lv;
+       m.arm.rotation.x=-.55; m.grid.position.y=PRESS_Y+.286;
+     }
+-    populateSlicingPreview(s,g,level,toolSlot);
+   }else if(id==='fry'){
+     const T=s.tool,nb=has?(lv?TOOLS.fry.up[lv-1].batch:TOOLS.fry.batch):1;
+     T.p.position.x=FRY_SHIFT;T.p.scale.x=FRY_SCALE_X;
+diff --git b/src/inspection-bench-models.js a/src/inspection-bench-models.js
+index 5af0663..3c23662 100644
+--- b/src/inspection-bench-models.js
++++ a/src/inspection-bench-models.js
+@@ -181,7 +181,7 @@ export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBench
+   }
+   const D={g,groups,level:0,update(level){level=Math.max(1,Math.min(4,level|0));if(this.level===level)return;for(let i=0;i<groups.length;i++)groups[i].visible=i===level-1;this.level=level;}};
+   if(peeling){
+-    const bin=new T.Group();bin.name=name==='Peeling'?'Peel scraps bin (decorative)':'Cutting scraps bin (decorative)';g.add(bin);
++    const bin=new T.Group();bin.name='Peel scraps bin (decorative)';g.add(bin);
+     round(bin,olive,x,.46,front-.16,.23,.31,.23,.018);
+     round(bin,dark,x,.61,front-.16,.19,.018,.19,.009);
+     for(const q of [-1,1]){round(bin,yellow,x+q*.111,.62,front-.16,.025,.023,.24,.006);round(bin,yellow,x,.62,front-.16+q*.112,.24,.023,.025,.006);}
+diff --git b/src/machine-families.js a/src/machine-families.js
+index 576f489..1630130 100644
+--- b/src/machine-families.js
++++ a/src/machine-families.js
+@@ -344,97 +344,24 @@ function inspection(g,s,t){
+   s.familyAct=(progress,item,force)=>{for(const jet of jets)jet.visible=!!item||!!s.preview;move(progress,item,force);};
+   return hatch;
+ }
+-// Fyra generationer av ordinarie skivverk. Samma skärrotor,
+-// matning, utkast och robotbanor som stationens befintliga funktion.
+-const bladeFace=paint(0xc8d1d2,{metalness:.85,roughness:.26});
+-const bladeHub=paint(0x536163,{metalness:.76,roughness:.36});
+-function sliceFrame(g,t,w){
+-  if(t===1){
+-    // Gammalt öppet stativ, drivremskydd och synlig rund skärkammare.
+-    for(const x of [-w*.40,w*.40]){
+-      p(g,blue,x,1.52,-.47,.16,.91,.35);
+-      p(g,rust,x,1.44,-.275,.09,.075,.016);
+-      p(g,steel,x,1.17,-.28,.27,.12,.19);
+-    }
+-    p(g,blue,0,2.28,-.48,w*.91,.15,.28);
+-    p(g,blue,-w*.31,1.72,-.29,.21,.76,.17);
+-    for(let i=0;i<5;i++)p(g,steel,-w*.31,1.47+i*.09,-.196,.13,.024,.016);
+-  }else if(t===2){
+-    // Rundad helkåpa med kontrasterande front och enkel manöverpanel.
+-    rounded(g,olive,0,1.83,-.35,w*.94,1.05,.88,.15);
+-    rounded(g,ivory,0,1.86,.125,w*.80,.91,.12,.10);
+-    display(g,w*.31,2.29,.235,.25);
+-    for(const x of [-w*.39,w*.39])p(g,dark,x,1.37,.185,.092,.17,.034);
+-  }else if(t===3){
+-    // Dubbla skärkanaler innanför en förstärkt inspektionsfront.
+-    p(g,dark,0,1.76,-.38,w*.91,1.04,.80);
+-    for(const x of [-w*.45,w*.45]){
+-      p(g,steel,x,1.80,-.13,.14,1.11,1.01);
+-      p(g,amber,x,1.51,.396,.13,.16,.038);
+-      for(const y of [1.32,2.24])p(g,bladeFace,x,y,.412,.10,.045,.02);
+-    }
+-    p(g,steel,0,2.29,-.12,w*.96,.17,1.02);
+-    p(g,steel,0,1.31,-.12,w*.96,.14,1.02);
+-    p(g,steel,0,1.80,.420,.12,.89,.075);
+-    display(g,w*.27,2.29,.425,.30);
+-  }else{
+-    // Fristående futuristisk dubbel skärmodul, fritt utrymme för armarna.
+-    rounded(g,ivory,0,2.28,-.28,w*.95,.25,.77,.10);
+-    rounded(g,teal,0,2.26,.125,w*.82,.13,.12,.055);
+-    p(g,mint,0,2.263,.198,w*.57,.035,.014);
+-    for(const x of [-w*.42,w*.42]){
+-      rounded(g,ivory,x,1.80,-.36,.21,.94,.52,.065);
+-      p(g,teal,x,1.76,-.076,.12,.70,.074);
+-      rounded(g,dark,x*.61,2.25,.25,.22,.14,.24,.035);
+-      const lens=p(g,sensorLens,x*.61,2.25,.374,.12,.07,.018);lens.castShadow=false;
+-    }
+-  }
+-}
+-function sliceChannel(g,s,t,x,two){
+-  const outer=two?.445:.57, radius=two?.357:.468;
+-  const shroud=c(g,t===1?blue:t===2?olive:t===3?steel:ivory,x,1.85,.13,outer,.44);
+-  shroud.rotation.x=Math.PI/2;
+-  const liner=c(g,rubber,x,1.85,.355,outer*.91,.10);liner.rotation.x=Math.PI/2;
+-  const rotor=group(g,x,1.85,.395);
+-  c(rotor,steel,0,0,0,radius,.069).rotation.x=Math.PI/2;
+-  c(rotor,bladeHub,0,0,.026,radius*.92,.012).rotation.x=Math.PI/2;
+-  // Ett verkligt synligt knivhjul, med skäreggar och radiella öppningar
+-  // i stället för en platt bild. Hjulet följer exakt den äldre rotorn.
+-  for(let k=0;k<4;k++){
+-    const theta=k*Math.PI/2+.24;
+-    const blade=group(rotor,0,0,.045);blade.rotation.z=theta;
+-    p(blade,rubber,0,radius*.47,0,radius*.25,radius*.76,.012);
+-    p(blade,bladeFace,-radius*.10,radius*.49,.017,radius*.12,radius*.80,.028);
+-    p(blade,steel,-radius*.17,radius*.49,.028,.022,radius*.78,.018);
+-  }
+-  c(rotor,steel,0,0,.064,radius*.22,.08).rotation.x=Math.PI/2;
+-  for(let i=0;i<4;i++){
+-    const th=i*Math.PI/2;
+-    c(g,bladeFace,x+Math.cos(th)*outer*.88,1.85+Math.sin(th)*outer*.88,.472,.027,.023).rotation.x=Math.PI/2;
+-  }
+-  s.sp.push([rotor,'z',x<0?-9:9]);
+-  const sight=p(g,washSight,x,1.85,.498,two?.73:.86,two?.66:.78,.013);sight.castShadow=false;
+-  // Synlig råvara i skärfickan under den befintliga dolda arbetsfasen.
+-  // Endast renderobjekt, aldrig nya spelvaror eller lagerposter.
+-  const cut=stageProp(g,s,2,o=>chips(o,rawChip));
+-  cut.position.set(x,1.85-radius*.73,.481);
+-  cut.userData.restY=cut.position.y;cut.scale.setScalar(two?.60:.76);cut.visible=false;
+-  return cut;
+-}
+ function slicer(g,s,t){
+   const w=t===1?1.69:t===3?2.48:2.08,d=t===1?1.39:1.55;
+   const hatch=base(g,s,t,w,d,1.09);
+-  const body=enamel[t], two=t>=3;
+-  sliceFrame(g,t,w);
+-  const cuts=two?[sliceChannel(g,s,t,-.45,two),sliceChannel(g,s,t,.45,two)]:[sliceChannel(g,s,t,0,two)];
+-  funnel(g,t===1?blue:t===2?steel:body,-.43,2.61,-.35,t===1?.83:t===3?1.20:1);
+-  p(g,t===1?blue:steel,-.43,2.38,-.35,.31,.26,.30);
+-  // Samma in-/utmatningspunkter och utkastbricka; förstärk synligt
+-  // materialflöde med en kort ränna under varje skärhuvud.
+-  for(const x of two?[-.45,.45]:[0]){
+-    const slide=p(g,steel,x,1.45,.36,two?.48:.64,.046,.33);slide.rotation.x=.24;
+-    for(const side of [-1,1])p(g,steel,x+side*(two?.23:.31),1.49,.36,.038,.090,.33).rotation.x=.24;
+-  }
++  const body=enamel[t];
++  const tower= t===3?2.04:2.13;
++  header(g,t,w*.98,1.05,tower-.18,-.21,1.33);
++  for(const x of [-w*.36,w*.36])rounded(g,body,x,1.49,-.47,.32,1.23,.72,.095);
++  const two=t>=3;
++  const makeChannel=(x)=>{
++    const shroud=c(g,dark,x,1.85,.13,two?.445:.57,.44);shroud.rotation.x=Math.PI/2;
++    const rotor=group(g,x,1.85,.395), radius=two?.357:.468;
++    c(rotor,steel,0,0,0,radius,.096).rotation.x=Math.PI/2;
++    for(let k=0;k<4;k++)p(rotor,dark,0,0,.053,radius*1.56,.027,.02).rotation.z=k*.785;
++    s.sp.push([rotor,'z',x<0?-9:9]);
++    window(g,x,1.85,.498,two?.73:.86,two?.66:.78);
++  };
++  if(two){makeChannel(-.45);makeChannel(.45);}else makeChannel(0);
++  funnel(g,body,-.43,2.61,-.35,t===1?.83:t===3?1.20:1);
+   loadArea(g,-1.16,.90,.48,.54,.59);
+   loadArea(g,.89,.93,.58,.67,.67);
+   const exit=loadArea(g,.36,1.34,.40,.55,.58);exit.rotation.x=-.25;
+@@ -448,13 +375,7 @@ function slicer(g,s,t){
+     const swapping=!!(arms&&s.cutSwapClock>0&&s.outSwapTray);
+     work(phase,it,wasSwapping&&!swapping);
+     wasSwapping=swapping;
+-    const items=[it,s.more?.[0]];
+-    second?.(phase,items[1]);
+-    for(let i=0;i<cuts.length;i++){
+-      cuts[i].visible=!!items[i]&&phase>=.44&&phase<.66;
+-      cuts[i].position.y=cuts[i].userData.restY+(1.51-cuts[i].userData.restY)*smooth((phase-.49)/.17);
+-      cuts[i].position.z=.481+.035*smooth((phase-.49)/.17);
+-    }
++    second?.(phase,s.more?.[0]);
+     if(swapping){
+       // Utarmens grepp följer den fulla brickan in i reservfacket.
+       arms[1].pose(pt(s.outX-s.x,s.outSwapTray.position.y+.10,.12),1,.8);
+diff --git b/src/slicing-bench-models.js a/src/slicing-bench-models.js
+deleted file mode 100644
+index 044cc44..0000000
+--- b/src/slicing-bench-models.js
++++ /dev/null
+@@ -1,98 +0,0 @@
+-import * as T from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import {M,mat,box,cyl,mesh,ctex} from './engine.js';
+-import {potato,flesh,cutProgress} from './potato.js';
+-import {trayLayout,trayCell} from './station-space.js';
+-
+-// En gemensam modellfamilj med samma arbetsyta, knivslag, spakaxel och varuspår som tidigare.
+-const olive=M(0x687746,{metalness:.28,roughness:.62}),old=M(0x85805a,{metalness:.28,roughness:.78}),
+-  dark=M(0x28362a,{roughness:.67}), yellow=M(0xe4b436,{roughness:.51}),
+-  steel=M(0xc5cfd1,{metalness:.59,roughness:.37}),worn=M(0x909a98,{metalness:.49,roughness:.73}),
+-  glass=M(0xa6d3db,{transparent:true,opacity:.23,depthWrite:false,roughness:.19,metalness:.1,side:T.DoubleSide});
+-const wood=M(0xffffff,{roughness:.81,map:ctex(256,128,c=>{
+-  c.fillStyle='#bd925f';c.fillRect(0,0,256,128);
+-  for(let i=0;i<32;i++){c.strokeStyle=i%4?'#ad805444':'#e0b68088';c.beginPath();for(let x=0;x<=256;x+=8)c.lineTo(x,i*4+Math.sin(x*.025+i)*1.6);c.stroke();}
+-  for(let i=0;i<15;i++){c.strokeStyle='#694e2e33';c.beginPath();c.moveTo(32+i*13,28+(i*19)%72);c.lineTo(35+i*13,43+(i*19)%72);c.stroke();}
+-})});
+-const cache=new Map();
+-function round(p,m,w,h,d,x,y,z,r=.009) {
+-  const k=[w,h,d,r].join('/');
+-  if(!cache.has(k))cache.set(k,new RoundedBoxGeometry(w,h,d,2,r));
+-  return mesh(cache.get(k),m,x,y,z,p);
+-}
+-function bolt(p,x,y,z,r=.011) {
+-  return cyl(r,r,.017,steel,x,y,z,p,8).rotation.x=Math.PI/2;
+-}
+-export function buildSlicingBoard(parent){
+-  const board=new T.Group();board.name='Slicing board';parent.add(board);
+-  const oldBoard=round(board,wood,.74,.055,.48,-.12,.9475,1.05,.014);
+-  const pro=new T.Group();pro.name='Improved board frame';board.add(pro);
+-  round(pro,dark,.74,.033,.48,-.12,.939,1.05,.016);
+-  round(pro,wood,.61,.038,.438,-.12,.956,1.05,.010);
+-  for(const s of [-1,1]) {
+-    round(pro,olive,.065,.033,.432,-.12+s*.336,.952,1.05,.009);
+-    round(pro,dark,.024,.004,.09,-.12+s*.336,.970,1.05,.002);
+-  }
+-  const g=new T.Group();g.name='Basic or chef knife';parent.add(g);
+-  const grip=round(g,M(0x64462f),.031,.034,.13,0,.045,.13,.011);
+-  const betterGrip=round(g,olive,.034,.039,.153,0,.049,.142,.014);
+-  // Knivens egg ligger kvar vid lokalt Y=0, så det befintliga verkliga snittet träffas.
+-  const sh=new T.Shape();sh.moveTo(-.13,-.035);sh.lineTo(.11,-.035);sh.lineTo(.13,-.024);sh.lineTo(.10,.024);sh.lineTo(-.115,.035);sh.lineTo(-.13,.027);sh.closePath();
+-  const geo=new T.ExtrudeGeometry(sh,{depth:.006,bevelEnabled:true,bevelSize:.001,bevelThickness:.001,bevelSegments:1,steps:1});geo.rotateY(-Math.PI/2);geo.translate(.003,0,0);
+-  const blade=mesh(geo,steel,0,.035,-.05,g);
+-  const bolster=round(g,steel,.033,.04,.021,0,.049,.069,.004);
+-  for(let i=0;i<2;i++){
+-    const riv=cyl(.0055,.0055,.004,steel,.018,.048,.12+i*.045,g,8);riv.rotation.z=Math.PI/2;
+-  }
+-  round(betterGrip,yellow,.034,.036,.012,0,0,.065,.005);
+-  betterGrip.visible=bolster.visible=pro.visible=false;
+-  return {g,board,grip,blade,betterGrip,bolster,boardStyle(upgraded){oldBoard.visible=!upgraded;pro.visible=upgraded;}};
+-}
+-export function styleSlicerPress(g,arm,grid,n,{w,PRESS_Z:z,PRESS_Y:y,PAN_Y:pan,LANE_GAP:gap}){
+-  const large=n>2, paint=large?olive:old;g.name=large?'Manual five-lane guarded press':'Manual two-lane lever press';
+-  // De befintliga smala metallbenen är bultade i de bredare gjutna gavlarna.
+-  // Inspektionsöppningen är fri: riktiga skivor faller i den riktiga brickan.
+-  for(const s of [-1,1]){
+-    const x=s*(w/2-.037);
+-    round(g,paint,.105,.038,.50,x,.944,z,.008);
+-    round(g,paint,.087,.33,.125,x,1.115,z-.15,.012);
+-    round(g,paint,.09,.425,.103,x,1.27,z-.15,.014);
+-    round(g,paint,.08,.09,.33,x,y-.038,z,.008);
+-    bolt(g,x,1.40,z-.09,.019);bolt(g,x,1.03,z+.145);
+-    cyl(.044,.044,.03,steel,x, y+.39,z-.15,g,18).rotation.z=Math.PI/2;
+-    if(large){
+-      // Sidoskydd med fri framsida, synligt tryckgaller och arbetsvaror.
+-      round(g,glass,.012,.24,.31,x+s*.042,y+.12,z+.015,.004);
+-      round(g,dark,.025,.026,.32,x+s*.045,y+.24,z+.015,.005);
+-    }
+-  }
+-  // Bakre tväraxel binder gavlar och spak. Inga extra rörliga delar i spelstatus.
+-  cyl(.021,.021,w-.04,steel,0,y+.39,z-.15,g,18).rotation.z=Math.PI/2;
+-  round(grid,paint,w-.065,.048,.29,0,.065,0,.009);
+-  for(let i=0;i<n;i++){
+-    const x=(i-(n-1)/2)*gap;
+-    round(grid,steel,.145,.026,.19,x,-.037,0,.007);
+-    for(let k=0;k<4;k++)box(.003,.018,.012,dark,x+(k-1.5)*.032,.094,.121,grid);
+-  }
+-  // Rundat grepp sitter på samma verkliga spak, och följer dess rotation.
+-  round(arm,large?dark:olive,.068,.064,.175,0,0,.443,.026);
+-  round(arm,yellow,.068,.062,.025,0,0,.52,.009);
+-  // Pressens verkliga fångbricka; framkant låg så utmatningen aldrig döljs.
+-  round(g,steel,w-.038,.022,.032,0,pan+.012,z+.265,.008);
+-  for(const s of [-1,1])round(g,steel,.026,.072,.46,s*(w/2-.03),pan+.026,z+.03,.008);
+-  if(large)round(g,paint,w-.04,.075,.05,0,y-.045,z-.207,.009);
+-}
+-// Butikens produktbilder visar exempel i samma koordinater som de riktiga spelobjekten.
+-// Ingen falsk vara i världen: denna funktion körs endast för fristående katalogmodeller.
+-export function populateSlicingPreview(s,p,level,toolSlot){
+-  const item=(i,pos,cut=false)=>{
+-    const g=new T.Group();g.position.set(...pos);p.add(g);g.add(new T.Mesh(potato(i).whole,flesh));
+-    if(cut)cutProgress({g,stage:1,shape:i},1,{x:0,y:0,z:0});
+-  };
+-  for(const side of ['in','out']){
+-    const t=trayLayout(s,side);
+-    for(let i=0;i<Math.min(t.cap,3);i++)item(i,trayCell(t,i),side==='out');
+-  }
+-  if(level>=3){const n=level===3?2:5;for(let i=0;i<n;i++)item(i+3,toolSlot('skiv',i,level-3));}
+-  else item(4,[-.12,.975,1.05]);
+-}
+diff --git b/src/workbench.js a/src/workbench.js
+index ff9d8eb..1c70aa3 100644
+--- b/src/workbench.js
++++ a/src/workbench.js
+@@ -103,6 +103,5 @@ export function workBench(s,p) {
+   }
+   if(s.k===0)addInspectionBenchDetails(s,p);
+   if(s.k===1)addInspectionBenchDetails(s,p,{name:"Peeling",store:"peelBenchDetails",peeling:true});
+-  if(s.k===2)addInspectionBenchDetails(s,p,{name:"Slicing",store:"sliceBenchDetails",peeling:true});
+   if (s.k===4) stationLabel(p,'refill','REFILL',-.61,TOP-.054,front);
+ }

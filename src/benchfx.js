@@ -21,6 +21,7 @@ import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G, session } from './state.js';
 import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
+import { buildSlicingBoard, styleSlicerPress, populateSlicingPreview } from "./slicing-bench-models.js";
 import { buildPeelingBoard, buildPeelCatch, buildCrankPeelers, animateCrankPeeler, populatePeelingPreview } from './peelerfx.js';
 import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, animateFryDrain } from './fryerfx.js';
 
@@ -151,6 +152,7 @@ function leverSlicer(p, n) {
   box(.067,.058,.068,metal,arm.position.x,arm.position.y,arm.position.z,g);
   box(0.034, 0.034, 0.46, metal, 0, 0, 0.23, arm);
   box(0.054, 0.052, 0.15, grip, 0, 0, 0.44, arm);
+  styleSlicerPress(g, arm, grid, n, {w, PRESS_Z, PRESS_Y, PAN_Y, LANE_GAP});
   g.visible = false; p.add(g);
   return { kind: 'lever', g, arm, grid, a: -0.55 };
 }
@@ -200,16 +202,9 @@ function buildPeel(s, p) {
 }
 
 function buildSlice(s, p) {
-  const board = box(.74,.055,.48,M(0xcd9f6b),-.12,.9475,1.05,p); // skärbräda
-  // kokkniv: bladet står i y–z-planet, handtaget pekar mot spelaren. Origo = eggens mitt.
-  const g = new THREE.Group();
-  const grip = box(0.022, 0.034, 0.13, M(0x3a2a1e), 0, 0.045, 0.13, g);
-  const blade = box(0.005, 0.07, 0.26, mat.steel, 0, 0.035, -0.05, g);
-  const betterGrip = box(.028,.039,.153,M(0x944c2d),0,.049,.142,g);
-  const bolster = box(.029,.039,.018,mat.steel,0,.049,.069,g);
-  betterGrip.visible = bolster.visible = false;
-  p.add(g);
-  s.tool = { kind:'skiv', g, board, grip, blade, betterGrip, bolster, rest:new THREE.Vector3(-.12,.931,1.395) };
+  const T=buildSlicingBoard(p);
+  s.tool={kind:'skiv',...T,rest:new THREE.Vector3(-.12,.931,1.395)};
+  const {g}=T;
   g.position.copy(s.tool.rest); g.rotation.set(0,Math.PI/2,-Math.PI/2);
 }
 
@@ -343,6 +338,7 @@ export function animateTools(s, dt) {
   const seasonModern = aimedSeasoning(s);
   if (s.seasonWorkspace) animateSeasonWorkspace(s, seasonModern, dt);
   if (seasonModern) animateSeasonOutput(s, dt);
+  if (s.leverModels) s.sliceBenchDetails?.update(manualStationLevel(s));
   const handTool = s.leverModels ? s.leverModels[s.data.tool?.lv ? 1 : 0] : s.ht;
   if (s.leverModels) for (const model of s.leverModels) model.g.visible = has && model === handTool;
   else if (handTool) handTool.g.visible = has && !peeler && !seasonModern;
@@ -385,6 +381,7 @@ export function animateTools(s, dt) {
 function showStarterUpgrade(s, T) {
   const upgraded = starterToolActive(s);
   if (T?.betterGrip) { T.grip.visible = !upgraded; T.betterGrip.visible = upgraded; }
+  if (T?.boardStyle) T.boardStyle(upgraded);
   if (T?.blade) { T.blade.scale.y = upgraded ? 1.36 : 1; T.blade.position.y = upgraded ? .0476 : .035; T.bolster.visible = upgraded; }
   if (T?.scoop) T.scoop.scale.set(upgraded ? 1.25 : 1, 1, 1);
 }
@@ -748,7 +745,7 @@ function animateInspect(s, dt) {
 // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
 export function manualStationPreview(id,level=2) {
   const k=STATIONS.findIndex(d=>d.id===id);
-  if(k<0||k>5||!(['in','skal'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
+  if(k<0||k>5||!(['in','skal','skiv'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
   buildTools(s,FLAVORS[0].c);
@@ -773,6 +770,7 @@ export function manualStationPreview(id,level=2) {
       m.g.visible=has&&i===lv;
       m.arm.rotation.x=-.55; m.grid.position.y=PRESS_Y+.286;
     }
+    populateSlicingPreview(s,g,level,toolSlot);
   }else if(id==='fry'){
     const T=s.tool,nb=has?(lv?TOOLS.fry.up[lv-1].batch:TOOLS.fry.batch):1;
     T.p.position.x=FRY_SHIFT;T.p.scale.x=FRY_SCALE_X;

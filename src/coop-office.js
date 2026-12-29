@@ -1,3 +1,6 @@
+import {validMachineId} from './machine-ownership.js';
+import {MACHINES as BULK_MACHINES} from './bulk-production.js';
+import {BULK_STOCK} from './bulk-factory-rules.js';
 import {FARM_GEAR} from './farming-rules.js';
 import { savedSeasoningBlend, validBlendRatio } from './seasoning-rules.js';
 import { labTarget } from './seasoning-lab.js';
@@ -17,7 +20,7 @@ const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
 export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','buyFarmMachine','startResearch','buyFloor','payShedDeed',
   'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer','buy','upgrade','buyPacker',
-  'buyStorage','buySpiceRack','buyGridBeltPack','removeGridBelt','removeGridArm','gridArmSensor','gridArmFilter']);
+  'buyStorage','buySpiceRack','buyGridBeltPack','buyBulkModule','buyBulkBeltPack','buyBulkSupply','removeGridBelt','removeGridArm','gridArmSensor','gridArmFilter']);
 
 // En kort version av den gemensamma orderbild gästen klickade på.
 // Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
@@ -66,10 +69,13 @@ export function officeArgs(type,a={}){
     case 'buySurf': return ['in','out'].includes(a.side)&&station(a)?{...station(a),side:a.side}:null;
     case 'buyStarterTool': case 'buyTool': case 'fixTool': return station(a);
     case 'buy': return index(a.t,TIERS.length,1)&&station(a,7)?{...station(a,7),t:a.t}:null;
-    case 'upgrade': return station(a,7);
+    case 'upgrade': return validMachineId(a.machineId)&&index(a.k,6)?line(a,{k:a.k,machineId:a.machineId}):station(a,7);
     case 'buyPacker': return line(a,{});
     case 'buyStorage': return owns(STORAGE_UNITS,a.id)?{id:a.id}:null;
     case 'buySpiceRack': return owns(SPICE_RACKS,a.id)?{id:a.id}:null;
+    case 'buyBulkModule': return owns(BULK_MACHINES,a.module)?{module:a.module}:null;
+    case 'buyBulkSupply': return BULK_STOCK.includes(a.item)?{item:a.item}:null;
+    case 'buyBulkBeltPack': return {};
     case 'buyGridBeltPack': return [10,25,50].includes(a.n)?{n:a.n}:null;
     case 'removeGridBelt': case 'removeGridArm': case 'gridArmSensor': return hardware(a);
     case 'gridArmFilter': return hardware(a)&&(a.variety===''||owns(VARIETIES,a.variety))?{id:a.id,variety:a.variety}:null;

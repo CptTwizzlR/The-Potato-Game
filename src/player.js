@@ -1,3 +1,4 @@
+import {aimedBulk} from './bulk-factory-world.js';
 let activeFarmPress=null, farmPressSerial=Date.now();
 import {cellarAdminTarget} from './cellar-admin.js';
 import {updateCellarAdmin} from './cellar-admin-world.js';
@@ -19,7 +20,7 @@ import { shopPoint } from './shop-space.js';
 import { session, G } from './state.js';
 import { ROOM_LEFT, ROOM_RIGHT, PLACE, JUMP, LOOK_AT, ITEM_TRANSFER } from './config.js';
 import { lines } from './world.js';
-import { keys } from './input.js';
+import { syncSeasoningHold, keys, axis } from './input.js';
 import { isAuto, act, myClass, handCap, canWork, crankTool, loose, jarOf, putSpot, aimedBench, aimedWork, benchAimAreas, benchAimMarker, inventoryTransferAt, carried, timedSeasoning } from './logic.js';
 import { isSeasonRefill } from './seasonfx.js';
 import { wovenBasket } from './inventoryfx.js';
@@ -27,6 +28,8 @@ import { rackTargets, jarMesh, inAnnex, annexBox, jarSpots, spiceRackAim, spiceR
 import { loadModel, prepare } from './models.js';
 import { plots, outdoorBounds } from './farm.js';
 import { YARD } from './yard.js';
+import { mailboxAim } from './mailbox-world.js';
+import { trashAim } from './trash-world.js';
 import { outdoorsAt, yardContains, nearestYardPoint } from './yard-layout.js';
 import { storeTargets, storageAimScore } from './storage.js';
 import { closePanel } from './ui.js';
@@ -382,10 +385,8 @@ export function updatePlayer(dt) {
   let mx = 0, mz = 0;
   const can = !session.panel && session.mode !== 'tour';
   if (can) {
-    if (keys.KeyW || keys.ArrowUp) mz++;
-    if (keys.KeyS || keys.ArrowDown) mz--;
-    if (keys.KeyA) mx--;
-    if (keys.KeyD) mx++;
+    mz = axis(['KeyS', 'ArrowDown'], ['KeyW', 'ArrowUp']);
+    mx = axis(['KeyA'], ['KeyD']);
     if (keys.ArrowLeft) P.yaw += 1.8 * dt;
     if (keys.ArrowRight) P.yaw -= 1.8 * dt;
   }
@@ -444,10 +445,16 @@ export function updatePlayer(dt) {
   });
 
   if (session.heldStation || (session.factoryEdit && session.factoryEdit!=='furniture')) {
+    syncSeasoningHold(null);
     if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
     Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
     lookRing.visible=putRing.visible=sliceOutline.visible=false;
     return;
+  }
+  if(!session.factoryEdit&&aimedBulk(false)?.node){
+    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+    Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+    lookRing.visible=putRing.visible=sliceOutline.visible=false;return;
   }
   // närmaste station eller kontoret
   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
@@ -488,6 +495,8 @@ export function updatePlayer(dt) {
   if(cellar)target=cellar;
   const admin=cellarAdminTarget(G,P);if(admin&&!cellar)target=admin;
   if(aimedBunker(P))target=aimedBunker(P);
+  const post=mailboxAim(P);if(post&&!cellar&&!admin)target=post;
+  const trash=trashAim(P);if(trash&&!cellar&&!admin&&!post)target=trash;
   session.sliceAim = target && target === slicePick?.s ? slicePick.part : null;
   updateCellarStations(can&&!session.panel?target:null);
   updateCellarAdmin(can&&!session.panel?target:null);
@@ -496,6 +505,7 @@ export function updatePlayer(dt) {
   session.place = place; session.target = target;
   session.lookAway = !target && near ? near : null; // står vid en station men tittar bort
   if(session.factoryEdit==='furniture'){
+    syncSeasoningHold(null);
     if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
     Object.assign(session,{target:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
     lookRing.visible=putRing.visible=sliceOutline.visible=false;
@@ -509,7 +519,7 @@ export function updatePlayer(dt) {
   else if (lk) { lookRing.rotation.set(-Math.PI / 2, 0, 0); lookRing.position.set(lk.g.position.x, lk.g.position.y + 0.02, lk.g.position.z); lookRing.scale.setScalar(lk.stage === 5 ? 1.5 : 1); }
   updateInventoryTransfer(dt, target, lk, can && session.started);
   const sliceFocus = !!(session.sliceAim && !lk), sackFocus = !lk && storageInView(target);
-  const ps = can && session.started && target && target !== 'office' && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
+  const ps = can && session.started && (target?.mailbox || target?.trash) && !lk ? [target.sx, .018, target.sz] : can && session.started && target && target !== 'office' && !target.mailbox && !target.prototypeBench && !target.seasoningLab && !target.bunker && !target.cellar && !target.backroom
     ? (sliceFocus ? benchAimMarker(target, session.sliceAim) : sackFocus ? [target.x, storageHighlightY(target), target.z] : putSpot(target, lk)) : null;
   sliceOutline.visible = sliceFocus || sackFocus;
   const area = sliceFocus && benchAimAreas(target).find(a=>a.part===session.sliceAim);
@@ -526,6 +536,7 @@ export function updatePlayer(dt) {
     animateAimPulse(stationPulse, performance.now() / 1000, !!area);
   }
 
+  syncSeasoningHold(can && aimedWork(session.sliceAim) ? target : null);
   const refilling = keys.KeyE && can && target && isSeasonRefill(session.sliceAim) ? target : null;
   if (shakerRefillTarget && shakerRefillTarget !== refilling) act('stopShakerRefill', { s: shakerRefillTarget });
   shakerRefillTarget = refilling;
@@ -540,13 +551,13 @@ export function updatePlayer(dt) {
     if(!activeFarmPress)activeFarmPress={i:target.i,token:++farmPressSerial};
     act('farm',{...activeFarmPress,dt});
   }
-  else if (target && (target.store || target.spiceRack || target.bagShelf || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
+  else if (target && (target.store || target.spiceRack || target.bagShelf || target.mailbox || target.trash || target.prototypeBench || target.seasoningLab || target.bunker || target.cellar || target.backroom)) { /* lagret och lasthyllan: bara Q */ }
   else if (target && target.pack && keys.KeyE && can) { if (!P.stamp) P.stamp = 0.25; act('pack', { line: target.line, dt }); }
   else if (refilling) act('service', { s: refilling, dt, refillTub: refilling.data.sel });
   else if (target && target !== 'office' && keys.KeyE && can && (!aimedBench(target) || aimedWork(session.sliceAim))) {
     if (target.k === 6 && canWork(target)) act('work', { s: target, dt }); // kassaapparaten (Otto 2026-12-16)
     else if (isAuto(target)) { if (!target.broken && !target.data.repairJob) act('service', { s: target, dt }); }
-    else if (!(session.coopRole==='guest' && timedSeasoning(target)) && !(crankTool(target) && canWork(target) && !target.bagRound)) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
+    else if (!timedSeasoning(target) && !(crankTool(target) && canWork(target) && !target.bagRound)) act('work', { s: target, dt }); // handverktyg vevas med E i takt (input.js)
   }
   const pnl = session.panel;
   if (pnl && pnl !== 'office' && Math.hypot(P.x - pnl.sx, P.z - pnl.sz) > 4) closePanel();
@@ -603,7 +614,7 @@ export function updateCamera(dt) {
     // Lämna plats för lampskärmar och takbjälkar.
     if (PLACE.shopDivider && !out) tmp.y = Math.min(tmp.y, 3.70);
     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
-    if (PLACE.shopDivider) {
+    if (PLACE.shopDivider||G.bulk?.nodes.length) {
       // Kontrollera också den interpolerade vägen när vi byter rum eller svänger snabbt.
       const eye = 1.78 + P.jy, vx = cam.position.x - P.x, vz = cam.position.z - P.z;
       const vy = cam.position.y - eye;

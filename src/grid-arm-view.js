@@ -36,7 +36,7 @@ function tubeAt(parent,y,mat,rad=.08) {
 }
 
 // Den nedre cylinderbasen står på en egen platta, aldrig över själva bandet.
-function rack(record) {
+function rack(record,parent=scene) {
   const { pick, drop } = record;
   const dx = drop[0]-pick[0], dz=drop[2]-pick[1];
   const d = Math.hypot(dx,dz);
@@ -45,7 +45,7 @@ function rack(record) {
   const root = new THREE.Group();
   root.name = `Grid transfer arm ${record.id}`;
   root.position.set(base[0],0,base[1]);
-  scene.add(root);
+  parent?.add(root);
   box(.63,.09,.63,iron,0,.045,0,root);
   for(const x of [-.235,.235]) for(const z of [-.235,.235])
     cyl(.041,.045,.034,steel,x,.106,z,root,6);
@@ -118,6 +118,11 @@ function rack(record) {
   };
   place(parked,0);
   return { root, place, parked, pilot, key: record.key };
+}
+
+// Fristående katalogmodell: samma armrigg, utan registrering i spelscenen.
+export function gridArmPreview(){
+  return rack({id:'catalogue',base:[0,0],pick:[0,-.8],drop:[.6,.9,.4],sensor:false,key:'catalogue'},null).root;
 }
 
 export function showGridArm(id, visible, point) {

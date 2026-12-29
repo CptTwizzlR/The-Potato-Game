@@ -1,3 +1,23 @@
+import {validMachineId,findOwnedMachine} from './machine-ownership.js';
+import {MACHINES as BULK_MACHINES} from './bulk-production.js';
+import {validBulkCell} from './bulk-factory-rules.js';
+const bulkTypes=new Set(['bulkBuild','bulkOperate','machineBuild']);
+function bulkIntent(type,a){
+  if(type==='machineBuild'){
+    if(!validMachineId(a.id)||!['place','move','stow'].includes(a.command))return null;
+    const p=a.position;if(a.command!=='stow'&&(!p||![p.x,p.z].every(n=>Number.isFinite(n)&&Math.abs(n)<100)||![0,1,2,3].includes(p.facing)))return null;
+    return {type,id:a.id,command:a.command,position:p?{x:p.x,z:p.z,facing:p.facing}:null};
+  }
+  const id=v=>typeof v==='string'&&/^[MB][1-9]\d{0,6}$/.test(v);
+  if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
+  if(!Number.isSafeInteger(a.version)||a.version<0)return null;
+  const {command,version}=a;
+  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&validBulkCell(a.cell))return {type,command,kind:a.kind,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+  if(command==='move'&&id(a.id)&&validBulkCell(a.cell))return {type,command,id:a.id,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+  if(command==='connect'&&id(a.from)&&id(a.to))return {type,command,from:a.from,to:a.to,version};
+  if(['disconnect','stow'].includes(command)&&id(a.id))return {type,command,id:a.id,version};
+  return null;
+}
 import {plots} from './farm.js';
 import { bunkerContains } from './rumour-rules.js';
 import { labTarget } from './seasoning-lab.js';
@@ -10,6 +30,8 @@ import { scene, box, M, mat, cyl } from './engine.js';
 import { FACTORY_GRID, PLACE, PREMISES_ID, ROOM_LEFT, ROOM_RIGHT, VARIETIES, alignGuestPremises } from './config.js';
 import { YARD, recoverYardPosition } from './yard.js';
 import { yardContains } from './yard-layout.js';
+import { mailboxLayout, mailboxReach } from './mailbox-rules.js';
+import { trashAim, trashTarget } from './trash-world.js';
 import { coopRole, coopAvailable, coopLink, coopHostLink, coopRoom, invitedHostKey, randomHex, rememberCoopFactory } from './coop-config.js';
 import { acquireHostFactory, deviceIdentity, existingCoopWorld, signPacket, verifyPacket, writeCoopWorld } from './coop-persistence.js';
 import { openRoomCode, savedJoinCode } from './coop-discovery.js';
@@ -30,15 +52,16 @@ import { aimedSeasoning, seasonControls } from './seasonfx.js';
 import { coopOfficeActions, officeArgs, officeReach, officeVersion, validOfficeVersion, sellingOfficeAction, sellingOfficeVersion, labAction, labReach, labVersion } from './coop-office.js';
 import { partOpen, researchById } from './skills.js';
 import { validTile, meter, byBelt } from './grid-belts.js';
+import {copyStationAddress,resolveStationAddress} from './machine-grid-address.js';
 import { prototypeTarget } from './prototype-bench.js';
 import { stateWire, makeStateAssembler } from './coop-state-wire.js';
 
 const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall','extraSkill','extraResearch','extraOrder','extraInstall','cellarExtraCorrect','cellarOrderAccept','cellarOrderStage']);
 const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
-const actorActions = new Set(['farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+const actorActions = new Set([...bulkTypes,'farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
 const gridMoves=new Set(['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt']);
-const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||type==='coopPickHardware';
+const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||bulkTypes.has(type)||type==='coopPickHardware';
 const guestHeld = new Set(['farm','work', 'service','pack']);
 const guestPress = new Set(['plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
 const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
@@ -259,13 +282,16 @@ function lineRef(i,part){
   return i===0 ? part : 'line-'+i+'-'+part;
 }
 function stationRef(s, line) {
+  if (s?.trash) return 'trash';
   if (s?.spiceRack) return 'spice-' + s.k;
   if (s?.store) return 'store-' + s.k;
   if (s?.pack || line?.pack) return lineRef((s?.line||line).i,'pack');
   if (s?.bagShelf) return lineRef(s.line.i,'shelf');
+  if(validMachineId(s?.data?.machineId))return s.data.machineId;
   return Number.isInteger(s?.k) ? lineRef(s.line?.i,s.k) : null;
 }
 function resolve(ref) {
+  if(validMachineId(ref)){const v=findOwnedMachine(G,ref);return v?lines[v.line]?.st[v.slot]:null;}
   if(typeof ref==='string'&&/^plot-[0-9]{1,2}$/.test(ref))return plots[Number(ref.slice(5))];
   if (Number.isInteger(ref)) return ref>=0&&ref<7 ? lines[0]?.st[ref] : null;
   if (ref === 'pack') return lines[0]?.pack;
@@ -321,6 +347,7 @@ function baggingIntent(a) {
     ...(a.name==='swap'?{index:a.index,expected:a.expected}:{})};
 }
 function toWire(type, a) {
+  if(bulkTypes.has(type))return bulkIntent(type,a);
   if(['farm','farmFinish','farmControl'].includes(type))return {type,ref:'plot-'+a.i,token:a.token,option:a.option,cancel:a.cancel===true};
   if(type==='repairAction')return {type,ref:stationRef(a.s),kind:a.kind,part:a.part,mode:a.mode,delta:a.delta,basis:a.basis};
   if(type==='bagTechnique')return baggingIntent(a);
@@ -378,6 +405,7 @@ function asGuest(g, p, f) {
 const fixtureRef=s=>s?.fixtureId?'fixture-'+s.fixtureId:s?.store?'store-'+s.k:stationRef(s);
 function fixtureTarget(ref){
   if(typeof ref==='string'&&/^fixture-[a-z][a-z0-9-]{1,39}$/.test(ref))return furnitureTargets.find(t=>'fixture-'+t.fixtureId===ref);
+  if(validMachineId(ref))return resolve(ref);
   if(Number.isInteger(ref)||typeof ref==='string'&&/^line-[12]-[0-5]$/.test(ref)){const s=resolve(ref);return s?.k<6?s:null;}
   if(typeof ref==='string' && /^store-[0-9]{1,3}$/.test(ref))return storeTargets().find(t=>t.k===Number(ref.slice(6)));
 }
@@ -431,7 +459,8 @@ function guestOfficeAction(g,a,p){
   const type=a.type, args=officeArgs(type,a.args);
   const lab=labAction(type), experimental=type==='startResearch'&&researchById(args?.id)?.experimental;
   const atBench=experimental&&prototypeTarget&&Math.hypot(p.x-prototypeTarget.sx,p.z-prototypeTarget.sz)<=2.35;
-  if(!args||!(lab?labReach(p):experimental?atBench:officeReach(p)))return fixtureNotice(g,lab?'Use the Seasoning Lab to do that.':experimental?'Use the Prototype Bench to do that.':'Use the office computer to do that.');
+  const post=type==='pickParcels'&&mailboxLayout(PLACE);
+  if(!args||!(post?mailboxReach(PLACE,p):lab?labReach(p):experimental?atBench:officeReach(p)))return fixtureNotice(g,post?'Go to the mailbox to collect deliveries.':lab?'Use the Seasoning Lab to do that.':experimental?'Use the Prototype Bench to do that.':'Use the office computer to do that.');
   if(!(sellingOfficeAction(type)?a.basis===sellingOfficeVersion(G,args.id):validOfficeVersion(a.basis,lab?labVersion(G):officeVersion(G)))){
     fixtureNotice(g,'The factory account or deliveries changed. Review the current office screen and try again.');
     return;
@@ -441,7 +470,7 @@ function guestOfficeAction(g,a,p){
   if((type==='buySeeds'||type==='fieldVar') && !partOpen('variety',args.v))return;
   if(args.line!==undefined&&!lines[args.line])return;
   if(Number.isInteger(args.k)){
-    args.s=lines[args.line]?.st[args.k];
+    if(args.machineId){const v=findOwnedMachine(G,args.machineId);args.s=v&&v.line===args.line?lines[v.line]?.st[v.slot]:null;}else args.s=lines[args.line]?.st[args.k];
     if(!args.s)return;
     delete args.k;
   }
@@ -469,6 +498,13 @@ const hardwarePick=(kind,id)=>{
 };
 function guestHardwareAction(g,a,p,now){
   const type=a.type;
+  if(bulkTypes.has(type)){
+    const intent=bulkIntent(type,a);if(!intent)return;
+    const prev=session.panel;
+    try{session.panel=null;asGuest(g,p,()=>act(type,{...intent,remote:true}));}
+    finally{session.panel=prev;}
+    checkpoint();snapshot();return;
+  }
   if(type==='coopPickHardware'){
     g.hardware=null;
     const h=hardwarePick(a.kind,a.id);
@@ -499,11 +535,11 @@ function guestHardwareAction(g,a,p,now){
       args={id:a.id,base:a.base};
     }else{
       const d=a.drop, src=a.source;
-      const stationPoint=x=>x&&Number.isInteger(x.line)&&Number.isInteger(x.k)&&x.k>=0&&x.k<6&&!!lines[x.line]?.st[x.k];
+      const stationPoint=x=>!!resolveStationAddress(lines,x);
       if(!nearTile(p,h.anchors[0],8.5)||!validTile(a.pick)||(src!=null&&!stationPoint(src))||
         !(d?.kind==='station'&&stationPoint(d)||d?.kind==='belt'&&validTile(d.tile)&&gridId(d.id)))return;
-      const drop=d.kind==='station'?{kind:d.kind,line:d.line,k:d.k}:{kind:d.kind,id:d.id,tile:d.tile};
-      args={id:a.id,pick:a.pick,source:src?{line:src.line,k:src.k}:null,drop};
+      const drop=d.kind==='station'?{kind:d.kind,...copyStationAddress(d)}:{kind:d.kind,id:d.id,tile:d.tile};
+      args={id:a.id,pick:a.pick,source:src?copyStationAddress(src):null,drop};
     }
   }
   if(asGuest(g,p,()=>act(type,args))){
@@ -515,13 +551,17 @@ function guestHardwareAction(g,a,p,now){
 function guestAction(g, a, p, dt, now, office=false) {
   if(office)return guestOfficeAction(g,a,p);
   const type=a.type;
-  if(type==='coopPickHardware'||gridMoves.has(type))return guestHardwareAction(g,a,p,now);
+  if(type==='coopPickHardware'||gridMoves.has(type)||bulkTypes.has(type))return guestHardwareAction(g,a,p,now);
   if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
   if(cellarMashActions.has(type)){
     asGuest(g,p,()=>act(type,{kind:a.kind,d:a.d,id:a.id,tier:a.tier,i:a.i}));checkpoint();snapshot();return;
   }
   if(['cellarTransfer','cellarStart'].includes(type)){asGuest(g,p,()=>act(type,{i:a.i,part:a.part}));checkpoint();snapshot();return;}
   if(['rumourRead','excavateBunker','bunkerReveal'].includes(type)){asGuest(g,p,()=>act(type,{}));checkpoint();snapshot();return;}
+  if(type==='q'&&a.ref==='trash'&&a.look==null){
+    if(trashAim(p)){asGuest(g,p,()=>act('q',{s:trashTarget}));checkpoint();snapshot();}
+    return;
+  }
   if(type==='unlockNode'){
     if(typeof a.id!=='string'||!(/^[a-z0-9_]{1,48}$/i).test(a.id))return;
     const person=G.players[g.pid], prior=(person.nodes||[]).slice(), notices=[];
@@ -643,7 +683,7 @@ function dispatch(type, a) {
   if (!connected || closing || hostSuspended || committedMove) return false;
   if (remoteAct) return actorActions.has(type)||fixtureMoves.has(type)||gridMoves.has(type)||officeRemote===type;
   // A hidden host has no local controls; automatic world work and signed guest actions still run.
-  if (document.hidden) return coopRole==='host' && coopCanSimulate() && hostWorld.has(type);
+  if (document.hidden) return coopRole==='host' && coopCanSimulate() && (hostWorld.has(type) || type==='seasoningDoseEnd');
   if (coopRole === 'host') {
     if (guestHeld.has(type)) {
       if (a.s?.svcPid && a.s.svcPid !== session.pid || !fryManualActorFree(a.s)||!washActorFree(a.s)||!bagActorFree(a.s)) return false;
@@ -658,11 +698,19 @@ function dispatch(type, a) {
     return false;
   }
   if (!guestActive()) return false;
+  if(bulkTypes.has(type)){
+    if((type==='bulkBuild'||type==='machineBuild')?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
+    const intent=bulkIntent(type,a);if(!intent)return false;
+    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:intent};
+    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+    return true;
+  }
   if(coopOfficeActions.has(type)&&!(type==='plan'&&session.panel!=='office')){
     const lab=labAction(type),atBench=type==='startResearch'&&session.panel?.prototypeBench;
+    const post=type==='pickParcels'&&mailboxLayout(PLACE);
     const atOffice=type==='pickParcels'?(!session.panel&&session.target==='office'):session.panel==='office';
-    const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line});
-    if(!args||!(lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
+    const args=officeArgs(type,{...a,k:a.s?.k??a.k,line:a.s?.line?.i??a.line,machineId:a.s?.data?.machineId});
+    if(!args||!(post?!session.panel&&session.target?.mailbox&&mailboxReach(PLACE,P):lab?session.panel===labTarget&&labReach(P):atBench||atOffice&&officeReach(P)))return false;
     const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:{type,args,basis:lab?labVersion(G):sellingOfficeAction(type)?sellingOfficeVersion(G,args.id):type==='pickParcels'||atBench?officeVersion(G):session.coopOfficeVersion}};
     officeSend=officeSend.catch(()=>{}).then(()=>send('office',packet));
     return true;

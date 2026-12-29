@@ -1,16 +1,16 @@
 diff --git b/src/main.js a/src/main.js
-index 246036e..96fb3d7 100644
+index 6ce6b65..be9387c 100644
 --- b/src/main.js
 +++ a/src/main.js
-@@ -17,7 +17,6 @@ import { buildPremises, buildLine, lines, showCartons, showParcels } from './wor
+@@ -18,7 +18,6 @@ import { buildPremises, buildLine, lines, showCartons, showParcels } from './wor
  import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, breakPart, growth, jarOf, pourTub, restoreWorld, tickFreeFactory } from './logic.js';
  import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
  import { buildYard, YARD } from './yard.js';
 -import { animateYardVegetation } from './yard-vegetation.js';
- import { outdoorsAt } from './yard-layout.js';
- import { buildStorage, updateStorage, storeTargets } from './storage.js';
- import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets, inAnnex } from './storeroom.js';
-@@ -84,7 +83,6 @@ function tick(now) {
+ import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
+ import { updateTrash } from './trash-world.js';
+ import { worstTrash } from './trash-rules.js';
+@@ -91,7 +90,6 @@ function tick(now) {
    flash += dt; emitT += dt; saveT += dt;
    if (session.started && coopCanSimulate()) advanceFactory(dt);
    buildYard();
@@ -187,10 +187,10 @@ index b53c8fc..0000000
 -  mat.customProgramCacheKey=()=> 'meadow-patches-v1';return mat;
 -}
 diff --git b/src/yard.js a/src/yard.js
-index f7528a4..9075b00 100644
+index 00b1694..c401fc1 100644
 --- b/src/yard.js
 +++ a/src/yard.js
-@@ -3,14 +3,11 @@ import { bunkerContains } from './rumour-rules.js';
+@@ -5,14 +5,11 @@ import { bunkerContains } from './rumour-rules.js';
  import * as THREE from 'three';
  import { scene, M, box, cyl, ctex } from './engine.js';
  import { COL, collide } from './collision.js';
@@ -207,7 +207,7 @@ index f7528a4..9075b00 100644
  function groundMaterial(colors,tileSize,w,d) {
    let seed=1329;
    const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-@@ -31,30 +28,29 @@ function ground(group,x0,x1,z0,z1,colors,y,name,tile=3) {
+@@ -33,30 +30,29 @@ function ground(group,x0,x1,z0,z1,colors,y,name,tile=3) {
    g.name=name;g.rotation.x=-Math.PI/2;g.position.set((x0+x1)/2,y,(z0+z1)/2);
    g.receiveShadow=true;group.add(g);return g;
  }
@@ -220,7 +220,7 @@ index f7528a4..9075b00 100644
 -  if(sig!==signState){
 -    signState=sig;
 -    YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
--    if(!built){built=true;buildScenery(YARD);}
+-    if(!built){built=true;buildScenery(YARD);buildMailbox();buildTrash();}
 -    buildBoundary(YARD);
 -  }
 -  const f=G.field,vs=[sig,f?.plots?.length||0,!!f?.shelter,!!f?.planter,!!f?.harvester,!!f?.plantTool,!!f?.waterTool,!!f?.harvestTool].join(':');
@@ -231,7 +231,7 @@ index f7528a4..9075b00 100644
 +  if(sig===signState)return;
 +  signState=sig;
 +  YARD=yardLayout(PLACE,{field:!!G.field,land:!!G.field?.land,annex:!!G.annex,annexWidth:ANNEX.w,landWidth:FARM_SITE.width});
-+  if(!built){built=true;buildScenery(YARD);}
++  if(!built){built=true;buildScenery(YARD);buildMailbox();buildTrash();}
 +  buildBoundary(YARD);
  }
  function buildScenery(y){

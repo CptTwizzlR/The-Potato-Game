@@ -1,9 +1,10 @@
 import { setStage } from "./items.js";
-import { fryTechniqueView, raisedCartonBag } from './logic.js';
+import { pctColor } from './washing-rules.js';
+import { fryTechniqueView, raisedCartonBag, washPct } from './logic.js';
 import { starterToolActive } from './config.js';
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
-import { stationLabel } from './workbench.js';
+import { stationLabel, workBench } from './workbench.js';
 import { PEEL } from './peeling-techniques.js';
 import { cutProgress, peelProgress, peelRemainder, POTATO } from './potato.js';
 import { CHECK_SCALE, BAG_SLOT_X, BAG_SLOT_Z, BAG_TRAY, bagInputSlot } from './handstations.js';
@@ -14,7 +15,7 @@ export { PASE_STEPS, paseStep } from './baggingfx.js';
 import * as THREE from 'three';
 import { M, mat, box, cyl, ctex, scene } from './engine.js';
 import { emit, pm } from './particles.js';
-import { FLAVORS, CARTON, TOOLS, UNSALTED } from './config.js';
+import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
 import { recipeById, potStock, lineRecipe } from './recipes.js';
 import { G, session } from './state.js';
 import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
@@ -242,50 +243,49 @@ function wireBasket(w, h, d) {
 
 function buildFryer(p) {
   const dark = M(0x1c1e21, { roughness: 0.5 }), steel = mat.steel;
-  // stålhus med fötter, bakstänkskydd och krokskena
-  // Nedsänkt brunn med fri volym för korgarna.
+  const body = new THREE.Group(); p.add(body);
+  // Höljet och oljebadet är kompakta. Korgarnas fästen ligger kvar i stationens koordinater.
   const enamel = M(0x61733f,{roughness:.43,metalness:.25});
-  box(.8,.18,.56,enamel,0,1.03,FRY.z,p);
-  for (const x of [-.365,.365]) box(.028,.17,.568,steel,x,1.03,FRY.z,p);
-  box(.68,.012,.008,mat.yel,0,.998,FRY.z+.281,p);
+  box(.68,.18,.48,enamel,0,1.03,FRY.z,body);
+  for (const x of [-.322,.322]) box(.023,.17,.48,steel,x,1.03,FRY.z,body);
+  box(.55,.012,.008,mat.yel,0,.998,FRY.z+.241,body);
   for (const sign of [-1,1]) {
-    box(.145,.14,.56,steel,sign*.3275,1.19,FRY.z,p);
-    box(.51,.14,.09,steel,0,1.19,FRY.z+sign*.235,p);
+    box(.045,.14,.48,steel,sign*.314,1.19,FRY.z,body);
+    box(.583,.14,.052,steel,0,1.19,FRY.z+sign*.214,body);
   }
-  for (const a of [-0.36, 0.36]) for (const b of [-0.24, 0.24]) cyl(0.02, 0.02, 0.02, dark, a, 0.93, FRY.z + b, p, 8);
-  box(0.8, 0.34, 0.03, steel, 0, 1.43, FRY.z - 0.27, p);
-  box(0.62, 0.025, 0.03, dark, 0, 1.56, FRY.z - 0.245, p);
+  for (const a of [-.29,.29]) for (const b of [-.19,.19]) cyl(.02,.02,.02,dark,a,.93,FRY.z+b,body,8);
+  box(.68,.30,.03,steel,0,1.40,FRY.z-.23,body);
+  box(.51,.025,.03,dark,0,1.54,FRY.z-.205,body);
   // Styrningarna löper bakom nätet och stannar ovanför oljebadets bakkant.
-  for (const x of [-.21, .21]) {
-    box(.019,.02,.08,dark,x,1.56,FRY.z-.197,p);
-    box(.018,.285,.018,steel,x,1.423,FRY.z-.158,p);
+  for (const x of [-.205,.205]) {
+    box(.019,.02,.067,dark,x,1.54,FRY.z-.172,body);
+    box(.018,.263,.018,steel,x,1.414,FRY.z-.158,body);
   }
-  box(.45,.03,.018,steel,0,1.56,FRY.z-.158,p);
-  // oljebrunnen med kant
-  const oil = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.38), M(0xc07a18, { emissive: 0x7a3c06, emissiveIntensity: 0.45, roughness: 0.08, metalness: 0, transparent:true, opacity:.48, depthWrite:false }));
-  oil.rotation.x = -Math.PI / 2; oil.position.set(FRY.x, FRY.oil, FRY.z); p.add(oil);
-  for (const z of [-0.2, 0.2]) box(0.56, 0.03, 0.03, steel, 0, FRY.oil + 0.01, FRY.z + z, p);
-  for (const x of [-0.265, 0.265]) box(0.03, 0.03, 0.4, steel, x, FRY.oil + 0.01, FRY.z, p);
-  // kontrollpanel på framsidan: två rattar, termometer och en lampa som lyser när korgen är nere
-  const panel = box(0.72, 0.13, 0.02, dark, 0, 1.12, FRY.z + 0.285, p);
-  panel.rotation.x = -0.15;
-  for (const x of [-0.24, -0.1]) {
-    const k = cyl(0.028, 0.028, 0.03, M(0x111111), x, 1.12, FRY.z + 0.305, p, 16); k.rotation.x = Math.PI / 2;
-    box(0.006, 0.02, 0.005, M(0xffffff), x, 1.13, FRY.z + 0.322, p);
+  box(.45,.024,.018,steel,0,1.54,FRY.z-.158,body);
+  const oil = new THREE.Mesh(new THREE.PlaneGeometry(.58,.376), M(0xc07a18, { emissive: 0x7a3c06, emissiveIntensity: 0.45, roughness: 0.08, metalness: 0, transparent:true, opacity:.48, depthWrite:false }));
+  oil.rotation.x = -Math.PI / 2; oil.position.set(FRY.x, FRY.oil, FRY.z); body.add(oil);
+  for (const z of [-.204,.204]) box(.66,.03,.032,steel,0,FRY.oil+.01,FRY.z+z,body);
+  for (const x of [-.313,.313]) box(.045,.03,.38,steel,x,FRY.oil+.01,FRY.z,body);
+  // Den kortare framsidan samlar reglagen närmare mitten.
+  const panel = box(.62,.115,.02,dark,0,1.12,FRY.z+.243,body);
+  panel.rotation.x = -.12;
+  for (const x of [-.201,-.084]) {
+    const k = cyl(.024,.024,.027,M(0x111111),x,1.12,FRY.z+.26,body,16); k.rotation.x = Math.PI / 2;
+    box(.005,.017,.005,M(0xffffff),x,1.128,FRY.z+.275,body);
   }
-  const dial = cyl(0.035, 0.035, 0.008, M(0xf3f1ea), 0.08, 1.12, FRY.z + 0.3, p, 20); dial.rotation.x = Math.PI / 2;
-  const needle = box(0.004, 0.028, 0.004, M(0xc0392b), 0.08, 1.125, FRY.z + 0.306, p);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshBasicMaterial({ color: 0x552200 }));
-  lamp.position.set(0.24, 1.12, FRY.z + 0.302); p.add(lamp);
-  // korgen med långt handtag mot spelaren
+  const dial = cyl(.030,.030,.008,M(0xf3f1ea),.065,1.12,FRY.z+.257,body,20); dial.rotation.x = Math.PI / 2;
+  const needle = box(.004,.024,.004,M(0xc0392b),.065,1.124,FRY.z+.263,body);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.014,10,8),new THREE.MeshBasicMaterial({ color:0x552200 }));
+  lamp.position.set(.196,1.12,FRY.z+.26); body.add(lamp);
+  // Handtagen är kortare utan att korgarnas volym eller fästen flyttas.
   const g = new THREE.Group();
   g.add(wireBasket(0.36, 0.15, 0.28));
   for (const z of [-0.14, 0.14]) box(0.37, 0.012, 0.012, steel, 0, 0.15, z, g);
   for (const x of [-0.18, 0.18]) box(0.012, 0.012, 0.29, steel, x, 0.15, 0, g);
   for (const x of [-.15,.15]) box(.028,.03,.021,dark,x,.14,-.146,g);
-  const rod = box(0.018, 0.018, 0.34, steel, 0, 0.21, 0.29, g); rod.rotation.x = -0.35;
-  const grip = box(0.05, 0.05, 0.16, mat.wood, 0, 0.285, 0.5, g);
-  const betterGrip = box(.067,.064,.175,M(0x2b3934),0,.285,.5,g);
+  const rod = box(0.018, 0.018, 0.238, steel, 0, 0.189, 0.235, g); rod.rotation.x = -0.35;
+  const grip = box(0.049, 0.047, 0.12, mat.wood, 0, 0.241, 0.389, g);
+  const betterGrip = box(.059,.054,.13,M(0x2b3934),0,.241,.389,g);
   grip.rotation.x = betterGrip.rotation.x = -.35;
   betterGrip.visible = false;
   g.position.set(FRY.x, FRY.up, FRY.z); p.add(g);
@@ -295,12 +295,12 @@ function buildFryer(p) {
     b.add(wireBasket(0.15, 0.13, 0.27));
     for (const z of [-0.135, 0.135]) box(0.16, 0.01, 0.01, steel, 0, 0.13, z, b);
     box(.035,.035,.025,dark,0,.135,-.145,b);
-    const r = box(0.014, 0.014, 0.3, steel, 0, 0.185, 0.27, b); r.rotation.x = -0.35;
-    box(0.03, 0.03, 0.1, M(0x2b2b2b), 0, 0.255, 0.45, b).rotation.x = -0.35;
+    const r = box(0.014, 0.014, 0.22, steel, 0, 0.169, 0.224, b); r.rotation.x = -0.35;
+    box(0.03, 0.03, 0.091, M(0x2b2b2b), 0, 0.219, 0.367, b).rotation.x = -0.35;
     b.position.set(x, FRY.up, FRY.z); b.visible = false; p.add(b);
     return { g: b, x, y: FRY.up };
   });
-  return { kind: 'fry', p, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
+  return { kind: 'fry', p, body, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
 }
 
 function buildSeason(s, p, color) {
@@ -379,6 +379,8 @@ export function animateTools(s, dt) {
     const precise = preciseFryer(s);
     T.p.position.x = precise ? FRY_SHIFT : 0;
     T.p.scale.x = precise ? FRY_SCALE_X : 1;
+    // En korg behöver mindre hölje än tre; själva korgarna och arbetsytorna flyttas inte.
+    T.body.scale.x = !s.data.tool ? .78 : s.data.tool.lv ? 1 : .89;
     fry(s, T, dt, precise);
     if (precise) animateFryDrain(s, dt);
   }
@@ -431,7 +433,8 @@ function fry(s, T, dt, precise) {
   const multi = !!(s.data.tool && !s.data.tier), lv = multi ? s.data.tool.lv || 0 : 0;
   const nb = multi ? (lv ? TOOLS.fry.up[lv - 1].batch : TOOLS.fry.batch) : 0;
   T.g.visible = !multi;
-  const its = multi ? (s.busy ? [s.busy, ...(s.more || [])] : precise ? [] : [s.ready, ...(s.rdy || [])].filter(Boolean)) : [];
+  const loaded = [...s.hung, ...(s.busy ? [s.busy, ...(s.more || [])] : [])]; // lyfta färdiga korgar först, sedan de som väntar
+  const its = multi ? (loaded.length ? loaded : precise ? [] : [s.ready, ...(s.rdy || [])].filter(Boolean)) : [];
   T.small.forEach((b, i) => {
     b.g.visible = multi && i < nb;
     if (!b.g.visible) return;
@@ -446,7 +449,7 @@ function fry(s, T, dt, precise) {
       it.g.position.set(...stationPoint(s,precise ? FRY_SHIFT + x * FRY_SCALE_X : x,b.y+.005,FRY.z));
     }
   });
-  const down = !!(s.frying && !s.fryCheck) || !!s.fryRedip, it = multi ? null : s.busy || (precise ? null : s.ready);
+  const down = !!(s.frying && !s.fryCheck) || !!s.fryRedip, it = multi ? null : loaded[0] || (precise ? null : s.ready);
   const shift=precise&&s.fryShake>0?Math.sin(s.fryShake*50)*.027:0;
   if(precise)T.g.position.x=FRY_SHIFT+shift;
   T.y += ((!multi && down ? FRY.down : FRY.up) - T.y) * ease(dt, down ? 6 : 5);
@@ -672,8 +675,18 @@ export function animatePack(line, dt) {
 function drawScale(tex, txt) {
   const c = tex.image, g = c.getContext('2d');
   g.fillStyle = '#0d1a10'; g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#43e07a'; g.font = '700 34px monospace'; g.textAlign = 'right'; g.textBaseline = 'middle';
+  g.fillStyle = '#43e07a'; g.font = `700 ${Math.round(c.height * .71)}px monospace`; g.textAlign = 'right'; g.textBaseline = 'middle';
   g.fillText(txt, c.width - 10, c.height / 2 + 2);
+  tex.needsUpdate = true;
+}
+// Kvaliteten på vågen: siffran i sin färg och en skala från rött till grönt med en markör.
+function drawQuality(tex, pct) {
+  const c = tex.image, g = c.getContext('2d'), W = c.width, H = c.height, x0 = W * .06, w = W * .88;
+  g.fillStyle = '#0d1a10'; g.fillRect(0, 0, W, H);
+  g.fillStyle = pctColor(pct); g.font = `700 ${Math.round(H * .66)}px monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`${pct} %`, W / 2, H * .37);
+  for (let i = 0; i <= 100; i++) { g.fillStyle = pctColor(i); g.fillRect(x0 + w * i / 101, H * .76, w / 101 + .6, H * .15); }
+  g.fillStyle = '#ffffff'; g.fillRect(x0 + w * (pct + .5) / 101 - W * .012, H * .70, W * .024, H * .27);
   tex.needsUpdate = true;
 }
 function buildInspect(s, p) {
@@ -681,7 +694,7 @@ function buildInspect(s, p) {
   // vågen mitt på bordet
   box(.34,.055,.30,M(0xe8e4da),0,.9475,1.14,g);
   const platform = box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
-  const tex = ctex(128, 48, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
+  const tex = ctex(256, 96, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
   const disp = new THREE.Mesh(new THREE.PlaneGeometry(.2,.074), new THREE.MeshBasicMaterial({ map: tex }));
   box(.215,.082,.046,mat.dark,0,.965,1.301,g).rotation.x=-.58;
   disp.position.set(0,.98,1.322); disp.rotation.x=-.58; g.add(disp);
@@ -716,6 +729,9 @@ function animateInspect(s, dt) {
     const wide=(s.data.tool?.lv??0)>0;
     s.ht.g.scale.x=wide?1.9:1;
   }
+  // Färdigtvättad: kvalitet i procent. Medan man tvättar: vikten i gram.
+  const pct = w?.checked ? washPct(s,it) : null;
+  if (pct !== null && I.w !== `q${pct}`) { I.w = `q${pct}`; drawQuality(I.tex, pct); }
   if (it) {
     it.g.visible = true;
     const signature=w&&[Math.ceil(w.clumps*9),Math.ceil(w.loose*19),Math.ceil(w.underside*22)].join();
@@ -727,7 +743,7 @@ function animateInspect(s, dt) {
       it.g.rotation.x=w?.angle&&rinsing?-.45:0;
     }
     const shown = Math.round(it.w * Math.min(1, s.prog * 3)); // vågen räknar upp
-    if (shown !== I.w) { I.w = shown; drawScale(I.tex, `${shown} g`); }
+    if (pct === null && shown !== I.w) { I.w = shown; drawScale(I.tex, `${shown} g`); }
   } else if (I.w !== 0) { I.w = 0; drawScale(I.tex, '0 g'); }
   // kasserade potatisar flyger i en båge ned i hinken
   for (let i = s.toss.length - 1; i >= 0; i--) {
@@ -740,4 +756,60 @@ function animateInspect(s, dt) {
     f.it.g.rotation.x += dt * 8;
     if (k >= 1) { scene.remove(f.it.g); s.toss.splice(i, 1); }
   }
+}
+
+// Katalogen använder exakt samma bänk och verktygsbyggare som den fysiska stationen.
+// Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
+export function manualStationPreview(id,level=2) {
+  const k=STATIONS.findIndex(d=>d.id===id);
+  if(k<0||k>5||![2,3,4].includes(level))return null;
+  const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
+  const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:true,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+  buildTools(s,FLAVORS[0].c);
+  if(s.handG)for(const o of s.handG)o.visible=!has;
+  showStarterUpgrade(s,s.tool);
+  if(s.ht)s.ht.g.visible=has;
+  if(id==='in'){
+    s.insG.brush.position.set(-.25,.993,1.04);
+    s.insG.stream.visible=false;
+    s.insG.platform.scale.x=level===2?1.2:1;
+    s.ht.g.visible=true; s.ht.g.scale.x=level===4?1.9:1;
+  }else if(id==='skal'){
+    s.ht.g.visible=false;
+    for(const [i,m] of s.peelerModels.entries())m.g.visible=has&&i===lv;
+    s.peelerBench.g.visible=!has;
+    s.peelScrap.visible=!has;
+  }else if(id==='skiv'){
+    for(const [i,m] of s.leverModels.entries()){
+      m.g.visible=has&&i===lv;
+      m.arm.rotation.x=-.55; m.grid.position.y=PRESS_Y+.286;
+    }
+  }else if(id==='fry'){
+    const T=s.tool,nb=has?(lv?TOOLS.fry.up[lv-1].batch:TOOLS.fry.batch):1;
+    T.p.position.x=FRY_SHIFT;T.p.scale.x=FRY_SCALE_X;
+    if(T.body)T.body.scale.x=has?(lv?1:.89):.78;
+    T.g.visible=!has;T.g.position.x=FRY_SHIFT;
+    for(const [i,b] of T.small.entries()){b.g.visible=has&&i<nb;b.g.position.x=fryBasketX(i,nb);}
+  }else if(id==='krydd'){
+    s.tool.g.visible=s.tool.bowl.visible=false; s.ht.g.visible=false;
+    const w=s.seasonWorkspace;
+    w.g.visible=true; w.jar.visible=false;
+    const bowlIndex=has?(lv?2:1):0,shakerIndex=lv?2:1;
+    for(const [i,b] of w.bowls.entries())b.visible=i===bowlIndex;
+    for(const [i,H] of w.shakers.entries()){
+      H.g.visible=i===shakerIndex;
+      H.bands.forEach((b,j)=>{
+        b.visible=true;b.material.color.set(j===0?'#e5e6ee':j===1?'#e8b482':'#d7c890');
+        b.scale.y=.8;b.position.y=.026+(H.h-.062)*b.scale.y/2;
+      });
+    }
+  }else if(id==='pase'){
+    s.tool.holder.visible=false;
+    s.ht.rows[1].visible=has&&lv===1;
+    for(const bar of s.ht.bars)bar.rotation.x=-.6;
+  }
+  workBench(s,g);
+  // Box3 räknar annars även osynliga alternativ. De tas bort enbart från butikens instans.
+  const prune=p=>{for(const c of [...p.children]){if(!c.visible)p.remove(c);else prune(c);}};
+  prune(g);g.name=id+' catalog station level '+level;return g;
 }

@@ -1,3 +1,4 @@
+import {bulkPlayKey} from './factory-grid-editor.js';
 import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
 import { useBunkerLadder } from './bunker-world.js';
 import { G, save } from './state.js';
@@ -5,8 +6,9 @@ import { aimedGridPort, aimedGridArm, beginBuildMode, beginGridArm, editorKey, e
 // Tangentbord och mus.
 import { renderer } from './engine.js';
 import { session } from './state.js';
-import { openPanel, closePanel, advanceRumour } from './ui.js';
+import { openPanel, closePanel, advanceRumour, toast } from './ui.js';
 import { P, orbit, jump, updateCamera } from './player.js';
+import { mailboxTarget } from './mailbox-world.js';
 import { act, aimedPeeling, crankTool, parcels, slicerCut, fryerFry, inventoryTransferAt, carried, timedSeasoning, aimedWork, fryShortcut, aimedChecking, washNext, bagRoundAt, cartonSkillControl, restockChoice, stepRestock } from './logic.js';
 import { productOf } from './products.js';
 import { knownParts } from './recipes.js';
@@ -14,6 +16,13 @@ import { stationCarryKey } from './station-move-view.js';
 import { clamp } from './engine.js';
 
 export const keys = {};
+const pressedAt = {}; let pressN = 0; // i vilken ordning tangenterna trycktes ned
+// Motsatta tangenter: den som trycktes ned senast vinner. Annars står spelaren still på A eller S
+// så länge D eller W är nere, även när webbläsaren har tappat ett keyup.
+export const axis = (neg, pos) => {
+  const last = (codes) => Math.max(0, ...codes.map((c) => (keys[c] ? pressedAt[c] || 0 : 0)));
+  return Math.sign(last(pos) - last(neg));
+};
 const $ = (id) => document.getElementById(id);
 
 export function lockPointer() {
@@ -41,11 +50,19 @@ export function updateBuildHold(dt) {
   }
 }
 
-let guestSeasoningPress=null, bagPress=null;
+let seasoningPress=null, bagPress=null;
+export function syncSeasoningHold(s) {
+  if(!seasoningPress || seasoningPress===s)return;
+  const previous=seasoningPress;seasoningPress=null;
+  act('seasoningDoseEnd',{s:previous,slicePart:'work'});
+}
 export function initInput() {
   addEventListener('keydown', (e) => {
     if (e.target?.tagName === 'INPUT' && !(e.code === 'Escape' && (e.target.readOnly || e.target.id === 'blendRatio'))) return; // skrivfält styr inte spelet; Esc stänger en meny med kopieringsfält
     if (!session.started) return;
+    if (e.metaKey && !/^Meta/.test(e.code)) return; // Cmd-genvägar är webbläsarens, och macOS skickar inget keyup för dem
+    const fresh = !keys[e.code];
+    if (fresh) pressedAt[e.code] = ++pressN;
     keys[e.code] = true;
     if (/Arrow|Space/.test(e.code)) e.preventDefault();
     if(!session.panel&&!session.heldStation&&session.mode!=='tour'){
@@ -71,7 +88,13 @@ export function initInput() {
       else { closePanel(); session.prevMode = session.mode; session.mode = 'tour'; session.tour = { i: 0, t: 0 }; $('cap').style.display = 'block'; }
     }
     if (session.mode === 'tour') return;
+    if(bulkPlayKey(e.code))return;
     const t = session.target;
+    if(!session.panel&&t?.mailbox){
+      if(e.code==='KeyE'||e.code==='PadX'||((e.code==='KeyQ'||e.code==='PadPick')&&!session.look&&(parcels().length||!carried()))){if(parcels().length)act('pickParcels');else toast('No deliveries waiting at the mailbox.');return;}
+      if(e.code==='KeyF')return;
+    }
+    if(!session.panel&&t?.trash&&(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'))return; // soptunnan: bara Q
     if(!session.panel&&t?.backroom){
       if(e.code==='KeyE'||e.code==='PadX'||e.code==='KeyF'){openPanel(t);return;}
       if(e.code==='KeyQ'||e.code==='PadPick')return;
@@ -130,9 +153,11 @@ export function initInput() {
       else if (session.sliceAim === 'spiceDial') act('step', { s: t, d: 1 });
       else if(timedSeasoning(t) && session.sliceAim==='out')act('seasoningRescue',{s:t,mode:'taste'});
       else if(timedSeasoning(t) && aimedWork(session.sliceAim)){
-        if(session.coopRole==='guest' && t.seasoningRound?.phase!=='sweep'){
-          guestSeasoningPress=t;act('seasoningDoseStart',{s:t});
-        }else if(t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
+        if(!fresh)return;
+        if(t.seasoningRound?.phase==='sweep')act('seasoningTap',{s:t});
+        else {
+          seasoningPress=t;act('seasoningDoseStart',{s:t});
+        }
       }
       else if (t.k === 2 && session.sliceAim === 'out') act('sliceRefine', { s: t, slicePart: 'out' });
       else if (bagRoundAt(t) && t.bagRound && session.sliceAim === 'work') {
@@ -141,7 +166,7 @@ export function initInput() {
       else if (t.pack) act('packStep', { line: t.line }); // packbordet: ett steg per tryck
       else if (!t.pack && !t.plot && !t.store && !t.spiceRack && !t.bagShelf && crankTool(t) && (!session.sliceAim || session.sliceAim === 'cutter' || session.sliceAim === 'work')) act('crank', { s: t, now: performance.now() / 1000 }); // Next 21: veva i takt
     }
-    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom ? t : null; // stationen man står vid, om någon
+    const st = t && t !== 'office' && !t.pack && !t.plot && !t.prototypeBench && !t.seasoningLab && !t.bunker && !t.cellar && !t.backroom && !t.mailbox && !t.trash ? t : null; // stationen man står vid, om någon
     // Q plockar upp och lägger ned. Handkontrollen (Otto 2026-12-16): L2 (PadPick) gör samma sak som Q, L1 används inte längre.
     const qk = e.code === 'KeyQ' || e.code === 'PadPick' ? '' : null;
     // Otto 2026-12-15: vid skärstationen och kryddstationen stegar 1 bakåt och 2 framåt mellan valen
@@ -195,7 +220,7 @@ export function initInput() {
         const { count: total, taking } = transfer;
         session.inventoryTransfer = total > 1 && (carried() - before) * (taking ? 1 : -1) === 1
           ? { s: t, part, taking, code: e.code, total, n: 1, elapsed: 0 } : null;
-      } else if (qk !== 'look' && t === 'office' && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
+      } else if (qk !== 'look' && t === 'office' && !mailboxTarget && parcels().length && (qk || !session.look)) act('pickParcels'); // paketen vid kontoret
       else act('q', { s: st || (t && t.pack ? t : null), mode: qk || undefined, look: session.look, aim: session.aim, slicePart: session.sliceAim, saleRecipe:st?.k===6&&session.sliceAim==='in'?restockChoice():null });
     }
     if (e.code === 'Space' && !session.panel) jump(); // hoppa (□ på handkontrollen)
@@ -204,30 +229,27 @@ export function initInput() {
     if (e.code === 'Escape') { if (session.panel) closePanel(); else if (session.started && !session.moving) openPanel('menu'); } // Esc: stäng eller öppna menyn
   });
   addEventListener('keyup', (e) => {
+    if (/^Meta/.test(e.code)) { releaseHeld(); return; } // tangenter som släpptes medan Cmd var nere har inte fått keyup
     keys[e.code] = false;
     if (e.code==='KeyE' && bagPress) {
       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
     }
-    if(e.code==='KeyE' && guestSeasoningPress){
-      const s=guestSeasoningPress; guestSeasoningPress=null;
-      act('seasoningDoseEnd',{s,slicePart:'work'});
-    }
+    if(e.code==='KeyE')syncSeasoningHold(null);
     if(session.factoryEdit&&!session.panel)editorKey(e.code,false);
     if (e.code==='KeyB') buildHold=null;
     if (session.inventoryTransfer?.code === e.code) session.inventoryTransfer = null;
   });
-  addEventListener('blur', () => {
+  const releaseHeld = () => {
     if (bagPress) {
       const s=bagPress; bagPress=null; act('bagTechnique',{s,part:'work',name:'release'});
     }
-    if(guestSeasoningPress){
-      const s=guestSeasoningPress;guestSeasoningPress=null;
-      act('seasoningDoseEnd',{s,slicePart:'work'});
-    }
+    syncSeasoningHold(null);
     buildHold=null;
     for (const k in keys) keys[k] = false;
     session.inventoryTransfer = null;
-  });
+  };
+  addEventListener('blur', releaseHeld);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) releaseHeld(); }); // flikbyte utan blur
 
   const cv = renderer.domElement;
   let drag = false, lx = 0, ly = 0;

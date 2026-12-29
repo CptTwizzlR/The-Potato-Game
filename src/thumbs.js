@@ -10,6 +10,11 @@ import { loadModel, prepare, potatoMat, potatoMesh } from './models.js';
 import { partMesh } from './machines.js';
 import { buildPeelerMachine } from './peeler-machines.js';
 import { buildMachineFamily } from './machine-families.js';
+import { manualStationPreview } from './benchfx.js';
+import { gridArmPreview } from './grid-arm-view.js';
+import { gridBeltPreview } from './grid-belts.js';
+import { buildNode as bulkNodePreview, makeBelt as bulkBeltPreview } from './bulk-production-view.js';
+import { MACHINES as BULK_MACHINES } from './bulk-production.js';
 import { PARTS, VARIETIES, STATIONS, TIERS } from './config.js';
 import { potatoSack, wovenBasket } from './inventoryfx.js';
 
@@ -147,43 +152,6 @@ function packer() {
   box(0.5, 0.02, 0.05, M(0x9c7a48), 0.75, 0.31, 0, g); c.castShadow = false;
   return g;
 }
-// Butikskorten för de första manuella uppgraderingarna visar rätt redskap.
-function starterTool(id) {
-  if (id === 'krydd') return shaker(0xe4dbba);
-  if (id === 'fry') return handTool(id);
-  const g = new THREE.Group(), grip = M(id === 'skiv' ? 0x944c2d : 0x44634d);
-  if (id === 'in') {
-    box(.48,.1,.4,grip,0,.05,0,g);
-    box(.55,.029,.44,mat.steel,0,.116,-.02,g);
-    box(.27,.055,.02,mat.dark,0,.07,.208,g);
-    box(.18,.028,.005,M(0x82c4a0),0,.072,.221,g);
-  } else if (id === 'skiv') {
-    box(.77,.047,.45,wood,0,.045,0,g);
-    box(.38,.022,.15,mat.steel,-.08,.085,0,g);
-    box(.225,.055,.072,grip,.22,.102,.03,g);
-    for (const x of [.16,.23,.30]) cyl(.01,.01,.003,mat.steel,x,.131,.03,g,10);
-  } else if (id === 'skal') {
-    box(.27,.07,.092,grip,.13,.06,0,g);
-    for (const z of [-.055,.055]) box(.16,.02,.025,mat.steel,-.07,.06,z,g);
-    box(.041,.02,.135,mat.steel,-.155,.06,0,g);
-    box(.025,.01,.09,mat.dark,-.16,.071,0,g);
-  } else if (id === 'pase') {
-    const cup = new THREE.Mesh(new THREE.SphereGeometry(.20,18,8,0,Math.PI*2,Math.PI*.5,Math.PI*.5),mat.steel);
-    cup.scale.set(1.11,.47,1.18); cup.position.set(-.12,.105,0); g.add(cup);
-    box(.30,.041,.067,grip,.19,.108,0,g);
-  }
-  g.rotation.y = -.25;
-  return g;
-}
-function handTool(id) {
-  const g = new THREE.Group();
-  if (id === 'in') { cyl(0.32, 0.26, 0.28, M(0x9aa3ad, { metalness: 0.6 }), 0, 0.14, 0, g, 20); cyl(0.29, 0.29, 0.02, M(0x6fa7c8), 0, 0.25, 0, g, 20); }
-  else if (id === 'fry') { const w = M(0xb8bec4, { metalness: 0.7, roughness: 0.4, wireframe: true }); box(0.5, 0.22, 0.4, w, 0, 0.11, 0, g); box(0.5, 0.03, 0.03, mat.dark, 0.45, 0.22, 0, g); }
-  else if (id === 'skiv') { box(0.6, 0.06, 0.35, wood, 0, 0.03, 0, g); const l = box(0.06, 0.06, 0.55, mat.steel, 0.2, 0.25, 0, g); l.rotation.x = -0.5; box(0.3, 0.02, 0.3, mat.steel, -0.1, 0.08, 0, g); }
-  else if (id === 'pase') { box(0.4, 0.08, 0.3, mat.steel, 0, 0.04, 0, g); box(0.3, 0.02, 0.25, mat.dark, 0, 0.09, 0, g); box(0.35, 0.1, 0.08, red, 0, 0.3, -0.12, g); }
-  else { cyl(0.2, 0.2, 0.4, M(0x9aa3ad, { metalness: 0.6 }), 0, 0.3, 0, g, 18).rotation.z = Math.PI / 2; box(0.05, 0.3, 0.05, mat.steel, 0.25, 0.3, 0, g); box(0.18, 0.04, 0.04, mat.dark, 0.32, 0.45, 0, g); for (const x of [-0.15, 0.15]) box(0.04, 0.1, 0.3, mat.steel, x, 0.05, 0, g); }
-  return g;
-}
 function field(rows = 4) {
   const g = new THREE.Group();
   box(1.6, 0.06, 1.2, soil, 0, 0.03, 0, g);
@@ -258,6 +226,14 @@ export async function makeThumbs(onDone) {
       if(t===1)IMG['m:'+d.id]=IMG['m:'+d.id+':1'];
     }
     IMG.truck=IMG['m:salj:1'];
+    for(const kind of Object.keys(BULK_MACHINES)){
+      const model=bulkNodePreview({id:'preview',kind,x:6,z:2,facing:0});
+      model.g.position.set(0,0,0);model.highlight.visible=false;
+      // Samma faktiska Tier 2-modell som på fabriks- och labbgolvet, inte handverktygets bild.
+      shot('bulk:'+kind,model.g,.45,1.08);
+    }
+    const bulkBelt=bulkBeltPreview({path:[[5,2],[6,2],[7,2]]});
+    shot('bulk:belt',bulkBelt.group,.45,1.12);
     [6, 12, 20].forEach((n, i) => shot('pot:' + i, pile(n, 0.18 + i * 0.08)));
     shot('carry:1', basket()); shot('carry:2', (() => { const g = crate(); for (let i = 0; i < 5; i++) potato(g, i, -0.2 + i * 0.1, 0.3, 0); return g; })());
     [1, 2, 3].forEach((i) => shot('pack:' + i, backpack(i - 1)));
@@ -270,10 +246,13 @@ export async function makeThumbs(onDone) {
     shot('spice', shaker(0xd94f2b)); shot('oil', oilCan()); shot('filter', filter()); shot('seeds', seeds());
     for (const id of Object.keys(PARTS)) { const g = partMesh(id, M(0xb8bec4, { metalness: 0.7, roughness: 0.35 })); g.rotation.x = -0.4; shot('part:' + id, g, 0.3); }
     shot('surf', (() => { const g = new THREE.Group(); box(0.9, 0.04, 0.55, mat.steel, 0, 0.88, 0, g); for (const a of [-0.4, 0.4]) for (const b of [-0.22, 0.22]) box(0.04, 0.86, 0.04, mat.wood, a, 0.43, b, g); for (let i = 0; i < 6; i++) potato(g, i, -0.3 + (i % 3) * 0.3, 0.96, i < 3 ? -0.1 : 0.12, 0.9); return g; })());
-    shot('belt', beltLine()); shot('packer', packer()); shot('line', newLine());
+    shot('belt', beltLine()); shot('grid-arm',gridArmPreview(),.51,1.05); shot('grid-belt',gridBeltPreview(),.46,1.04); shot('packer', packer()); shot('line', newLine());
     for (const id of ['in', 'skal', 'skiv', 'fry', 'krydd', 'pase']) {
-      shot('tool:' + id, handTool(id));
-      shot('starter:' + id, starterTool(id));
+      shot('starter:'+id,manualStationPreview(id,2),.36,1.03);
+      shot('tool:'+id+':0',manualStationPreview(id,3),.36,1.03);
+      shot('tool:'+id+':1',manualStationPreview(id,4),.36,1.03);
+      IMG['tool:'+id]=IMG['tool:'+id+':0'];
+      await new Promise(resolve=>setTimeout(resolve,0));
     }
     shot('field', field()); shot('fexpand', field(6)); shot('planter', tractor('planter')); shot('harvester', (await loadModel('harvest-drone').catch(()=>null))?.scene.clone(true) || tractor('harvester'));
     [0, 1, 2, 3].forEach((lv) => shot('office:' + lv, office(lv)));

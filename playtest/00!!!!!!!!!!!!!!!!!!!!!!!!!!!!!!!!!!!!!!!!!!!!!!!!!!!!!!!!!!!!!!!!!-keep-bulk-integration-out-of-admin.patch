@@ -1,0 +1,1666 @@
+diff --git b/src/bulk-build-preview-launch.js a/src/bulk-build-preview-launch.js
+deleted file mode 100644
+index 0621981..0000000
+--- b/src/bulk-build-preview-launch.js
++++ /dev/null
+@@ -1,30 +0,0 @@
+-// Exklusivt för den separata förhandsvisningen. Skapar ett nytt, namngivet test-save.
+-// Befintliga fabriker eller deras data ändras aldrig.
+-import {MACHINES,STOCK} from './bulk-production.js';
+-import {BULK_STOCK,BULK_RESEARCH} from './bulk-factory-rules.js';
+-import {fresh} from './state.js';
+-import {createSaveFactory} from './save-store.js';
+-export function bulkPlaytestWorld(){
+-  const s=fresh();
+-  s.premises='hall';s.money=30000;s.players.p1.cls='worker';
+-  s.intro={firstPotatoTaken:true,firstBagMade:true,russetOrdered:true,basketOrdered:true};
+-  s.sold=50;s.shopBagsSold=50;s.stock.potatoes=240;s.storage=['shelf','shelf'];delete s.potatoBins;
+-  s.equip.carry=1;s.inventor={bulkBlueprint:true};s.research.done=['modern_machine_tools','industrial_line_design','wholesaleorders',BULK_RESEARCH];
+-  s.orders=[
+-    ...Object.keys(MACHINES).map(module=>({kind:'bulkModule',module,eta:0,arrived:true})),
+-    ...Array.from({length:5},()=>({kind:'bulkBeltPack',eta:0,arrived:true})),
+-    ...BULK_STOCK.map(item=>({kind:'bulkSupply',item,eta:0,arrived:true}))
+-  ];
+-  return s;
+-}
+-export async function launchBulkBuildPreview(){
+-  if(!import.meta.env.DEV&&import.meta.env.VITE_BULK_BUILD_PREVIEW!=='1')throw Error('This playtest is only available in the preview deployment.');
+-  const entry=createSaveFactory('Bulk Line Playtest');
+-  if(!entry)throw Error('Could not create a new test factory.');
+-  const key='potato-factory-world-v1:'+entry.id.slice(5);
+-  await navigator.locks.request('potato-factory-writer-v1:'+entry.id,lock=>{
+-    if(!lock||localStorage.getItem(key)!==null)throw Error('Test save already exists.');
+-    localStorage.setItem(key,JSON.stringify({version:1,at:Date.now(),mode:'solo',owner:null,guest:null,seats:{},world:bulkPlaytestWorld()}));
+-  });
+-  const url=new URL('../',location.href);url.searchParams.set('save',entry.id);location.href=url.href;
+-}
+diff --git b/src/bulk-factory-rules.js a/src/bulk-factory-rules.js
+deleted file mode 100644
+index bb94ac9..0000000
+--- b/src/bulk-factory-rules.js
++++ /dev/null
+@@ -1,88 +0,0 @@
+-import {GRID,MACHINES,STOCK,CASE,createEmptyProduction,act as productionAct,connectionProblem,connectionPath,audit} from './bulk-production.js';
+-// Samma golvrutnät som alla andra byggobjekt: 15 x .25 m per stor maskinplats.
+-export const BULK_RESEARCH='bulk_production';
+-export const BULK_GRID_Z=4.25;
+-export const BULK_BELT_PACK={n:5,price:125};
+-export const BULK_STOCK=Object.keys(STOCK).filter(k=>k!=='potatoes');
+-export const BULK_QUALITY={q:.85,grade:7}; // provisorisk playtestnivå, balanseras senare
+-export const worldBulkCell=([x,z])=>[(x-(GRID.cols-1)/2)*GRID.cell,(z-(GRID.rows-1)/2)*GRID.cell+BULK_GRID_Z];
+-export const bulkCellAt=(x,z)=>[Math.round(x/GRID.cell+(GRID.cols-1)/2),Math.round((z-BULK_GRID_Z)/GRID.cell+(GRID.rows-1)/2)];
+-export const validBulkCell=p=>Array.isArray(p)&&p.length===2&&Number.isInteger(p[0])&&Number.isInteger(p[1])&&p[0]>=0&&p[0]<GRID.cols&&p[1]>=0&&p[1]<GRID.rows;
+-export const newFactoryBulk=()=>({...createEmptyProduction(),integrated:true,inventory:{},beltStock:0});
+-export const inventorDiscovered=G=>G.inventor?.bulkBlueprint===true;
+-// Provisorisk forskningsväg i väntan på det framtida Inventor-uppdraget.
+-export const bulkResearchReady=G=>G.premises==='hall'&&!!G.research?.done?.includes('industrial_line_design');
+-export const bulkUnlocked=G=>G.premises==='hall'&&!!G.research?.done?.includes(BULK_RESEARCH)&&(bulkResearchReady(G)||inventorDiscovered(G));
+-export const bulkKnown=G=>bulkResearchReady(G)||inventorDiscovered(G)||!!G.bulk?.nodes?.length||!!Object.values(G.bulk?.inventory||{}).some(Boolean);
+-const number=(n,max=1e9)=>Number.isFinite(n)&&n>=0&&n<=max;
+-export function normalizeFactoryBulk(value){
+-  if(!value||!value.integrated)return newFactoryBulk();
+-  // Valid data preserved exactly; invalid prototype data never imported into the production layer.
+-  if(!Array.isArray(value.nodes)||!Array.isArray(value.edges)||value.nodes.length>GRID.maxMachines||value.edges.length>100)return newFactoryBulk();
+-  const ids=new Set(),cells=new Set();
+-  for(const n of value.nodes){
+-    if(!/^M\d+$/.test(n.id)||ids.has(n.id)||!Object.hasOwn(MACHINES,n.kind)||!validBulkCell([n.x,n.z])||cells.has([n.x,n.z].join(','))||
+-       ![n.input,n.output,n.wear,n.turn,n.processed,n.serviceCount].every(v=>number(v))||
+-       n.input>MACHINES[n.kind].buffer||n.output>MACHINES[n.kind].buffer||
+-       (n.job&&(!number(n.job.qty,MACHINES[n.kind].batch)||!number(n.job.remaining,60)||!number(n.job.total,60))))return newFactoryBulk();
+-    ids.add(n.id);cells.add([n.x,n.z].join(','));
+-  }
+-  const es=new Set();
+-  for(const e of value.edges){
+-    const from=value.nodes.find(n=>n.id===e.from),to=value.nodes.find(n=>n.id===e.to);
+-    if(!/^B\d+$/.test(e.id)||es.has(e.id)||!from||!to||MACHINES[to.kind].stage!==MACHINES[from.kind].stage+1||
+-      !Array.isArray(e.path)||e.path.length<2||e.path.length>GRID.cols*GRID.rows||e.path.some((p,i)=>!validBulkCell(p)||(i>0&&Math.abs(p[0]-e.path[i-1][0])+Math.abs(p[1]-e.path[i-1][1])!==1))||
+-      e.path[0].join(',')!==[from.x,from.z].join(',')||e.path.at(-1).join(',')!==[to.x,to.z].join(',')||
+-      ![e.cargo,e.remaining,e.travel,e.sent].every(v=>number(v)))return newFactoryBulk();
+-    es.add(e.id);
+-  }
+-  if(!['loaded','collected','dispatched','elapsed','nextNode','nextEdge','version','beltStock'].every(k=>number(value[k])))return newFactoryBulk();
+-  if(!audit(value).balanced)return newFactoryBulk();
+-  const out={...newFactoryBulk(),...value,integrated:true,speed:1,cash:0,cartons:0};
+-  delete out.blocked;
+-  out.inventory=Object.fromEntries(Object.keys(MACHINES).map(k=>[k,Number.isSafeInteger(value.inventory?.[k])&&number(value.inventory[k],100)?value.inventory[k]:0]));
+-  out.stock=Object.fromEntries(Object.keys(STOCK).map(k=>[k,number(value.stock?.[k])?value.stock[k]:0]));out.stock.potatoes=0;
+-  out.nextNode=Math.max(out.nextNode,1,...out.nodes.map(n=>+n.id.slice(1)+1));out.nextEdge=Math.max(out.nextEdge,1,...out.edges.map(e=>+e.id.slice(1)+1));
+-  return out;
+-}
+-const fail=message=>({ok:false,message});
+-export function bulkBuildProblem(s,kind,p,blocked=[]){
+-  if(s.running)return 'Pause bulk production before building.';
+-  if(!validBulkCell(p))return 'Aim at a free industrial floor tile.';
+-  if(!Object.hasOwn(MACHINES,kind)||(s.inventory[kind]||0)<1)return 'Order and unpack this module first.';
+-  if(blocked.includes(p.join(','))||s.nodes.some(n=>n.x===p[0]&&n.z===p[1])||s.edges.some(e=>e.path.slice(1,-1).some(v=>v.join(',')===p.join(','))))return 'Keep the whole footprint clear.';
+-  return '';
+-}
+-export function bulkRoutePreview(s,from,to,blocked=[]){
+-  const copy={...s,blocked};const why=connectionProblem(copy,from,to);
+-  if(why)return {problem:why,path:[]};
+-  const path=connectionPath(copy,from,to);
+-  const n=path.length-1;
+-  return {problem:s.running?'Pause bulk production before connecting.':s.beltStock<n?`Need ${n} bulk belt segments; ${s.beltStock} unpacked.`:'',path};
+-}
+-export function bulkBuild(s,type,a,blocked=[]){
+-  s.blocked=blocked;
+-  try{
+-    if(type==='place'){
+-      const problem=bulkBuildProblem(s,a.kind,a.cell,blocked);if(problem)return fail(problem);
+-      const r=productionAct(s,'add',{kind:a.kind,x:a.cell[0],z:a.cell[1],facing:a.facing});
+-      if(r.ok)s.inventory[a.kind]--;return r;
+-    }
+-    if(type==='move'){
+-      if(!validBulkCell(a.cell))return fail('Choose a valid floor tile.');
+-      return productionAct(s,'move',{id:a.id,x:a.cell[0],z:a.cell[1],facing:a.facing});
+-    }
+-    if(type==='connect'){
+-      const {problem,path}=bulkRoutePreview(s,a.from,a.to,blocked);if(problem)return fail(problem);
+-      const r=productionAct(s,'connect',{from:a.from,to:a.to});if(r.ok)s.beltStock-=r.segments;return r;
+-    }
+-    if(type==='disconnect'){
+-      const r=productionAct(s,'disconnect',{edge:a.id});if(r.ok)s.beltStock+=r.segments;return r;
+-    }
+-    if(type==='stow'){
+-      const n=s.nodes.find(n=>n.id===a.id);if(!n)return fail('Choose a module.');
+-      const r=productionAct(s,'remove',{id:a.id});if(r.ok)s.inventory[n.kind]=(s.inventory[n.kind]||0)+1;return r;
+-    }
+-    return fail('Unknown building action.');
+-  }finally{delete s.blocked;}
+-}
+diff --git b/src/bulk-factory-world.js a/src/bulk-factory-world.js
+deleted file mode 100644
+index 3696052..0000000
+--- b/src/bulk-factory-world.js
++++ /dev/null
+@@ -1,160 +0,0 @@
+-import * as T from 'three';
+-import {scene,cam} from './engine.js';
+-import {COL} from './collision.js';
+-import {G,session} from './state.js';
+-import {P} from './player.js';
+-import {roomBounds,keepClear} from './station-layout.js';
+-import {GRID,MACHINES,statusOf,CASE} from './bulk-production.js';
+-import {bulkKnown,bulkUnlocked,worldBulkCell,bulkCellAt,validBulkCell,BULK_GRID_Z} from './bulk-factory-rules.js';
+-import {buildNode,makeBelt,disposeGroup,animateBulkModel,animateBulkBelt,crate,textSprite} from './bulk-production-view.js';
+-import {makeAimPulse,animateAimPulse} from './aim-pulse.js';
+-
+-const root=new T.Group();root.name='Integrated bulk production';root.position.z=BULK_GRID_Z;
+-const rackRoot=new T.Group();rackRoot.name='Bulk equipment delivery crate';
+-const models=new Map(),belts=new Map(),colliders=[];
+-let rack=null,rackCol=null,lastVersion=null;
+-const ray=new T.Ray(),direction=new T.Vector3(),tmp=new T.Vector3();
+-const pulses={in:makeAimPulse(12,true),out:makeAimPulse(12,true)};
+-for(const pulse of Object.values(pulses)){pulse.group.visible=false;scene.add(pulse.group);}
+-const overlap=(a,b,gap=0)=>a[0]<b[1]+gap&&a[1]>b[0]-gap&&a[2]<b[3]+gap&&a[3]>b[2]-gap;
+-const cellBounds=(p,r=1.69)=>{const [x,z]=worldBulkCell(p);return [x-r,x+r,z-r,z+r];};
+-const colFor=(box,height)=>{box.height=height;COL.push(box);colliders.push(box);return box;};
+-function clear(){
+-  for(const m of models.values())disposeGroup(m.g);
+-  for(const b of belts.values())disposeGroup(b.group);
+-  root.clear();models.clear();belts.clear();
+-  for(const c of colliders){const i=COL.indexOf(c);if(i>=0)COL.splice(i,1);}colliders.length=0;
+-}
+-function rackPosition(){
+-  if(rack)return rack;
+-  const spots=[[-30,10.5],[-31,7.75],[-30,12.25],[-25.75,13.5],[-31.5,3.75],[28,13.5]];
+-  const obs=COL.concat(keepClear());
+-  for(const [x,z] of spots){
+-    const c=[x-.83,x+.83,z-.68,z+.68];
+-    if(obs.some(b=>overlap(c,b,.35)))continue;
+-    return {x,z,col:c};
+-  }
+-  return null;
+-}
+-function mountRack(){
+-  if(rack||!bulkUnlocked(G))return;
+-  const p=rackPosition();if(!p)return;
+-  rack=p;scene.add(rackRoot);rackRoot.position.set(p.x,0,p.z);
+-  crate(rackRoot,0,0,0,false,1.30);
+-  const sign=textSprite('BULK EQUIPMENT',{w:2.05});sign.position.set(0,1.48,0);sign.material.depthTest=true;rackRoot.add(sign);
+-  rackCol=p.col;rackCol.height=1.05;COL.push(rackCol);
+-}
+-export function bulkRack(){return bulkUnlocked(G)?rack:null;}
+-// Bunta statiska delar så en stor produktionslinje inte lägger hundratals
+-// extra skuggritningar per maskin. Rörliga axlar, kartonger och skyltar behålls separat.
+-function batchBulkStatic(g,excluded=[]){
+-  const ignore=new Set(excluded),groups=new Map(),inv=new T.Matrix4();
+-  g.updateMatrixWorld(true);inv.copy(g.matrixWorld).invert();
+-  g.traverse(o=>{
+-    if(!o.isMesh||o.isInstancedMesh||Array.isArray(o.material)||!o.visible)return;
+-    for(let p=o;p&&p!==g;p=p.parent)if(ignore.has(p)||p.name==='bulkCase')return;
+-    const k=o.geometry.uuid+'|'+o.material.uuid;
+-    if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o);
+-  });
+-  for(const meshes of groups.values()){
+-    if(meshes.length<2)continue;
+-    const first=meshes[0],inst=new T.InstancedMesh(first.geometry,first.material,meshes.length);
+-    inst.receiveShadow=true;inst.castShadow=false;inst.frustumCulled=false;
+-    for(let i=0;i<meshes.length;i++){inst.setMatrixAt(i,new T.Matrix4().multiplyMatrices(inv,meshes[i].matrixWorld));meshes[i].parent.remove(meshes[i]);}
+-    inst.instanceMatrix.needsUpdate=true;g.add(inst);
+-  }
+-  g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}});
+-}
+-function install(s){
+-  clear();
+-  if(!root.parent)scene.add(root);
+-  for(const n of s.nodes){
+-    const m=buildNode(n);m.highlight.visible=false;m.g.rotation.y=(n.facing||0)*Math.PI/2;
+-    m.g.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}if(o.isSprite)o.material.depthTest=true;});
+-    if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+-    batchBulkStatic(m.g,m.moving.map(([o])=>o));
+-    models.set(n.id,m);root.add(m.g);colFor(cellBounds([n.x,n.z],1.50),n.kind==='dispatch'?1.7:3.85);
+-  }
+-  for(const e of s.edges){
+-    const b=makeBelt(e);batchBulkStatic(b.group,[b.cargo]);belts.set(e.id,b);root.add(b.group);
+-    for(let i=1;i<e.path.length;i++){
+-      const a=worldBulkCell(e.path[i-1]),c=worldBulkCell(e.path[i]),dx=Math.sign(c[0]-a[0]),dz=Math.sign(c[1]-a[1]);
+-      const start=i===1?1.40:0,end=i===e.path.length-1?1.40:0;
+-      const X=a[0]+dx*start,Z=a[1]+dz*start,Y=c[0]-dx*end,W=c[1]-dz*end;
+-      colFor([Math.min(X,Y)-.45,Math.max(X,Y)+.45,Math.min(Z,W)-.45,Math.max(Z,W)+.45],1.28);
+-    }
+-  }
+-}
+-export function bulkWorldUpdate(dt){
+-  const s=G.bulk;if(!s||G.premises!=='hall')return;
+-  if(bulkKnown(G))mountRack();
+-  if(lastVersion!==s.version){install(s);lastVersion=s.version;}
+-  for(const n of s.nodes){const m=models.get(n.id);if(m)animateBulkModel(m,n,s,dt);}
+-  for(const e of s.edges){const b=belts.get(e.id),n=s.nodes.find(n=>n.id===e.from);if(b&&n)animateBulkBelt(b,e,MACHINES[n.kind].stage);}
+-  for(const pulse of Object.values(pulses))pulse.group.visible=false;
+-}
+-export function bulkBlockedCells(){
+-  const blocked=[],obs=COL.filter(b=>!colliders.includes(b)).concat(keepClear());
+-  for(let x=0;x<GRID.cols;x++)for(let z=0;z<GRID.rows;z++){
+-    const p=[x,z],r=cellBounds(p);
+-    if(r[0]<roomBounds[0]+.10||r[1]>roomBounds[1]-.10||r[2]<roomBounds[2]+.10||r[3]>roomBounds[3]-.10||
+-      obs.some(b=>overlap(r,b,.06)))blocked.push(p.join(','));
+-  }
+-  return blocked;
+-}
+-export function bulkPlacementBlocked(cell,players=[],items=[]){
+-  if(!validBulkCell(cell))return true;
+-  const r=cellBounds(cell);
+-  return [...players.map(p=>[p.x-.46,p.x+.46,p.z-.46,p.z+.46]),...items.map(it=>{const p=it.g.position;return [p.x-.16,p.x+.16,p.z-.16,p.z+.16]})].some(b=>overlap(r,b));
+-}
+-export function bulkNodeReach(n,p,reach=3.45){
+-  const [x,z]=worldBulkCell([n.x,n.z]);return Math.hypot(p.x-x,p.z-z)<=reach;
+-}
+-export function bulkRackReach(p){const a=bulkRack();return !!a&&Math.hypot(p.x-a.x,p.z-a.z)<=3.2;}
+-function aimRay(p){
+-  if(session.mode==='fp'){ray.origin.copy(cam.position);cam.getWorldDirection(ray.direction);}
+-  else{ray.origin.set(p.x,1.68+(p.jy||0),p.z);const c=Math.cos(p.pitch);ray.direction.set(-Math.sin(p.yaw)*c,Math.sin(p.pitch),-Math.cos(p.yaw)*c);}
+-}
+-function boxHit(x,z,w,d,h){
+-  const a=new T.Box3(new T.Vector3(x-w/2,0,z-d/2),new T.Vector3(x+w/2,h,z+d/2));
+-  const result=ray.intersectBox(a,tmp);return result?ray.origin.distanceTo(result):Infinity;
+-}
+-export function aimedBulk(build=false){
+-  if(session.panel||session.mode==='tour'||!bulkUnlocked(G)||!G.bulk)return null;
+-  aimRay(P);let hit=null,score=Infinity;
+-  for(const n of G.bulk.nodes){
+-    if(!bulkNodeReach(n,P,build?3.9:3.45))continue;
+-    const [x,z]=worldBulkCell([n.x,n.z]),d=boxHit(x,z,3.1,3.1,n.kind==='dispatch'?1.8:3.7);
+-    if(d<score){score=d;hit={node:n};}
+-  }
+-  if(build&&bulkRackReach(P)){
+-    const d=boxHit(rack.x,rack.z,1.8,1.5,1.55);
+-    if(d<score){score=d;hit={rack:true};}
+-  }
+-  if(build)for(const e of G.bulk.edges){
+-    for(let i=1;i<e.path.length;i++){
+-      const a=worldBulkCell(e.path[i-1]),b=worldBulkCell(e.path[i]);
+-      const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+-      if(Math.hypot(x-P.x,z-P.z)>3.4)continue;
+-      const d=boxHit(x,z,Math.abs(a[0]-b[0])+.8,Math.abs(a[1]-b[1])+.8,1.35);
+-      if(d<score){score=d;hit={belt:e};}
+-    }
+-  }
+-  return hit;
+-}
+-export function showBulkHighlight(id){const m=models.get(id);if(m)m.highlight.visible=true;}
+-export function clearBulkHighlights(){for(const m of models.values())m.highlight.visible=false;}
+-export function showBulkPort(n,side,neighbor=null){
+-  const [x,z]=worldBulkCell([n.x,n.z]),pulse=pulses[side];
+-  let dx,dz;
+-  if(neighbor){dx=Math.sign(neighbor[0]-n.x)*1.44;dz=Math.sign(neighbor[1]-n.z)*1.44;}
+-  else{const a=(n.facing||0)*Math.PI/2;const sx=side==='in'?-1.44:1.44;dx=sx*Math.cos(a);dz=-sx*Math.sin(a);}
+-  pulse.group.position.set(x+dx,1.275,z+dz);
+-  pulse.group.scale.setScalar(1.7);pulse.group.visible=true;animateAimPulse(pulse,performance.now()/1000);
+-}
+-export function bulkPlayHint(n){
+-  const s=G.bulk,d=MACHINES[n.kind],status=statusOf(s,n);
+-  const body=`${status} · IN ${n.input}/${d.buffer} · OUT ${n.kind==='dispatch'?`${Math.floor(n.output/CASE)} cartons`:n.output} · Wear ${Math.round(n.wear)}%`;
+-  return {title:d.label,body};
+-}
+-export function bulkCursor(x,z){return bulkCellAt(x,z);}
+diff --git b/src/bulk-production-ui.js a/src/bulk-production-ui.js
+deleted file mode 100644
+index 8f05dcb..0000000
+--- b/src/bulk-production-ui.js
++++ /dev/null
+@@ -1,105 +0,0 @@
+-import { GRID,MACHINES,CASE,MATERIALS,STOCK,createProduction,act,tick,statusOf,audit } from './bulk-production.js';
+-import { createView } from './bulk-production-view.js';
+-const $=id=>document.getElementById(id);
+-let s=createProduction(),selected='M1',mode=null,buildMode=false,plan=false,planVersion=-1,view;
+-const nameOf=n=>MACHINES[n.kind].label;
+-const sNode=id=>s.nodes.find(n=>n.id===id);
+-const short={intake:'Intake',wash:'Wash',peel:'Peel',slice:'Slice',fry:'Fry',season:'Season',pack:'Bag',carton:'Carton',dispatch:'Dispatch'};
+-const emoji={intake:'🥔',wash:'💧',peel:'◉',slice:'≋',fry:'♨',season:'✦',pack:'▣',carton:'▧',dispatch:'▤'};
+-const money=n=>'$'+Math.round(n).toLocaleString('en-US');
+-const qty=n=>Number.isInteger(n)?n:Math.round(n*10)/10;
+-const fmt=(n,stage)=>stage>=7?Math.floor(n/CASE)+' cases':qty(n)+' portions';
+-function notify(r){const f=$('feedback');f.textContent=r.message;f.classList.toggle('error',!r.ok);return r;}
+-function action(type,p){const r=notify(act(s,type,p));if(r.ok&&r.id)selected=r.id;if(!sNode(selected))selected=s.nodes[0]?.id||null;refresh();return r;}
+-function enterBuild(){buildMode=true;s.running=false;mode=null;refresh();}
+-function exitBuild(){buildMode=false;mode=null;$('moduleType').value='';refresh();}
+-function choose(x,z){
+-  const found=s.nodes.find(n=>n.x===x&&n.z===z);
+-  if(mode?.type==='add'){if(action('add',{kind:mode.kind,x,z}).ok){mode=null;$('moduleType').value='';}}
+-  else if(mode?.type==='move'){if(action('move',{id:mode.id,x,z}).ok)mode=null;}
+-  else if(mode?.type==='connect'){
+-    if(!found){notify({ok:false,message:'Choose the next processing module, not an empty tile.'});return;}
+-    if(action('connect',{from:mode.id,to:found.id}).ok)mode=null;
+-  } else if(found)selected=found.id;
+-  refresh();
+-}
+-view=createView($('factoryCanvas'),choose);
+-function setPlan(b){plan=b;$('factoryCanvas').hidden=b;$('factoryCanvas').style.display=b?'none':'block';$('gridView').hidden=!b;$('viewToggle').textContent=b?'3D view':'Grid view';$('viewToggle').disabled=!view;for(const k of ['turnLeft','turnRight','zoomIn','zoomOut'])$(k).disabled=b||!view;if(b)renderPlan(true);}
+-setPlan(!view);$('factoryCanvas').addEventListener('bulk-lost',()=>{view=null;setPlan(true);notify({ok:false,message:'3D unavailable on this device. The interactive grid remains fully playable.'});});
+-$('viewToggle').onclick=()=>setPlan(!plan);$('turnLeft').onclick=()=>view?.rotate(-1);$('turnRight').onclick=()=>view?.rotate(1);$('zoomIn').onclick=()=>view?.zoom(1.13);$('zoomOut').onclick=()=>view?.zoom(.885);
+-function renderPlan(force=false){
+-  if(!plan)return;
+-  if(force||planVersion!==s.version){
+-    const wrapper=document.createElement('div');wrapper.className='plan';
+-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 1300 500');svg.setAttribute('preserveAspectRatio','none');svg.classList.add('belt-svg');
+-    for(const e of s.edges){const pts=e.path.map(([x,z])=>[x*100+50,z*100+50].join(',')).join(' ');const p=document.createElementNS(svg.namespaceURI,'polyline');p.setAttribute('points',pts);p.setAttribute('fill','none');p.setAttribute('stroke','#323b32');p.setAttribute('stroke-width','18');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');svg.append(p);const center=p.cloneNode();center.setAttribute('stroke','#e4c666');center.setAttribute('stroke-width','3');center.setAttribute('stroke-dasharray','7 8');svg.append(center);const c=document.createElementNS(svg.namespaceURI,'circle');c.dataset.cargo=e.id;c.setAttribute('r','8');c.setAttribute('fill','#fff1ac');c.setAttribute('stroke','#8b622a');c.setAttribute('stroke-width','2');svg.append(c);}
+-    wrapper.append(svg);
+-    for(let z=0;z<GRID.rows;z++)for(let x=0;x<GRID.cols;x++){
+-      const n=s.nodes.find(n=>n.x===x&&n.z===z),b=document.createElement('button');b.className='cell'+(n?' occupied':' normal-empty');b.dataset.x=x;b.dataset.z=z;b.style.gridColumn=x+1;b.style.gridRow=z+1;b.setAttribute('aria-label',n?nameOf(n)+' at '+x+','+z:'Empty grid tile '+x+','+z);
+-      if(n){b.dataset.machine=n.id;b.innerHTML='<span>'+emoji[n.kind]+'</span><strong>'+short[n.kind]+'</strong><small></small>';}
+-      b.onclick=()=>choose(x,z);wrapper.append(b);
+-    }
+-    $('gridView').replaceChildren(wrapper);planVersion=s.version;
+-  }
+-  for(const b of $('gridView').querySelectorAll('[data-machine]')){const n=sNode(b.dataset.machine);if(!n)continue;b.classList.toggle('selected',n.id===selected);b.classList.toggle('working',!!n.job&&s.running&&n.enabled);b.querySelector('small').textContent=n.job?'Working '+Math.round(100*(1-n.job.remaining/n.job.total))+'%':n.output?'OUT '+fmt(n.output,MACHINES[n.kind].stage):'IN '+fmt(n.input,MACHINES[n.kind].stage-1);}
+-  for(const c of $('gridView').querySelectorAll('[data-cargo]')){const e=s.edges.find(e=>e.id===c.dataset.cargo);if(!e||!e.cargo){c.style.display='none';continue;}c.style.display='';const p=Math.min(.99999,Math.max(0,1-e.remaining/e.travel))*(e.path.length-1),i=Math.floor(p),a=e.path[i],b=e.path[i+1];c.setAttribute('cx',50+(a[0]+(b[0]-a[0])*(p-i))*100);c.setAttribute('cy',50+(a[1]+(b[1]-a[1])*(p-i))*100);}
+-}
+-function stat(label,value,extra='',progress=null,wear=false){return '<div class="statbox'+(progress!==null?' full':'')+'"><span>'+label+'</span><b>'+value+'</b>'+(extra?'<small>'+extra+'</small>':'')+(progress!==null?'<div class="bar"><i class="'+(wear?'wear':'')+'" style="width:'+Math.min(100,Math.max(0,progress))+'%"></i></div>':'')+'</div>';}
+-for(const [k,d] of Object.entries(MACHINES)){$('moduleType').append(new Option(d.label+' · '+money(d.price),k));}
+-for(const [k,d] of Object.entries(STOCK)){
+-  const b=document.createElement('button');b.className='stock';b.id='stock-'+k;b.innerHTML='<span>'+d.label+'</span><b></b><small>＋ '+d.lot+' · '+money(d.price)+'</small>';b.onclick=()=>action('buy',{key:k});$('stock').append(b);
+-}
+-$('run').onclick=()=>{if(buildMode)exitBuild();action('run',{value:!s.running});};
+-for(const b of document.querySelectorAll('[data-speed]'))b.onclick=()=>action('speed',{value:Number(b.dataset.speed)});
+-$('load').onclick=()=>action('load',{id:sNode(selected)?.kind==='intake'?selected:(s.nodes.find(n=>n.kind==='intake')?.id)});
+-$('collect').onclick=()=>action('collect',{id:sNode(selected)?.kind==='dispatch'?selected:s.nodes.find(n=>n.kind==='dispatch')?.id});
+-$('sell').onclick=()=>action('sell');
+-$('build').onclick=()=>{if(buildMode)exitBuild();else enterBuild();};
+-$('moduleType').onchange=()=>{const v=$('moduleType').value;if(v){if(!buildMode)enterBuild();mode={type:'add',kind:v};}else mode=null;refresh();};
+-$('doubleFryer').onclick=()=>{if(!buildMode)enterBuild();action('doubleFryer');};
+-$('cancel').onclick=()=>{mode=null;$('moduleType').value='';refresh();};
+-$('reset').onclick=()=>{if(!window.confirm('Reset this test factory and all prototype stock?'))return;s=createProduction();s.version=planVersion+1+Math.floor(performance.now());selected='M1';buildMode=false;mode=null;notify({ok:true,message:'Test factory reset.'});refresh();};
+-$('toggleMachine').onclick=()=>action('toggle',{id:selected});
+-$('service').onclick=()=>action('service',{id:selected});
+-$('move').onclick=()=>{mode={type:'move',id:selected};refresh();};
+-$('connect').onclick=()=>{mode={type:'connect',id:selected};refresh();};
+-$('remove').onclick=()=>action('remove',{id:selected});
+-let connKey='';
+-function refresh(){
+-  $('cash').textContent=money(s.cash);$('loaded').textContent=s.loaded;$('finished').textContent=s.dispatched;$('collected').textContent=s.collected;
+-  const rates=Object.keys(MACHINES).map(kind=>{const d=MACHINES[kind];return {kind,rate:s.nodes.filter(n=>n.kind===kind&&n.enabled&&n.wear<100).length*d.batch/d.seconds};});
+-  const slow=rates.reduce((a,b)=>a.rate<=b.rate?a:b);$('bottleneck').textContent=short[slow.kind];$('rate').textContent='≈ '+Math.floor(slow.rate*60/CASE)+' cartons/min max';
+-  $('run').textContent=s.running?'Ⅱ Pause line':'▶ Start line';$('lineState').textContent=s.running?'● RUNNING':'● PAUSED';$('lineState').classList.toggle('running',s.running);
+-  for(const b of document.querySelectorAll('[data-speed]'))b.classList.toggle('active',Number(b.dataset.speed)===s.speed);
+-  $('build').textContent=buildMode?'✓ Exit build mode':'▦ Build mode';$('build').classList.toggle('active',buildMode);
+-  $('cancel').hidden=!mode;
+-  $('moduleType').disabled=!buildMode;$('doubleFryer').disabled=s.nodes.filter(n=>n.kind==='fry').length!==1;
+-  $('sell').disabled=!s.cartons;$('sell').textContent='Sell collected'+(s.cartons?' ('+s.cartons+')':'');
+-  $('modeHint').textContent=mode?.type==='add'?'Choose empty tile for '+MACHINES[mode.kind].label:mode?.type==='move'?'Choose an empty grid tile to move module':mode?.type==='connect'?'Select next module’s IN port':buildMode?'Build mode · select module or add equipment':'Select a module to inspect it.';
+-  const n=sNode(selected);
+-  $('moduleActions').hidden=!n;
+-  if(n){
+-    const d=MACHINES[n.kind],stage=d.stage,st=statusOf(s,n);
+-    $('moduleName').textContent=d.label;$('moduleTag').textContent=st;$('moduleTag').className='module-status '+(st==='Working'?'busy':(/full|needs|service/i.test(st)?'warn':''));
+-    $('moduleStats').innerHTML=stat('IN',fmt(n.input,stage-1),fmt(d.buffer,stage-1)+' capacity')+stat('OUT',fmt(n.output,stage),fmt(d.buffer,stage)+' capacity')+stat('Batch limit',fmt(d.batch,stage),d.seconds+'s cycle')+stat('Processed',fmt(n.processed,stage))+stat('Cycle',n.job?Math.round(100*(1-n.job.remaining/n.job.total))+'%':'Idle',n.job?fmt(n.job.qty,stage):'',n.job?100*(1-n.job.remaining/n.job.total):0)+stat('Wear',qty(n.wear)+'%','Service kit restores condition',n.wear,true);
+-    $('toggleMachine').textContent=n.enabled?'Stop module':'Enable module';$('service').disabled=!!n.job||!n.wear||!s.stock.parts;$('move').disabled=!buildMode;$('connect').disabled=!buildMode||stage===8;$('remove').disabled=!buildMode||!!n.job||!!n.input||!!n.output;
+-    const es=s.edges.filter(e=>e.from===n.id||e.to===n.id);
+-    const key=selected+'|'+buildMode+'|'+s.version+'|'+es.map(e=>e.id+':'+e.cargo+':'+e.sent).join(';');
+-    if(key!==connKey){connKey=key;$('connections').replaceChildren();if(!es.length)$('connections').textContent='No belts connected.';for(const e of es){const line=document.createElement('div');line.className='conn';const t=document.createElement('span');t.textContent=(e.from===n.id?'OUT → ':'IN ← ')+short[sNode(e.from===n.id?e.to:e.from).kind]+(e.cargo?' · loaded':'');line.append(t);if(buildMode){const b=document.createElement('button');b.textContent='Remove';b.disabled=!!e.cargo;b.onclick=()=>action('disconnect',{edge:e.id});line.append(b);}$('connections').append(line);}}
+-  }else{$('moduleName').textContent='Select a module';$('moduleTag').textContent='No module selected';$('moduleStats').replaceChildren();$('connections').replaceChildren();}
+-  $('stages').innerHTML=rates.map(({kind,rate})=>{const count=s.nodes.filter(n=>n.kind===kind).length;return '<div class="stage'+(kind===slow.kind?' bottleneck':'')+'"><span>'+short[kind]+' × '+count+'</span><b>'+Math.round(rate*60/CASE)+'/min</b></div>';}).join('');
+-  for(const [k,d] of Object.entries(STOCK)){const b=$('stock-'+k);b.querySelector('b').textContent=qty(s.stock[k])+' '+d.unit;b.classList.toggle('low',s.stock[k]<d.lot*.20);b.disabled=s.cash<d.price;}
+-  renderPlan();
+-}
+-let last=performance.now(),acc=0,renderElapsed=0;
+-function frame(now){
+-  const dt=Math.min(.25,(now-last)/1000);last=now;
+-  tick(s,dt*s.speed);acc+=dt;
+-  if(acc>=.14){refresh();acc=0;}
+-  if(view&&!plan)view.render(s,selected,dt);requestAnimationFrame(frame);
+-}
+-refresh();requestAnimationFrame(frame);
+-// Testbar prototyp utan koppling till riktiga sparningar.
+-window.__bulkPreview={get state(){return s;},act:(type,p)=>action(type,p),tick:(dt)=>{tick(s,dt);refresh();},audit:()=>audit(s),get view3D(){return !!view;},choose};
+-
+-if(import.meta.env.DEV||import.meta.env.VITE_BULK_BUILD_PREVIEW==='1'){const b=$('realBuild');b.hidden=false;b.onclick=async()=>{b.disabled=true;try{const {launchBulkBuildPreview}=await import('./bulk-build-preview-launch.js');await launchBulkBuildPreview();}catch(e){b.disabled=false;notify({ok:false,message:e.message});}};}
+diff --git b/src/bulk-production-view.js a/src/bulk-production-view.js
+deleted file mode 100644
+index 003a553..0000000
+--- b/src/bulk-production-view.js
++++ /dev/null
+@@ -1,280 +0,0 @@
+-import * as T from 'three';
+-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import { GRID, MACHINES, CASE } from './bulk-production.js';
+-
+-// Gemensamma modeller för Factory Hall och bulklabbet.
+-const step=GRID.cell, X=x=>(x-(GRID.cols-1)/2)*step, Z=z=>(z-(GRID.rows-1)/2)*step;
+-const color=(c,rough=.52,metal=.12)=>{const m=new T.MeshStandardMaterial({color:c,roughness:rough,metalness:metal*.65});m.color.convertSRGBToLinear();return m;};
+-const paint=color(0x677645),dark=color(0x283733),steel=color(0xa6bab8,.42,.55),ivory=color(0xe4d7b4),rubber=color(0x202827,.87),
+-  yellow=color(0xf1bc47),rust=color(0xa86c37),pot=color(0xb78a52),peeled=color(0xe6ca8b),chip=color(0xf1b83e),bag=color(0xe6aa40),card=color(0xb58959),
+-  frame=color(0x43504a,.62,.35),trim=color(0x9ca26b),oil=color(0x996c24,.31,.25),clearBlue=color(0x6da9b9,.32,.28),
+-  floor=color(0x8c9185,.92),wall=color(0x485b50),glass=color(0x3f6977,.26,.23),water=color(0x77cde1,.3,.2);
+-const boxG=new T.BoxGeometry(1,1,1),cylG=new T.CylinderGeometry(1,1,1,24),ballG=new T.SphereGeometry(1,12,8),rounds=new Map();
+-const glowing=(c)=>{const m=new T.MeshStandardMaterial({color:c,emissive:c,emissiveIntensity:.25,roughness:.5});m.color.convertSRGBToLinear();m.emissive.convertSRGBToLinear();return m;};
+-function mesh(g,geo,mat,x,y,z,sx=1,sy=1,sz=1){const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m);return m;}
+-const box=(g,mat,x,y,z,w,h,d)=>mesh(g,boxG,mat,x,y,z,w,h,d);
+-const cyl=(g,mat,x,y,z,r,h)=>mesh(g,cylG,mat,x,y,z,r,h,r);
+-const sphere=(g,mat,x,y,z,w,h,d)=>mesh(g,ballG,mat,x,y,z,w,h,d);
+-function rounded(g,mat,x,y,z,w,h,d,r=.12){const k=[w,h,d,r].join('/');if(!rounds.has(k))rounds.set(k,new RoundedBoxGeometry(w,h,d,2,r));return mesh(g,rounds.get(k),mat,x,y,z);}
+-export function textSprite(text,opts={}){
+-  const c=document.createElement('canvas');c.width=512;c.height=144;const ctx=c.getContext('2d');
+-  ctx.fillStyle=opts.bg||'#e4d7b4';ctx.beginPath();ctx.roundRect(5,5,502,134,18);ctx.fill();
+-  ctx.strokeStyle=opts.line||'#4b543d';ctx.lineWidth=7;ctx.stroke();ctx.fillStyle=opts.fg||'#27332b';ctx.font='bold 54px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,73,468);
+-  const texture=new T.CanvasTexture(c);texture.encoding=T.sRGBEncoding;
+-  const mat=new T.SpriteMaterial({map:texture,depthTest:false,transparent:true});
+-  const sp=new T.Sprite(mat);sp.scale.set(opts.w||2.45,(opts.w||2.45)*144/512,1);sp.renderOrder=10;return sp;
+-}
+-export function crate(g,x,y,z,filled=true,scale=1){
+-  const a=new T.Group();a.position.set(x,y,z);a.scale.setScalar(scale);g.add(a);
+-  box(a,card,0,.1,0,1.22,.19,1);
+-  for(const s of [-1,1]){for(let i=0;i<3;i++){box(a,card,s*.59,.25+i*.18,0,.08,.14,1);box(a,card,0,.25+i*.18,s*.48,1.22,.14,.08);}for(const t of [-1,1])box(a,rust,s*.57,.39,t*.46,.10,.7,.10);}
+-  if(filled)for(let i=0;i<13;i++){const a0=i*2.399;const rad=.16+.055*(i%5);const h=.56+(i%3)*.10;sphere(a,pot,Math.sin(a0)*rad,h,Math.cos(a0)*rad,.18,.13,.14);}
+-  return a;
+-}
+-function casing(g,w=2.6,d=2.1,h=1.2){
+-  rounded(g,paint,0,h*.53,0,w,h*.90,d,.15);rounded(g,steel,0,h*.96,0,w+.08,.14,d+.08,.055);
+-  rounded(g,dark,0,.15,0,w*.85,.24,d*.85,.05);
+-  for(const s of [-1,1])for(const t of [-1,1])cyl(g,steel,s*(w/2-.16),.1,t*(d/2-.14),.12,.2);
+-  // Enhetligt chassi: servicepanel, fästen och gul säkerhetslist.
+-  box(g,frame,-.37,.67,d/2+.028,1.52,.62,.055);
+-  rounded(g,paint,-.37,.67,d/2+.056,1.41,.54,.035,.025);
+-  box(g,steel,-.78,.67,d/2+.092,.17,.045,.055);
+-  for(const s of [-1,1])for(const t of [-1,1])cyl(g,steel,-.37+s*.64,.67+t*.22,d/2+.069,.033,.025).rotation.x=Math.PI/2;
+-  for(let i=0;i<5;i++)box(g,dark,.78,.28+i*.08,d*.5+.03,.55,.03,.025);
+-  box(g,yellow,0,h*.88,d/2+.06,w*.92,.05,.05);
+-  for(const s of [-1,1]){box(g,frame,s*(w/2+.01),.68,0,.052,.90,d*.72);box(g,steel,s*(w/2+.04),.68,0,.03,.73,d*.60);}
+-
+-}
+-function dial(g,x,y,z){rounded(g,dark,x,y,z,.48,.42,.10,.04);box(g,glowing(0x5baab0),x,y+.06,z+.06,.32,.13,.02);for(let i=0;i<3;i++)box(g,i===0?yellow:steel,x+(i-1)*.12,y-.09,z+.06,.07,.07,.02);}
+-function pipe(g,x,y,z,w,h){cyl(g,steel,x,y+h/2,z,w,h);cyl(g,steel,x,y+h,z,w*1.25,.12);}
+-function tray(g,x,y,z,w,d){
+-  box(g,steel,x,y,z,w,.06,d);
+-  for(const s of [-1,1]){box(g,steel,x+s*w/2,y+.06,z,.045,.15,d);box(g,steel,x,y+.06,z+s*d/2,w,.15,.045);}
+-}
+-function pieces(g,mat,x,y,z,kind,n=7){
+-  const objs=[];for(let i=0;i<n;i++){const px=x+(i%3-1)*.23,pz=z+(Math.floor(i/3)-1)*.22;
+-    const o=kind==='round'?cyl(g,mat,px,y,pz,.14,.045):kind==='bag'?rounded(g,mat,px,y,pz,.18,.30,.095,.03):sphere(g,mat,px,y+(i%2)*.08,pz,.15,.12,.12);objs.push(o);}
+-  return objs;
+-}
+-const names={intake:'INTAKE',wash:'WASH',peel:'PEEL',slice:'SLICE',fry:'FRY',season:'SEASON',pack:'PACK',carton:'CASE',dispatch:'DISPATCH'};
+-let contactMat;
+-function contactShadow(g,w=2.95,d=2.45){
+-  if(!contactMat){const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');const grad=ctx.createRadialGradient(32,32,12,32,32,31);grad.addColorStop(0,'rgba(9,17,12,.48)');grad.addColorStop(.7,'rgba(9,17,12,.19)');grad.addColorStop(1,'rgba(9,17,12,0)');ctx.fillStyle=grad;ctx.fillRect(0,0,64,64);contactMat=new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});}
+-  const a=new T.Mesh(new T.PlaneGeometry(w,d),contactMat);a.rotation.x=-Math.PI/2;a.position.y=.025;g.add(a);
+-}
+-export function buildNode(n){
+-  const g=new T.Group();g.userData.nodeId=n.id;g.position.set(X(n.x),0,Z(n.z));g.scale.setScalar(1);const moving=[];contactShadow(g);
+-  const base=()=>casing(g);
+-  if(n.kind==='intake'){
+-    base();crate(g,-.65,1.2,-.25,true,.88);const hopper=new T.Group();hopper.position.set(.56,1.48,-.10);hopper.rotation.z=-.4;g.add(hopper);
+-    box(hopper,steel,0,0,0,1.10,.10,1.36);box(hopper,steel,-.5,.34,0,.10,.7,1.36);for(const q of [-1,1])box(hopper,steel,0,.34,q*.67,1.11,.7,.10);pieces(hopper,pot,0,.22,0,'whole',9);
+-  } else if(n.kind==='wash'){
+-    base();
+-    // Öppet sköljkar, borstvalsar och synligt överliggande vattenrör.
+-    rounded(g,steel,0,1.43,0,2.38,.50,1.94,.075);box(g,clearBlue,0,1.70,0,2.10,.055,1.67);
+-    for(const z of [-.50,.50]){
+-      const axle=new T.Group();axle.position.set(0,1.86,z);g.add(axle);
+-      cyl(axle,frame,0,0,0,.21,1.95).rotation.z=Math.PI/2;
+-      for(let j=0;j<8;j++){const a=j*Math.PI/4;box(axle,steel,0,.205*Math.cos(a),.205*Math.sin(a),1.90,.035,.05).rotation.x=a;}
+-      moving.push([axle,'x',.85]);
+-    }
+-    for(const x of [-.92,.92])pipe(g,x,1.6,-.68,.09,1.28);
+-    box(g,steel,0,2.85,-.68,1.9,.12,.12);
+-    for(let i=0;i<6;i++)cyl(g,clearBlue,-.77+i*.31,2.76,-.68,.038,.15);
+-    pieces(g,pot,0,1.81,0,'whole',6);box(g,steel,.86,1.97,.91,.12,.48,.12);dial(g,.86,2.15,1.03);
+-  } else if(n.kind==='season'){
+-    base();
+-    // Lutande roterande kryddtrumma med två doseringsbehållare.
+-    const cradle=new T.Group();cradle.position.set(0,1.93,-.03);cradle.rotation.z=-.13;g.add(cradle);
+-    const drum=new T.Group();cradle.add(drum);
+-    cyl(drum,steel,0,0,0,.80,2.12).rotation.z=Math.PI/2;
+-    for(const x of [-1.03,1.03])cyl(drum,dark,x,0,0,.85,.14).rotation.z=Math.PI/2;
+-    for(let j=0;j<8;j++){const a=j*Math.PI/4;box(drum,trim,0,.802*Math.cos(a),.802*Math.sin(a),1.75,.038,.09).rotation.x=a;}
+-    moving.push([drum,'x',.65]);rounded(g,glass,0,1.90,.80,1.28,.54,.07,.045);
+-    cyl(g,steel,-.52,2.95,-.14,.42,.55);cyl(g,ivory,-.52,3.27,-.14,.46,.12);
+-    cyl(g,steel,.48,2.96,-.14,.30,.49);cyl(g,yellow,.48,3.23,-.14,.34,.12);
+-    tray(g,0,1.2,.92,1.7,.58);pieces(g,chip,0,1.30,1.0,'round',6);
+-  } else if(n.kind==='peel'){
+-    base();
+-    // Lodrät skaltrumma, servicepanel och avfallsrör.
+-    cyl(g,steel,0,2.02,-.08,.96,1.65);cyl(g,paint,0,2.88,-.08,1.01,.24);
+-    for(let j=0;j<4;j++)cyl(g,frame,0,1.41+j*.40,-.08,.986,.042);
+-    box(g,frame,0,2.06,0,1.6,1.17,1.9);rounded(g,dark,0,1.97,1.01,1.59,1.08,.12,.07);rounded(g,glass,0,1.97,1.09,1.45,.94,.06,.04);pieces(g,peeled,0,1.63,1.16,'whole');pipe(g,0,3.0,-.25,.19,.34);box(g,rust,.57,1.25,1.10,.47,.21,.46);
+-  } else if(n.kind==='slice'){
+-    base();rounded(g,steel,0,2.04,0,2.12,1.53,1.9,.13);rounded(g,dark,0,1.93,.98,1.56,1.14,.11,.08);
+-    for(let i=0;i<7;i++){const d=cyl(g,steel,-.61+i*.205,1.98,1.02,.47,.045);d.rotation.z=Math.PI/2;moving.push([d,'x',2]);}
+-    tray(g,0,1.20,1.04,1.68,.62);pieces(g,peeled,0,1.29,1.04,'round');
+-    box(g,frame,0,2.88,0,1.75,.25,1.76);box(g,yellow,0,2.80,.96,1.78,.08,.05);
+-    for(const x of [-.77,.77])box(g,steel,x,1.94,1.1,.10,1.12,.1);
+-  } else if(n.kind==='fry'){
+-    base();rounded(g,steel,0,1.4,0,2.4,.36,1.92,.08);box(g,oil,0,1.63,0,2.05,.10,1.62);pieces(g,chip,0,1.77,0,'round',9);
+-    for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.05,2.07,t*.82,.10,1.02,.10);
+-    rounded(g,steel,0,2.68,0,2.5,.46,2.0,.13);pipe(g,0,2.9,-.35,.24,.63);box(g,glowing(0xe89c38),0,2.42,.58,1.96,.07,.12);
+-    for(let x=-.76;x<=.77;x+=.19)box(g,steel,x,1.8,0,.027,.12,1.6);
+-    for(const z of [-.60,0,.60])box(g,steel,0,1.8,z,1.9,.12,.027);
+-    for(const x of [-.80,.80]){pipe(g,x,2.88,-.53,.1,.38);box(g,yellow,x,1.91,.92,.19,.09,.04);}
+-  } else if(n.kind==='pack'){
+-    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*.99,1.98,t*.79,.12,1.5,.12);
+-    rounded(g,steel,0,2.8,0,2.3,.40,1.90,.12);
+-    cyl(g,steel,0,3.16,0,.42,.56);
+-    cyl(g,dark,0,2.34,0,.24,.67);
+-    // Filmrulle, formningsrör och svetsbackar.
+-    const reel=new T.Group();reel.position.set(.66,2.18,-.56);g.add(reel);cyl(reel,bag,0,0,0,.36,.78).rotation.z=Math.PI/2;
+-    for(const x of [-.39,.39])cyl(reel,steel,x,0,0,.38,.07).rotation.z=Math.PI/2;
+-    moving.push([reel,'x',.45]);box(g,steel,0,1.87,.05,.74,.15,.25);box(g,yellow,0,1.78,.22,.71,.075,.05);
+-    tray(g,0,1.22,.55,2.1,1.18);pieces(g,bag,0,1.45,.70,'bag',7);
+-  } else if(n.kind==='carton'){
+-    base();for(const s of [-1,1])for(const t of [-1,1])box(g,steel,s*1.0,1.96,t*.78,.10,1.6,.10);
+-    box(g,steel,0,2.79,0,2.15,.18,1.85);
+-    for(const x of [-.9,.9]){box(g,glass,x,2.09,0,.08,1.23,1.77);box(g,yellow,x,1.61,.91,.11,.08,.1);}
+-    const tape=new T.Group();tape.position.set(0,2.52,.20);g.add(tape);cyl(tape,rust,0,0,0,.22,.14).rotation.z=Math.PI/2;moving.push([tape,'x',.8]);
+-    for(const s of [-1,1])box(g,steel,s*.72,2.38,0,.17,.62,.17);
+-    rounded(g,card,0,1.55,0,.91,.68,.77,.035);box(g,rust,0,1.90,0,.10,.04,.77);
+-    tray(g,0,1.22,1.14,1.6,.65);rounded(g,card,0,1.53,1.15,.70,.57,.53,.03);
+-  } else{
+-    for(let i=0;i<4;i++){box(g,card,0,.13,-.70+i*.46,2.5,.12,.27);box(g,rust,-.92+i*.61,.27,0,.28,.18,1.95);}
+-    for(let i=0;i<8;i++){
+-      const load=new T.Group();load.name='bulkCase';load.userData.caseIndex=i;g.add(load);
+-      const x=i%2?.54:-.54,z=i%4<2?-.49:.49,y=i<4?.66:1.36;
+-      rounded(load,card,x,y,z,.95,.66,.85,.03);box(load,rust,x,y+.35,z,.12,.045,.85);
+-      load.visible=!n.facing&&i<4;
+-    }
+-  }
+-  if(n.kind!=='dispatch')dial(g,.86,.92,1.1);
+-  // Standardiserade dockplattor i transportbandets höjd. Valfri sida
+-  // kan anslutas, så rotation låser inte fabrikens vägval.
+-  for(let side=0;side<4;side++){
+-    const dock=new T.Group();dock.rotation.y=side*Math.PI/2;g.add(dock);
+-    box(dock,steel,0,1.075,1.33,.89,.16,.34);
+-    box(dock,rubber,0,1.18,1.34,.73,.05,.30);
+-    if(n.kind==='dispatch'){
+-      // Lastning på pallens rullbana; inga svävande dockor. Två ben
+-      // utanför kartongernas lagringsyta.
+-      for(const x of [-.35,.35])box(dock,frame,x,.53,1.31,.10,1.02,.12);
+-    }else{
+-      box(dock,frame,0,.98,1.10,.58,.13,.32);
+-    }
+-    for(const x of [-.42,.42])box(dock,yellow,x,1.22,1.33,.06,.10,.34);
+-  }
+-
+-  const light=glowing(0x529484);const lamp=cyl(g,light,.98,n.kind==='dispatch'?1.1:1.26,-.77,.12,.19);
+-  const label=textSprite(names[n.kind],{w:2.55});label.position.set(0,n.kind==='dispatch'?2.05:3.56,0);g.add(label);
+-
+-  const highlight=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(3.35,.045,3.35)),new T.LineBasicMaterial({color:0xffde6b}));highlight.position.y=.045;g.add(highlight);
+-  return {g,moving,lamp,highlight,light,n};
+-}
+-export function beltPoint(path,progress){
+-  // Godset börjar och slutar vid de fysiska dockorna, inte inne i maskinerna.
+-  const len=step*(path.length-1),distance=1.44+Math.max(0,Math.min(1,progress))*(len-2*1.44);
+-  const f=distance/step,i=Math.min(Math.floor(f),path.length-2),p=path[i],q=path[i+1];
+-  return new T.Vector3(T.MathUtils.lerp(X(p[0]),X(q[0]),f-i),1.25,T.MathUtils.lerp(Z(p[1]),Z(q[1]),f-i));
+-}
+-export function makeBelt(e){
+-  const group=new T.Group();let last=null;const start=e.path[0],end=e.path.at(-1);
+-  for(let i=0;i<e.path.length-1;i++){
+-    const a=e.path[i],b=e.path[i+1],dx=b[0]-a[0],dz=b[1]-a[1],l=step;
+-    const offsetStart=i===0?1.40:0,offsetEnd=i===e.path.length-2?1.40:0;
+-    const len=l-offsetStart-offsetEnd;if(len<=0)continue;
+-    const x=(X(a[0])+X(b[0]))/2+dx*(offsetStart-offsetEnd)/2,z=(Z(a[1])+Z(b[1]))/2+dz*(offsetStart-offsetEnd)/2;
+-    const seg=new T.Group();seg.position.set(x,0,z);seg.rotation.y=Math.atan2(-dz,dx);group.add(seg);
+-    box(seg,steel,0,1.03,0,len,.20,.89);box(seg,rubber,0,1.16,0,len,.07,.73);
+-    for(const t of [-1,1])box(seg,steel,0,1.23,t*.44,len,.11,.065);
+-    for(let j=.11;j<len-.040;j+=.29)box(seg,steel,-len/2+j,1.208,0,.07,.027,.69);
+-    for(const t of [-1,1])box(seg,dark,t*len*.29,.49,0,.10,.94,.66);
+-    // Gul riktningspil.
+-    box(seg,yellow,0,1.247,0,.43,.018,.065);
+-    for(const sign of [-1,1]){const a=box(seg,yellow,.13,1.247,sign*.08,.23,.018,.062);a.rotation.y=sign*.65;}
+-  }
+-  // Kontinuerlig kurvplatta vid 90°-skarven.
+-  for(let i=1;i<e.path.length-1;i++){
+-    const a=e.path[i-1],p=e.path[i],b=e.path[i+1];
+-    if(a[0]===b[0]||a[1]===b[1])continue;
+-    const x=X(p[0]),z=Z(p[1]);box(group,steel,x,1.03,z,.89,.20,.89);
+-    box(group,rubber,x,1.16,z,.76,.07,.76);
+-    const dx=b[0]-p[0],dz=b[1]-p[1];const arrow=new T.Group();arrow.position.set(x,0,z);arrow.rotation.y=Math.atan2(-dz,dx);group.add(arrow);
+-    box(arrow,yellow,0,1.24,0,.35,.024,.07);
+-    for(const s of [-1,1])box(arrow,yellow,.12,1.24,s*.08,.20,.023,.06).rotation.y=s*.65;
+-  }
+-  const ringGeo=new T.RingGeometry(.22,.32,24),ringMat=new T.MeshBasicMaterial({color:0xffd64b,side:T.DoubleSide,transparent:true,opacity:.35});
+-  for(const [a,b] of [[e.path[0],e.path[1]],[e.path.at(-1),e.path.at(-2)]]){const r=new T.Mesh(ringGeo,ringMat);r.rotation.x=-Math.PI/2;r.position.set(X(a[0])+(b[0]-a[0])*1.44,1.275,Z(a[1])+(b[1]-a[1])*1.44);group.add(r);}
+-  const cargo=new T.Group();group.add(cargo);
+-  return {group,cargo,lastStage:-1,e};
+-}
+-export function disposeGroup(g){g.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isLineSegments){o.geometry.dispose();o.material.dispose();}});}
+-export function animateBulkModel(m,n,s,dt){
+-  const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
+-  m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
+-  if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt;
+-  if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+-}
+-export function animateBulkBelt(b,e,stage){
+-  if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
+-  b.cargo.visible=!!e.cargo;
+-  if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+-}
+-export function createView(canvas,onCell){
+-  let renderer;
+-  try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'});}
+-  catch(e){return null;}
+-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.4));renderer.outputEncoding=T.sRGBEncoding;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=.78;
+-  const scene=new T.Scene();scene.background=new T.Color(0x66796d);
+-  const camera=new T.OrthographicCamera(-28,28,15,-15,.1,200);
+-  let angle=.13,zoom=1;
+-  scene.add(new T.HemisphereLight(0xfff0cc,0x748783,.78));
+-  const sun=new T.DirectionalLight(0xffecd4,1.20);sun.position.set(-12,33,20);scene.add(sun);
+-  const fill=new T.DirectionalLight(0xcfe8ff,.35);fill.position.set(18,9,-14);scene.add(fill);
+-  const hall=new T.Group();scene.add(hall);
+-  box(hall,floor,0,-.15,0,GRID.cols*step+3,.3,GRID.rows*step+3);
+-  const wallZ=-GRID.rows*step/2-1.1;box(hall,wall,0,2.05,wallZ,GRID.cols*step+2,4.1,.20);
+-  for(let x=-24;x<=24;x+=6){box(hall,dark,x,2.1,wallZ+.22,.22,4.2,.26);box(hall,glass,x+2.6,2.76,wallZ+.15,4.8,1.85,.12);for(let j=0;j<3;j++)box(hall,steel,x+1.4+j*1.2,2.76,wallZ+.24,.055,1.85,.07);}
+-  box(hall,dark,0,4.2,wallZ,GRID.cols*step+2,.28,.27);
+-  const gridMat=new T.LineBasicMaterial({color:0x758578,transparent:true,opacity:.43});
+-  const vertices=[];for(let i=0;i<=GRID.cols;i++)vertices.push(X(i)-step/2,.014,Z(0)-step/2,X(i)-step/2,.014,Z(GRID.rows-1)+step/2);
+-  for(let i=0;i<=GRID.rows;i++)vertices.push(X(0)-step/2,.014,Z(i)-step/2,X(GRID.cols-1)+step/2,.014,Z(i)-step/2);
+-  const gridG=new T.BufferGeometry();gridG.setAttribute('position',new T.Float32BufferAttribute(vertices,3));hall.add(new T.LineSegments(gridG,gridMat));
+-  // Golvets säkerhetslinjer och skala.
+-  for(const s of [-1,1])box(hall,yellow,0,.018,s*(GRID.rows*step/2+.35),GRID.cols*step,.018,.12);
+-  const worker=new T.Group();worker.position.set(X(0)+1.2,0,Z(3)+.3);scene.add(worker);
+-  for(const s of [-1,1]){box(worker,dark,s*.12,.34,0,.18,.68,.20);box(worker,rubber,s*.12,.07,.05,.20,.12,.34);}
+-  rounded(worker,paint,0,.92,0,.49,.61,.29,.07);sphere(worker,card,0,1.36,0,.17,.20,.16);sphere(worker,yellow,0,1.51,0,.205,.12,.20);box(worker,yellow,0,1.44,.05,.42,.045,.47);
+-  for(const s of [-1,1]){const arm=box(worker,card,s*.31,.91,0,.13,.48,.15);arm.rotation.z=s*.16;}
+-  const models=new Map(),belts=new Map(),root=new T.Group();scene.add(root);
+-  let version=-1, state=null, selected=null, alive=true, rw=0,rh=0;
+-  function fit(){
+-    const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return false;
+-    if(w!==rw||h!==rh){rw=w;rh=h;renderer.setSize(w,h,false);}
+-    const aspect=w/h,half=Math.max(13,28.5/aspect)/zoom;
+-    camera.top=half;camera.bottom=-half;camera.left=-half*aspect;camera.right=half*aspect;camera.updateProjectionMatrix();return true;
+-  }
+-  function position(){camera.position.set(Math.sin(angle)*46,43,Math.cos(angle)*46);camera.lookAt(0,1.0,0);}
+-  position();
+-  function rebuild(s){
+-    for(const m of models.values()){root.remove(m.g);disposeGroup(m.g);}models.clear();for(const b of belts.values())root.remove(b.group);belts.clear();
+-    for(const n of s.nodes){const m=buildNode(n);m.g.rotation.y=(n.facing||0)*Math.PI/2;models.set(n.id,m);root.add(m.g);}
+-    for(const e of s.edges){const b=makeBelt(e);belts.set(e.id,b);root.add(b.group);}version=s.version;
+-  }
+-  const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();
+-  const click=(ev)=>{
+-    if(!state)return;
+-    const r=canvas.getBoundingClientRect();ray.setFromCamera(new T.Vector2((ev.clientX-r.left)/r.width*2-1,-((ev.clientY-r.top)/r.height)*2+1),camera);
+-    const hits=ray.intersectObjects([...models.values()].map(m=>m.g),true);
+-    if(hits.length){for(let o=hits[0].object;o;o=o.parent){if(o.userData.nodeId){const n=state.nodes.find(n=>n.id===o.userData.nodeId);if(n){onCell(n.x,n.z);return;}}}}
+-    if(ray.ray.intersectPlane(plane,point)){const x=Math.round(point.x/step+(GRID.cols-1)/2),z=Math.round(point.z/step+(GRID.rows-1)/2);if(x>=0&&x<GRID.cols&&z>=0&&z<GRID.rows)onCell(x,z);}
+-  };
+-  canvas.addEventListener('click',click);
+-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();alive=false;canvas.dispatchEvent(new CustomEvent('bulk-lost'));});
+-  return {rotate(d){angle+=d*.24;position();},zoom(d){zoom=Math.max(.65,Math.min(1.7,zoom*d));},reset(){angle=.13;zoom=1;position();},
+-    render(s,selection,dt){if(!alive)return;state=s;selected=selection;if(version!==s.version)rebuild(s);if(!fit())return;
+-      for(const n of s.nodes){const m=models.get(n.id);m.highlight.visible=n.id===selected;
+-        const active=n.job&&n.enabled&&s.running;const c=n.wear>=100?0xf24b3f:active?0x54d490:n.input||n.output?0xeebc4b:0x709a9c;
+-        m.light.color.setHex(c);m.light.emissive.setHex(c);m.light.emissiveIntensity=active?.65:.12;
+-        if(active)for(const [o,ax,spd] of m.moving)o.rotation[ax]+=spd*dt*s.speed;
+-        if(n.kind==='dispatch')m.g.children.filter(o=>o.name==='bulkCase').forEach(o=>o.visible=n.output/CASE>o.userData.caseIndex);
+-      }
+-      for(const e of s.edges){const b=belts.get(e.id),stage=MACHINES[s.nodes.find(n=>n.id===e.from).kind].stage;
+-        if(b.lastStage!==stage){b.cargo.clear();if(stage>=7)rounded(b.cargo,card,0,0,0,.65,.52,.57,.04);else if(stage===6)pieces(b.cargo,bag,0,0,0,'bag',5);else if(stage>=3)pieces(b.cargo,stage>=4?chip:peeled,0,0,0,'round',7);else pieces(b.cargo,stage>=1?peeled:pot,0,0,0,'whole',6);b.lastStage=stage;}
+-        b.cargo.visible=!!e.cargo;if(e.cargo){const p=beltPoint(e.path,1-e.remaining/e.travel);b.cargo.position.copy(p);b.cargo.position.y+=.16;}
+-      }
+-      renderer.render(scene,camera);
+-    }};
+-}
+diff --git b/src/bulk-production.css a/src/bulk-production.css
+deleted file mode 100644
+index 8abd68d..0000000
+--- b/src/bulk-production.css
++++ /dev/null
+@@ -1,15 +0,0 @@
+-:root{color-scheme:dark;--bg:#181f1c;--panel:#242d28;--panel2:#2e3931;--border:#455448;--text:#f4eedc;--muted:#a9b5a5;--green:#c0d0a1;--gold:#e5c066;--danger:#f1a08a;--shadow:0 6px 22px #090e0b42}
+-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 30% 0,#354139 0,var(--bg) 42%);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;color:var(--text);min-height:100vh}
+-button,select{font:inherit;color:var(--text)}button,select,a.back{min-height:37px;border:1px solid #536251;background:#354338;border-radius:6px;padding:8px 13px;font-weight:650;cursor:pointer;line-height:1.2;transition:background .15s,border .15s}
+-button:hover,select:hover,a.back:hover{background:#465b48;border-color:#94ab85}button:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled,select:disabled{opacity:.42;cursor:not-allowed}button.primary{background:#bdce9b;color:#1c2b1d;border-color:#c5d6a5;font-weight:800}button.primary:hover{background:#e2ebcc}button.gold{background:#5b4e2e;border-color:#ab9151;color:#ffe0a2}button.quiet{color:var(--muted);background:#262e29}button.danger{color:var(--danger)}button.active{background:#a9c59a;color:#243021;border-color:#c3d5ab}a{color:var(--green);text-decoration:none}a.back{display:inline-flex;align-items:center;color:#e3e5d6}
+-h1,h2,h3,p{margin:0}h1{font-size:clamp(20px,2.4vw,30px);letter-spacing:-.7px;font-weight:780}h2{font-size:20px;letter-spacing:-.45px;font-weight:750}h3{font-size:12px;letter-spacing:.07em;color:#d4dbc9;text-transform:uppercase}
+-.top{display:flex;align-items:center;justify-content:space-between;padding:18px clamp(14px,3vw,40px);gap:10px;border-bottom:1px solid #4d594c;background:#202923cc}.brand{display:flex;align-items:center;gap:12px}.logo{font-size:33px;padding:8px;background:#4b593f;border:1px solid #829672;border-radius:12px;line-height:1}.overline{font-size:10px;font-weight:780;letter-spacing:.155em;color:#b1bf9f;display:block;margin-bottom:4px}.top-right{display:flex;align-items:center;gap:12px}.badge{display:inline-flex;align-items:center;padding:7px 10px;color:var(--gold);border:1px solid #987f45;border-radius:20px;font-size:10px;letter-spacing:.08em;font-weight:750;white-space:nowrap}.banner{display:flex;justify-content:space-between;padding:9px clamp(14px,3vw,40px);color:var(--muted);background:#10191299;gap:10px;font-size:12px}.banner b{color:var(--green)}
+-main{max-width:1700px;margin:auto;padding:17px clamp(12px,3vw,38px)}.summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:13px}.summary article{padding:12px 15px;background:#242d29;border:1px solid #455447;border-radius:9px;min-width:0;box-shadow:var(--shadow)}.summary article>span{display:block;color:var(--muted);font-size:10px;font-weight:740;letter-spacing:.105em;margin-bottom:5px}.summary strong{font-size:clamp(18px,2.1vw,26px);font-variant-numeric:tabular-nums;letter-spacing:-.6px}.summary small{display:inline-block;margin-left:6px;color:#aab8a2;font-size:11px}
+-.layout{display:grid;grid-template-columns:minmax(0,3.8fr) minmax(270px,1.05fr);gap:13px;align-items:start}.panel{background:var(--panel);border:1px solid var(--border);border-radius:11px;box-shadow:var(--shadow);overflow:hidden}.factory-top{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;gap:10px}.view-controls{display:flex;gap:5px}.view-controls button{padding:7px 10px;min-height:32px;font-size:12px}.viewport{height:clamp(320px,40vw,480px);position:relative;background:#65766d;isolation:isolate;border-top:1px solid #44554a;border-bottom:1px solid #44554a;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:manipulation}.overlay{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;align-items:flex-start;pointer-events:none;z-index:5}.overlay span{background:#1b2923df;padding:7px 9px;border-radius:5px;color:#f0ebd9;box-shadow:0 2px 6px #0005;font-size:11px}.overlay .state{font-weight:800;letter-spacing:.09em;color:var(--gold)}.overlay .state.running{color:#a6e2aa}.overlay #modeHint{max-width:70%;text-align:right}.transport,.build-tools{display:flex;flex-wrap:wrap;gap:7px;padding:12px 13px;align-items:center}.transport{background:#25342b;border-bottom:1px solid #465447}.build-tools{padding-top:10px;padding-bottom:10px}.speeds{display:flex;gap:3px}.speeds button{padding:8px 9px;min-width:39px}.build-tools select{flex:1;max-width:230px}.feedback{min-height:38px;border-top:1px solid #425143;padding:10px 12px;color:#cfdeb7;background:#1f2922;font-size:12px}.feedback.error{color:#ffd2bd;background:#46352b}
+-.panel-top{padding:15px 15px 10px}.panel-top p{color:var(--muted);font-size:12px;margin-top:5px}.module-status{display:inline-block;font-size:11px;background:#344236;padding:5px 8px;border-radius:5px;margin-top:8px;color:#bbd7a9}.module-status.warn{color:#f9dd93;background:#594b30}.module-status.busy{color:#d5ffe2;background:#315c41}
+-#moduleStats{padding:0 15px 8px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.statbox{padding:9px;background:#1c2822;border:1px solid #3c4b3c;border-radius:6px;min-width:0}.statbox span{display:block;font-size:9px;color:#acb9a7;letter-spacing:.06em;text-transform:uppercase}.statbox b{display:block;font-size:16px;margin-top:4px}.statbox small{font-size:10px;color:#aab8a2}.statbox.full{grid-column:span 2}.bar{height:5px;background:#415341;border-radius:4px;overflow:hidden;margin-top:5px}.bar i{display:block;height:100%;background:#c9d6a4;border-radius:4px;transition:width .15s}.bar i.wear{background:#e7ad6c}.module-actions{padding:0 15px 12px;display:flex;flex-wrap:wrap;gap:6px}.module-actions button{flex:1 1 43%;padding:7px;min-height:34px;font-size:12px}.connections,.pipeline{border-top:1px solid #425143;padding:13px 15px}.connections>div,.pipeline>div{margin-top:9px}.conn{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 0;color:#c5d0bb;font-size:11px}.conn button{padding:5px;min-height:26px;font-size:10px}.stage{display:grid;grid-template-columns:1fr auto;gap:6px;padding:5px 0;border-bottom:1px solid #3b473b;color:#d5dacb;font-size:11px}.stage:last-child{border:0}.stage b{font-variant-numeric:tabular-nums;font-weight:650;color:#b6cba3}.stage.bottleneck b{color:var(--gold)}
+-.resources{margin-top:13px}.stocks{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;padding:0 15px 15px}.stock{display:flex;flex-direction:column;align-items:flex-start;padding:11px;gap:3px;background:#2e3b31;border:1px solid #4a5b4b;min-width:0;text-align:left}.stock span{font-size:11px;color:#c2cfc0}.stock b{font-size:18px;color:#f4efd6;line-height:1.05}.stock small{color:#c6d6a9;font-size:11px}.stock.low{border-color:#b4904d}
+-footer{padding:0 20px 20px;text-align:center;color:#92a28e;font-size:12px}
+-#gridView{position:absolute;inset:0;background:linear-gradient(130deg,#6e7c68,#596858);padding:36px 10px 10px;overflow:auto}#gridView[hidden]{display:none}.plan{min-width:660px;height:100%;min-height:250px;display:grid;grid-template-columns:repeat(13,1fr);grid-template-rows:repeat(5,1fr);gap:3px;position:relative}.belt-svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}.cell{border:1px solid #6f826eaa;background:#b1b8a020;min-height:0;border-radius:4px;padding:0;z-index:0;position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:2px}.cell:hover{background:#cad1b966;border-color:#ffe8a0}.cell.occupied{z-index:2;background:#344a39;border-color:#b6cba3;box-shadow:0 4px 9px #20281c66;padding:2px}.cell.selected{outline:3px solid var(--gold);outline-offset:0}.cell.working{background:#527b52}.cell strong{font-size:clamp(8px,1vw,12px);color:#e8e4c9;text-align:center}.cell small{color:#c7e4c0;font-size:9px;text-align:center}.cell span{font-size:19px;line-height:1.05}.cell.normal-empty:after{content:'';position:absolute;inset:0}.empty-readable{color:#c3cfb6;font-size:10px}
+-@media (max-width:850px){.layout{grid-template-columns:1fr}.viewport{height:390px}.inspector{display:grid;grid-template-columns:1fr 1fr}.inspector .panel-top,.inspector #moduleStats,.module-actions{grid-column:1}.connections,.pipeline{grid-column:2}.connections{grid-row:1/3;border-top:0;border-left:1px solid #425143}.pipeline{grid-row:3/5;border-left:1px solid #425143}.stocks{grid-template-columns:repeat(4,1fr)}.summary strong{font-size:19px}.summary article{padding:10px 8px}.summary small{margin-left:0;display:block}}
+-@media (max-width:560px){.top{padding:12px}.top-right .badge{display:none}.top-right a{font-size:10px;padding:6px;min-height:28px}.logo{font-size:24px;padding:5px}.banner{font-size:10px;display:block}.banner span{display:block}.summary{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.summary article:nth-child(4),.summary article:nth-child(5){grid-column:auto}.summary article{padding:8px}.summary article>span{font-size:9px;letter-spacing:.03em}.summary strong{font-size:18px}.summary small{font-size:9px}.factory-top{padding:9px 10px;align-items:flex-end}.factory-top h2{font-size:17px}.factory-top .overline{font-size:8px}.view-controls button{padding:4px 7px;font-size:10px;min-height:28px}.viewport{height:300px}main{padding:10px 8px}.transport,.build-tools{padding:8px;gap:5px}.transport button,.build-tools button,.build-tools select{font-size:12px;min-height:38px;padding:6px 8px}.speeds button{min-width:31px}.inspector{display:block}.connections,.pipeline{border-left:0;border-top:1px solid #425143}.stocks{grid-template-columns:repeat(2,1fr)}.summary article:last-child strong{font-size:16px}}
+diff --git b/src/bulk-production.js a/src/bulk-production.js
+deleted file mode 100644
+index b3ae7a3..0000000
+--- b/src/bulk-production.js
++++ /dev/null
+@@ -1,249 +0,0 @@
+-// Isolerad bulkprototyp. Alla mängder i portionsekvivalenter; 12 portioner = en kartong.
+-// Inga ändringar i spelets G, ekonomi, nätverk eller ordinarie sparfiler.
+-export const GRID = Object.freeze({ cols: 13, rows: 5, maxMachines: 28, cell: 3.75 });
+-export const CASE = 12;
+-const machine = (label, stage, batch, seconds, power, price, wear, requirements = {}) =>
+-  Object.freeze({label, stage, batch, seconds, power, price, wear, requirements, buffer: batch * 4});
+-export const MACHINES = Object.freeze({
+-  intake: machine('Bulk intake', 0, 24, 1.4, .04, 850, .15),
+-  wash: machine('Industrial washer', 1, 24, 3.0, .08, 1300, .25, {water:.5}),
+-  peel: machine('Drum peeler', 2, 24, 3.1, .09, 1600, .35),
+-  slice: machine('Slicing module', 3, 24, 2.5, .08, 1850, .45),
+-  fry: machine('Continuous fryer', 4, 12, 5.3, .15, 2600, .55, {oil:.25}),
+-  season: machine('Seasoning drum', 5, 24, 3.2, .07, 1250, .2, {spice:1}),
+-  pack: machine('Automatic bagger', 6, 24, 3.0, .08, 1950, .3, {bags:1}),
+-  carton: machine('Carton packer', 7, 24, 3.4, .06, 1700, .25, {cardboard:1/CASE}),
+-  dispatch: machine('Dispatch pallet', 8, 24, 1, .02, 650, .1)
+-});
+-export const MATERIALS = Object.freeze([
+-  'Raw potatoes','Washed potatoes','Peeled potatoes','Raw slices','Fried chips',
+-  'Seasoned chips','Sealed bags','Finished cartons','Pickup cartons'
+-]);
+-export const STOCK = Object.freeze({
+-  potatoes:{label:'Potatoes', unit:'portions', lot:240, price:120},
+-  water:{label:'Wash water',unit:'L',lot:180,price:25},
+-  oil:{label:'Fryer oil',unit:'L',lot:72,price:95},
+-  spice:{label:'Seasoning',unit:'doses',lot:240,price:75},
+-  bags:{label:'Empty bags',unit:'bags',lot:240,price:60},
+-  cardboard:{label:'Flat cartons',unit:'cartons',lot:24,price:48},
+-  power:{label:'Power credit',unit:'kWh',lot:240,price:90},
+-  parts:{label:'Service kits',unit:'kits',lot:4,price:160}
+-});
+-const node = (id,kind,x,z)=>({id,kind,x,z,input:0,output:0,job:null,wear:0,enabled:true,turn:0,processed:0,serviceCount:0});
+-const idAt = (s,x,z)=>s.nodes.find(n=>n.x===x&&n.z===z);
+-const get = (s,id)=>s.nodes.find(n=>n.id===id);
+-const validCell=(x,z)=>Number.isInteger(x)&&Number.isInteger(z)&&x>=0&&z>=0&&x<GRID.cols&&z<GRID.rows;
+-const key=(x,z)=>x+','+z;
+-const eps=1e-8;
+-const fail=message=>({ok:false,message});
+-const pass=message=>({ok:true,message});
+-const priceRoute=path=>Math.max(1,path.length-1)*25;
+-const stockEnough=(s,k,q)=>s.stock[k]+eps>=q;
+-const available=(s,n)=>MACHINES[n.kind].buffer-n.input;
+-const outputFree=n=>MACHINES[n.kind].buffer-n.output;
+-function edgesFor(s,id){return s.edges.filter(e=>e.from===id);}
+-function pathBetween(s, a,b, ignoredId=null){
+-  // Rutnäts-BFS runt andra maskiner. Korsningar kan användas som gemensam transportkorridor.
+-  const occupied=new Set([...s.nodes.filter(n=>n.id!==a.id&&n.id!==b.id&&n.id!==ignoredId).map(n=>key(n.x,n.z)),...(s.blocked||[])]);
+-  if(s.integrated)for(const e of s.edges)if(e.id!==ignoredId)for(const p of e.path.slice(1,-1))occupied.add(key(...p));
+-  const queue=[[a.x,a.z]], found=new Map([[key(a.x,a.z),null]]);
+-  const dest=key(b.x,b.z);
+-  for(let i=0;i<queue.length;i++){
+-    const [x,z]=queue[i], k=key(x,z);
+-    if(k===dest){const route=[];for(let p=k;p!==null;p=found.get(p))route.push(p.split(',').map(Number));return route.reverse();}
+-    const directions=[[1,0],[0,-1],[0,1],[-1,0]].sort((d1,d2)=>
+-      Math.abs(x+d1[0]-b.x)+Math.abs(z+d1[1]-b.z)-Math.abs(x+d2[0]-b.x)-Math.abs(z+d2[1]-b.z));
+-    for(const [dx,dz] of directions){const nx=x+dx,nz=z+dz,nk=key(nx,nz);if(validCell(nx,nz)&&!found.has(nk)&&!occupied.has(nk)){found.set(nk,k);queue.push([nx,nz]);}}
+-  }
+-  return null;
+-}
+-export function connectionProblem(s,from,to){
+-  const a=get(s,from),b=get(s,to);
+-  if(!a||!b||from===to)return 'Choose two different modules.';
+-  if(MACHINES[b.kind].stage!==MACHINES[a.kind].stage+1)return 'Connect only matching OUT → next-stage IN.';
+-  if(s.edges.some(e=>e.from===from&&e.to===to))return 'Already connected.';
+-  if(!pathBetween(s,a,b))return 'No free grid route.';
+-  if(!s.integrated&&s.cash<priceRoute(pathBetween(s,a,b)))return 'Not enough test funds for belt.';
+-  return null;
+-}
+-function makeEdge(s,from,to,free=false){
+-  const path=pathBetween(s,get(s,from),get(s,to));
+-  if(!free&&!s.integrated)s.cash-=priceRoute(path);
+-  return {id:'B'+s.nextEdge++,from,to,path,cargo:0,remaining:0,travel:Math.max(.5,(path.length-1)*.5),sent:0};
+-}
+-export function createEmptyProduction(){
+-  return {nodes:[],edges:[],nextNode:1,nextEdge:1,cash:0,stock:Object.fromEntries(Object.keys(STOCK).map(k=>[k,0])),
+-    elapsed:0,running:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
+-}
+-export function createProduction(){
+-  const nodes=[node('M1','intake',0,2),node('M2','wash',2,2),node('M3','peel',4,2),node('M4','slice',6,2),
+-    node('M5','fry',8,2),node('M6','season',10,2),node('M7','pack',12,2),node('M8','carton',12,4),node('M9','dispatch',10,4)];
+-  const s={nodes,edges:[],nextNode:10,nextEdge:1,cash:18000,stock:{potatoes:480,water:240,oil:120,spice:480,bags:480,cardboard:48,power:240,parts:6},
+-    elapsed:0,running:false,speed:1,loaded:0,dispatched:0,collected:0,sold:0,cartons:0,version:0};
+-  for(let i=0;i<nodes.length-1;i++)s.edges.push(makeEdge(s,nodes[i].id,nodes[i+1].id,true));
+-  return s;
+-}
+-export function statusOf(s,n){
+-  if(!n.enabled)return 'Stopped';
+-  if(n.job)return 'Working';
+-  if(n.wear>=100-eps)return 'Service required';
+-  const d=MACHINES[n.kind];
+-  const gran=n.kind==='dispatch'||n.kind==='carton'?CASE:1;
+-  if(n.input<gran)return 'Waiting for input';
+-  if(outputFree(n)<gran)return 'Output full';
+-  for(const [k,q] of Object.entries(d.requirements))if(!stockEnough(s,k,q*gran))return 'Needs '+STOCK[k].label.toLowerCase();
+-  if(!stockEnough(s,'power',d.power*gran))return 'Needs power';
+-  return s.running?'Ready':'Ready / paused';
+-}
+-function transport(s,dt){
+-  // Varje transport har egen last; den står kvar om IN är fullt, aldrig dubbel kreditering.
+-  for(const e of s.edges){
+-    if(!e.cargo)continue;
+-    e.remaining=Math.max(0,e.remaining-dt);
+-    if(e.remaining<=eps){
+-      const target=get(s,e.to),max=available(s,target);
+-      const gran=MACHINES[target.kind].stage===8?CASE:1;
+-      const qty=Math.floor(Math.min(max,e.cargo)/gran)*gran;
+-      if(qty>0){e.cargo-=qty;target.input+=qty;e.sent+=qty;}
+-    }
+-  }
+-  for(const n of s.nodes){
+-    if(!n.output||n.kind==='dispatch')continue;
+-    const es=edgesFor(s,n.id);
+-    if(!es.length)continue;
+-    const gran=n.kind==='carton'?CASE:1;
+-    // Round-robin, backpressure och en transportlast per band.
+-    for(let i=0;i<es.length;i++){
+-      const index=(n.turn+i)%es.length,e=es[index];
+-      const target=get(s,e.to);
+-      if(e.cargo||available(s,target)<gran)continue;
+-      const q=Math.floor(Math.min(24,n.output,available(s,target))/gran)*gran;
+-      if(!q)continue;
+-      n.output-=q;e.cargo=q;e.remaining=e.travel;n.turn=(index+1)%es.length;break;
+-    }
+-  }
+-}
+-function process(s,n,dt){
+-  const d=MACHINES[n.kind];
+-  if(!n.enabled)return;
+-  if(n.job){
+-    n.job.remaining=Math.max(0,n.job.remaining-dt);
+-    if(n.job.remaining>eps)return;
+-    if(outputFree(n)<n.job.qty)return;
+-    n.output+=n.job.qty;n.processed+=n.job.qty;
+-    if(n.kind==='dispatch')s.dispatched+=n.job.qty/CASE;
+-    n.wear=Math.min(100,n.wear+d.wear*n.job.qty/d.batch);
+-    n.job=null;
+-    return;
+-  }
+-  if(n.wear>=100-eps)return;
+-  const gran=n.kind==='carton'||n.kind==='dispatch'?CASE:1;
+-  let qty=Math.floor(Math.min(d.batch,n.input,outputFree(n))/gran)*gran;
+-  if(qty<gran)return;
+-  for(const [k,q] of Object.entries(d.requirements))qty=Math.min(qty,Math.floor((s.stock[k]+eps)/q/gran)*gran);
+-  qty=Math.min(qty,Math.floor((s.stock.power+eps)/d.power/gran)*gran);
+-  if(qty<gran)return;
+-  // Förbrukning debiteras en gång när satsen startar.
+-  for(const [k,q] of Object.entries(d.requirements))s.stock[k]=Math.max(0,s.stock[k]-q*qty);
+-  s.stock.power=Math.max(0,s.stock.power-d.power*qty);n.input-=qty;
+-  n.job={qty,remaining:d.seconds,total:d.seconds};
+-}
+-export function tick(s,dt){
+-  if(!s.running)return;
+-  // Max 0,25 s steg gör samma modell stabil vid 1x, 2x och 4x.
+-  let t=Math.max(0,Math.min(dt,1));
+-  while(t>eps){const step=Math.min(.25,t);s.elapsed+=step;transport(s,step);for(const n of s.nodes)process(s,n,step);t-=step;}
+-}
+-function reroute(s){
+-  const paths=s.edges.map(e=>pathBetween(s,get(s,e.from),get(s,e.to)));
+-  if(paths.some(p=>!p))return false;
+-  paths.forEach((p,i)=>{const e=s.edges[i];if(e.cargo){const frac=e.remaining/e.travel;e.path=p;e.travel=Math.max(.5,(p.length-1)*.5);e.remaining=e.travel*frac;}else{e.path=p;e.travel=Math.max(.5,(p.length-1)*.5);}});
+-  return true;
+-}
+-export function act(s,type,p={}){
+-  const n=get(s,p.id);
+-  if(type==='run'){s.running=!!p.value;return pass(s.running?'Line running':'Line paused');}
+-  if(type==='speed'){if(![1,2,4].includes(p.value))return fail('Invalid speed');s.speed=p.value;return pass('Speed '+s.speed+'×');}
+-  if(type==='load'){
+-    if(!n||n.kind!=='intake')return fail('Select a bulk intake.');
+-    const qty=Math.min(Number.isInteger(p.qty)&&p.qty>=0&&p.qty<=48?p.qty:48,Math.floor(s.stock.potatoes),available(s,n));
+-    if(!qty)return fail('Intake full or stock empty.');
+-    s.stock.potatoes-=qty;n.input+=qty;s.loaded+=qty;return pass(qty+' potatoes loaded.');
+-  }
+-  if(type==='buy'){
+-    const d=STOCK[p.key];if(!d)return fail('Unknown supply.');
+-    if(s.cash<d.price)return fail('Not enough test funds.');
+-    s.cash-=d.price;s.stock[p.key]+=d.lot;return pass('Received '+d.lot+' '+d.label.toLowerCase()+'.');
+-  }
+-  if(type==='collect'){
+-    if(!n||n.kind!=='dispatch')return fail('Select dispatch pallet.');
+-    const cases=Math.floor(n.output/CASE);if(!cases)return fail('No finished cartons yet.');
+-    n.output-=cases*CASE;s.collected+=cases;s.cartons+=cases;return pass('Collected '+cases+' finished cartons.');
+-  }
+-  if(type==='sell'){
+-    if(!s.cartons)return fail('No collected cartons.');
+-    const q=s.cartons;s.cartons=0;s.sold+=q;s.cash+=q*72;return pass('Sold '+q+' test cartons.');
+-  }
+-  if(type==='service'){
+-    if(!n)return fail('Choose a machine.');
+-    if(n.job)return fail('Wait until the current batch finishes.');
+-    if(n.wear<=eps)return fail('Machine is already serviced.');
+-    if(!s.stock.parts)return fail('Need a service kit.');
+-    s.stock.parts--;n.wear=0;n.serviceCount++;return pass('Machine serviced.');
+-  }
+-  if(type==='toggle'){
+-    if(!n)return fail('Choose a machine.');
+-    n.enabled=!n.enabled;return pass(n.enabled?'Machine enabled':'Machine stopped');
+-  }
+-  if(s.running)return fail('Pause the line before rebuilding.');
+-  if(type==='add'){
+-    if(!Object.hasOwn(MACHINES,p.kind)||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile and a module.');
+-    if(s.nodes.length>=GRID.maxMachines)return fail('Prototype module limit reached.');
+-    if(!s.integrated&&s.cash<MACHINES[p.kind].price)return fail('Not enough test funds.');
+-    if(s.integrated&&(s.blocked?.includes(key(p.x,p.z))||s.edges.some(e=>e.path.slice(1,-1).some(v=>key(...v)===key(p.x,p.z)))))return fail('Keep the module clear of other equipment and belts.');
+-    const m=node('M'+s.nextNode,p.kind,p.x,p.z);if(s.integrated)m.facing=[0,1,2,3].includes(p.facing)?p.facing:0;s.nodes.push(m);
+-    if(!s.integrated&&!reroute(s)){s.nodes.pop();return fail('Placement would block an existing belt.');}
+-    s.nextNode++;if(!s.integrated)s.cash-=MACHINES[p.kind].price;s.version++;return {ok:true,id:m.id,message:MACHINES[p.kind].label+' placed.'};
+-  }
+-  if(type==='move'){
+-    if(!n||!validCell(p.x,p.z)||idAt(s,p.x,p.z))return fail('Choose a free grid tile.');
+-    if(s.integrated&&(s.edges.some(e=>e.from===n.id||e.to===n.id)||s.blocked?.includes(key(p.x,p.z))||s.edges.some(e=>e.path.slice(1,-1).some(v=>key(...v)===key(p.x,p.z)))))return fail('Disconnect the module and choose clear floor.');
+-    const old=[n.x,n.z];n.x=p.x;n.z=p.z;if(s.integrated&&[0,1,2,3].includes(p.facing))n.facing=p.facing;
+-    if(!s.integrated&&!reroute(s)){[n.x,n.z]=old;return fail('Move would block an existing belt.');}
+-    s.version++;return pass('Module moved.');
+-  }
+-  if(type==='connect'){
+-    const why=connectionProblem(s,p.from,p.to);if(why)return fail(why);
+-    const e=makeEdge(s,p.from,p.to);s.edges.push(e);s.version++;return {...pass('Bulk belt connected.'),id:e.id,segments:e.path.length-1};
+-  }
+-  if(type==='disconnect'){
+-    const e=s.edges.find(e=>e.id===p.edge);if(!e)return fail('Choose a belt.');
+-    if(e.cargo)return fail('Wait until this belt is empty.');
+-    s.edges=s.edges.filter(v=>v!==e);s.version++;return {...pass('Belt removed.'),segments:e.path.length-1};
+-  }
+-  if(type==='remove'){
+-    if(!n)return fail('Choose a machine.');
+-    if(n.input||n.output||n.job||s.edges.some(e=>(e.from===n.id||e.to===n.id)&&e.cargo))return fail('Empty this module and its belts first.');
+-    if(s.integrated&&s.edges.some(e=>e.from===n.id||e.to===n.id))return fail('Disconnect its belts first.');
+-    s.edges=s.edges.filter(e=>e.from!==n.id&&e.to!==n.id);s.nodes=s.nodes.filter(m=>m!==n);if(!s.integrated)s.cash+=Math.floor(MACHINES[n.kind].price*.5);s.version++;return pass('Module removed (50% test refund).');
+-  }
+-  if(type==='doubleFryer'){
+-    const first=s.nodes.find(m=>m.kind==='fry'),up=s.nodes.find(m=>m.kind==='slice'),down=s.nodes.find(m=>m.kind==='season');
+-    if(!first||!up||!down||s.nodes.filter(m=>m.kind==='fry').length!==1)return fail('Requires a single fryer and the slicing and seasoning modules.');
+-    const pos=[[first.x,0],[first.x,4],[first.x-1,0],[first.x+1,0]].find(([x,z])=>validCell(x,z)&&!idAt(s,x,z));
+-    if(!pos)return fail('No free tile beside the fryer.');
+-    const snapshot=JSON.parse(JSON.stringify(s));
+-    const a=act(s,'add',{kind:'fry',x:pos[0],z:pos[1]});
+-    const b=a.ok?act(s,'connect',{from:up.id,to:a.id}):a;
+-    const c=b.ok?act(s,'connect',{from:a.id,to:down.id}):b;
+-    if(!c.ok){Object.assign(s,snapshot);return fail(c.message);}
+-    return {ok:true,id:a.id,message:'Second fryer installed and connected. Compare throughput!'};
+-  }
+-  return fail('Unknown action.');
+-}
+-export function connectionPath(s,from,to){const a=get(s,from),b=get(s,to);return a&&b?pathBetween(s,a,b):null;}
+-export function audit(s){
+-  const input=s.nodes.reduce((v,n)=>v+n.input+n.output+(n.job?.qty||0),0);
+-  const belts=s.edges.reduce((v,e)=>v+e.cargo,0);
+-  return {loaded:s.loaded,onsite:input+belts,collected:s.collected*CASE,balanced:s.loaded===input+belts+s.collected*CASE};
+-}
+diff --git b/src/config.js a/src/config.js
+index 63a121f..56df33b 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -678,7 +678,6 @@ export const SKILL_VIEW = { w: 140, h: 50, dx: 165, dy: 86 };
+ // part = receptdel som låses upp, eff = en fördel (v = dess värde).
+ export const PROTOTYPE_BENCH = { id:'prototype_bench' };
+ export const RESEARCH = [
+-  { id:'bulk_production', skill:'premises', lvl:0, tier:4, parent:'industrial_line_design', bulkHallProject:true, price:1200, seconds:30, n:'Bulk Production Lines', d:'Order large batch modules and bulk conveyors in the Factory hall. Build and connect them on the factory floor.' },
+   { id:RUMOUR.research, secretSurvey:true, skill:'premises', lvl:0, tier:2, price:RUMOUR.researchPrice, seconds:RUMOUR.researchSeconds, n:'Underground Storage', d:'Survey the ground below the field shed and prepare a private storage extension. Keep the entrance out of sight.' },
+   { id:PROTOTYPE_BENCH.id, skill:'premises', lvl:0, needsWorkshop:true, price:180, seconds:15, n:'Prototype Bench', d:'Installs a dedicated bench near the office in the Workshop or Factory hall. Use it for Experimental research.' },
+   { id:'robotic_handling', skill:'experimental', lvl:0, experimental:true, price:480, seconds:20, n:'Robotic Handling', d:'Unlocks transfer robot arms and Robotics-tier machine upgrades at stations with Industrial equipment.' },
+diff --git b/src/coop-office.js a/src/coop-office.js
+index 9978cd0..7d32230 100644
+--- b/src/coop-office.js
++++ a/src/coop-office.js
+@@ -1,5 +1,3 @@
+-import {MACHINES as BULK_MACHINES} from './bulk-production.js';
+-import {BULK_STOCK} from './bulk-factory-rules.js';
+ import {FARM_GEAR} from './farming-rules.js';
+ import { savedSeasoningBlend, validBlendRatio } from './seasoning-rules.js';
+ import { labTarget } from './seasoning-lab.js';
+@@ -19,7 +17,7 @@ const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
+ export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
+   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','buyFarmMachine','startResearch','buyFloor','payShedDeed',
+   'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer','buy','upgrade','buyPacker',
+-  'buyStorage','buySpiceRack','buyGridBeltPack','buyBulkModule','buyBulkBeltPack','buyBulkSupply','removeGridBelt','removeGridArm','gridArmSensor','gridArmFilter']);
++  'buyStorage','buySpiceRack','buyGridBeltPack','removeGridBelt','removeGridArm','gridArmSensor','gridArmFilter']);
+ 
+ // En kort version av den gemensamma orderbild gästen klickade på.
+ // Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
+@@ -72,9 +70,6 @@ export function officeArgs(type,a={}){
+     case 'buyPacker': return line(a,{});
+     case 'buyStorage': return owns(STORAGE_UNITS,a.id)?{id:a.id}:null;
+     case 'buySpiceRack': return owns(SPICE_RACKS,a.id)?{id:a.id}:null;
+-    case 'buyBulkModule': return owns(BULK_MACHINES,a.module)?{module:a.module}:null;
+-    case 'buyBulkSupply': return BULK_STOCK.includes(a.item)?{item:a.item}:null;
+-    case 'buyBulkBeltPack': return {};
+     case 'buyGridBeltPack': return [10,25,50].includes(a.n)?{n:a.n}:null;
+     case 'removeGridBelt': case 'removeGridArm': case 'gridArmSensor': return hardware(a);
+     case 'gridArmFilter': return hardware(a)&&(a.variety===''||owns(VARIETIES,a.variety))?{id:a.id,variety:a.variety}:null;
+diff --git b/src/coop.js a/src/coop.js
+index 8c39bb5..9e58a6e 100644
+--- b/src/coop.js
++++ a/src/coop.js
+@@ -1,17 +1,3 @@
+-import {MACHINES as BULK_MACHINES} from './bulk-production.js';
+-import {validBulkCell} from './bulk-factory-rules.js';
+-const bulkTypes=new Set(['bulkBuild','bulkOperate']);
+-function bulkIntent(type,a){
+-  const id=v=>typeof v==='string'&&/^[MB][1-9]\d{0,6}$/.test(v);
+-  if(type==='bulkOperate')return id(a.id)&&['load','collect','run','toggle','service'].includes(a.command)?{type,id:a.id,command:a.command}:null;
+-  if(!Number.isSafeInteger(a.version)||a.version<0)return null;
+-  const {command,version}=a;
+-  if(command==='place'&&Object.hasOwn(BULK_MACHINES,a.kind)&&validBulkCell(a.cell))return {type,command,kind:a.kind,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+-  if(command==='move'&&id(a.id)&&validBulkCell(a.cell))return {type,command,id:a.id,cell:a.cell,facing:[0,1,2,3].includes(a.facing)?a.facing:0,version};
+-  if(command==='connect'&&id(a.from)&&id(a.to))return {type,command,from:a.from,to:a.to,version};
+-  if(['disconnect','stow'].includes(command)&&id(a.id))return {type,command,id:a.id,version};
+-  return null;
+-}
+ import {plots} from './farm.js';
+ import { bunkerContains } from './rumour-rules.js';
+ import { labTarget } from './seasoning-lab.js';
+@@ -51,10 +37,10 @@ import { stateWire, makeStateAssembler } from './coop-state-wire.js';
+ 
+ const cellarMashActions=new Set(['cellarMash','mashSkill','mashResearch','mashOrder','mashInstall','cellarConvert','convertSkill','convertResearch','convertOrder','convertInstall','extraSkill','extraResearch','extraOrder','extraInstall','cellarExtraCorrect','cellarOrderAccept','cellarOrderStage']);
+ const seasoningActions=new Set(['seasoningDoseStart','seasoningDoseEnd','seasoningTap','seasoningMode','seasoningRescue']);
+-const actorActions = new Set([...bulkTypes,'farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
++const actorActions = new Set(['farm','farmFinish','farmControl',...cellarMashActions,...seasoningActions,'repairAction','plan','q', 'crank', 'work', 'step', 'service', 'stopShakerRefill', 'pack', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','washTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+ const fixtureMoves=new Set(['moveStation','moveStorage','moveFurniture']);
+ const gridMoves=new Set(['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt']);
+-const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||bulkTypes.has(type)||type==='coopPickHardware';
++const fixtureAction=type=>type==='coopPickFixture'||fixtureMoves.has(type)||gridMoves.has(type)||type==='coopPickHardware';
+ const guestHeld = new Set(['farm','work', 'service','pack']);
+ const guestPress = new Set(['plan','farmFinish','farmControl','repairAction','washTechnique',...cellarMashActions,...seasoningActions,'q', 'crank', 'step', 'packStep', 'unlockNode', 'peelWorkStart', 'peelTechnique', 'sliceRefine','fryTechnique','bagTechnique','reserveBags','rumourRead','excavateBunker','bunkerReveal','cellarTransfer','cellarStart']);
+ const starterCoopActions = new Set(['buyPotatoes','pickParcels','buyCarry','buyPack','buySurf','buyStarterTool','buyTool','fixTool',
+@@ -338,7 +324,6 @@ function baggingIntent(a) {
+     ...(a.name==='swap'?{index:a.index,expected:a.expected}:{})};
+ }
+ function toWire(type, a) {
+-  if(bulkTypes.has(type))return bulkIntent(type,a);
+   if(['farm','farmFinish','farmControl'].includes(type))return {type,ref:'plot-'+a.i,token:a.token,option:a.option,cancel:a.cancel===true};
+   if(type==='repairAction')return {type,ref:stationRef(a.s),kind:a.kind,part:a.part,mode:a.mode,delta:a.delta,basis:a.basis};
+   if(type==='bagTechnique')return baggingIntent(a);
+@@ -488,13 +473,6 @@ const hardwarePick=(kind,id)=>{
+ };
+ function guestHardwareAction(g,a,p,now){
+   const type=a.type;
+-  if(bulkTypes.has(type)){
+-    const intent=bulkIntent(type,a);if(!intent)return;
+-    const prev=session.panel;
+-    try{session.panel=null;asGuest(g,p,()=>act(type,{...intent,remote:true}));}
+-    finally{session.panel=prev;}
+-    checkpoint();snapshot();return;
+-  }
+   if(type==='coopPickHardware'){
+     g.hardware=null;
+     const h=hardwarePick(a.kind,a.id);
+@@ -541,7 +519,7 @@ function guestHardwareAction(g,a,p,now){
+ function guestAction(g, a, p, dt, now, office=false) {
+   if(office)return guestOfficeAction(g,a,p);
+   const type=a.type;
+-  if(type==='coopPickHardware'||gridMoves.has(type)||bulkTypes.has(type))return guestHardwareAction(g,a,p,now);
++  if(type==='coopPickHardware'||gridMoves.has(type))return guestHardwareAction(g,a,p,now);
+   if(type==='coopPickFixture'||fixtureMoves.has(type))return guestFixtureAction(g,a,p,now);
+   if(cellarMashActions.has(type)){
+     asGuest(g,p,()=>act(type,{kind:a.kind,d:a.d,id:a.id,tier:a.tier,i:a.i}));checkpoint();snapshot();return;
+@@ -688,13 +666,6 @@ function dispatch(type, a) {
+     return false;
+   }
+   if (!guestActive()) return false;
+-  if(bulkTypes.has(type)){
+-    if(type==='bulkBuild'?!session.factoryEdit:!!session.factoryEdit||!!session.panel)return false;
+-    const intent=bulkIntent(type,a);if(!intent)return false;
+-    const packet={to:peer,n:++seq,h:peerEpoch,p:pose(),a:intent};
+-    fixtureSend=fixtureSend.catch(()=>{}).then(()=>send('fixture',packet));
+-    return true;
+-  }
+   if(coopOfficeActions.has(type)&&!(type==='plan'&&session.panel!=='office')){
+     const lab=labAction(type),atBench=type==='startResearch'&&session.panel?.prototypeBench;
+     const post=type==='pickParcels'&&mailboxLayout(PLACE);
+diff --git b/src/factory-grid-editor.js a/src/factory-grid-editor.js
+index e5c4677..bcdeb15 100644
+--- b/src/factory-grid-editor.js
++++ a/src/factory-grid-editor.js
+@@ -1,6 +1,3 @@
+-import {MACHINES as BULK_MACHINES,GRID as BULK_GRID} from './bulk-production.js';
+-import {bulkUnlocked,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+-import {aimedBulk,bulkBlockedCells,bulkPlacementBlocked,bulkCursor,showBulkHighlight,clearBulkHighlights,showBulkPort,bulkPlayHint} from './bulk-factory-world.js';
+ import { bunkerContains } from './rumour-rules.js';
+ import { beltStockPoint, showBeltStock } from './belt-stock.js';
+ import { makeAimPulse, animateAimPulse } from './aim-pulse.js';
+@@ -112,7 +109,7 @@ function aimPort(ports) {
+ }
+ function start(data){
+   if(session.heldStation||session.panel||session.mode==='tour')return false;
+-  releaseArm();releaseBelt();preview.clear();bulkRouteRoot.clear();draft=data;session.factoryEdit=data.kind;
++  releaseArm();releaseBelt();preview.clear();draft=data;session.factoryEdit=data.kind;
+   if(!group.parent)scene.add(group);
+   return true;
+ }
+@@ -159,10 +156,9 @@ function releaseBelt(){if(draft?.movingBelt)draft.movingBelt.root.visible=true;}
+ export function endGridEditor(){
+   if(!draft)return;
+   releaseArm();releaseBelt();
+-  draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();bulkRouteRoot.clear();hideFloorGrid();hud().hidden=true;
++  draft=null;session.factoryEdit=null;scene.remove(group);preview.clear();hideFloorGrid();hud().hidden=true;
+ }
+ function buildTarget(){
+-  const bulk=aimedBulk(true);if(bulk)return {bulk};
+   const arm=aimedGridArm();
+   if(arm)return {arm,block:gridArmVisualBusy(arm.id)?'Wait for the arm to finish.':''};
+   const xyz=beltStockPoint();
+@@ -185,75 +181,9 @@ function buildTarget(){
+   furnitureOutline.visible=true;
+   return {fixture:s.fixtureId?s:null,storage:s.store?s:null,station:s.d&&!s.fixtureId?s:null,block};
+ }
+-const bulkFootprint=new THREE.Mesh(new THREE.PlaneGeometry(3.38,3.38).rotateX(-Math.PI/2),good);
+-const bulkRouteRoot=new THREE.Group();
+-const bulkFront=new THREE.Mesh(new THREE.BoxGeometry(1.08,.035,.16),chosen);
+-bulkFootprint.add(bulkFront);bulkFront.position.set(0,.02,1.58);
+-group.add(bulkFootprint,bulkRouteRoot);bulkFootprint.visible=false;
+-const bulkPathGeo=new THREE.BoxGeometry(1,.045,.85);
+-function drawBulkRoute(path,problem){
+-  const k=path.map(p=>p.join(',')).join(';')+'|'+!!problem;
+-  if(draft.viewKey===k)return;draft.viewKey=k;bulkRouteRoot.clear();
+-  for(let i=1;i<path.length;i++){
+-    const [a,c]=worldBulkCell(path[i-1]),[b,d]=worldBulkCell(path[i]),len=Math.hypot(b-a,d-c);
+-    const m=new THREE.Mesh(bulkPathGeo,problem?bad:good);m.position.set((a+b)/2,1.22,(c+d)/2);
+-    m.rotation.y=Math.atan2(c-d,b-a);m.scale.x=len;bulkRouteRoot.add(m);
+-  }
+-}
+-function bulkActions(n){
+-  const c=cues(),k=n.kind;
+-  return k==='intake'?`${pad.active?padLabel('l2'):'Q'} load stock · ${pad.active?padLabel('cross'):'E'} ${G.bulk.running?'pause':'start'} line`:
+-    k==='dispatch'?`${pad.active?padLabel('l2'):'Q'} collect cartons · ${pad.active?padLabel('triangle'):'F'} service`:
+-    `${pad.active?padLabel('cross'):'E'} ${n.enabled?'stop':'enable'} module · ${pad.active?padLabel('triangle'):'F'} service`;
+-}
+-export function bulkPlayKey(code){
+-  if(session.factoryEdit||session.panel||session.heldStation)return false;
+-  const n=aimedBulk(false)?.node;if(!n)return false;
+-  const q=code==='KeyQ'||code==='PadPick',e=code==='KeyE'||code==='PadX';
+-  const cmd=q?n.kind==='intake'?'load':n.kind==='dispatch'?'collect':null:e?n.kind==='intake'?'run':'toggle':code==='KeyF'?'service':null;
+-  if(cmd){act('bulkOperate',{id:n.id,command:cmd});return true;}
+-  return q||e;
+-}
+-function bulkEditorUpdate(c,raw){
+-  const s=G.bulk,p=bulkCursor(...raw);draft.cursor=p;
+-  spot.visible=false;
+-  if(draft.kind==='bulk-place'||draft.kind==='bulk-move'){
+-    const stocked=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
+-    if(draft.kind==='bulk-place'&&!stocked.includes(draft.module))draft.module=stocked[0];
+-    const n=s.nodes.find(n=>n.id===draft.id);
+-    const module=draft.kind==='bulk-place'?draft.module:n?.kind;
+-    const valid=validBulkCell(p),[x,z]=valid?worldBulkCell(p):raw;
+-    if(valid){
+-      showFloorGrid(x,z);bulkFootprint.position.set(x,.032,z);bulkFootprint.rotation.y=(draft.facing||0)*Math.PI/2;bulkFootprint.visible=true;
+-    }
+-    const blocked=bulkBlockedCells();
+-    const block=draft.kind==='bulk-place'?bulkBuildProblem(s,module,p,blocked):
+-      s.running?'Pause bulk production first.':!n?'Module no longer exists.':s.edges.some(e=>e.from===n.id||e.to===n.id)?'Disconnect its belts first.':
+-      !valid||blocked.includes(p.join(','))||s.nodes.some(o=>o.x===p[0]&&o.z===p[1])||s.edges.some(e=>e.path.slice(1,-1).some(v=>v.join(',')===p.join(',')))?'Keep the footprint clear.':'';
+-    draft.block=block||(valid&&bulkPlacementBlocked(p,[P])?'Step out of the footprint.':'');
+-    bulkFootprint.material=draft.block?bad:good;
+-    const name=module?BULK_MACHINES[module].label:'No unpacked modules';
+-    text('Build Mode · Bulk equipment',name+(draft.kind==='bulk-place'?` · ${s.inventory[module]||0} unpacked`:'')+(draft.block?' · '+draft.block:''),
+-      `${c.q} place · ${c.undo} rotate · ${draft.kind==='bulk-place'?'1 / 2 choose module · ':''}${c.cancel} cancel`,!!draft.block);return;
+-  }
+-  if(draft.kind==='bulk-connect'){
+-    const n=s.nodes.find(n=>n.id===draft.from);
+-    const target=aimedBulk(true)?.node;
+-    const to=s.nodes.find(n=>n.id===draft.to)||target;
+-    if(n){showBulkHighlight(n.id);showBulkPort(n,'out');const [x,z]=worldBulkCell([n.x,n.z]);putBadge(pickBadge,[x,1.45,z]);}
+-    if(to&&to!==n){showBulkHighlight(to.id);showBulkPort(to,'in');const [x,z]=worldBulkCell([to.x,to.z]);putBadge(dropBadge,[x,1.45,z]);}
+-    const result=n&&to?bulkRoutePreview(s,n.id,to.id,bulkBlockedCells()):{problem:'Aim at the next module’s IN.',path:[]};
+-    draft.candidate=target?.id;draft.block=result.problem;drawBulkRoute(result.path,!!result.problem);
+-    if(result.path.length>1){showBulkPort(n,'out',result.path[1]);showBulkPort(to,'in',result.path.at(-2));}
+-    text('Build Mode · Bulk conveyor',result.problem||`${result.path.length-1} segments · OUT → IN`,draft.to?`${c.finish} connect · ${c.undo} change IN · ${c.cancel} cancel`:`${c.q} set IN · ${c.cancel} cancel`,!!result.problem);
+-  }
+-}
+ export function updateFactoryEditor(){
+   showBeltStock(availableBeltTiles());
+-  clearBulkHighlights();bulkFootprint.visible=false;bulkRouteRoot.visible=false;
+   if(!draft){
+-    const bulk=!session.heldStation&&aimedBulk(false)?.node;
+-    if(bulk){const hint=bulkPlayHint(bulk);showBulkPort(bulk,bulk.kind==='intake'?'in':'out');text(hint.title,hint.body,bulkActions(bulk));return;}
+     const arm=!session.heldStation&&aimedGridArm();
+     if(arm)text(`Robot arm ${arm.id}`,arm.drop?'Programmed':'Not programmed',`${pad.active?padLabel('cross'):'E'} ${arm.drop?'reprogram':'program'} · ${pad.active?'D-pad ↑':'hold B'} to move`);
+     else hud().hidden=true;
+@@ -268,7 +198,6 @@ export function updateFactoryEditor(){
+   draft.cursor=p;
+   pickMark.visible=dropMark.visible=cursorRing.visible=baseMark.visible=portGroup.visible=false;
+   pickBadge.visible=dropBadge.visible=aimPickBadge.visible=aimDropBadge.visible=false;
+-  if(draft.kind.startsWith('bulk-')){bulkRouteRoot.visible=true;bulkEditorUpdate(c,raw);return;}
+   if(draft.kind==='arm-move'){
+     spot.visible=false;
+     const arm=draft.carry||aimedGridArm();
+@@ -286,16 +215,6 @@ export function updateFactoryEditor(){
+   if(draft.kind==='furniture'){
+     spot.visible=false;
+     const target=draft.target=buildTarget();
+-    if(target?.bulk){
+-      const a=target.bulk,s=G.bulk,n=a.node;
+-      if(n){
+-        showBulkHighlight(n.id);
+-        const connected=s.edges.some(e=>e.from===n.id||e.to===n.id);
+-        text('Build Mode · Bulk equipment',BULK_MACHINES[n.kind].label,`${connected?'Disconnect belts to move · ':c.q+' move · '}${n.kind!=='dispatch'?c.finish+' connect OUT · ':''}${c.undo} stow empty · ${c.cancel} exit`,s.running);
+-      }else if(a.rack)text('Build Mode · Bulk equipment',`${Object.values(s.inventory).reduce((a,b)=>a+b,0)} unpacked modules · ${s.beltStock} belt segments`,`${c.q} pick module · ${c.cancel} exit`);
+-      else text('Build Mode · Bulk conveyor',`${a.belt.path.length-1} segments`,`${c.q} disconnect empty belt · ${c.cancel} exit`);
+-      return;
+-    }
+     const label=target?.arm?`Robot arm ${target.arm.id}`:target?.stock?`Conveyor tiles · ${availableBeltTiles()} available`:
+       target?.belt?`Conveyor ${target.belt.rec.id}`:target?.fixture?target.fixture.name:target?.storage?storageName(target.storage):target?.station?.d?.name;
+     text('Build Mode',label||'Walk up and aim at the whole station, table or storage container.',
+@@ -408,24 +327,7 @@ export function editorKey(code,down){
+   if(!draft)return false;
+   const select=code==='KeyQ'||code==='PadX';
+   if(!down){if(select&&draft.drawing)commitStretch();return true;}
+-  if(code==='Escape'){if(['belt','belt-move','arm-move'].includes(draft.kind)||draft.kind.startsWith('bulk-'))beginBuildMode();else endGridEditor();return true;}
+-  if(draft.kind.startsWith('bulk-')){
+-    updateFactoryEditor();
+-    const s=G.bulk;
+-    if(draft.kind==='bulk-place'&&(code==='Digit1'||code==='Digit2'||code==='PadPrev'||code==='PadNext')){
+-      const keys=Object.keys(BULK_MACHINES).filter(k=>s.inventory[k]>0);
+-      if(keys.length)draft.module=keys[(keys.indexOf(draft.module)+(code==='Digit2'||code==='PadNext'?1:keys.length-1))%keys.length];
+-    }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&(code==='Backspace'||code==='PadRotateBench')){draft.facing=((draft.facing||0)+1)%4;
+-    }else if((draft.kind==='bulk-place'||draft.kind==='bulk-move')&&select&&!draft.block){
+-      const args={command:draft.kind==='bulk-place'?'place':'move',kind:draft.module,id:draft.id,cell:draft.cursor,facing:draft.facing||0,version:s.version};
+-      if(act('bulkBuild',args))beginBuildMode();
+-    }else if(draft.kind==='bulk-connect'){
+-      if(select&&draft.candidate&&!draft.block){draft.to=draft.candidate;draft.viewKey='';}
+-      if(code==='Backspace'||code==='PadRotateBench'){draft.to=null;draft.viewKey='';}
+-      if(code==='KeyE'&&draft.to&&!draft.block&&act('bulkBuild',{command:'connect',from:draft.from,to:draft.to,version:s.version}))beginBuildMode();
+-    }
+-    return true;
+-  }
++  if(code==='Escape'){if(['belt','belt-move','arm-move'].includes(draft.kind))beginBuildMode();else endGridEditor();return true;}
+   if(draft.kind==='arm-move'){
+     if(!select)return true;
+     updateFactoryEditor();
+@@ -445,26 +347,9 @@ export function editorKey(code,down){
+     return true;
+   }
+   if(draft.kind==='furniture'){
++    if(!select)return true;
+     updateFactoryEditor();
+     const a=draft.target;
+-    if(a?.bulk){
+-      const b=a.bulk,s=G.bulk;
+-      if(s.running){if(select||code==='KeyE'||code==='Backspace')toast('Pause bulk production at an intake first.');return true;}
+-      if(b.rack&&select){
+-        const module=Object.keys(BULK_MACHINES).find(k=>s.inventory[k]>0);
+-        if(!module)toast('Order and unpack a bulk module first.');
+-        else start({kind:'bulk-place',module});
+-      }else if(b.node){
+-        const n=b.node;
+-        if(select){
+-          if(s.edges.some(e=>e.from===n.id||e.to===n.id))toast('Disconnect its belts first.');
+-          else start({kind:'bulk-move',id:n.id,facing:n.facing||0});
+-        }else if(code==='KeyE'&&n.kind!=='dispatch')start({kind:'bulk-connect',from:n.id,viewKey:''});
+-        else if(code==='Backspace'||code==='PadRotateBench')act('bulkBuild',{command:'stow',id:n.id,version:s.version});
+-      }else if(b.belt&&select)act('bulkBuild',{command:'disconnect',id:b.belt.id,version:s.version});
+-      return true;
+-    }
+-    if(!select)return true;
+     if(!a||a.block)return true;
+     if(a.arm&&claimHardware('arm',a.arm.id)){start({kind:'arm-move',carry:a.arm});session.carriedGridArm=a.arm.id;}
+     else if(a.stock)takeBeltTiles();
+diff --git b/src/input.js a/src/input.js
+index 66fc7ff..417d05e 100644
+--- b/src/input.js
++++ a/src/input.js
+@@ -1,4 +1,3 @@
+-import {bulkPlayKey} from './factory-grid-editor.js';
+ import { bunkerBuilt, bunkerContains } from './rumour-rules.js';
+ import { useBunkerLadder } from './bunker-world.js';
+ import { G, save } from './state.js';
+@@ -88,7 +87,6 @@ export function initInput() {
+       else { closePanel(); session.prevMode = session.mode; session.mode = 'tour'; session.tour = { i: 0, t: 0 }; $('cap').style.display = 'block'; }
+     }
+     if (session.mode === 'tour') return;
+-    if(bulkPlayKey(e.code))return;
+     const t = session.target;
+     if(!session.panel&&t?.mailbox){
+       if(e.code==='KeyE'||e.code==='PadX'||((e.code==='KeyQ'||e.code==='PadPick')&&!session.look&&(parcels().length||!carried()))){if(parcels().length)act('pickParcels');else toast('No deliveries waiting at the mailbox.');return;}
+diff --git b/src/logic.js a/src/logic.js
+index a9eecc5..8a3c96f 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -1,6 +1,3 @@
+-import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,act as bulkAct,tick as bulkTick,audit as bulkAudit} from './bulk-production.js';
+-import {newFactoryBulk,bulkUnlocked,bulkKnown,BULK_BELT_PACK,BULK_STOCK,BULK_QUALITY,bulkBuild,bulkBuildProblem,bulkRoutePreview,worldBulkCell,validBulkCell} from './bulk-factory-rules.js';
+-import {bulkBlockedCells,bulkRackReach,bulkNodeReach,bulkPlacementBlocked} from './bulk-factory-world.js';
+ import {FARM_GEAR,moisture,stress,soilLabel,farmKind,dronePlotBusy, droneJobValid, farmTiming,farmAccuracy,cropTick,harvestResult,clamp as farmClamp} from './farming-rules.js';
+ import {weatherOf} from './season.js';
+ import {wearCycle,wearLevel,setWear,worstPart,newRepairJob,moveDial,repairTap,repairTolerance,serviceRestore} from './repair-rules.js';
+@@ -2047,9 +2044,6 @@ export function orderName(o) {
+     case 'pack': return BACKPACKS[o.lv].n;
+     case 'belt': return `Conveyor belt, line ${o.line + 1}`;
+     case 'gridArm': return 'Robot arm';
+-    case 'bulkModule': return BULK_MACHINES[o.module]?.label||'Bulk module';
+-    case 'bulkBeltPack': return 'Bulk conveyor segments × '+BULK_BELT_PACK.n;
+-    case 'bulkSupply': return 'Bulk '+(BULK_SUPPLIES[o.item]?.label||'supply');
+     case 'gridBeltPack': return `Conveyor belt pack × ${o.n}`;
+     case 'storage': return STORAGE_UNITS[o.id].n;
+     case 'srack': return SPICE_RACKS[o.id].n;
+@@ -2111,12 +2105,6 @@ function parcelCanInstall(o){
+ }
+ function applyOrders(due,saveNow=true) {
+   for (const o of due) {
+-    if(o.kind==='bulkModule'&&Object.hasOwn(BULK_MACHINES,o.module)){
+-      const s=G.bulk ||= newFactoryBulk();s.inventory[o.module]=(s.inventory[o.module]||0)+1;
+-      toast('Unpacked '+BULK_MACHINES[o.module].label+'. Visit the bulk equipment crate in Build Mode.');
+-    }
+-    if(o.kind==='bulkBeltPack'){const s=G.bulk ||= newFactoryBulk();s.beltStock+=BULK_BELT_PACK.n;toast('Unpacked '+BULK_BELT_PACK.n+' bulk conveyor segments.');}
+-    if(o.kind==='bulkSupply'&&BULK_STOCK.includes(o.item)){const s=G.bulk ||= newFactoryBulk();s.stock[o.item]+=BULK_SUPPLIES[o.item].lot;toast('Bulk '+BULK_SUPPLIES[o.item].label+' delivered.');}
+     if (o.kind === 'potatoes') { addPotatoes(o.variety || 'russet', o.n, SUPPLIERS[o.sup || 'local'].q); toast(`Delivery: ${o.n} ${VARIETIES[o.variety || 'russet'].n} potatoes are in storage`); }
+     if (o.kind === 'storage') { installStorage(o.id); toast(`Delivery: ${STORAGE_UNITS[o.id].n.toLowerCase()} installed. Storage holds ${storageCap()} potatoes.`); }
+     if (o.kind === 'srack') { installSpiceRack(o.id); toast(`Delivery: ${SPICE_RACKS[o.id].n.toLowerCase()} installed. The shelves hold ${spiceCap()} servings of seasoning.`); }
+@@ -2347,7 +2335,6 @@ function farmAuto(dt){
+ 
+ // Konkurs är ett frivilligt val när pengarna och potatisen är slut.
+ export function canGoBankrupt() {
+-  if(G.bulk?.nodes.some(n=>n.input||n.output||n.job)||G.bulk?.edges.some(e=>e.cargo))return false;
+   if (G.money >= price(POTATO_PACKS[0].price) || potTotal() > 0 || incomingPotatoes() > 0) return false;
+   return !session.carry.length && !loose.length && lines.every((l) => !l || (l.items.length === 0 && l.crate.length === 0 && l.st.every((s) => !onBench(s) && !s.inQ.length && !machineOutCount(s))));
+ }
+@@ -3520,7 +3507,7 @@ export function starterResupply(step) {
+ }
+ const STARTER_LOCKED_PURCHASES = new Set([
+   'buyPotatoes', 'buyCarry', 'buySurf', 'buyStarterTool', 'buyTool', 'fixTool', 'buy', 'buySupply',
+-  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack','buyBulkModule','buyBulkBeltPack','buyBulkSupply',
++  'buyPacker', 'move', 'buyPack', 'buyPart', 'upgrade', 'license', 'buyGridArm', 'buyGridBeltPack',
+   'startResearch', 'testRecipe', 'seasoningLabTest', 'seasoningLabSave', 'line', 'buySpiceRack', 'buyAnnex',
+   'buyStorage', 'buyExport', 'buyTruck', 'buyField', 'expandField', 'buyFarmLand', 'buyFieldShelter', 'buyFarmMachine',
+   'buySeeds', 'newsSub', 'upgradeOffice', 'buyFloor', 'addRule', 'addContract',
+@@ -3734,14 +3721,6 @@ function takeGridSource(arm,it,d){
+ }
+ const gridReady=it=>!it.armFlight&&!it.peelRoll&&!it.sliceFall&&!it.boardSweep&&!it.seasonSlide&&!it.fryDrain;
+ export function tickFreeFactory(dt){
+-  const b=G.bulk;
+-  if(bulkUnlocked(G)&&b?.running){
+-    const before=b.nodes.filter(n=>n.kind==='fry').reduce((n,m)=>n+m.processed,0);
+-    bulkTick(b,dt);
+-    const after=b.nodes.filter(n=>n.kind==='fry').reduce((n,m)=>n+m.processed,0);
+-    G.chipPotatoes+=Math.max(0,after-before);
+-  }
+-
+   const group=new Map(), pickups=new Map(), stationPickups=new Map();
+   for(const a of gridArms()){
+     if(!a.drop||!validTile(a.pick)||session.carriedGridArm===a.id)continue;
+@@ -4073,7 +4052,7 @@ export function applyCoopStationVisuals(dt = 0) {
+ }
+ const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
+   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
+-  'export','licenses','annex','earned','grown','loose','beltTiles','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
++  'export','licenses','annex','earned','grown','loose','beltTiles','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
+ function snapshotCoopLine(line) {
+   const data = G.lines[line.i];
+   return { plan: data.plan, recipe: data.recipe, product: productOf(line.i), crateMode: data.crateMode, packer:!!data.packer,
+@@ -4270,7 +4249,6 @@ function stageCoopPremisesMove(next,cost) {
+   return draft;
+ }
+ export function act(type, a = {}) {
+-  if(session.coopRole==='guest'&&['bulkBuild','bulkOperate'].includes(type))return !!session.coopDispatch?.(type,a);
+   if(session.coopRole==='guest'&&['buildGridBelt','moveGridBelt','moveGridArm','programGridArm','useGridBelt'].includes(type))return !!session.coopDispatch?.(type,a);
+   // Gästens ja betyder att flytten skickades. Bara värden ändrar den gemensamma layouten.
+   if(session.coopRole==='guest'&&(type==='moveStation'||type==='moveStorage'||type==='moveFurniture'||type==='coopPickFixture'))return !!session.coopDispatch?.(type,a);
+@@ -4704,77 +4682,6 @@ export function act(type, a = {}) {
+       if (G.intro && lv === 1) G.intro.basketOrdered = true;
+       toast(`Ordered: ${c.n.toLowerCase()}`); save(); break;
+     }
+-    case 'buyBulkModule':
+-    case 'buyBulkBeltPack':
+-    case 'buyBulkSupply': {
+-      if(session.panel!=='office'||!bulkUnlocked(G))return false;
+-      const module=type==='buyBulkModule'&&Object.hasOwn(BULK_MACHINES,a.module)?BULK_MACHINES[a.module]:null;
+-      const supply=type==='buyBulkSupply'&&BULK_STOCK.includes(a.item)?BULK_SUPPLIES[a.item]:null;
+-      const d=module||supply||(type==='buyBulkBeltPack'?BULK_BELT_PACK:null);
+-      if(!d)return false;
+-      const b=G.bulk ||= newFactoryBulk();
+-      if(module&&b.nodes.length+Object.values(b.inventory).reduce((n,v)=>n+v,0)+G.orders.filter(o=>o.kind==='bulkModule').length>=28)return toast('Bulk module storage is full.');
+-      const cost=price(d.price);
+-      if(G.money<cost)return toast('Not enough cash for this order.');
+-      spend(module?'machines':supply?'supplies':'equipment',cost);
+-      const o=module?{kind:'bulkModule',module:a.module}:supply?{kind:'bulkSupply',item:a.item}:{kind:'bulkBeltPack'};
+-      G.orders.push({...o,eta:G.time+DELIVERY.equipment});toast('Ordered '+orderName(o)+'. Collect it at the delivery point.');save();return true;
+-    }
+-    case 'bulkBuild': {
+-      if(!bulkUnlocked(G)||!G.bulk||session.panel||(!session.factoryEdit&&!a.remote))return false;
+-      if(a.version!==G.bulk.version)return toast('The bulk layout changed. Aim and try again.');
+-      const b=G.bulk,n=b.nodes.find(n=>n.id===a.id),from=b.nodes.find(n=>n.id===a.from),to=b.nodes.find(n=>n.id===a.to);
+-      const [x,z]=validBulkCell(a.cell)?worldBulkCell(a.cell):[Infinity,Infinity];
+-      if(['place','move'].includes(a.command)){
+-        if(a.command==='move'&&!n)return false;
+-        if(!validBulkCell(a.cell)||Math.hypot(P.x-x,P.z-z)>5.9||bulkPlacementBlocked(a.cell,gridPlayers(),loose))return toast('Choose clear floor within reach. Step out of the footprint.');
+-      }else if(a.command==='connect'){
+-        if(!from||!to||!bulkNodeReach(to,P,4.0))return false;
+-      }else if(a.command==='disconnect'){
+-        const e=b.edges.find(e=>e.id===a.id);
+-        if(!e||!e.path.some(p=>{const [x,z]=worldBulkCell(p);return Math.hypot(P.x-x,P.z-z)<4.0;}))return false;
+-      }else if(a.command==='stow'){
+-        if(!n||!bulkNodeReach(n,P,4.0))return false;
+-      }else return false;
+-      const result=bulkBuild(b,a.command,a,bulkBlockedCells());
+-      if(result.message)toast(result.message);
+-      if(result.ok)save();return result.ok;
+-    }
+-    case 'bulkOperate': {
+-      if(!bulkUnlocked(G)||!G.bulk||session.panel)return false;
+-      const b=G.bulk,n=b.nodes.find(m=>m.id===a.id);
+-      if(!n||!bulkNodeReach(n,P))return false;
+-      let r;
+-      if(a.command==='load'){
+-        if(n.kind!=='intake')return false;
+-        const max=Math.min(48,potStock('russet'),BULK_MACHINES[n.kind].buffer-n.input);
+-        if(max<=0)return toast('Intake full or no Russet potatoes in storage.');
+-        b.stock.potatoes=max;r=bulkAct(b,'load',{id:n.id,qty:max});b.stock.potatoes=0;
+-        if(r.ok){
+-          let left=max;for(const bin of G.potatoBins){for(let i=bin.length-1;i>=0&&left>0;i--)if(bin[i].v==='russet'){bin.splice(i,1);left--;}}
+-          syncPotatoTotals(G);G.today.used=(G.today.used||0)+max;
+-        }
+-      }else if(a.command==='collect'){
+-        if(n.kind!=='dispatch')return false;
+-        r=bulkAct(b,'collect',{id:n.id});
+-        if(r.ok){
+-          const qty=b.cartons;b.cartons=0;
+-          const c=G.cartons.classic||={n:0,q:0,gs:{}};
+-          c.q=(c.q*c.n+BULK_QUALITY.q*qty)/(c.n+qty);c.n+=qty;c.gs||={};
+-          c.gs[BULK_QUALITY.grade]=(c.gs[BULK_QUALITY.grade]||0)+qty;
+-          r.message=`Collected ${qty} Classic Salted cartons. Sell them under Sales → Orders or Export.`;
+-        }
+-      }else if(a.command==='run'){
+-        if(n.kind!=='intake')return false;
+-        r=bulkAct(b,'run',{value:!b.running});
+-      }else if(a.command==='toggle'){
+-        r=bulkAct(b,'toggle',{id:n.id});
+-      }else if(a.command==='service'){
+-        r=bulkAct(b,'service',{id:n.id});
+-      }else return false;
+-      if(r.message)toast(r.message);
+-      if(r.ok)save();return r.ok;
+-    }
+     case 'buyGridBeltPack': {
+       if (session.panel !== 'office' || !BELT_PACK_SIZES.includes(a.n)) return false;
+       const block = gridBeltBlock(), c = beltPackPrice(a.n);
+@@ -5179,7 +5086,6 @@ export function act(type, a = {}) {
+       toast(`${nr.n}: the market rates it ${Math.round(nr.demand * 100)} %`); save(); break;
+     }
+     case 'line': {
+-      if(G.bulk?.nodes.length)return toast('Reconfigure the bulk equipment before adding another standard line.');
+       if (lines.some(hasManualLayout)) return toast(layoutOrderBlock());
+       if (freeBelts().length || gridArms().length) return toast('Build the fixed lines first, then place free belts and grid arms.');
+       const i = G.lines.length;
+diff --git b/src/mailbox-rules.js a/src/mailbox-rules.js
+index 3f23e13..07c309a 100644
+--- b/src/mailbox-rules.js
++++ a/src/mailbox-rules.js
+@@ -12,7 +12,7 @@ export function mailboxReach(place,p,reach=2.15){
+   return !!m&&!!p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.hypot(p.x-m.sx,p.z-m.sz)<=reach&&p.z>=m.z-3.1;
+ }
+ // Byggarbeten är inga paket. Äldre lokaler utan gårdsplan behåller sin gamla leveranslogik.
+-export const LEGACY_PARCELS=['part','supply','seeds','carry','pack','tool','starterTool','gridArm','gridBeltPack','bulkModule','bulkBeltPack','bulkSupply'];
++export const LEGACY_PARCELS=['part','supply','seeds','carry','pack','tool','starterTool','gridArm','gridBeltPack'];
+ export const MAILBOX_PARCELS=[...LEGACY_PARCELS,'potatoes','machine','storage','srack','surf','farmGear'];
+ export const parcelKind=(kind,hasMailbox)=> (hasMailbox?MAILBOX_PARCELS:LEGACY_PARCELS).includes(kind);
+ export function dueDeliveries(orders,time,hasMailbox){
+diff --git b/src/main.js a/src/main.js
+index f11d8b6..74d7cc5 100644
+--- b/src/main.js
++++ a/src/main.js
+@@ -1,4 +1,3 @@
+-import {bulkWorldUpdate} from './bulk-factory-world.js';
+ import {updateCellarPickupWorld} from './cellar-pickup-world.js';
+ import { updateBunker } from './bunker-world.js';
+ import { bunkerContains } from './rumour-rules.js';
+@@ -160,7 +159,6 @@ function tick(now) {
+     }
+   }
+ 
+-  bulkWorldUpdate(dt);
+   updateParticles(dt);
+   pollGamepad(dt); updatePlayer(dt);
+   updateBuildHold(dt);
+diff --git b/src/player.js a/src/player.js
+index c795155..8e15e19 100644
+--- b/src/player.js
++++ a/src/player.js
+@@ -1,4 +1,3 @@
+-import {aimedBulk} from './bulk-factory-world.js';
+ let activeFarmPress=null, farmPressSerial=Date.now();
+ import {cellarAdminTarget} from './cellar-admin.js';
+ import {updateCellarAdmin} from './cellar-admin-world.js';
+@@ -451,11 +450,6 @@ export function updatePlayer(dt) {
+     lookRing.visible=putRing.visible=sliceOutline.visible=false;
+     return;
+   }
+-  if(!session.factoryEdit&&aimedBulk(false)?.node){
+-    if(shakerRefillTarget){act('stopShakerRefill',{s:shakerRefillTarget});shakerRefillTarget=null;}
+-    Object.assign(session,{target:null,place:null,look:null,lookAway:null,sliceAim:null,put:null,inventoryTransfer:null});
+-    lookRing.visible=putRing.visible=sliceOutline.visible=false;return;
+-  }
+   // närmaste station eller kontoret
+   let target = null, bd = 2, near = null, nd = 2, slicePick = null;
+   if (officeDist() < bd) { bd = officeDist(); target = 'office'; }
+@@ -614,7 +608,7 @@ export function updateCamera(dt) {
+     // Lämna plats för lampskärmar och takbjälkar.
+     if (PLACE.shopDivider && !out) tmp.y = Math.min(tmp.y, 3.70);
+     cam.position.lerp(tmp, 1 - Math.pow(0.0005, dt));
+-    if (PLACE.shopDivider||G.bulk?.nodes.length) {
++    if (PLACE.shopDivider) {
+       // Kontrollera också den interpolerade vägen när vi byter rum eller svänger snabbt.
+       const eye = 1.78 + P.jy, vx = cam.position.x - P.x, vz = cam.position.z - P.z;
+       const vy = cam.position.y - eye;
+diff --git b/src/skills.js a/src/skills.js
+index f0db0c7..fab43a2 100644
+--- b/src/skills.js
++++ a/src/skills.js
+@@ -1,4 +1,3 @@
+-import {inventorDiscovered,bulkResearchReady} from './bulk-factory-rules.js';
+ import { surveyVisible, oldVodkaBusiness } from './rumour-rules.js';
+ // Färdigheter (Next 14), Skills och Research (Next 29). Bara läsfunktioner; ändringar sker via act() i logic.js.
+ // Erfarenheten och Skills-noderna är per spelare (G.players[pid].xp och .nodes), Research gäller hela företaget (G.research).
+@@ -111,8 +110,6 @@ const savedResearch = (r, state) => state.done.includes(r.id) || state.active?.i
+ 
+ // Pågående eller klara projekt i gamla sparningar göms inte om föräldern saknas.
+ export function researchNodeExposed(r, state = research()) {
+-  if(r.hiddenInventor&&!inventorDiscovered(G))return false;
+-  if(r.bulkHallProject&&!savedResearch(r,state)&&!bulkResearchReady(G))return false;
+   if(r.secretSurvey && !surveyVisible(G))return false;
+   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
+   if (r.hideBelow && !savedResearch(r,state) && !state.seen.includes(r.id) && bestLevel(r.skill)<r.lvl) return false;
+@@ -120,8 +117,6 @@ export function researchNodeExposed(r, state = research()) {
+ }
+ export const workshopResearch = () => ['workshop','hall'].includes(G.premises);
+ export function researchKnownAt(r, state, atLevel) {
+-  if(r.hiddenInventor)return inventorDiscovered(G)&&G.premises==='hall'&&equipmentParentMet(r,state);
+-  if(r.bulkHallProject)return savedResearch(r,state)||bulkResearchReady(G);
+   if(r.secretSurvey)return surveyVisible(G);
+   if(r.legacyVodka && !oldVodkaBusiness(G))return false;
+   if(r.needsSkills && !savedResearch(r,state) && !factorySkillGate(r,r.needsSkills)) return false;
+diff --git b/src/state.js a/src/state.js
+index 6ed6a71..9ae3f04 100644
+--- b/src/state.js
++++ a/src/state.js
+@@ -1,4 +1,3 @@
+-import {newFactoryBulk,normalizeFactoryBulk} from './bulk-factory-rules.js';
+ import {emptyCellarSales,normalizeCellarSales} from './cellar-sales.js';
+ import {extraDefaults,normalizeExtraFactories,normalizeExtraPlayer,emptyCellarPacking,normalizeCellarPacking} from './cellar-extra-rules.js';
+ import {convertDefault,normalizeConvertFactory,CONVERT_NODES} from './convert-rules.js';
+@@ -33,7 +32,6 @@ export const emptyShopSales = () => ({ n: 0, cash: 0, recipes: {} });
+ export const fresh = () => ({
+   v: 4, premises: SHED_EXPANSION.from, money: START.money, sold: 0, flavor: 0, qs: [], lines: [newLine()],
+   cellar: emptyCellar(), mashFactory:mashDefault(),convertFactory:convertDefault(),cellarExtras:extraDefaults(),cellarPacking:emptyCellarPacking(),cellarSales:emptyCellarSales(),
+-  bulk:newFactoryBulk(),
+   rumour: null, // hemligt uppdrag låses upp av en betalande kund
+   time: 0, // spelade sekunder, ger dag och klocka
+   intro: { firstPotatoTaken: false, firstBagMade: false, russetOrdered: false, basketOrdered: false }, // äldre sparningar behåller sina mål
+@@ -83,7 +81,6 @@ function load(s) {
+   try {
+     if (s && s.v === 4 && s.lines && s.lines.length) {
+       s.rumour = normalizeRumour(s.rumour);
+-      s.bulk=normalizeFactoryBulk(s.bulk);
+       s.cellar=normalizeCellar(s);
+       s.orders = s.orders || []; // sparningar från Next 2 saknar beställningar
+       s.players = s.players || { p1: { cls: null } };
+diff --git b/src/ui.js a/src/ui.js
+index 0eecb4e..b02a778 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1,5 +1,3 @@
+-import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus} from './bulk-production.js';
+-import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK} from './bulk-factory-rules.js';
+ import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
+ import {FARM_GEAR} from './farming-rules.js';
+ import { mailboxLayout } from './mailbox-rules.js';
+@@ -135,9 +133,9 @@ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch
+   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
+   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub',
+   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
+-  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
++  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
+ const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
+-  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem']);
++  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem']);
+ function lockUnavailableCoopOfficeControls(el){
+   if(!session.coopRole)return;
+   for(const button of el.querySelectorAll('button[data-a]')){
+@@ -223,22 +221,6 @@ function potatoVarieties() {
+   return h;
+ }
+ 
+-function bulkOrderShop(){
+-  if(!bulkKnown(G))return '';
+-  const unlock=bulkUnlocked(G),s=G.bulk,icons={intake:'m:in',wash:'m:in',peel:'tool:skal',slice:'tool:skiv',fry:'m:fry',season:'spice',pack:'m:pase',carton:'carton',dispatch:'carton'};
+-  const btn=(action,id,c,label)=>`<button data-a="${action}" data-t="${id}" ${!unlock||G.money<c?'disabled':''}>${label} · ${money(c)}</button>`;
+-  let h='<h3>Industrial bulk modules</h3><p class="dim">'+(unlock?'Collect orders at the delivery point, then approach the bulk equipment crate in Build Mode. Aim at modules to place and connect them on the factory floor.':'Requires Factory hall, Industrial Line Design and Bulk Production Lines research.')+'</p>';
+-  const cards=Object.entries(BULK_MACHINES).map(([k,d])=>card(icons[k],d.label,`Up to ${d.batch} portions per batch · ${d.seconds}s cycle · ${s?.inventory?.[k]||0} unpacked`,btn('buyBulkModule',k,price(d.price),'Order')));
+-  cards.push(card('carton','Bulk conveyor pack',`${BULK_BELT_PACK.n} segments · ${s?.beltStock||0} unpacked. Connect matching OUT and IN in Build Mode.`,btn('buyBulkBeltPack','pack',price(BULK_BELT_PACK.price),'Order')));
+-  h+=shop(cards)+'<h3>Bulk supplies</h3>'+shop(BULK_STOCK.map(k=>{const d=BULK_SUPPLIES[k];return card(k==='spice'?'spice':'carton',d.label,`${Math.floor(s?.stock?.[k]||0)} ${d.unit} in stock · pack of ${d.lot}`,btn('buyBulkSupply',k,price(d.price),'Order'));}));
+-  return h;
+-}
+-function bulkFactoryInfo(){
+-  if(!bulkKnown(G))return '';
+-  const s=G.bulk;
+-  if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Machines, then Build Mode on the floor.</p>';
+-  return `<h3>Industrial bulk production · ${s.running?'running':'paused'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${n.input} / OUT ${n.output}</td></tr>`).join('')}</table>`;
+-}
+ function tabOrder() {
+   const nDel = G.orders.length;
+   const tabs = [['use', 'Supplies'], ['seasoning', 'Seasoning'], ['keep', 'Equipment'],
+@@ -271,7 +253,7 @@ function tabOrder() {
+   if(show('gear'))h+=equipTable()+storageUnits();
+   if(show('upgrades'))h+=stationUpgradeShop()+surfShop();
+   if(show('handtools'))h+=handToolShop();
+-  if(show('machines'))h+=lineShop()+bulkOrderShop();
++  if(show('machines'))h+=lineShop();
+   if(show('automation'))h+=armOrderShop()+beltOrderShop();
+   if (!show('site')) return h + '</div>';
+   const lv = G.office, nx = OFFICE_LEVELS[lv + 1];
+@@ -391,7 +373,7 @@ function orderList() {
+     : o.kind === 'storage' ? `<tr><td>${STORAGE_UNITS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'srack' ? `<tr><td>${SPICE_RACKS[o.id].n}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'annex' ? `<tr><td>${ANNEX.n} (builders)</td><td>${eta(o)}</td></tr>`
+-    : ['supply', 'gridArm', 'gridBeltPack', 'bulkModule','bulkBeltPack','bulkSupply', 'starterTool', 'tool', 'surf', 'farmGear'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
++    : ['supply', 'gridArm', 'gridBeltPack', 'starterTool', 'tool', 'surf', 'farmGear'].includes(o.kind) ? `<tr><td>${orderName(o)}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'seeds' ? `<tr><td>${o.n} ${VARIETIES[o.v].n} seed potatoes</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'belt' ? `<tr><td>Conveyor belt, line ${o.line + 1}</td><td>${eta(o)}</td></tr>`
+     : o.kind === 'part' ? `<tr><td>${o.n} × ${PARTS[o.part].n.toLowerCase()}</td><td>${eta(o)}</td></tr>`
+@@ -651,7 +633,7 @@ function tabFactory() {
+   let h = intro('Your lines, machines and premises. Buy new equipment under Ordering.');
+   const recovery=G.retiredBeltCargo?.length||0;
+   if(recovery)h+=`<h3>Recovered conveyor cargo</h3><p class="dim">${recovery} item${recovery===1?'':'s'} saved from old fixed conveyors.</p><button data-a="recoverLegacyBeltItem">Recover next item</button>`;
+-  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + gridLogistics() + bulkFactoryInfo();
++  h += '<p class="dim">Hold B or press D-pad ↑ to enter Build Mode. Aim at an object and use Q or A / ✕ to move it. Collect unpacked conveyor tiles from the office crate.</p>' + gridLogistics();
+   for (const l of lines) {
+     if (!l) continue;
+     const gl = G.lines[l.i];
+@@ -1071,7 +1053,7 @@ const SCROLL_QUIET = 350;
+ function renderOffice() {
+   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
+   const active = pcTab === 'research' ? research().active : null;
+-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
++  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+     lines.map((l) => l && l.st.map((s) => [s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
+   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
+   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
+@@ -1482,9 +1464,6 @@ export function initUI() {
+     if (a === 'line') act('line');
+     if (a === 'buyGridArm') act('buyGridArm');
+     if (a === 'buyGridBeltPack') act('buyGridBeltPack',{ n:v });
+-    if(a==='buyBulkModule')act('buyBulkModule',{module:b.dataset.t});
+-    if(a==='buyBulkBeltPack')act('buyBulkBeltPack');
+-    if(a==='buyBulkSupply')act('buyBulkSupply',{item:b.dataset.t});
+     if (a === 'pot') act('buyPotatoes', { i: v, variety: starterShopStep() ? 'russet' : buyVar });
+     if (a === 'var') buyVar = b.dataset.t;
+     if (a === 'savenow') { toast(save() ? 'Factory saved.' : 'Could not save. Check browser storage.'); }

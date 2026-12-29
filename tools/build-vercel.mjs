@@ -38,3 +38,13 @@ try {
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
+
+// Fristående testlabb på en egen URL. Ingen ingång läggs till i main eller Admin Playtest.
+await build({
+  root: join(root, 'bulk-preview'),
+  configFile: false,
+  publicDir: false,
+  base: '/bulk-preview/',
+  define: {'import.meta.env.VITE_BULK_BUILD_PREVIEW':JSON.stringify(process.env.VERCEL_ENV==='preview'?'1':'0')},
+  build: { outDir: join(dist, 'bulk-preview'), emptyOutDir: true, chunkSizeWarningLimit: 1200 },
+});

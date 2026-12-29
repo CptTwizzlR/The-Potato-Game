@@ -53,13 +53,14 @@ export function trayLayout(s, side) {
 const orders = new Map();
 export function trayCell(t,i) {
   const { x,y,z,w,d,cols,rows } = t;
-  const key=cols+'/'+rows;
+  const key=cols+'/'+rows, layer=Math.floor(i/(cols*rows)); // fler varor än platser: nästa lager ovanpå
+  i %= cols*rows;
   if (!orders.has(key)) {
     const dist = j => Math.hypot(j%cols-(cols-1)/2,Math.floor(j/cols)-(rows-1)/2);
     orders.set(key,Array.from({length:cols*rows},(_,j)=>j).sort((a,b)=>dist(a)-dist(b)));
   }
   i = orders.get(key)[i] ?? i;
-  return [x + (i%cols-(cols-1)/2)*(w-2*RIM)/cols, y,
+  return [x + (i%cols-(cols-1)/2)*(w-2*RIM)/cols, y+layer*.06,
     z + (Math.floor(i/cols)-(rows-1)/2)*(d-2*RIM)/rows];
 }
 export const traySpot = (s,side,i) => stationPoint(s,...trayCell(trayLayout(s,side),i));

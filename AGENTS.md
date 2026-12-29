@@ -5,7 +5,7 @@ The Potato Game är ett 3D-spel för webbläsaren, byggt med Three.js och Vite. 
 ## Börja här
 
 1. Läs `CLAUDE.md` för gemensamma arbetsregler, kodstruktur och byggflöde. Använd motsvarande Codex-verktyg när ett verktyg är specifikt för Claude.
-2. Läs `ROADMAP.md` för aktuell uppgift, dess kriterier under **Klart när** och de senaste raderna i **Logg**.
+2. Läs `ROADMAP.md` för aktuell uppgift, dess kriterier under **Klart när**, och de nyaste filerna i `changelog/` för de senaste ändringarna.
 3. Läs `README.md` för översikt och startkommandon.
 
 Vid överlämningen var **Next 29 – Skills och Research** senast klart. Använd roadmapen som källa för aktuell status, inte detta ögonblicksfoto.
@@ -15,7 +15,8 @@ Vid överlämningen var **Next 29 – Skills och Research** senast klart. Använ
 - Prata svenska med Otto. All text spelaren ser ska vara på engelska. Skriv kommentarer, dokumentation och commit-meddelanden på svenska.
 - Bygg bara det Otto ber om. Arbeta med ett Next-steg i taget. Bygg inte poster under **Idéer**. Ändra inte beslut om balans eller design i roadmapen utan att fråga.
 - Skapa en gren från aktuell `main` och en pull request per funktion. Inga staplade pull requests och högst tre öppna samtidigt.
-- Bocka av ett färdigt Next-steg och skriv en kort loggrad först när kriterierna under **Klart när** är uppfyllda.
+- Varje PR som ändrar spelet ska uppdatera både `ROADMAP.md` och `changelog/` i samma PR. Följ **Gemensam regel för alla AI:er** i `CLAUDE.md`. Märk tydligt vad som är verifierat, byggt men otestat, respektive bara planerat.
+- Bocka av ett färdigt Next-steg först när kriterierna under **Klart när** är uppfyllda.
 - Ändra spelstatus `G` via `act()` i `src/logic.js`. Lägg balansvärden i `src/config.js`. Bygg vidare i `src/`; lämna referensfilerna i `prototype/` orörda.
 
 ## Test och leverans

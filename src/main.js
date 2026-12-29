@@ -1,3 +1,4 @@
+import {bulkWorldUpdate} from './bulk-factory-world.js';
 import {updateCellarPickupWorld} from './cellar-pickup-world.js';
 import { updateBunker } from './bunker-world.js';
 import { bunkerContains } from './rumour-rules.js';
@@ -18,6 +19,9 @@ import { updateLine, ptime, works, isAuto, machineOutCount, act, updateClock, br
 import { FIELD, buildFarm, updateFarmVisuals } from './farm.js';
 import { buildYard, YARD } from './yard.js';
 import { animateYardVegetation } from './yard-vegetation.js';
+import { mailboxTarget, showMailboxParcels } from './mailbox-world.js';
+import { updateTrash } from './trash-world.js';
+import { worstTrash } from './trash-rules.js';
 import { outdoorsAt } from './yard-layout.js';
 import { buildStorage, updateStorage, storeTargets } from './storage.js';
 import { buildSpiceRacks, updateSpiceRacks, initAnnexLight, rackTargets, inAnnex } from './storeroom.js';
@@ -48,6 +52,9 @@ import { initCoop, tickCoop, coopCanSimulate } from './coop.js';
 import { mountSaveMenu, linkToSaveList } from './save-menu.js';
 import { activeSaveFactory, acquireSoloFactory } from './save-store.js';
 import { renderShopCustomerReplicas } from './customers.js';
+import { initGameAudio, updateGameAudio } from './game-audio.js';
+import { weatherOf } from './season.js';
+import { byBelt, meter } from './grid-belts.js';
 
 const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
@@ -98,7 +105,9 @@ function tick(now) {
   if (coopRole === 'guest') for (const l of lines) if (l) animateCoopMachinery(l, now);
   for (const l of lines) if (l) { animatePack(l, dt); syncChipDispatch(l, dt); } // packbordet
   if (coopRole !== 'guest' && coopCanSimulate()) for (const l of lines) if (l) updateCustomers(l, dt); // kunder som köar vid säljbordet
-  showParcels(G.orders.filter((o) => o.arrived).length); // levererade paket vid kontoret
+  showParcels(mailboxTarget?[]:G.orders.filter(o=>o.arrived));
+  updateTrash(dt, !!session.target?.trash && worstTrash(session.carry) >= 0);
+  showMailboxParcels(G.orders); // samma paketbild hos värd och gäst
   for (const l of lines) if (l) for (const s of l.st) {
     if(session.heldStation===s)continue;
     const r = works(s) ? (s.busy || s.k === 0 || s.k === 6 ? 1 : 0.35) : 0;
@@ -153,11 +162,17 @@ function tick(now) {
     }
   }
 
+  bulkWorldUpdate(dt);
   updateParticles(dt);
   pollGamepad(dt); updatePlayer(dt);
   updateBuildHold(dt);
   tickCoop(dt, now);
   updateCamera(dt);
+  const below=bunkerContains(G,P.x,P.z);
+  const inside=below || inAnnex(P.x,P.z) || (YARD ? !outdoorsAt(YARD,P.x,P.z) : Math.abs(P.z)<=PLACE.d/2);
+  updateGameAudio(dt,{player:P,started:session.started,panel:session.panel,mode:session.mode,inside,below,yard:YARD,
+    floor:G.flooring,weather:weatherOf(),lines,belts:byBelt.values(),beltCell:meter(1),sold:G.shopBagsSold||0,
+    parcels:G.orders.filter(o=>o.arrived).length,heldStation:session.heldStation,working:works});
   if (session.started) { updateStationCarry(); updateFactoryEditor(); updateHUD(dt); }
   if (saveT > 5) { saveT = 0; if (session.started) save(); }
   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
@@ -180,6 +195,7 @@ function init() {
   restoreWorld(); // var spelaren stod, potatisarna på golvet och inventoryt
   initInput();
   initUI();
+  initGameAudio();
   const goBtn=$('goBtn'), cam='fp';
   const fresh=!myClass()&&G.sold===0&&G.time<1;
   const launch=new URL(location.href).searchParams.has('save')&&!coopRole;

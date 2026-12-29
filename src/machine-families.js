@@ -462,6 +462,58 @@ function slicer(g,s,t){
   };
   return hatch;
 }
+// Fyra generationer av ordinarie fritöser. Kåpor, reglage och
+// skydd sitter bakom den befintliga korgens rörelse och oljegräns.
+function fryFrame(g,t,w,y){
+  const z=-.77;
+  if(t===1){
+    // Gammalt öppet stativ, enkel analog kontroll och synligt värmerör.
+    p(g,blue,0,1.90,z,w,.82,.12);
+    p(g,steel,0,2.306,z,w+.05,.05,.17);
+    for(const x of [-w*.42,w*.42]){
+      p(g,blue,x,1.77,z+.055,.125,.51,.13);
+      p(g,rust,x,1.55,z+.125,.075,.05,.016);
+    }
+    const pipe=c(g,steel,0,1.66,z+.10,.045,w*.62);pipe.rotation.z=Math.PI/2;
+    toggle(g,-w*.31,2.02,z+.092);
+    const gauge=c(g,ivory,w*.30,2.04,z+.098,.115,.045);gauge.rotation.x=Math.PI/2;
+    p(g,rubber,w*.30,2.063,z+.125,.021,.12,.021).rotation.z=-.52;
+    c(g,amber,w*.16,2.04,z+.12,.034,.023).rotation.x=Math.PI/2;
+  }else if(t===2){
+    // Grön rundad kåpa, ljus manöverfront och tydlig temperaturdisplay.
+    rounded(g,olive,0,1.90,z,w,.78,.23,.10);
+    rounded(g,ivory,0,2.09,z+.135,w*.80,.30,.095,.045);
+    display(g,-w*.21,2.085,z+.185,.41);
+    for(const x of [w*.19,w*.30]){
+      c(g,dark,x,2.08,z+.202,.075,.065).rotation.x=Math.PI/2;
+      p(g,ivory,x,2.12,z+.241,.018,.055,.013);
+    }
+    p(g,steel,0,1.71,z+.15,w*.87,.052,.095);
+  }else if(t===3){
+    // Brett industriellt kar, kraftig rostfri bakre skyddskåpa.
+    p(g,dark,0,1.90,z,w,.82,.15);
+    p(g,steel,0,2.306,z,w+.05,.105,.23);
+    p(g,steel,0,1.52,z,w+.05,.105,.21);
+    for(const x of [-w*.455,w*.455]){
+      p(g,steel,x,1.92,z+.08,.14,.77,.15);
+      p(g,amber,x,1.66,z+.166,.11,.14,.02);
+    }
+    for(let i=0;i<5;i++)p(g,steel,-w*.25,1.76+i*.091,z+.09,w*.40,.038,.045);
+    for(let i=0;i<3;i++)c(g,amber,w*.04+i*.12,2.13,z+.12,.035,.025).rotation.x=Math.PI/2;
+    display(g,w*.27,2.08,z+.12,.46);
+  }else{
+    // Båda befintliga robotgriparna behöver fri bana ovanför oljekaret.
+    rounded(g,ivory,0,1.91,z,w,.78,.22,.11);
+    rounded(g,teal,0,2.22,z+.13,w*.87,.14,.11,.055);
+    p(g,mint,0,2.225,z+.195,w*.49,.035,.014);
+    rounded(g,dark,0,1.94,z+.14,w*.59,.29,.095,.035);
+    display(g,0,1.94,z+.197,.45);
+    for(const x of [-w*.39,w*.39]){
+      rounded(g,dark,x,2.09,z+.12,.24,.14,.13,.035);
+      const lens=p(g,sensorLens,x,2.09,z+.194,.13,.065,.016);lens.castShadow=false;
+    }
+  }
+}
 function fryer(g,s,t){
   const w=t===3?3.96:t===1?2.61:3.21,d=t===3?1.78:1.66;
   const hatch=base(g,s,t,w,d,1.05);
@@ -470,8 +522,10 @@ function fryer(g,s,t){
   tray(g,steel,0,y,z,tankW,1.22,.28);
   if(t===1){for(const x of [-tankW*.36,tankW*.36])p(g,blue,x,1.145,-.31,.15,.37,.48);}
   else rounded(g,enamel[t],0,1.132,-.13,tankW-.12,.31,1.12,.07);
-  p(g,body,0,1.89,-.77,tankW,.82,.12);
-  p(g,steel,0,2.306,-.77,tankW+.05,.05,.17);
+  if(isVat){
+    p(g,body,0,1.89,-.77,tankW,.82,.12);
+    p(g,steel,0,2.306,-.77,tankW+.05,.05,.17);
+  }else fryFrame(g,t,tankW,y);
   if(isVat){
     c(g,steel,0,1.66,-.20,.69,.66);
     c(g,body,0,2.00,-.20,.73,.12);

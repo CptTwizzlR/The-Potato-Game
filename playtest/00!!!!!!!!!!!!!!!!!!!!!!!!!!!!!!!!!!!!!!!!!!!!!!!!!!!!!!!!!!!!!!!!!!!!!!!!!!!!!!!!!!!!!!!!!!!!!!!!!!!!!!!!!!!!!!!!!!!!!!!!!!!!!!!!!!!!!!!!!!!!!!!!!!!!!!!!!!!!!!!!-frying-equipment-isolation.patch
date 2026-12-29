@@ -1,0 +1,528 @@
+diff --git b/src/benchfx.js a/src/benchfx.js
+index 3f4d615..acf20e4 100644
+--- b/src/benchfx.js
++++ a/src/benchfx.js
+@@ -23,7 +23,6 @@ import { G, session } from './state.js';
+ import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
+ import { buildSlicingBoard, styleSlicerPress, populateSlicingPreview } from "./slicing-bench-models.js";
+ import { buildPeelingBoard, buildPeelCatch, buildCrankPeelers, animateCrankPeeler, populatePeelingPreview } from './peelerfx.js';
+-import { buildFryerProgression, dressFryerGrip, populateFryingPreview } from './frying-bench-models.js';
+ import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, animateFryDrain } from './fryerfx.js';
+ 
+ 
+@@ -211,7 +210,7 @@ function buildSlice(s, p) {
+ 
+ // Trådkorg av linjer: stänger på alla sidor, en botten och tre varv runt om.
+ function wireBasket(w, h, d) {
+-  const v = [], seg = (a, b) => v.push(...a, ...b), nx = 12, nz = 12;
++  const v = [], seg = (a, b) => v.push(...a, ...b), nx = 9, nz = 7;
+   for (let i = 0; i <= nx; i++) {
+     const x = -w / 2 + (i * w) / nx;
+     seg([x, 0, -d / 2], [x, h, -d / 2]); seg([x, 0, d / 2], [x, h, d / 2]); seg([x, 0, -d / 2], [x, 0, d / 2]);
+@@ -220,7 +219,7 @@ function wireBasket(w, h, d) {
+     const z = -d / 2 + (i * d) / nz;
+     seg([-w / 2, 0, z], [-w / 2, h, z]); seg([w / 2, 0, z], [w / 2, h, z]); seg([-w / 2, 0, z], [w / 2, 0, z]);
+   }
+-  for (const y of [h/4,h/2,h*3/4]) {
++  for (const y of [h / 2]) {
+     seg([-w / 2, y, -d / 2], [w / 2, y, -d / 2]); seg([-w / 2, y, d / 2], [w / 2, y, d / 2]);
+     seg([-w / 2, y, -d / 2], [-w / 2, y, d / 2]); seg([w / 2, y, -d / 2], [w / 2, y, d / 2]);
+   }
+@@ -234,7 +233,7 @@ function buildFryer(p) {
+   const body = new THREE.Group(); p.add(body);
+   // Höljet och oljebadet är kompakta. Korgarnas fästen ligger kvar i stationens koordinater.
+   const enamel = M(0x61733f,{roughness:.43,metalness:.25});
+-  const hull=box(.68,.18,.48,enamel,0,1.03,FRY.z,body);
++  box(.68,.18,.48,enamel,0,1.03,FRY.z,body);
+   for (const x of [-.322,.322]) box(.023,.17,.48,steel,x,1.03,FRY.z,body);
+   box(.55,.012,.008,mat.yel,0,.998,FRY.z+.241,body);
+   for (const sign of [-1,1]) {
+@@ -255,18 +254,16 @@ function buildFryer(p) {
+   for (const z of [-.204,.204]) box(.66,.03,.032,steel,0,FRY.oil+.01,FRY.z+z,body);
+   for (const x of [-.313,.313]) box(.045,.03,.38,steel,x,FRY.oil+.01,FRY.z,body);
+   // Den kortare framsidan samlar reglagen närmare mitten.
+-  const controls = new THREE.Group();body.add(controls);
+-  const panel = box(.62,.115,.02,dark,0,1.12,FRY.z+.243,controls);
++  const panel = box(.62,.115,.02,dark,0,1.12,FRY.z+.243,body);
+   panel.rotation.x = -.12;
+   for (const x of [-.201,-.084]) {
+-    const k = cyl(.024,.024,.027,M(0x111111),x,1.12,FRY.z+.26,controls,16); k.rotation.x = Math.PI / 2;
+-    box(.005,.017,.005,M(0xffffff),x,1.128,FRY.z+.275,controls);
++    const k = cyl(.024,.024,.027,M(0x111111),x,1.12,FRY.z+.26,body,16); k.rotation.x = Math.PI / 2;
++    box(.005,.017,.005,M(0xffffff),x,1.128,FRY.z+.275,body);
+   }
+-  const dial = cyl(.030,.030,.008,M(0xf3f1ea),.065,1.12,FRY.z+.257,controls,20); dial.rotation.x = Math.PI / 2;
+-  const needle = box(.004,.024,.004,M(0xc0392b),.065,1.124,FRY.z+.263,controls);
++  const dial = cyl(.030,.030,.008,M(0xf3f1ea),.065,1.12,FRY.z+.257,body,20); dial.rotation.x = Math.PI / 2;
++  const needle = box(.004,.024,.004,M(0xc0392b),.065,1.124,FRY.z+.263,body);
+   const lamp = new THREE.Mesh(new THREE.SphereGeometry(.014,10,8),new THREE.MeshBasicMaterial({ color:0x552200 }));
+-  lamp.position.set(.196,1.12,FRY.z+.26); controls.add(lamp);
+-  const progression=buildFryerProgression(body,hull,controls);
++  lamp.position.set(.196,1.12,FRY.z+.26); body.add(lamp);
+   // Handtagen är kortare utan att korgarnas volym eller fästen flyttas.
+   const g = new THREE.Group();
+   g.add(wireBasket(0.36, 0.15, 0.28));
+@@ -275,8 +272,8 @@ function buildFryer(p) {
+   for (const x of [-.15,.15]) box(.028,.03,.021,dark,x,.14,-.146,g);
+   const rod = box(0.018, 0.018, 0.238, steel, 0, 0.189, 0.235, g); rod.rotation.x = -0.35;
+   const grip = box(0.049, 0.047, 0.12, mat.wood, 0, 0.241, 0.389, g);
+-  const betterGrip = new THREE.Group();g.add(betterGrip);dressFryerGrip(betterGrip);
+-  grip.rotation.x = -.35;
++  const betterGrip = box(.059,.054,.13,M(0x2b3934),0,.241,.389,g);
++  grip.rotation.x = betterGrip.rotation.x = -.35;
+   betterGrip.visible = false;
+   g.position.set(FRY.x, FRY.up, FRY.z); p.add(g);
+   // Next 21: upp till tre smala korgar sida vid sida, var och en med eget handtag
+@@ -286,11 +283,11 @@ function buildFryer(p) {
+     for (const z of [-0.135, 0.135]) box(0.16, 0.01, 0.01, steel, 0, 0.13, z, b);
+     box(.035,.035,.025,dark,0,.135,-.145,b);
+     const r = box(0.014, 0.014, 0.22, steel, 0, 0.169, 0.224, b); r.rotation.x = -0.35;
+-    dressFryerGrip(b,true);
++    box(0.03, 0.03, 0.091, M(0x2b2b2b), 0, 0.219, 0.367, b).rotation.x = -0.35;
+     b.position.set(x, FRY.up, FRY.z); b.visible = false; p.add(b);
+     return { g: b, x, y: FRY.up };
+   });
+-  return { kind: 'fry', p, body, progression, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
++  return { kind: 'fry', p, body, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
+ }
+ 
+ function buildSeason(s, p, color) {
+@@ -374,9 +371,7 @@ export function animateTools(s, dt) {
+     T.p.scale.x = precise ? FRY_SCALE_X : 1;
+     // En korg behöver mindre hölje än tre; själva korgarna och arbetsytorna flyttas inte.
+     T.body.scale.x = !s.data.tool ? .78 : s.data.tool.lv ? 1 : .89;
+-    if(precise)s.fryBenchDetails?.update(manualStationLevel(s));
+     fry(s, T, dt, precise);
+-    T.progression.update(precise?manualStationLevel(s):1,s.data.oil||0,T.temp);
+     if (precise) animateFryDrain(s, dt);
+   }
+   else if (T.kind === 'krydd') season(s, T, on, dt);
+@@ -750,7 +745,7 @@ function animateInspect(s, dt) {
+ // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
+ export function manualStationPreview(id,level=2) {
+   const k=STATIONS.findIndex(d=>d.id===id);
+-  if(k<0||k>5||!(['in','skal','skiv','fry'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
++  if(k<0||k>5||!(['in','skal','skiv'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
+   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
+   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+   buildTools(s,FLAVORS[0].c);
+@@ -782,7 +777,6 @@ export function manualStationPreview(id,level=2) {
+     if(T.body)T.body.scale.x=has?(lv?1:.89):.78;
+     T.g.visible=!has;T.g.position.x=FRY_SHIFT;
+     for(const [i,b] of T.small.entries()){b.g.visible=has&&i<nb;b.g.position.x=fryBasketX(i,nb);}
+-    T.progression.update(level,.15,.65);populateFryingPreview(s,g,level);
+   }else if(id==='krydd'){
+     s.tool.g.visible=s.tool.bowl.visible=false; s.ht.g.visible=false;
+     const w=s.seasonWorkspace;
+diff --git b/src/config.js a/src/config.js
+index b1b8205..680e823 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -617,7 +617,7 @@ export const SKILL_NODES = [
+   { id: 'oilwhisperer', skill: 'fry', legacy: true, br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
+   { id: 'perfecttiming', skill: 'fry', legacy: true, br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
+   { id: 'fry_basket_shake', skill: 'fry', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Basket Shake', d: 'Shake a loaded basket to separate stuck slices before they shed extra crumbs.' },
+-  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time; the basket tilts automatically above the oil before emptying.' },
++  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time, then tilt above the oil before emptying.' },
+   { id: 'fry_split_load', skill: 'fry', br: 0, row: 2, par: 'fry_tilt_drain', lvl: 7, pts: 2, v: 1, n: 'Split Load', d: 'Choose Split Load at the fryer to lower only half of the loaded baskets at once.' },
+   { id: 'fry_basket_swap', skill: 'fry', br: 0, row: 3, par: 'fry_split_load', needsFryBaskets: 2, lvl: 10, pts: 2, v: 1, n: 'Basket Swap', d: 'While one batch is draining at OUT, move the next portion straight from your hands into an empty basket. Requires two baskets.' },
+   { id: 'fry_bubbles', skill: 'fry', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Read the Bubbles', d: 'Recognise a change in the bubbling just before the green timing window.' },
+diff --git b/src/frying-bench-models.js a/src/frying-bench-models.js
+deleted file mode 100644
+index 5d38973..0000000
+--- b/src/frying-bench-models.js
++++ /dev/null
+@@ -1,100 +0,0 @@
+-import * as T from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import {M,mat,box,cyl,mesh} from './engine.js';
+-import {setStage} from './items.js';
+-import {trayLayout,trayCell} from './station-space.js';
+-import {fryBasketSpot,FRY_WELL} from './fryerfx.js';
+-
+-const old=M(0x697446,{roughness:.72,metalness:.28}),olive=M(0x597044,{roughness:.44,metalness:.25}),
+-  steel=M(0xa6b4b8,{roughness:.43,metalness:.65}),dark=M(0x29302e,{roughness:.61}),
+-  yellow=M(0xe4b436,{roughness:.5}),bright=M(0xc9d2d3,{metalness:.61,roughness:.39}),
+-  dialFace=M(0xe1dfcc,{metalness:0,roughness:.65}),rubber=M(0x3e4e37,{roughness:.76});
+-const geo=new Map(),wornOil=new T.Color(0x775024);
+-function round(p,m,w,h,d,x,y,z,r=.008){
+-  const key=[w,h,d,r].join('/');
+-  if(!geo.has(key))geo.set(key,new RoundedBoxGeometry(w,h,d,2,r));
+-  return mesh(geo.get(key),m,x,y,z,p);
+-}
+-function oilGauge(p,x,z){
+-  const y=1.12;
+-  round(p,dark,.048,.095,.023,x,y,z,.009);
+-  round(p,bright,.036,.082,.016,x,y,z+.014,.008);
+-  const liquid=round(p,M(0xe4a632,{roughness:.28,metalness:.1,emissive:0x632d00,emissiveIntensity:.3}),.024,.062,.010,x,y,z+.022,.005);
+-  return liquid;
+-}
+-function dial(p,x,z){
+-  const y=1.12;
+-  cyl(.032,.032,.018,bright,x,y,z,p,20).rotation.x=Math.PI/2;
+-  cyl(.027,.027,.02,dark,x,y,z+.014,p,20).rotation.x=Math.PI/2;
+-  for(let i=0;i<5;i++){
+-    const a=-1.42+i*.71;
+-    box(.003,.007,.004,dialFace,x+Math.sin(a)*.036,y+Math.cos(a)*.036,z+.009,p).rotation.z=-a;
+-  }
+-  const pointer=new T.Group();pointer.position.set(x,y,z+.026);p.add(pointer);
+-  round(pointer,yellow,.004,.020,.004,0,.009,0,.001);
+-  return pointer;
+-}
+-// Modellerna använder de befintliga korgarnas arbetsbanor och samma höljesmått.
+-// Inga extra oljebad eller individuella temperaturregler i spelstatus.
+-export function buildFryerProgression(body,hull,originalControls){
+-  const z=FRY_WELL.z,groups=[];
+-  for(let level=1;level<=4;level++){
+-    const g=new T.Group();body.add(g);g.name='Fryer equipment level '+level;
+-    const gauges=[],needles=[];
+-    if(level<3){
+-      gauges.push(oilGauge(g,.263,z+.263));
+-      if(level===2){
+-        round(g,bright,.65,.025,.048,0,.968,z+.235,.007);
+-        for(const x of [-.305,.305])round(g,olive,.034,.17,.43,x,1.04,z,.008);
+-      }
+-    }else{
+-      const n=level===3?2:3;
+-      round(g,steel,.651,.175,.038,0,1.112,z+.242,.011);
+-      for(let i=0;i<n;i++){
+-        const cx=(i-(n-1)/2)*(.61/n);
+-        needles.push(dial(g,cx-.041,z+.267));
+-        gauges.push(oilGauge(g,cx+.046,z+.264));
+-        if(i<n-1){
+-          // Tydliga kantavdelare över oljebadets enhetliga faktiska yta.
+-          const div=(i-(n-2)/2)*(.158/(level===3?.89:1));
+-          round(g,bright,.013,.028,.375,div,FRY_WELL.oil+.006,z,.004);
+-        }
+-      }
+-      round(g,bright,.659,.037,.04,0,1.26,z+.218,.007);
+-      for(const x of [-.325,.325]) round(g,level===3?steel:bright,.026,.29,.45,x,1.12,z,.007);
+-      if(level===4){
+-        for(const x of [-.299,.299])round(g,dark,.055,.05,.077,x,.939,z+.16,.007);
+-        round(g,olive,.60,.024,.024,0,1.525,z-.204,.005);
+-      }
+-    }
+-    groups.push({g,gauges,needles});
+-  }
+-  return {groups,level:0,update(level,wear=0,temp=0){
+-    if(this.level!==level){
+-      this.level=level;groups.forEach((v,i)=>v.g.visible=i===level-1);
+-      hull.material=[old,olive,steel,bright][level-1];
+-      originalControls.visible=level<3;
+-    }
+-    const group=groups[level-1];if(!group)return;
+-    if(this.wear!==wear||this.gauges!==group){this.wear=wear;this.gauges=group;for(const g of group.gauges)g.material.color.setHex(0xe4a632).lerp(wornOil,Math.max(0,Math.min(1,wear)));}
+-    for(const n of group.needles)n.rotation.z=.9-temp*1.8;
+-  }};
+-}
+-export function dressFryerGrip(g,small=false){
+-  const z=small?.367:.389,y=small?.219:.241;
+-  const h=round(g,rubber,small?.037:.059,small?.038:.054,small?.098:.13,0,y,z,small?.012:.017);h.rotation.x=-.35;
+-  const cap=round(g,yellow,small?.037:.059,small?.038:.054,.009,0,y+.016,z+(small?.048:.065),.004);cap.rotation.x=-.35;
+-  return {h,cap};
+-}
+-// Bara produktbilder: samma riktiga skivor/chips som i spelet. Ingen
+-// exempelvara placeras i världen eller sparas.
+-export function populateFryingPreview(s,p,level){
+-  const item=(i,pos,stage)=>{const it={g:new T.Group(),shape:i,q:1};setStage(it,stage);it.g.position.set(...pos);p.add(it.g);};
+-  for(const side of ['in','out']){
+-    const t=trayLayout(s,side);
+-    for(let i=0;i<Math.min(t.cap,3);i++)item(i,trayCell(t,i),side==='in'?2:3);
+-  }
+-  const local={...s,x:0,z:0,facing:0};
+-  const n=level===4?3:level===3?2:1;
+-  for(let i=0;i<n;i++)item(i+3,fryBasketSpot(local,i),3);
+-}
+diff --git b/src/inspection-bench-models.js a/src/inspection-bench-models.js
+index d59fc15..5af0663 100644
+--- b/src/inspection-bench-models.js
++++ a/src/inspection-bench-models.js
+@@ -142,14 +142,14 @@ export function buildInspectionModels(parent){
+ }
+ // En faktisk låg hylla, bänkskiva och skåpdetaljer. Bänkens originala
+ // IN/OUT och arbetsytor är identiska på alla fyra varianter.
+-export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBenchDetails",peeling=false,steelAt3=false}={}){
++export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBenchDetails",peeling=false}={}){
+   const q=benchLayout(s),{x,z,w,d,front}=q;
+   const g=new T.Group();g.name=name+' furniture details';p.add(g);
+   const groups=[];
+   for(let level=1;level<=4;level++){
+     const a=new T.Group();a.name=name+' furniture level '+level;g.add(a);groups.push(a);
+-    if(level===2||level===4||(steelAt3&&level===3))box(w-.008,.005,d-.008,steel,x,TOP+.002,z,a);
+-    box(w-.16,.055,d-.165,level===1||(level===3&&!steelAt3)?wood:steel,x,.272,z,a);
++    if(level===2||level===4)box(w-.008,.005,d-.008,steel,x,TOP+.002,z,a);
++    box(w-.16,.055,d-.165,level===1||level===3?wood:steel,x,.272,z,a);
+     for(const t of [-1,1]){
+       box(.064,.093,.069,yellow,x+t*(w/2-.025),TOP-.039,front-.022,a);
+       cyl(.014,.014,.016,steel,x+t*(w/2-.078),.78,front-.024,a,12).rotation.x=Math.PI/2;
+@@ -181,7 +181,7 @@ export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBench
+   }
+   const D={g,groups,level:0,update(level){level=Math.max(1,Math.min(4,level|0));if(this.level===level)return;for(let i=0;i<groups.length;i++)groups[i].visible=i===level-1;this.level=level;}};
+   if(peeling){
+-    const bin=new T.Group();bin.name=name==='Peeling'?'Peel scraps bin (decorative)':name==='Frying'?'Frying waste bin (decorative)':'Cutting scraps bin (decorative)';g.add(bin);
++    const bin=new T.Group();bin.name=name==='Peeling'?'Peel scraps bin (decorative)':'Cutting scraps bin (decorative)';g.add(bin);
+     round(bin,olive,x,.46,front-.16,.23,.31,.23,.018);
+     round(bin,dark,x,.61,front-.16,.19,.018,.19,.009);
+     for(const q of [-1,1]){round(bin,yellow,x+q*.111,.62,front-.16,.025,.023,.24,.006);round(bin,yellow,x,.62,front-.16+q*.112,.24,.023,.025,.006);}
+diff --git b/src/logic.js a/src/logic.js
+index 86644b2..2aa36e1 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -1086,7 +1086,6 @@ export function itemFrom(o) {
+   if(o.st===3&&Array.isArray(o.fr)&&o.fr.length===4&&o.fr.slice(0,3).every(n=>Number.isFinite(n)&&n>=0&&n<=60)){
+     it.fryResult={t:o.fr[0],ideal:o.fr[1],base:o.fr[2],used:o.fr[3]===true};
+   }
+-  if(o.st===3){if(o.ftp===true)it.fryTiltPending=true;if(Number.isFinite(o.frt)&&o.frt>0)it.fryRest=Math.min(FRY_TECH.restSeconds,o.frt);}
+   if (o.st===0) { it.wash=readWash(o.wash); it.firstWash=!!o.fw; }
+   if (o.sd) it.stockDay = o.sd;
+   if (o.w) it.w = o.w;
+@@ -1107,25 +1106,19 @@ beforeSave.push(() => {
+   p.carry = session.carry.map(itemRec);
+   G.floor = loose.map((it) => ({ ...itemRec(it), x: it.gridPendingDrop ? meter(it.gridPendingDrop[0]) : +it.g.position.x.toFixed(3), z: it.gridPendingDrop ? meter(it.gridPendingDrop[1]) : +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
+   for(const b of byBelt.values())b.rec.items=b.queue.map(o=>({...itemRec(o.item),d:+o.d.toFixed(4)}));
+-  G.benches = lines.filter(Boolean).map(line => lineRec(line,true)); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
++  G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
+ });
+ // Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
+ // bandet (med läge) och påsarna på säljbordet. Det som är inne i en maskin ligger i busy och sparas där, inte på bandet.
+ const BENCH_LISTS = ['back', 'insp', 'pin', 'inQ', 'out', 'cutReserve', 'more', 'rdy', 'hung'];
+ const BENCH_ONE = ['busy', 'ready', 'cur', 'washAside', 'washPartner'];
+-function lineRec(line, persistent = false) {
+-  // Väntande fritöskorgar sparar valt lyftsätt och vilotid; nätbilden använder
+-  // separat visuell pose och ska inte bygga om föremål vid varje vilotids-tick.
+-  const record=it=>{const r=itemRec(it);if(persistent&&it.stage===3){
+-    if(it.fryTiltPending)r.ftp=true;
+-    if(it.fryRest>0)r.frt=it.fryRest;
+-  }return r;};
++function lineRec(line) {
+   return {
+     i: line.i,
+     st: line.st.map((s) => {
+       const o = {};
+-      for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(record);
+-      for (const k of BENCH_ONE) if (s[k]) o[k] = record(s[k]);
++      for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
++      for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+       if (s.k === 5 && (s.bagPrimed || s.bagRound)) {
+         if (s.bagPrimed) o.bagPrimed = true;
+         if (s.bagRound) o.bagRound = {...s.bagRound, pid: null, holding: false, armed: true};
+@@ -1186,7 +1179,6 @@ function restoreLine(rec) {
+     if (s.cur) { s.cur.g.visible = true; s.cur.g.rotation.y = stationYaw(s); s.cur.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z)); } // på vågen
+     if (k===0) layoutWashExtras(s);
+     layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
+-    if(aimedFrying(s))s.hung.forEach((it,i)=>{it.g.visible=true;it.g.position.set(...fryBasketSpot(s,i));});
+     if (!(s.busy && isAuto(s))) layoutBench(s); else if (s.ready) { const b = s.busy; s.busy = null; layoutBench(s); s.busy = b; }
+   });
+   for (const r of rec.belt || []) { const it = itemFrom(r); it.x = r.x; placeOnBelt(it, line); line.items.push(it); }
+@@ -1682,7 +1674,7 @@ export function fryingQ(s, part, quiet) {
+     s.fryLiftWait = s.fryWorkHeld = true; // håll E ska inte omedelbart sänka nästa sats efter Q
+     liftBasket(s); return;
+   }
+-  if (s.hung.length) return toast('The raised basket empties automatically when OUT has room.');
++  if (s.hung.length) return pourBasket(s);
+   if (!canLoadBench(s)) return toast(inCap(s) ? 'All baskets are filled. Queue more on the IN tray.' : 'All baskets are filled. Hold E to lower them.');
+   const it = takeFor(s);
+   if (!it) return toast('Bring a portion to fry.');
+@@ -2613,7 +2605,7 @@ function extraItem(s, it) {
+ function finish(s, manualQ, batchIndex = 0) {
+   const line = s.line, it = s.busy;
+   const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
+-  const lift = k === 3 && aimedFrying(s); // Otto: lyft alltid, även vid full OUT. Väntande chips töms automatiskt.
++  const lift = k === 3 && aimedFrying(s); // Otto: fritöskorgen går alltid att lyfta, chipsen hänger kvar i den tills man tömmer den
+   if (!bench && s.out.length >= TRAY_CAP && !cutTrayExchange(s)) return false;
+   if (!lift && bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
+   if(k===1 && !it.ok && it.wash)it.q*=washQuality(it.wash);
+@@ -2832,7 +2824,6 @@ export function updateLine(line, dt) {
+       s.slicePause = (s.slicePause || 0) + dt;
+       if (s.slicePause > (sk('steadystart') || 0.6)) { s.prog = 0; s.slicePause = 0; }
+     }
+-    if(k===3 && aimedFrying(s) && s.hung.length && !s.frying && !s.fryRedip)pourBasket(s);
+     if (k === 3 && s.fryLiftWait) {
+       if (!s.fryWorkHeld) s.fryLiftWait = false;
+       s.fryWorkHeld = false;
+@@ -2866,8 +2857,6 @@ export function updateLine(line, dt) {
+       else asFryOwner(s,()=>liftBasket(s));
+     }
+     if(k===4 && s.seasoningRound)tickSeasoningRound(s,dt);
+-    // Spara utanför asFryOwner så värdens egna händer inte skrivs som gästens.
+-    if(k===3 && s.fryDirty){s.fryDirty=false;save();}
+     s.held = false;
+   }
+   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
+@@ -2952,21 +2941,16 @@ function putFryOut(s, it) {
+   it.inside = false;
+   if (s.ready) s.rdy.push(it); else s.ready = it;
+ }
+-// Otto: lyftet avslutar friteringen och ställer färdiga varor i kön. Töm
+-// i ordning när OUT har plats, oberoende av vem som står vid stationen.
+-// Kör endast i vår auktoritativa solo/värd-tick. Ingen ny kvalitet, olja eller XP.
++// Otto: de lyfta korgarna hänger ovanför oljan. Q häller över så många portioner som får plats på OUT.
+ function pourBasket(s) {
+-  const n = Math.min(s.hung.length, Math.max(0, outCap(s) - outCount(s)));
+-  if (!n) return false;
++  if (fryOutFull(s)) return toast('The OUT tray is full. Collect some chips, then empty the basket.');
++  const n = Math.min(s.hung.length, outCap(s) - outCount(s)), tilt = frySetting(s, 'fry_tilt_drain');
+   s.hung.splice(0, n).forEach((it, i) => {
+-    const tilt=!!it.fryTiltPending;
+-    delete it.fryTiltPending;
+     putFryOut(s, it);
+     startFryDrain(s, it, i, fryingOutputSpot(s, outCount(s) - 1), tilt);
+   });
+   s.full = false;
+-  s.fryDirty = true;
+-  return true;
++  if (s.hung.length) toast('The OUT tray is full. The rest stays in the basket.');
+ }
+ function liftBasket(s) {
+   if(fryTechAt(s))return liftTechniqueBasket(s);
+@@ -2982,8 +2966,7 @@ function liftBasket(s) {
+   const milestone = SHED_DEED.milestones.find(n => n > before && n <= G.chipPotatoes);
+   toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : '') +
+     (milestone ? ` · Milestone: ${milestone} potatoes turned into chips!` : ''));
+-  if(aimedFrying(s)){pourBasket(s);s.fryDirty=true;}
+-  else if (milestone) save();
++  if (milestone) save();
+ }
+ 
+ function liftTechniqueBasket(s) {
+@@ -3002,7 +2985,6 @@ function liftTechniqueBasket(s) {
+     if(tech && effective<ideal-z){
+       it.fryResult={t:effective,ideal,base:q0,used:false};
+     }
+-    if(tilt)it.fryTiltPending=true; // spelarens val vid lyftet, även om en annan spelare frigör OUT
+     if(resting){it.fryRest=FRY_TECH.restSeconds;restApplied=true;}
+     drained.push(it);
+   }
+@@ -3014,10 +2996,10 @@ function liftTechniqueBasket(s) {
+   layoutBench(s);
+   const first=drained[0], ideal=fryIdealAt(s,first.r);
+   const milestone=SHED_DEED.milestones.find(n=>n>before&&n<=G.chipPotatoes);
+-  pourBasket(s);s.fryDirty=true;
+-  toast((restApplied?'Pull and Rest: the chips finish on the warm tray.':fryMsg(first,tt,ideal,z))
++  toast((restApplied?'Pull and Rest: empty the basket so they finish on the warm tray.':fryMsg(first,tt,ideal,z))
+     +(drained.length>1?` (${drained.length} baskets)`:'')
+     +(milestone?` · Milestone: ${milestone} potatoes turned into chips!`:''));
++  if(milestone)save();
+ }
+ 
+ // Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)
+@@ -3478,8 +3460,8 @@ function work(s, dt) {
+   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
+   if (s.k === 6) { ringUp(s, dt); return; } // kassaapparaten vid säljdisken
+   if (s.k === 3 && s.fryLiftWait) { s.fryWorkHeld = true; return; }
+-  if (s.k === 3 && s.hung.length) { // lyfta färdiga chips väntar på plats på OUT; nästa sats får inte sänkas
+-    if (!s.full) toast('The raised basket will empty when OUT has room.');
++  if (s.k === 3 && s.hung.length) { // färdiga chips hänger kvar i korgen: töm den före nästa sats
++    if (!s.full) toast('Empty the basket with Q first.');
+     s.full = true; return;
+   }
+   if (!canWork(s)) { if (!aimedSeasoning(s)) service(s, dt); return; }
+diff --git b/src/machine-families.js a/src/machine-families.js
+index 10f7a5e..576f489 100644
+--- b/src/machine-families.js
++++ a/src/machine-families.js
+@@ -462,58 +462,6 @@ function slicer(g,s,t){
+   };
+   return hatch;
+ }
+-// Fyra generationer av ordinarie fritöser. Kåpor, reglage och
+-// skydd sitter bakom den befintliga korgens rörelse och oljegräns.
+-function fryFrame(g,t,w,y){
+-  const z=-.77;
+-  if(t===1){
+-    // Gammalt öppet stativ, enkel analog kontroll och synligt värmerör.
+-    p(g,blue,0,1.90,z,w,.82,.12);
+-    p(g,steel,0,2.306,z,w+.05,.05,.17);
+-    for(const x of [-w*.42,w*.42]){
+-      p(g,blue,x,1.77,z+.055,.125,.51,.13);
+-      p(g,rust,x,1.55,z+.125,.075,.05,.016);
+-    }
+-    const pipe=c(g,steel,0,1.66,z+.10,.045,w*.62);pipe.rotation.z=Math.PI/2;
+-    toggle(g,-w*.31,2.02,z+.092);
+-    const gauge=c(g,ivory,w*.30,2.04,z+.098,.115,.045);gauge.rotation.x=Math.PI/2;
+-    p(g,rubber,w*.30,2.063,z+.125,.021,.12,.021).rotation.z=-.52;
+-    c(g,amber,w*.16,2.04,z+.12,.034,.023).rotation.x=Math.PI/2;
+-  }else if(t===2){
+-    // Grön rundad kåpa, ljus manöverfront och tydlig temperaturdisplay.
+-    rounded(g,olive,0,1.90,z,w,.78,.23,.10);
+-    rounded(g,ivory,0,2.09,z+.135,w*.80,.30,.095,.045);
+-    display(g,-w*.21,2.085,z+.185,.41);
+-    for(const x of [w*.19,w*.30]){
+-      c(g,dark,x,2.08,z+.202,.075,.065).rotation.x=Math.PI/2;
+-      p(g,ivory,x,2.12,z+.241,.018,.055,.013);
+-    }
+-    p(g,steel,0,1.71,z+.15,w*.87,.052,.095);
+-  }else if(t===3){
+-    // Brett industriellt kar, kraftig rostfri bakre skyddskåpa.
+-    p(g,dark,0,1.90,z,w,.82,.15);
+-    p(g,steel,0,2.306,z,w+.05,.105,.23);
+-    p(g,steel,0,1.52,z,w+.05,.105,.21);
+-    for(const x of [-w*.455,w*.455]){
+-      p(g,steel,x,1.92,z+.08,.14,.77,.15);
+-      p(g,amber,x,1.66,z+.166,.11,.14,.02);
+-    }
+-    for(let i=0;i<5;i++)p(g,steel,-w*.25,1.76+i*.091,z+.09,w*.40,.038,.045);
+-    for(let i=0;i<3;i++)c(g,amber,w*.04+i*.12,2.13,z+.12,.035,.025).rotation.x=Math.PI/2;
+-    display(g,w*.27,2.08,z+.12,.46);
+-  }else{
+-    // Båda befintliga robotgriparna behöver fri bana ovanför oljekaret.
+-    rounded(g,ivory,0,1.91,z,w,.78,.22,.11);
+-    rounded(g,teal,0,2.22,z+.13,w*.87,.14,.11,.055);
+-    p(g,mint,0,2.225,z+.195,w*.49,.035,.014);
+-    rounded(g,dark,0,1.94,z+.14,w*.59,.29,.095,.035);
+-    display(g,0,1.94,z+.197,.45);
+-    for(const x of [-w*.39,w*.39]){
+-      rounded(g,dark,x,2.09,z+.12,.24,.14,.13,.035);
+-      const lens=p(g,sensorLens,x,2.09,z+.194,.13,.065,.016);lens.castShadow=false;
+-    }
+-  }
+-}
+ function fryer(g,s,t){
+   const w=t===3?3.96:t===1?2.61:3.21,d=t===3?1.78:1.66;
+   const hatch=base(g,s,t,w,d,1.05);
+@@ -522,10 +470,8 @@ function fryer(g,s,t){
+   tray(g,steel,0,y,z,tankW,1.22,.28);
+   if(t===1){for(const x of [-tankW*.36,tankW*.36])p(g,blue,x,1.145,-.31,.15,.37,.48);}
+   else rounded(g,enamel[t],0,1.132,-.13,tankW-.12,.31,1.12,.07);
+-  if(isVat){
+-    p(g,body,0,1.89,-.77,tankW,.82,.12);
+-    p(g,steel,0,2.306,-.77,tankW+.05,.05,.17);
+-  }else fryFrame(g,t,tankW,y);
++  p(g,body,0,1.89,-.77,tankW,.82,.12);
++  p(g,steel,0,2.306,-.77,tankW+.05,.05,.17);
+   if(isVat){
+     c(g,steel,0,1.66,-.20,.69,.66);
+     c(g,body,0,2.00,-.20,.73,.12);
+diff --git b/src/ui.js a/src/ui.js
+index 10e9c57..29b6067 100644
+--- b/src/ui.js
++++ a/src/ui.js
+@@ -1630,7 +1630,7 @@ function firstBagHint(l, q, e) {
+   for (let k = 5; k >= 1; k--) {
+     const s = l.st[k], title = `${k+1}. ${name[k]}:`;
+     if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
+-    if (s.hung.length) return `${title} the raised basket empties automatically when OUT has room.`;
++    if (s.hung.length) return `${title} aim at the basket and press ${q} to empty it onto OUT.`;
+     if (s.busy || s.pin?.length || s.inQ.length) {
+       if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
+       if (k === 1 && s.peelMask) return `${title} release and hold ${e} again to clean the remaining skin.`;
+@@ -1743,7 +1743,7 @@ export function fryingAimPrompt(s, part) {
+   }
+   if (s.hung.length) {
+     const pct = ` <span class="dim">(${s.hung.map(it => `${itemPct(it)} %`).join(', ')})</span>`;
+-    return fryOutFull(s) ? `The chips are safe above the oil. Collect from OUT; the basket empties automatically${pct}` : `Automatically emptying the basket onto OUT${pct}`;
++    return fryOutFull(s) ? `The chips are resting in the basket. Collect from OUT to make room${pct}` : `<b>Q</b> empty the basket onto the OUT tray${pct}`;
+   }
+   if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
+   const worn = Math.round((s.data.oil || 0) * 100);
+diff --git b/src/workbench.js a/src/workbench.js
+index b92c0ac..ff9d8eb 100644
+--- b/src/workbench.js
++++ a/src/workbench.js
+@@ -104,6 +104,5 @@ export function workBench(s,p) {
+   if(s.k===0)addInspectionBenchDetails(s,p);
+   if(s.k===1)addInspectionBenchDetails(s,p,{name:"Peeling",store:"peelBenchDetails",peeling:true});
+   if(s.k===2)addInspectionBenchDetails(s,p,{name:"Slicing",store:"sliceBenchDetails",peeling:true});
+-  if(s.k===3&&s.d.id==='fry')addInspectionBenchDetails(s,p,{name:"Frying",store:"fryBenchDetails",peeling:true,steelAt3:true});
+   if (s.k===4) stationLabel(p,'refill','REFILL',-.61,TOP-.054,front);
+ }

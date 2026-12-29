@@ -617,7 +617,7 @@ export const SKILL_NODES = [
   { id: 'oilwhisperer', skill: 'fry', legacy: true, br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
   { id: 'perfecttiming', skill: 'fry', legacy: true, br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
   { id: 'fry_basket_shake', skill: 'fry', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Basket Shake', d: 'Shake a loaded basket to separate stuck slices before they shed extra crumbs.' },
-  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time, then tilt above the oil before emptying.' },
+  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time; the basket tilts automatically above the oil before emptying.' },
   { id: 'fry_split_load', skill: 'fry', br: 0, row: 2, par: 'fry_tilt_drain', lvl: 7, pts: 2, v: 1, n: 'Split Load', d: 'Choose Split Load at the fryer to lower only half of the loaded baskets at once.' },
   { id: 'fry_basket_swap', skill: 'fry', br: 0, row: 3, par: 'fry_split_load', needsFryBaskets: 2, lvl: 10, pts: 2, v: 1, n: 'Basket Swap', d: 'While one batch is draining at OUT, move the next portion straight from your hands into an empty basket. Requires two baskets.' },
   { id: 'fry_bubbles', skill: 'fry', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Read the Bubbles', d: 'Recognise a change in the bubbling just before the green timing window.' },

@@ -23,6 +23,7 @@ import { G, session } from './state.js';
 import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
 import { buildSlicingBoard, styleSlicerPress, populateSlicingPreview } from "./slicing-bench-models.js";
 import { buildPeelingBoard, buildPeelCatch, buildCrankPeelers, animateCrankPeeler, populatePeelingPreview } from './peelerfx.js';
+import { buildFryerProgression, dressFryerGrip, populateFryingPreview } from './frying-bench-models.js';
 import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, animateFryDrain } from './fryerfx.js';
 
 
@@ -210,7 +211,7 @@ function buildSlice(s, p) {
 
 // Trådkorg av linjer: stänger på alla sidor, en botten och tre varv runt om.
 function wireBasket(w, h, d) {
-  const v = [], seg = (a, b) => v.push(...a, ...b), nx = 9, nz = 7;
+  const v = [], seg = (a, b) => v.push(...a, ...b), nx = 12, nz = 12;
   for (let i = 0; i <= nx; i++) {
     const x = -w / 2 + (i * w) / nx;
     seg([x, 0, -d / 2], [x, h, -d / 2]); seg([x, 0, d / 2], [x, h, d / 2]); seg([x, 0, -d / 2], [x, 0, d / 2]);
@@ -219,7 +220,7 @@ function wireBasket(w, h, d) {
     const z = -d / 2 + (i * d) / nz;
     seg([-w / 2, 0, z], [-w / 2, h, z]); seg([w / 2, 0, z], [w / 2, h, z]); seg([-w / 2, 0, z], [w / 2, 0, z]);
   }
-  for (const y of [h / 2]) {
+  for (const y of [h/4,h/2,h*3/4]) {
     seg([-w / 2, y, -d / 2], [w / 2, y, -d / 2]); seg([-w / 2, y, d / 2], [w / 2, y, d / 2]);
     seg([-w / 2, y, -d / 2], [-w / 2, y, d / 2]); seg([w / 2, y, -d / 2], [w / 2, y, d / 2]);
   }
@@ -233,7 +234,7 @@ function buildFryer(p) {
   const body = new THREE.Group(); p.add(body);
   // Höljet och oljebadet är kompakta. Korgarnas fästen ligger kvar i stationens koordinater.
   const enamel = M(0x61733f,{roughness:.43,metalness:.25});
-  box(.68,.18,.48,enamel,0,1.03,FRY.z,body);
+  const hull=box(.68,.18,.48,enamel,0,1.03,FRY.z,body);
   for (const x of [-.322,.322]) box(.023,.17,.48,steel,x,1.03,FRY.z,body);
   box(.55,.012,.008,mat.yel,0,.998,FRY.z+.241,body);
   for (const sign of [-1,1]) {
@@ -254,16 +255,18 @@ function buildFryer(p) {
   for (const z of [-.204,.204]) box(.66,.03,.032,steel,0,FRY.oil+.01,FRY.z+z,body);
   for (const x of [-.313,.313]) box(.045,.03,.38,steel,x,FRY.oil+.01,FRY.z,body);
   // Den kortare framsidan samlar reglagen närmare mitten.
-  const panel = box(.62,.115,.02,dark,0,1.12,FRY.z+.243,body);
+  const controls = new THREE.Group();body.add(controls);
+  const panel = box(.62,.115,.02,dark,0,1.12,FRY.z+.243,controls);
   panel.rotation.x = -.12;
   for (const x of [-.201,-.084]) {
-    const k = cyl(.024,.024,.027,M(0x111111),x,1.12,FRY.z+.26,body,16); k.rotation.x = Math.PI / 2;
-    box(.005,.017,.005,M(0xffffff),x,1.128,FRY.z+.275,body);
+    const k = cyl(.024,.024,.027,M(0x111111),x,1.12,FRY.z+.26,controls,16); k.rotation.x = Math.PI / 2;
+    box(.005,.017,.005,M(0xffffff),x,1.128,FRY.z+.275,controls);
   }
-  const dial = cyl(.030,.030,.008,M(0xf3f1ea),.065,1.12,FRY.z+.257,body,20); dial.rotation.x = Math.PI / 2;
-  const needle = box(.004,.024,.004,M(0xc0392b),.065,1.124,FRY.z+.263,body);
+  const dial = cyl(.030,.030,.008,M(0xf3f1ea),.065,1.12,FRY.z+.257,controls,20); dial.rotation.x = Math.PI / 2;
+  const needle = box(.004,.024,.004,M(0xc0392b),.065,1.124,FRY.z+.263,controls);
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(.014,10,8),new THREE.MeshBasicMaterial({ color:0x552200 }));
-  lamp.position.set(.196,1.12,FRY.z+.26); body.add(lamp);
+  lamp.position.set(.196,1.12,FRY.z+.26); controls.add(lamp);
+  const progression=buildFryerProgression(body,hull,controls);
   // Handtagen är kortare utan att korgarnas volym eller fästen flyttas.
   const g = new THREE.Group();
   g.add(wireBasket(0.36, 0.15, 0.28));
@@ -272,8 +275,8 @@ function buildFryer(p) {
   for (const x of [-.15,.15]) box(.028,.03,.021,dark,x,.14,-.146,g);
   const rod = box(0.018, 0.018, 0.238, steel, 0, 0.189, 0.235, g); rod.rotation.x = -0.35;
   const grip = box(0.049, 0.047, 0.12, mat.wood, 0, 0.241, 0.389, g);
-  const betterGrip = box(.059,.054,.13,M(0x2b3934),0,.241,.389,g);
-  grip.rotation.x = betterGrip.rotation.x = -.35;
+  const betterGrip = new THREE.Group();g.add(betterGrip);dressFryerGrip(betterGrip);
+  grip.rotation.x = -.35;
   betterGrip.visible = false;
   g.position.set(FRY.x, FRY.up, FRY.z); p.add(g);
   // Next 21: upp till tre smala korgar sida vid sida, var och en med eget handtag
@@ -283,11 +286,11 @@ function buildFryer(p) {
     for (const z of [-0.135, 0.135]) box(0.16, 0.01, 0.01, steel, 0, 0.13, z, b);
     box(.035,.035,.025,dark,0,.135,-.145,b);
     const r = box(0.014, 0.014, 0.22, steel, 0, 0.169, 0.224, b); r.rotation.x = -0.35;
-    box(0.03, 0.03, 0.091, M(0x2b2b2b), 0, 0.219, 0.367, b).rotation.x = -0.35;
+    dressFryerGrip(b,true);
     b.position.set(x, FRY.up, FRY.z); b.visible = false; p.add(b);
     return { g: b, x, y: FRY.up };
   });
-  return { kind: 'fry', p, body, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
+  return { kind: 'fry', p, body, progression, g, grip, betterGrip, oil, lamp, needle, y: FRY.up, bub: 0, temp: 0, small };
 }
 
 function buildSeason(s, p, color) {
@@ -371,7 +374,9 @@ export function animateTools(s, dt) {
     T.p.scale.x = precise ? FRY_SCALE_X : 1;
     // En korg behöver mindre hölje än tre; själva korgarna och arbetsytorna flyttas inte.
     T.body.scale.x = !s.data.tool ? .78 : s.data.tool.lv ? 1 : .89;
+    if(precise)s.fryBenchDetails?.update(manualStationLevel(s));
     fry(s, T, dt, precise);
+    T.progression.update(precise?manualStationLevel(s):1,s.data.oil||0,T.temp);
     if (precise) animateFryDrain(s, dt);
   }
   else if (T.kind === 'krydd') season(s, T, on, dt);
@@ -745,7 +750,7 @@ function animateInspect(s, dt) {
 // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
 export function manualStationPreview(id,level=2) {
   const k=STATIONS.findIndex(d=>d.id===id);
-  if(k<0||k>5||!(['in','skal','skiv'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
+  if(k<0||k>5||!(['in','skal','skiv','fry'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
   buildTools(s,FLAVORS[0].c);
@@ -777,6 +782,7 @@ export function manualStationPreview(id,level=2) {
     if(T.body)T.body.scale.x=has?(lv?1:.89):.78;
     T.g.visible=!has;T.g.position.x=FRY_SHIFT;
     for(const [i,b] of T.small.entries()){b.g.visible=has&&i<nb;b.g.position.x=fryBasketX(i,nb);}
+    T.progression.update(level,.15,.65);populateFryingPreview(s,g,level);
   }else if(id==='krydd'){
     s.tool.g.visible=s.tool.bowl.visible=false; s.ht.g.visible=false;
     const w=s.seasonWorkspace;

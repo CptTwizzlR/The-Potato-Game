@@ -1,7 +1,8 @@
 import { setStage } from "./items.js";
 import { pctColor } from './washing-rules.js';
 import { fryTechniqueView, raisedCartonBag, washPct } from './logic.js';
-import { starterToolActive } from './config.js';
+import { starterToolActive, manualStationLevel } from './config.js';
+import {buildInspectionModels,populateInspectionPreview,INSPECTION_RINSE,INSPECTION_PAIR} from './inspection-bench-models.js';
 import { stationPoint, stationYaw } from './station-space.js';
 import { trayLayout, trayCell } from './station-space.js';
 import { stationLabel, workBench } from './workbench.js';
@@ -66,7 +67,7 @@ export function buildTools(s, flavorColor) {
     s.handG.push(s.tool.g);
     s.ht = scaleSealer(p);
   }
-  if (id === 'in') { s.ht = washTub(p); buildInspect(s, p); }
+  if (id === 'in') buildInspect(s,p);
   if (s.ht) s.ht.g.visible = false;
 }
 
@@ -179,17 +180,6 @@ function scaleSealer(p) {
   const disp = box(0.13, 0.036, 0.017, M(0x193629, { emissive: 0x2fe07a, emissiveIntensity: 0.42 }), 0.04, 0.949, 1.167, g);
   p.add(g);
   return { kind: 'sealer', g, bars, rows, disp, a: -0.6 };
-}
-
-// Tvättbalja med galler bakom vågen.
-function washTub(p) {
-  const g = new THREE.Group();
-  const tub = bowlOpen(.137,.115,.098,0x8297a2,0,.969,.81,g);
-  const water = new THREE.Mesh(new THREE.CircleGeometry(.13,24), M(0x5d8fb5, { roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.8 }));
-  water.rotation.x = -Math.PI / 2; water.position.set(0,1.005,.81); g.add(water);
-  for (let i = -2; i <= 2; i++) box(.224,.007,.008,mat.steel,0,1.02,.81+i*.029,g); // gallret
-  p.add(g);
-  return { kind: 'tub', g, tub };
 }
 
 function buildPeel(s, p) {
@@ -689,55 +679,39 @@ function drawQuality(tex, pct) {
   g.fillStyle = '#ffffff'; g.fillRect(x0 + w * (pct + .5) / 101 - W * .012, H * .70, W * .024, H * .27);
   tex.needsUpdate = true;
 }
-function buildInspect(s, p) {
-  const g = new THREE.Group(); p.add(g);
-  // vågen mitt på bordet
-  box(.34,.055,.30,M(0xe8e4da),0,.9475,1.14,g);
-  const platform = box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
-  const tex = ctex(256, 96, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
-  const disp = new THREE.Mesh(new THREE.PlaneGeometry(.2,.074), new THREE.MeshBasicMaterial({ map: tex }));
-  box(.215,.082,.046,mat.dark,0,.965,1.301,g).rotation.x=-.58;
-  disp.position.set(0,.98,1.322); disp.rotation.x=-.58; g.add(disp);
-  drawScale(tex, '0 g');
-  // hinken för kasserade potatisar på golvet
-  const bin = M(0xb8322a, { roughness: 0.6, side: THREE.DoubleSide });
-  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.4, 20, 1, true), bin);
-  b.position.set(-1.34,.2,1.21); b.castShadow = true; g.add(b);
-  const bot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), bin); bot.rotation.x = -Math.PI / 2; bot.position.set(-1.34,.01,1.21); g.add(bot);
+function buildInspect(s,p) {
+  const I=buildInspectionModels(p); I.update(manualStationLevel(s));drawScale(I.tex,'0 g');
+  // Samma riktiga rejecthink, samma läge och samma kastmål.
+  const g=I.g,bin=M(0xb8322a,{roughness:.6,side:THREE.DoubleSide});
+  const b=new THREE.Mesh(new THREE.CylinderGeometry(.20,.16,.40,20,1,true),bin);
+  b.position.set(-1.34,.20,1.21);b.castShadow=true;g.add(b);
+  const bot=new THREE.Mesh(new THREE.CircleGeometry(.16,20),bin);bot.rotation.x=-Math.PI/2;bot.position.set(-1.34,.01,1.21);g.add(bot);
   stationLabel(g,'rejects','REJECTS',-1.34,.29,1.402);
+  // Second Look har kvar sin egen bricka för undanlagd potatis.
   box(.245,.023,.20,M(0xa6a7a0,{roughness:.65}),.39,1.032,.85,g);
-  const brush=new THREE.Group();
-  box(.115,.023,.047,M(0xcd9f6b),0,.017,0,brush);
-  box(.094,.021,.044,M(0x53382c),0,0,0,brush);
-  g.add(brush);
-  const stream=new THREE.Mesh(new THREE.CylinderGeometry(.010,.022,.11,8),M(0x83c9df,{transparent:true,opacity:.65}));
-  stream.position.set(.03,1.14,.81);g.add(stream);
-  s.insG = {g,platform,tex,w:-1,brush,stream};
+  s.insG=I;
 }
 const scratchWash=new THREE.Vector3();
 function animateInspect(s, dt) {
   const I = s.insG;
-  I.platform.scale.x = starterToolActive(s) ? 1.20 : 1;
+  const level=manualStationLevel(s);I.update(level);s.insBenchDetails?.update(level);
   if (s.pileG) s.pileG.visible = potStock(lineRecipe(s.line.i).variety) > 0;
   const it = s.cur;
-  const w=it?.wash, rinsing=!!w&&!w.clumps&&!w.checked, brushing=!!w&&w.clumps>0&&s.wt>0;
-  I.brush.position.set(brushing ? .038*Math.sin(performance.now()/43) : -.25,brushing ? 1.15: .993,brushing?1.12:1.04);
+  const w=it?.wash, partner=s.washPartner, rinsing=!!w&&!w.clumps&&(!w.checked||!!partner&&!partner.wash?.checked), brushing=!!w&&w.clumps>0&&s.wt>0;
+  I.brush.position.set(brushing ? .038*Math.sin(performance.now()/43) : -.19,brushing ? 1.15: .998,brushing?1.12:1.015);
   I.stream.visible=rinsing&&s.wt>0;
   I.stream.scale.x=I.stream.scale.z=1+.22*Math.sin(performance.now()/45);
-  if(s.ht?.kind==='tub'){
-    s.ht.g.visible=!s.data.tier;
-    const wide=(s.data.tool?.lv??0)>0;
-    s.ht.g.scale.x=wide?1.9:1;
-  }
   // Färdigtvättad: kvalitet i procent. Medan man tvättar: vikten i gram.
   const pct = w?.checked ? washPct(s,it) : null;
   if (pct !== null && I.w !== `q${pct}`) { I.w = `q${pct}`; drawQuality(I.tex, pct); }
+  if(I.needle)I.needle.rotation.z=2.1-(pct!==null?pct/100:it?Math.min(1,s.prog||0):0)*4.2;
   if (it) {
     it.g.visible = true;
     const signature=w&&[Math.ceil(w.clumps*9),Math.ceil(w.loose*19),Math.ceil(w.underside*22)].join();
     if(it.soilFx!==signature){it.soilFx=signature;setStage(it,0);}
     if(session.coopRole!=='guest'){
-      scratchWash.set(...stationPoint(s,...(rinsing?[0,.995,.81]:[CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z])));
+      const pos=rinsing?(partner?INSPECTION_PAIR[0]:[INSPECTION_RINSE.x,INSPECTION_RINSE.y,INSPECTION_RINSE.z]):[CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z];
+      scratchWash.set(...stationPoint(s,...pos));
       it.g.position.lerp(scratchWash,Math.min(1,10*dt));
       it.g.rotation.y=stationYaw(s)+(w?.side?Math.PI*.77:0);
       it.g.rotation.x=w?.angle&&rinsing?-.45:0;
@@ -745,6 +719,14 @@ function animateInspect(s, dt) {
     const shown = Math.round(it.w * Math.min(1, s.prog * 3)); // vågen räknar upp
     if (pct === null && shown !== I.w) { I.w = shown; drawScale(I.tex, `${shown} g`); }
   } else if (I.w !== 0) { I.w = 0; drawScale(I.tex, '0 g'); }
+  if(partner){
+    const pw=partner.wash,signature=pw&&[Math.ceil(pw.clumps*9),Math.ceil(pw.loose*19),Math.ceil(pw.underside*22)].join();
+    if(pw&&partner.soilFx!==signature){partner.soilFx=signature;setStage(partner,0);}
+    if(session.coopRole!=='guest'){
+      partner.g.position.lerp(scratchWash.set(...stationPoint(s,...INSPECTION_PAIR[1])),Math.min(1,10*dt));
+      partner.g.rotation.y=stationYaw(s);partner.g.rotation.x=pw?.angle&&rinsing?-.45:0;
+    }
+  }
   // kasserade potatisar flyger i en båge ned i hinken
   for (let i = s.toss.length - 1; i >= 0; i--) {
     const f = s.toss[i]; f.t += dt / 0.55;
@@ -762,18 +744,19 @@ function animateInspect(s, dt) {
 // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
 export function manualStationPreview(id,level=2) {
   const k=STATIONS.findIndex(d=>d.id===id);
-  if(k<0||k>5||![2,3,4].includes(level))return null;
+  if(k<0||k>5||!(id==='in'?[1,2,3,4]:[2,3,4]).includes(level))return null;
   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
-  const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:true,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+  const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
   buildTools(s,FLAVORS[0].c);
   if(s.handG)for(const o of s.handG)o.visible=!has;
   showStarterUpgrade(s,s.tool);
   if(s.ht)s.ht.g.visible=has;
   if(id==='in'){
-    s.insG.brush.position.set(-.25,.993,1.04);
-    s.insG.stream.visible=false;
-    s.insG.platform.scale.x=level===2?1.2:1;
-    s.ht.g.visible=true; s.ht.g.scale.x=level===4?1.9:1;
+    s.insG.update(level);
+    s.insG.brush.position.set(-.19,.998,1.015);
+    drawQuality(s.insG.tex,95);
+    if(s.insG.needle)s.insG.needle.rotation.z=-1.85;
+    populateInspectionPreview(s,g,level);
   }else if(id==='skal'){
     s.ht.g.visible=false;
     for(const [i,m] of s.peelerModels.entries())m.g.visible=has&&i===lv;

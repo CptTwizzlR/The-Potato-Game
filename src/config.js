@@ -617,7 +617,7 @@ export const SKILL_NODES = [
   { id: 'oilwhisperer', skill: 'fry', legacy: true, br: 0, par: 'hothands', lvl: 6, pts: 2, v: 0.75, n: 'Oil whisperer', d: 'The oil lasts 25% longer.' },
   { id: 'perfecttiming', skill: 'fry', legacy: true, br: 1, lvl: 4, pts: 1, v: 1.3, n: 'Perfect timing', d: 'A wider green zone for perfect frying by hand.' },
   { id: 'fry_basket_shake', skill: 'fry', br: 0, row: 0, lvl: 2, pts: 1, v: 1, n: 'Basket Shake', d: 'Shake a loaded basket to separate stuck slices before they shed extra crumbs.' },
-  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time, then tilt above the oil before emptying.' },
+  { id: 'fry_tilt_drain', skill: 'fry', br: 0, row: 1, par: 'fry_basket_shake', lvl: 4, pts: 1, v: 1, n: 'Tilt Drain', d: 'Choose Tilt Drain at the fryer. Lift in time; the basket tilts automatically above the oil before emptying.' },
   { id: 'fry_split_load', skill: 'fry', br: 0, row: 2, par: 'fry_tilt_drain', lvl: 7, pts: 2, v: 1, n: 'Split Load', d: 'Choose Split Load at the fryer to lower only half of the loaded baskets at once.' },
   { id: 'fry_basket_swap', skill: 'fry', br: 0, row: 3, par: 'fry_split_load', needsFryBaskets: 2, lvl: 10, pts: 2, v: 1, n: 'Basket Swap', d: 'While one batch is draining at OUT, move the next portion straight from your hands into an empty basket. Requires two baskets.' },
   { id: 'fry_bubbles', skill: 'fry', br: 1, row: 0, lvl: 2, pts: 1, v: 1, n: 'Read the Bubbles', d: 'Recognise a change in the bubbling just before the green timing window.' },
@@ -762,7 +762,7 @@ export const CONSUME = {
 
 // Stationens första köp förbättrar det befintliga handarbetet, utan att ändra interaktionen.
 export const STARTER_TOOLS = {
-  in: { n: 'Digital bench scale', price: 4, time: 0.8, d: 'A steadier platform and a faster reading when you check each potato.' },
+  in: { n: 'Stiff brush and digital scale', price: 4, time: 0.8, d: 'A stiffer brush and a clearer digital scale. Brush and rinse 25% faster; still inspect one potato at a time.' },
   skal: { n: 'Comfort-grip peeler', price: 6, time: 0.8, d: 'A sharper blade and a better grip. Still peel one potato by hand.' },
   skiv: { n: 'Chef’s knife', price: 8, time: 0.8, d: 'A heavier, sharper knife. Still slice one potato by hand.' },
   fry: { n: 'Easy-lift fry basket', price: 6, zone: 1.15, d: 'The same fryer and a single basket with a better grip. A slightly wider green timing window.' },
@@ -779,8 +779,8 @@ export const starterToolActive = (s) => !s.data.tier && !s.data.tool && s.data.s
 // q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
 export const TOOLS = {
   // up = bättre varianter (Otto 2026-12-13): handverktygen är mellansteget mellan händerna och de dyra maskinerna.
-  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Wash each potato while you check it: +2 % quality.',
-    up: [{ n: 'Rinse trough', price: 60, q: 1.05, d: 'Running water: +5 % quality on every potato you check.' }] },
+  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Submerge one potato to rinse loose dirt 25% faster than the improved station. +2% quality factor before wear.',
+    up: [{ n: 'Rinse trough', price: 60, q: 1.05, d: 'Running water: rinse 50% faster than the improved station. +5% quality factor before wear. Batch Rinse allows two at once; inspect separately.' }] },
   skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank when the line is in the green: about twice as fast as by hand.',
     up: [{ n: 'Big crank peeler', price: 70, batch: 6, time: 0.4, d: 'Up to 6 potatoes in a bigger drum, and a bit faster.' }] },
   skiv: { n: 'Lever slicer', price: 18, batch: 2, time: 0.6, q: 1.05, wear: 1 / 150, d: 'Two potatoes at a time, one pull per press. Even slices, +5 % quality.',
@@ -812,6 +812,8 @@ export const SURFACES = {
   out: [{ n: 'Starter OUT tray', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
 };
 // badQ är ett spann så att skadorna blir olika stora.
+// Provvärden: nivå 2:s befintliga tid behålls i handverktygen. Bara sköljhastigheten växer med baljan och rännan.
+export const WASH_RINSE_RATE = [1, 1, 1.25, 1.5];
 export const INSPECT = { bad: 0.1, badQ: [0.74, 0.86], bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
 
 // ---------- Next 22: råvaruindex ----------

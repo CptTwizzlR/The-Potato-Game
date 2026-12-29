@@ -16,7 +16,7 @@ import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,ce
 import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
 import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms, wholesaleStock } from './selling-techniques.js';
-import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
+import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse, washEquipment } from './washing-rules.js';
 import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning, canStartSeasoningDose, releaseSeasoningDose } from './seasoning-rules.js';
@@ -62,13 +62,14 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
 import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
+import { INSPECTION_PAIR } from './inspection-bench-models.js';
 import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
 import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, fryBasketSpot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
-import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
+import { STARTER_TOOLS, WASH_RINSE_RATE, manualStationLevel, starterToolActive } from './config.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
 import { wholesaleOpen, orderBuyerOpen, orderBuyerLikes } from './sales.js';
 import { rawBuyMult, rawSellMult } from './rawindex.js';
@@ -1086,6 +1087,7 @@ export function itemFrom(o) {
   if(o.st===3&&Array.isArray(o.fr)&&o.fr.length===4&&o.fr.slice(0,3).every(n=>Number.isFinite(n)&&n>=0&&n<=60)){
     it.fryResult={t:o.fr[0],ideal:o.fr[1],base:o.fr[2],used:o.fr[3]===true};
   }
+  if(o.st===3){if(o.ftp===true)it.fryTiltPending=true;if(Number.isFinite(o.frt)&&o.frt>0)it.fryRest=Math.min(FRY_TECH.restSeconds,o.frt);}
   if (o.st===0) { it.wash=readWash(o.wash); it.firstWash=!!o.fw; }
   if (o.sd) it.stockDay = o.sd;
   if (o.w) it.w = o.w;
@@ -1106,19 +1108,25 @@ beforeSave.push(() => {
   p.carry = session.carry.map(itemRec);
   G.floor = loose.map((it) => ({ ...itemRec(it), x: it.gridPendingDrop ? meter(it.gridPendingDrop[0]) : +it.g.position.x.toFixed(3), z: it.gridPendingDrop ? meter(it.gridPendingDrop[1]) : +it.g.position.z.toFixed(3), ry: +it.g.rotation.y.toFixed(2) }));
   for(const b of byBelt.values())b.rec.items=b.queue.map(o=>({...itemRec(o.item),d:+o.d.toFixed(4)}));
-  G.benches = lines.filter(Boolean).map(lineRec); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
+  G.benches = lines.filter(Boolean).map(line => lineRec(line,true)); // Otto 2026-12-16: allt vid stationerna, på bandet och på säljbordet
 });
 // Varorna vid stationerna: bänken, IN/OUT-ytorna, kontrollbordet, det som bearbetas (med hur långt det kommit),
 // bandet (med läge) och påsarna på säljbordet. Det som är inne i en maskin ligger i busy och sparas där, inte på bandet.
 const BENCH_LISTS = ['back', 'insp', 'pin', 'inQ', 'out', 'cutReserve', 'more', 'rdy', 'hung'];
 const BENCH_ONE = ['busy', 'ready', 'cur', 'washAside', 'washPartner'];
-function lineRec(line) {
+function lineRec(line, persistent = false) {
+  // Väntande fritöskorgar sparar valt lyftsätt och vilotid; nätbilden använder
+  // separat visuell pose och ska inte bygga om föremål vid varje vilotids-tick.
+  const record=it=>{const r=itemRec(it);if(persistent&&it.stage===3){
+    if(it.fryTiltPending)r.ftp=true;
+    if(it.fryRest>0)r.frt=it.fryRest;
+  }return r;};
   return {
     i: line.i,
     st: line.st.map((s) => {
       const o = {};
-      for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(itemRec);
-      for (const k of BENCH_ONE) if (s[k]) o[k] = itemRec(s[k]);
+      for (const k of BENCH_LISTS) if (s[k] && s[k].length) o[k] = s[k].map(record);
+      for (const k of BENCH_ONE) if (s[k]) o[k] = record(s[k]);
       if (s.k === 5 && (s.bagPrimed || s.bagRound)) {
         if (s.bagPrimed) o.bagPrimed = true;
         if (s.bagRound) o.bagRound = {...s.bagRound, pid: null, holding: false, armed: true};
@@ -1179,6 +1187,7 @@ function restoreLine(rec) {
     if (s.cur) { s.cur.g.visible = true; s.cur.g.rotation.y = stationYaw(s); s.cur.g.position.set(...stationPoint(s, CHECK_SCALE.x, CHECK_SCALE.y, CHECK_SCALE.z)); } // på vågen
     if (k===0) layoutWashExtras(s);
     layoutBack(s); layoutInsp(s); layoutIn(s); layoutOut(s);
+    if(aimedFrying(s))s.hung.forEach((it,i)=>{it.g.visible=true;it.g.position.set(...fryBasketSpot(s,i));});
     if (!(s.busy && isAuto(s))) layoutBench(s); else if (s.ready) { const b = s.busy; s.busy = null; layoutBench(s); s.busy = b; }
   });
   for (const r of rec.belt || []) { const it = itemFrom(r); it.x = r.x; placeOnBelt(it, line); line.items.push(it); }
@@ -1674,7 +1683,7 @@ export function fryingQ(s, part, quiet) {
     s.fryLiftWait = s.fryWorkHeld = true; // håll E ska inte omedelbart sänka nästa sats efter Q
     liftBasket(s); return;
   }
-  if (s.hung.length) return pourBasket(s);
+  if (s.hung.length) return toast('The raised basket empties automatically when OUT has room.');
   if (!canLoadBench(s)) return toast(inCap(s) ? 'All baskets are filled. Queue more on the IN tray.' : 'All baskets are filled. Hold E to lower them.');
   const it = takeFor(s);
   if (!it) return toast('Bring a portion to fry.');
@@ -2605,7 +2614,7 @@ function extraItem(s, it) {
 function finish(s, manualQ, batchIndex = 0) {
   const line = s.line, it = s.busy;
   const k = s.k, auto = isAuto(s), bench = !auto && !hasBelt(line); // handarbete utan band: varan blir kvar på bänken
-  const lift = k === 3 && aimedFrying(s); // Otto: fritöskorgen går alltid att lyfta, chipsen hänger kvar i den tills man tömmer den
+  const lift = k === 3 && aimedFrying(s); // Otto: lyft alltid, även vid full OUT. Väntande chips töms automatiskt.
   if (!bench && s.out.length >= TRAY_CAP && !cutTrayExchange(s)) return false;
   if (!lift && bench && k > 0 && k < 6 && outCount(s) >= outCap(s)) return false; // OUT-ytan är full (Otto)
   if(k===1 && !it.ok && it.wash)it.q*=washQuality(it.wash);
@@ -2824,6 +2833,7 @@ export function updateLine(line, dt) {
       s.slicePause = (s.slicePause || 0) + dt;
       if (s.slicePause > (sk('steadystart') || 0.6)) { s.prog = 0; s.slicePause = 0; }
     }
+    if(k===3 && aimedFrying(s) && s.hung.length && !s.frying && !s.fryRedip)pourBasket(s);
     if (k === 3 && s.fryLiftWait) {
       if (!s.fryWorkHeld) s.fryLiftWait = false;
       s.fryWorkHeld = false;
@@ -2857,6 +2867,8 @@ export function updateLine(line, dt) {
       else asFryOwner(s,()=>liftBasket(s));
     }
     if(k===4 && s.seasoningRound)tickSeasoningRound(s,dt);
+    // Spara utanför asFryOwner så värdens egna händer inte skrivs som gästens.
+    if(k===3 && s.fryDirty){s.fryDirty=false;save();}
     s.held = false;
   }
   // handarbete: IN-ytan matar bänken när den är ledig (Otto)
@@ -2941,16 +2953,21 @@ function putFryOut(s, it) {
   it.inside = false;
   if (s.ready) s.rdy.push(it); else s.ready = it;
 }
-// Otto: de lyfta korgarna hänger ovanför oljan. Q häller över så många portioner som får plats på OUT.
+// Otto: lyftet avslutar friteringen och ställer färdiga varor i kön. Töm
+// i ordning när OUT har plats, oberoende av vem som står vid stationen.
+// Kör endast i vår auktoritativa solo/värd-tick. Ingen ny kvalitet, olja eller XP.
 function pourBasket(s) {
-  if (fryOutFull(s)) return toast('The OUT tray is full. Collect some chips, then empty the basket.');
-  const n = Math.min(s.hung.length, outCap(s) - outCount(s)), tilt = frySetting(s, 'fry_tilt_drain');
+  const n = Math.min(s.hung.length, Math.max(0, outCap(s) - outCount(s)));
+  if (!n) return false;
   s.hung.splice(0, n).forEach((it, i) => {
+    const tilt=!!it.fryTiltPending;
+    delete it.fryTiltPending;
     putFryOut(s, it);
     startFryDrain(s, it, i, fryingOutputSpot(s, outCount(s) - 1), tilt);
   });
   s.full = false;
-  if (s.hung.length) toast('The OUT tray is full. The rest stays in the basket.');
+  s.fryDirty = true;
+  return true;
 }
 function liftBasket(s) {
   if(fryTechAt(s))return liftTechniqueBasket(s);
@@ -2966,7 +2983,8 @@ function liftBasket(s) {
   const milestone = SHED_DEED.milestones.find(n => n > before && n <= G.chipPotatoes);
   toast(fryMsg(first, tt, ideal, z) + (rest.length ? ` (${1 + rest.length} baskets)` : '') +
     (milestone ? ` · Milestone: ${milestone} potatoes turned into chips!` : ''));
-  if (milestone) save();
+  if(aimedFrying(s)){pourBasket(s);s.fryDirty=true;}
+  else if (milestone) save();
 }
 
 function liftTechniqueBasket(s) {
@@ -2985,6 +3003,7 @@ function liftTechniqueBasket(s) {
     if(tech && effective<ideal-z){
       it.fryResult={t:effective,ideal,base:q0,used:false};
     }
+    if(tilt)it.fryTiltPending=true; // spelarens val vid lyftet, även om en annan spelare frigör OUT
     if(resting){it.fryRest=FRY_TECH.restSeconds;restApplied=true;}
     drained.push(it);
   }
@@ -2996,10 +3015,10 @@ function liftTechniqueBasket(s) {
   layoutBench(s);
   const first=drained[0], ideal=fryIdealAt(s,first.r);
   const milestone=SHED_DEED.milestones.find(n=>n>before&&n<=G.chipPotatoes);
-  toast((restApplied?'Pull and Rest: empty the basket so they finish on the warm tray.':fryMsg(first,tt,ideal,z))
+  pourBasket(s);s.fryDirty=true;
+  toast((restApplied?'Pull and Rest: the chips finish on the warm tray.':fryMsg(first,tt,ideal,z))
     +(drained.length>1?` (${drained.length} baskets)`:'')
     +(milestone?` · Milestone: ${milestone} potatoes turned into chips!`:''));
-  if(milestone)save();
 }
 
 // Next 26: ligger det något kvar på linjen? (då går den inte att ställa om)
@@ -3284,9 +3303,9 @@ export function layoutInsp(s) {
   });
 }
 function layoutWashExtras(s) {
-  for (const [it,x,z] of [[s.washAside,.39,.85],[s.washPartner,.13,.82]]) if(it){
+  for (const [it,x,y,z] of [[s.washAside,.39,1.055,.85],[s.washPartner,...INSPECTION_PAIR[1]]]) if(it){
     it.g.visible=true; it.g.rotation.set(0,stationYaw(s),0);
-    it.g.position.set(...stationPoint(s,x,1.055,z));
+    it.g.position.set(...stationPoint(s,x,y,z));
   }
 }
 function startInspection(s, it) {
@@ -3350,11 +3369,12 @@ function inspect(s, dt) {
   const w=s.cur.wash ||= startWash(), phase=washPhase(w);
   if(phase==='check' && washReady(s))return;
   claimWash(s);s.wt=.12;
-  const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * starterTime(s));
+  const equipment = washEquipment(manualStationLevel(s), STARTER_TOOLS.in.time, WASH_RINSE_RATE);
+  const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * equipment.time);
   if(phase==='brush')brush(w,step*.86);
   else {
-    if(!w.checked)rinse(w,step*.95,!!sk('wash_angle')||w.second);
-    if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95,!!sk('wash_angle'));
+    if(!w.checked)rinse(w,step*.95*equipment.rinse,!!sk('wash_angle')||w.second);
+    if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95*equipment.rinse,!!sk('wash_angle'));
   }
   s.prog = w.checked ? 1 : phase==='brush'? .5*(1-w.clumps) : .5+.5*(1-Math.min(1,w.loose+.6*(w.angle?w.underside:0)));
   if(w.checked && phase!=='check')save();
@@ -3459,8 +3479,8 @@ function work(s, dt) {
   if (isTank(s)) { sealTank(s); return; } // Next 26: försegla jäskaret
   if (s.k === 6) { ringUp(s, dt); return; } // kassaapparaten vid säljdisken
   if (s.k === 3 && s.fryLiftWait) { s.fryWorkHeld = true; return; }
-  if (s.k === 3 && s.hung.length) { // färdiga chips hänger kvar i korgen: töm den före nästa sats
-    if (!s.full) toast('Empty the basket with Q first.');
+  if (s.k === 3 && s.hung.length) { // lyfta färdiga chips väntar på plats på OUT; nästa sats får inte sänkas
+    if (!s.full) toast('The raised basket will empty when OUT has room.');
     s.full = true; return;
   }
   if (!canWork(s)) { if (!aimedSeasoning(s)) service(s, dt); return; }
@@ -4807,10 +4827,13 @@ export function act(type, a = {}) {
         if(n.kind!=='intake')return false;
         const spec=bulkNodeSpec(n),max=Math.min(spec.batch*2,potStock('russet'),spec.buffer-n.input);
         if(max<=0)return toast('Intake full or no Russet potatoes in storage.');
+        const loadedBefore=b.loaded;
         b.stock.potatoes=max;r=bulkAct(b,'load',{id:n.id,qty:max});b.stock.potatoes=0;
         if(r.ok){
-          let left=max;for(const bin of G.potatoBins){for(let i=bin.length-1;i>=0&&left>0;i--)if(bin[i].v==='russet'){bin.splice(i,1);left--;}}
-          syncPotatoTotals(G);G.today.used=(G.today.used||0)+max;
+          // Debitera den mängd som faktiskt accepterades i maskinens IN.
+          const accepted=b.loaded-loadedBefore;
+          let left=accepted;for(const bin of G.potatoBins){for(let i=bin.length-1;i>=0&&left>0;i--)if(bin[i].v==='russet'){bin.splice(i,1);left--;}}
+          syncPotatoTotals(G);G.today.used=(G.today.used||0)+accepted;
         }
       }else if(a.command==='collect'){
         if(n.kind!=='dispatch')return false;

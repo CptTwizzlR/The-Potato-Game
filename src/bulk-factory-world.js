@@ -4,7 +4,7 @@ import {COL} from './collision.js';
 import {G,session} from './state.js';
 import {P} from './player.js';
 import {roomBounds,keepClear} from './station-layout.js';
-import {GRID,MACHINES,BULK_TIERS,bulkTier,bulkNodeSpec,bulkMaterialQty,statusOf,CASE} from './bulk-production.js';
+import {GRID,MACHINES,BULK_TIERS,bulkTier,bulkNodeSpec,bulkMaterialQty,bulkCrateHint,statusOf,CASE} from './bulk-production.js';
 import {bulkKnown,bulkUnlocked,worldBulkCell,bulkCellAt,validBulkCell,BULK_GRID_Z} from './bulk-factory-rules.js';
 import {buildNode,makeBelt,disposeGroup,animateBulkModel,animateBulkBelt,crate,textSprite} from './bulk-production-view.js';
 import {makeAimPulse,animateAimPulse} from './aim-pulse.js';
@@ -155,7 +155,7 @@ export function showBulkPort(n,side,neighbor=null){
 export function bulkPlayHint(n){
   const s=G.bulk,d=bulkNodeSpec(n),status=statusOf(s,n);
   const state=status==='Waiting for input'&&!s.flush?'Waiting for full batch':status;
-  const body=`${state}${s.flush?' · FLUSH MODE':''} · Batch ${bulkMaterialQty(d.batch,Math.max(0,d.stage-1))} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)} · Wear ${Math.round(n.wear)}%`;
+  const body=`${state}${s.flush?' · FLUSH MODE':''} · Batch ${bulkMaterialQty(d.batch,Math.max(0,d.stage-1))} · IN ${bulkMaterialQty(n.input,Math.max(0,d.stage-1))} / ${bulkMaterialQty(d.buffer,Math.max(0,d.stage-1))} · OUT ${bulkMaterialQty(n.output,d.stage)}${bulkCrateHint(s,n)} · Wear ${Math.round(n.wear)}%`;
   return {title:`${BULK_TIERS[bulkTier(n.tier)].label} · ${d.label}`,body};
 }
 export function bulkCursor(x,z){return bulkCellAt(x,z);}

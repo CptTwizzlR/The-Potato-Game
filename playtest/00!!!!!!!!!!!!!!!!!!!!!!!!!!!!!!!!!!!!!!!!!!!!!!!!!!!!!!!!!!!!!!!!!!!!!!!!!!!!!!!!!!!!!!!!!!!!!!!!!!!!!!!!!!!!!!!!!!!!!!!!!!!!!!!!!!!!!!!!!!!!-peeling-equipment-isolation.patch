@@ -1,0 +1,514 @@
+diff --git b/src/benchfx.js a/src/benchfx.js
+index 3bbce16..2d76612 100644
+--- b/src/benchfx.js
++++ a/src/benchfx.js
+@@ -14,14 +14,13 @@ export { PASE_STEPS, paseStep } from './baggingfx.js';
+ // Handarbetsbänkarnas verktyg: skalare, kniv, frityrkorg och kryddströare som syns röra sig när spelaren arbetar.
+ // Bara utseende: inget här ändrar spelstatus G. Allt ligger i stationens s.mp-grupp och döljs när en maskin köps.
+ import * as THREE from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+ import { M, mat, box, cyl, ctex, scene } from './engine.js';
+ import { emit, pm } from './particles.js';
+ import { FLAVORS, CARTON, TOOLS, UNSALTED, STATIONS } from './config.js';
+ import { recipeById, potStock, lineRecipe } from './recipes.js';
+ import { G, session } from './state.js';
+ import { aimedSeasoning, buildSeasonWorkspace, animateSeasonWorkspace, animateSeasonOutput } from './seasonfx.js';
+-import { buildPeelingBoard, buildPeelCatch, buildCrankPeelers, animateCrankPeeler, populatePeelingPreview } from './peelerfx.js';
++import { buildPeelingBoard, buildCrankPeelers, animateCrankPeeler } from './peelerfx.js';
+ import { FRY_WELL as FRY, FRY_SHIFT, FRY_SCALE_X, preciseFryer, fryBasketX, animateFryDrain } from './fryerfx.js';
+ 
+ 
+@@ -184,12 +183,11 @@ function scaleSealer(p) {
+ }
+ 
+ function buildPeel(s, p) {
+-  s.peelScrap = buildPeelCatch(p); // samma plats, separat fångbricka för skal
++  s.peelScrap = bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.488, 0.98, 1.0, p); // skålen för skalen
+   // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
+   const g = new THREE.Group();
+-  const grip = new THREE.Mesh(new RoundedBoxGeometry(.12,.024,.032,2,.011),M(0xb17943,{roughness:.85,metalness:0}));grip.position.set(.115,.012,0);g.add(grip);
+-  const betterGrip = new THREE.Mesh(new RoundedBoxGeometry(.155,.032,.042,2,.015),M(0x44634d));betterGrip.position.set(.121,.012,0);g.add(betterGrip);
+-  const gripEnd=box(.015,.021,.029,M(0xe4b436),.19,.012,0,betterGrip);gripEnd.position.set(.065,0,0);
++  const grip = box(0.12, 0.024, 0.032, M(0x2b6cb0, { roughness: 0.4 }), 0.115, 0.012, 0, g);
++  const betterGrip = box(0.155, 0.032, 0.042, M(0x44634d), 0.121, 0.012, 0, g);
+   betterGrip.visible = false;
+   for (const z of [-0.03, 0.03]) box(0.06, 0.008, 0.008, mat.steel, 0.03, 0.008, z, g);
+   box(0.012, 0.006, 0.066, mat.steel, 0, 0.004, 0, g);
+@@ -337,8 +335,6 @@ export function animateTools(s, dt) {
+     for (const m of s.peelerModels) m.g.visible = has && m === peeler;
+     s.peelerBench.g.visible = peelFocus && !has;
+     s.peelScrap.visible = !peelFocus || !has;
+-    const level=manualStationLevel(s);s.peelerBench.update(level,!!s.busy&&(s.prog>0||s.peelMask));s.peelBenchDetails?.update(level);
+-    if(s.peelScrap.peelScraps)s.peelScrap.peelScraps.visible=!!s.busy&&(s.prog>0||!!s.peelMask);
+   }
+   const seasonModern = aimedSeasoning(s);
+   if (s.seasonWorkspace) animateSeasonWorkspace(s, seasonModern, dt);
+@@ -748,7 +744,7 @@ function animateInspect(s, dt) {
+ // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
+ export function manualStationPreview(id,level=2) {
+   const k=STATIONS.findIndex(d=>d.id===id);
+-  if(k<0||k>5||!(['in','skal'].includes(id)?[1,2,3,4]:[2,3,4]).includes(level))return null;
++  if(k<0||k>5||!(id==='in'?[1,2,3,4]:[2,3,4]).includes(level))return null;
+   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
+   const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+   buildTools(s,FLAVORS[0].c);
+@@ -764,10 +760,8 @@ export function manualStationPreview(id,level=2) {
+   }else if(id==='skal'){
+     s.ht.g.visible=false;
+     for(const [i,m] of s.peelerModels.entries())m.g.visible=has&&i===lv;
+-    s.peelerBench.g.visible=!has;s.peelerBench.update(level,true);
+-    s.peelScrap.visible=!has;if(s.peelScrap.peelScraps)s.peelScrap.peelScraps.visible=!has;
+-    if(has&&s.peelerModels[lv].scraps)s.peelerModels[lv].scraps.visible=true;
+-    populatePeelingPreview(s,g,level);
++    s.peelerBench.g.visible=!has;
++    s.peelScrap.visible=!has;
+   }else if(id==='skiv'){
+     for(const [i,m] of s.leverModels.entries()){
+       m.g.visible=has&&i===lv;
+diff --git b/src/inspection-bench-models.js a/src/inspection-bench-models.js
+index 3c23662..9049114 100644
+--- b/src/inspection-bench-models.js
++++ a/src/inspection-bench-models.js
+@@ -142,12 +142,12 @@ export function buildInspectionModels(parent){
+ }
+ // En faktisk låg hylla, bänkskiva och skåpdetaljer. Bänkens originala
+ // IN/OUT och arbetsytor är identiska på alla fyra varianter.
+-export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBenchDetails",peeling=false}={}){
++export function addInspectionBenchDetails(s,p){
+   const q=benchLayout(s),{x,z,w,d,front}=q;
+-  const g=new T.Group();g.name=name+' furniture details';p.add(g);
++  const g=new T.Group();g.name='Inspection furniture details';p.add(g);
+   const groups=[];
+   for(let level=1;level<=4;level++){
+-    const a=new T.Group();a.name=name+' furniture level '+level;g.add(a);groups.push(a);
++    const a=new T.Group();a.name='Inspection furniture level '+level;g.add(a);groups.push(a);
+     if(level===2||level===4)box(w-.008,.005,d-.008,steel,x,TOP+.002,z,a);
+     box(w-.16,.055,d-.165,level===1||level===3?wood:steel,x,.272,z,a);
+     for(const t of [-1,1]){
+@@ -180,15 +180,7 @@ export function addInspectionBenchDetails(s,p,{name="Inspection",store="insBench
+     }
+   }
+   const D={g,groups,level:0,update(level){level=Math.max(1,Math.min(4,level|0));if(this.level===level)return;for(let i=0;i<groups.length;i++)groups[i].visible=i===level-1;this.level=level;}};
+-  if(peeling){
+-    const bin=new T.Group();bin.name='Peel scraps bin (decorative)';g.add(bin);
+-    round(bin,olive,x,.46,front-.16,.23,.31,.23,.018);
+-    round(bin,dark,x,.61,front-.16,.19,.018,.19,.009);
+-    for(const q of [-1,1]){round(bin,yellow,x+q*.111,.62,front-.16,.025,.023,.24,.006);round(bin,yellow,x,.62,front-.16+q*.112,.24,.023,.025,.006);}
+-    round(bin,cream,x,.49,front-.033,.095,.074,.012,.007);
+-    for(let i=0;i<4;i++)box(.008,.04,.008,dark,x+(i-1.5)*.016,.49,front-.025,bin);
+-  }
+-  D.update(manualStationLevel(s));s[store]=D;return D;
++  D.update(manualStationLevel(s));s.insBenchDetails=D;return D;
+ }
+ // Produktbildens exempelvaror är uteslutande lokala dekorationsmeshes.
+ // Den riktiga spelstationen använder bara sina faktiska potatisobjekt.
+diff --git b/src/machines.js a/src/machines.js
+index b5a6bbe..ab7fee9 100644
+--- b/src/machines.js
++++ a/src/machines.js
+@@ -1,5 +1,4 @@
+-import { buildPeelerMachine, styleUsedPeeler } from './peeler-machines.js';
+-import { stationPoint, stationYaw } from './station-space.js';
++import { buildPeelerMachine } from './peeler-machines.js';
+ import { peelProgress } from './potato.js';
+ import { buildMachineFamily } from './machine-families.js';
+ // 3D-modeller för maskinerna. Byggs när en maskin köps och ersätter handarbetsbänken.
+@@ -117,7 +116,7 @@ function useMachineModel(s) {
+   const mg = s.mg, file = 'peeler';
+   loadModel(file).then((g) => {
+     if (s.mg !== mg) return;
+-    const root = styleUsedPeeler(prepare(g.scene.clone(true)));
++    const root = prepare(g.scene.clone(true));
+     // material som ändras per station (trasig del, olja, smakfärg) klonas så att stationerna inte delar dem
+     root.traverse((o) => {
+       if (!o.isMesh) return;
+@@ -155,8 +154,8 @@ export function animatePotato(s,progress) {
+   if(s.busy?.stage!==0)return;
+   const it=s.busy;
+   it.g.visible=true;
+-  it.g.position.set(...stationPoint(s,-.74+1.48*progress,1.89+.065*Math.abs(Math.sin(progress*12)),.12));
+-  it.g.rotation.set(0,stationYaw(s)+progress*8,0);
++  it.g.position.set(s.x-.74+1.48*progress,1.89+.065*Math.abs(Math.sin(progress*12)),s.z+.12);
++  it.g.rotation.set(0,progress*8,0);
+   peelProgress(it,progress);
+ }
+ 
+diff --git b/src/peeler-machines.js a/src/peeler-machines.js
+index eb258cd..1296344 100644
+--- b/src/peeler-machines.js
++++ a/src/peeler-machines.js
+@@ -1,6 +1,6 @@
+ // Displaymodeller för automatisk skalning. Produktion och sparning tillhör fortfarande stationen.
+ import * as T from 'three';
+-import { M, box, cyl, mat, mesh } from './engine.js';
++import { M, box, cyl, mat } from './engine.js';
+ import { potato, skinFor } from './potato.js';
+ 
+ const v=(x,y,z)=>new T.Vector3(x,y,z), yAxis=v(0,1,0);
+@@ -15,42 +15,13 @@ const pumpkin=M(0xe4a846,{roughness:.39,metalness:.25});
+ const aqua=M(0x65efdb,{emissive:0x1ac7ad,emissiveIntensity:.75,roughness:.32});
+ const amber=M(0xffcb71,{emissive:0xe98e36,emissiveIntensity:.68});
+ const inside=M(0x1f2829,{roughness:.74});
+-const clear=M(0xb9d7dd,{transparent:true,opacity:.17,depthWrite:false,roughness:.16,metalness:.10,side:T.DoubleSide});
+-const warmSteel=M(0x9ba5a0,{roughness:.52,metalness:.65});
+-const teal=M(0x527e73,{roughness:.45,metalness:.30});
+-const abrasion=M(0x5d5c56,{roughness:.93,metalness:.18});
+-const drumWall=M(0x9ca8a7,{metalness:.6,roughness:.48,side:T.DoubleSide});
++const clear=M(0x9ee1ee,{transparent:true,opacity:.23,depthWrite:false,roughness:.23,metalness:.12});
+ const peeled=M(0xe8c872,{roughness:.75});
+ const stat=M(0x354341,{roughness:.48,metalness:.24});
+ 
+ function pane(g,x,y,z,w,h){
+-  const window=p(g,clear,x,y,z,w,h,.014);window.castShadow=false;window.name='Transparent inspection window';
+-  for(const a of [-1,1]){
+-    p(g,satin,x+a*w/2,y,z+.004,.025,h+.025,.028);
+-    p(g,satin,x,y+a*h/2,z+.004,w+.025,.025,.028);
+-  }
+-  return window;
+-}
+-// Återanvänd originalets animerade Blender-modell och servicelucka.
+-// Ge den begagnade blå ramen tydligt sliten matt emalj; samma material i katalogen.
+-const usedCoat=new WeakMap();
+-export function styleUsedPeeler(root){
+-  root.traverse(o=>{
+-    if(!o.isMesh)return;
+-    const apply=m=>{
+-      if(!m||!['PeelerBlue','MotorBlue','SteelBrushed'].includes(m.name))return m;
+-      if(!usedCoat.has(m)){
+-        const worn=m.clone();worn.roughness=Math.max(m.roughness??0,.73);
+-        if(m.name!=='SteelBrushed')worn.color.lerp(new T.Color(0x798a87),.16);
+-        usedCoat.set(m,worn);
+-      }
+-      return usedCoat.get(m);
+-    };
+-    o.material=Array.isArray(o.material)?o.material.map(apply):apply(o.material);
+-  });
+-  return root;
++  const window=p(g,clear,x,y,z,w,h,.027);window.castShadow=false;window.depthWrite=false;
+ }
+-
+ function cupboard(g,body,w,d,h) {
+   p(g,graphite,0,.12,0,w+.12,.20,d+.12);
+   for(const x of [-w*.42,w*.42])for(const z of [-d*.37,d*.37])p(g,satin,x,.13,z,.16,.23,.17);
+@@ -98,35 +69,16 @@ function chute(g,side,x,y,z,w) {
+ 
+ function newPeeler(g,s) {
+   cupboard(g,olive,2.38,1.92,1.52);
+-  // Rundad New-trumma med verklig öppning framför processens råvara, inte en ogenomskinlig cylinder bakom en glasattrapp.
+-  const cy=2.16,cz=-.17,r=.73,run=1.87,opening=.80;
+-  const chamber=mesh(new T.CylinderGeometry(r,r,run,36,1,true,opening,Math.PI*2-2*opening),drumWall,0,cy,cz,g);
+-  chamber.rotation.z=Math.PI/2;chamber.name='Open peeling chamber';
+-  p(g,inside,0,2.12,-.79,1.58,.81,.065);
+-  for(const x of [-.92,.93]){
+-    const cap=c(g,olive,x,cy,cz,.79,.15,36);cap.rotation.z=Math.PI/2;
+-    c(g,graphite,x*.91,cy,cz,.51,.035,28).rotation.z=Math.PI/2;
+-  }
+-  // Invändig ribbad sliptrumma/rullager under potatisens oförändrade bana.
+-  const grind=new T.Group();grind.position.set(0,1.61,cz);g.add(grind);
+-  c(grind,abrasion,0,0,0,.24,1.68,24).rotation.z=Math.PI/2;
+-  for(let i=0;i<10;i++){
+-    const angle=i*Math.PI/5;
+-    p(grind,warmSteel,0,.24*Math.cos(angle),.24*Math.sin(angle),1.63,.036,.027).rotation.x=angle;
+-  }
+-  s.sp.push([grind,'x',-4.1]);
+-  const aperture=1.55,glassZ=.58;
+-  for(const y of [1.73,2.60])p(g,olive,0,y,glassZ,aperture+.11,.12,.15);
+-  for(const x of [-.81,.81])p(g,olive,x,2.16,glassZ,.13,.86,.14);
+-  pane(g,0,2.16,glassZ+.025,aperture,.76);
+-  for(const x of [-.65,.65])c(g,pumpkin,x,2.58,glassZ+.091,.025,.024,12).rotation.x=Math.PI/2;
++  // Låg, välvd trumma med analog manöverpanel.
++  const drum=c(g,satin,0,2.16,-.17,.73,1.87,32);drum.rotation.z=Math.PI/2;
++  for(const x of [-.92,.93])c(g,olive,x,2.16,-.17,.79,.15,36).rotation.z=Math.PI/2;
++  p(g,olive,.02,2.11,.60,1.57,.67,.13);
++  p(g,inside,.02,2.12,.68,1.33,.45,.025);
++  pane(g,.02,2.12,.71,1.25,.36);
+   display(g,.86,1.75,1.04,amber);
+-  cyl(.42,.23,.48,satin,-.72,3.04,-.23,g,20);
++  const funnel=cyl(.42,.23,.48,satin,-.72,3.04,-.23,g,20);
+   p(g,inside,-.72,3.285,-.23,.52,.021,.49);
+   chute(g,1,1.28,1.68,.22,.52);
+-  // Separat lågt spillfack; ingen ny inventory eller arbetsyta.
+-  p(g,graphite,-.33,1.18,.99,.43,.20,.035);
+-  p(g,satin,-.33,1.24,1.019,.19,.035,.025);
+   const wheel=c(g,pumpkin,-.94,1.96,.79,.133,.071);wheel.rotation.x=Math.PI/2;
+   s.sp.push([wheel,'y',3]);
+ }
+@@ -137,15 +89,6 @@ function industrialPeeler(g,s) {
+   shell(g,0,2.20,-.06,2.69,1.12,1.85,graphite);
+   rollers(g,1.82,-.04,7,2.29,.072,s);
+   for(const x of [-1.04,1.04])for(const y of [1.73,2.67])p(g,pumpkin,x,y,.92,.44,.085,.075);
+-  // Förstärkt rostfri bärande ram, synliga skruvar och utsug bakom den verkliga rullbädden.
+-  for(const x of [-1.29,1.29]){
+-    p(g,warmSteel,x,2.2,.96,.095,1.17,.085);
+-    for(const y of [1.72,2.67])c(g,satin,x,y,1.017,.032,.018,12).rotation.x=Math.PI/2;
+-    p(g,graphite,x,1.39,1.034,.23,.17,.028);
+-  }
+-  for(let i=0;i<7;i++)p(g,graphite,-.60+i*.20,1.45,1.149,.13,.025,.025);
+-  p(g,satin,-.41,1.13,1.147,.41,.13,.030);
+-  p(g,graphite,-.41,1.17,1.170,.16,.03,.023);
+   for(const x of [-.81,.81]) {
+     p(g,graphite,x,2.94,-.35,.67,.29,.95);
+     for(let i=0;i<7;i++)p(g,satin,x,3.101,-.707+i*.106,.54,.033,.025);
+@@ -199,23 +142,15 @@ function roboticsPeeler(g,s) {
+   shell(g,0,2.21,-.51,1.59,1.18,1.02,resin);
+   rollers(g,1.88,-.62,5,1.29,.064,s);
+   p(g,aqua,0,2.76,.016,1.19,.043,.047);
+-  // Säkerställd fri överlämningszon för båda befintliga robotgriparna.
+-  // Visuella kontrastpaneler och arbetsbelysning, inga funktionella sensorer.
+-  for(const x of [-.69,.69]){
+-    p(g,teal,x,2.26,.018,.10,.95,.07);
+-    p(g,satin,x,2.64,.061,.16,.07,.07);
+-  }
+-  p(g,aqua,0,2.65,.036,1.13,.027,.028);
+   p(g,graphite,0,2.96,-.52,1.13,.19,.66);
+   for(const side of [-1,1]){
+     p(g,aqua,side*.97,1.385,1.101,.62,.042,.032);
+-    p(g,graphite,side*.88,2.875,-.62,.59,.075,.38); // Fästbalk från höljet till sensor-/reservdelshuset.
+     p(g,graphite,side*1.12,2.93,-.62,.31,.16,.51);
+     p(g,aqua,side*1.12,3.027,-.50,.245,.031,.083);
+   }
+   display(g,0,1.37,1.106,aqua);
+   loadTray(g,-1.56);loadTray(g,1.56);
+-  const a=robot(g,-1,{arms:teal}), b=robot(g,1,{arms:teal});
++  const a=robot(g,-1), b=robot(g,1);
+   const pick=v(-1.56,1.39,.62), gateIn=v(-.57,2.10,.19);
+   const gateOut=v(.57,2.10,.19), drop=v(1.56,1.39,.62);
+   const core=v(0,1.98,-.38);
+diff --git b/src/peelerfx.js a/src/peelerfx.js
+index 161ad93..2b2350d 100644
+--- b/src/peelerfx.js
++++ a/src/peelerfx.js
+@@ -1,10 +1,8 @@
+-import { trayLayout, traySpot, trayCell } from './station-space.js';
+-import {potato,skinFor,flesh,peelProgress} from './potato.js';
++import { trayLayout, traySpot } from './station-space.js';
+ import { stationPoint as xyz, stationArea, stationYaw } from './station-space.js';
+ // Modeller och animationer för manuell skalning. Måtten delas med siktet och varornas placering.
+ import * as THREE from 'three';
+-import { M, mat, box, cyl, mesh, ctex } from './engine.js';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
++import { M, mat, box, cyl } from './engine.js';
+ import { emit, pm } from './particles.js';
+ import { TOOLS } from './config.js';
+ 
+@@ -30,59 +28,17 @@ function slot(s, i, spin = 0, bob = 0) {
+ export const peelerInputSlot = (s, i) => slot(s, i);
+ 
+ const metal = M(0x9caab5, { side: THREE.DoubleSide, metalness: 0.5, roughness: 0.35 });
+-const frame = M(0x687746, { metalness: 0.28, roughness: 0.48 });
+-const darkFrame=M(0x354037,{metalness:.27,roughness:.65});
++const frame = M(0x38596b, { metalness: 0.33, roughness: 0.4 });
+ const abrasive = M(0x62615b, { roughness: 0.98 });
+-const amber = M(0xe4b436, { roughness: 0.48 });
+-const boardWood = M(0xffffff, { metalness: 0, roughness: 0.86,map:ctex(256,128,c=>{
+-  for(let i=0;i<8;i++){c.fillStyle=['#bc8651','#cc9962','#d4a36a'][i%3];c.fillRect(0,i*16,256,16);}
+-  for(let i=0;i<16;i++){c.strokeStyle='rgba(84,42,18,.18)';c.beginPath();for(let x=0;x<=256;x+=8)c.lineTo(x,4+i*8+Math.sin(x*.042+i)*1.5);c.stroke();}
+-}) });
+-const glass=M(0xc0d5d7,{side:THREE.DoubleSide,transparent:true,opacity:.13,depthWrite:false,roughness:.16,metalness:.05});
+-const peelSkin=M(0xae804e,{metalness:0,roughness:.9}),peelFlesh=M(0xe3c68a,{metalness:0,roughness:.82});
+-const geoms=new Map();
+-const geo=(key,make)=>{if(!geoms.has(key))geoms.set(key,make());return geoms.get(key);};
+-const round=(p,m,x,y,z,w,h,d,r=.012)=>mesh(geo([w,h,d,r].join('/'),()=>new RoundedBoxGeometry(w,h,d,2,r)),m,x,y,z,p);
+-function peelStrips(p,x,y,z,count=9,spread=1){
+-  const g=new THREE.Group();g.name='Decorative peel scraps';p.add(g);
+-  for(let i=0;i<count;i++){
+-    const a=i*2.399963,rr=(.035+.018*(i%4))*spread;
+-    // Lätt böjda remsor med skalsida och ljus insida. Endast dekor vid arbete.
+-    const geom=geo('peel-strip:'+i%3,()=>new THREE.TorusGeometry(.026+(i%3)*.008,.0045,5,9,Math.PI*.78));
+-    const o=mesh(geom,i%2?peelFlesh:peelSkin,x+Math.sin(a)*rr,y+(i%3)*.006,z+Math.cos(a)*rr,g);
+-    o.rotation.set(-1.35+(i%3)*.25,a,a*.32);o.scale.setScalar(spread);
+-  }
+-  g.visible=false;return g;
+-}
+-function catchTray(p,x,y,z,w,d){
+-  const g=new THREE.Group();g.name='Peel catch tray';p.add(g);
+-  round(g,metal,x,y+.012,z,w,.024,d,.008);
+-  for(const s of [-1,1]){
+-    round(g,metal,x+s*(w/2-.009),y+.041,z,.018,.063,d,.007);
+-    round(g,metal,x,y+.041,z+s*(d/2-.009),w,.063,.018,.007);
+-  }
+-  for(const q of [-1,1])round(g,darkFrame,x+q*w*.22,y+.058,z+d/2,.065,.016,.018,.005);
+-  return {g,scraps:peelStrips(g,x,y+.031,z,9,Math.min(1,d/.28,w/.28))};
+-}
+-export function buildPeelCatch(p){
+-  const r=catchTray(p,-.488,.923,1.0,.29,.26);
+-  r.g.peelScraps=r.scraps;
+-  return r.g;
+-}
++const amber = M(0xd29446, { roughness: 0.4 });
++const boardWood = M(0xcd9f6b, { metalness: 0, roughness: 0.88 });
++
+ export function buildPeelingBoard(p) {
+-  const g = new THREE.Group();g.name='Manual peeling board';
+-  const base=round(g,boardWood,BOARD.x,BOARD.y-.0135,BOARD.z,BOARD.w,.027,BOARD.d,.012);
+-  const lip=box(BOARD.w-.06,.005,.006,mat.wood,BOARD.x,BOARD.y+.001,BOARD.z-BOARD.d/2+.035,g);
+-  const improved=new THREE.Group();g.add(improved);
+-  // Tunn grön förbättrad bas och halksäkra kantlister. Samma brädyta.
+-  round(improved,frame,0,BOARD.y-.020,BOARD.z,BOARD.w+.075,.023,BOARD.d+.065,.018);
+-  for(const q of [-1,1]){
+-    round(improved,frame,q*(BOARD.w/2+.018),BOARD.y-.002,BOARD.z,.034,.018,BOARD.d,.010);
+-    round(improved,darkFrame,q*(BOARD.w/2+.018),BOARD.y+.009,BOARD.z,.022,.008,.18,.004);
+-  }
+-  const scraps=peelStrips(g,.17,BOARD.y+.003,BOARD.z+.105,5,.65);
+-  improved.visible=false;p.add(g);
+-  return {g,improved,scraps,update(level,working){improved.visible=level>=2;scraps.visible=!!working;}};
++  const g = new THREE.Group();
++  box(BOARD.w, 0.027, BOARD.d, boardWood, BOARD.x, BOARD.y - 0.0135, BOARD.z, g);
++  box(BOARD.w - 0.06, 0.007, 0.007, mat.wood, BOARD.x, BOARD.y + 0.001, BOARD.z - BOARD.d / 2 + 0.035, g);
++  p.add(g);
++  return { g };
+ }
+ 
+ const OPEN = 0.49, EXIT = Math.PI / 2;
+@@ -92,10 +48,10 @@ const channel = ({r}) => ({gate:aroundDrum(r-.016, DRUM.y+.045)});
+ function buildCrankPeeler(p, spec) {
+   const g = new THREE.Group();
+   const { x, z, y, rim } = DRUM, { r } = spec;
+-  round(g,frame,x,.947,z,2*r+.09,.047,.59,.010);
++  box(2 * r + 0.09, 0.047, 0.59, frame, x, 0.947, z, g);
+   for (const xx of [-r * 0.78, r * 0.78]) for (const zz of [-0.23, 0.23]) {
+-    round(g,frame,x+xx,.969,z+zz,.073,.095,.075,.009);
+-    round(g,darkFrame,x+xx,.93,z+zz,.108,.018,.098,.005);
++    box(0.065, 0.095, 0.067, frame, x + xx, 0.969, z + zz, g);
++    box(0.10, 0.018, 0.09, mat.dark, x + xx, 0.93, z + zz, g);
+   }
+   cyl(r - 0.02, r - 0.045, 0.042, metal, x, y - 0.021, z, g);
+   const disk = cyl(r - 0.022, r - 0.022, 0.015, abrasive, x, y - 0.007, z, g);
+@@ -104,63 +60,31 @@ function buildCrankPeeler(p, spec) {
+     const rib = box(0.07, 0.008, 0.008, metal, Math.cos(t) * r * 0.72, 0.01, Math.sin(t) * r * 0.72, disk);
+     rib.rotation.y = -t;
+   }
+-  // Den verkliga lodräta öppna trumman behåller alla 3/6 positioner.
+-  // Ett krökt inspektionsglas i den främre sidan visar tumlingen, det
+-  // högra urtaget och luckan är oförändrade för utmatningen.
+-  const start=EXIT+OPEN,end=start+Math.PI*2-OPEN*2,frontA=Math.PI*2-.82,frontB=Math.PI*2+.82;
+-  const arc=(a,b,m,name)=>{
+-    const shell=mesh(geo(['drum-shell',r,a,b].join('/'),()=>new THREE.CylinderGeometry(r,r-.025,rim-y,32,1,true,a,b-a)),m,x,(y+rim)/2,z,g);
+-    shell.name=name;if(m===glass)shell.castShadow=false;return shell;
+-  };
+-  arc(start,frontA,metal,'Crank peeler stainless drum');
+-  arc(frontA,frontB,glass,'Crank peeler inspection window');
+-  arc(frontB,end,metal,'Crank peeler stainless drum');
+-  const lip = new THREE.Mesh(geo(['drum-lip',r].join('/'),()=>new THREE.TorusGeometry(r,.013,8,40,Math.PI*2-OPEN*2)),frame);
+-  lip.rotation.set(-Math.PI/2,0,EXIT+OPEN-Math.PI/2);lip.position.set(x,rim,z);g.add(lip);
+-  const bottomRing=new THREE.Mesh(geo(['drum-bottom-ring',r].join('/'),()=>new THREE.TorusGeometry(r-.012,.010,8,40,Math.PI*2-OPEN*2)),metal);
+-  bottomRing.rotation.copy(lip.rotation);bottomRing.position.set(x,y+.005,z);g.add(bottomRing);
+-  for(const a of [frontA,frontB,EXIT-OPEN,EXIT+OPEN]){
+-    const [postX,postY,postZ]=aroundDrum(r,(rim+y)/2,a);
+-    box(.026,.14,.032,frame,postX,postY,postZ,g).rotation.y=a;
+-  }
+-  for(let i=0;i<6;i++){
+-    const a=frontA+(frontB-frontA)*i/5;
+-    for(const yy of [y+.017,rim-.016]){
+-      const [bx,by,bz]=aroundDrum(r+.003,yy,a);
+-      const bolt=cyl(.007,.007,.008,metal,bx,by,bz,g,10);bolt.rotation.set(Math.PI/2,0,-a);
+-    }
+-  }
+-  // Gul säkerhetslist längs den främre ramen. Tunna grepp/ventdetaljer,
+-  // inga motorer eller automatiska arbetsdelar.
+-  for(const a of [frontA,frontB]){
+-    const [bx,by,bz]=aroundDrum(r,(rim+y)/2,a);
+-    box(.030,.104,.019,amber,bx,by,bz,g).rotation.y=a;
++  // Den öppna överdelen visar satsen. Urtaget på höger sida leder till rännan.
++  const shell = new THREE.Mesh(new THREE.CylinderGeometry(r, r - 0.025, rim - y, 42, 1, true, EXIT + OPEN, Math.PI * 2 - OPEN * 2), metal);
++  shell.position.set(x, (y + rim) / 2, z); shell.castShadow = shell.receiveShadow = true; g.add(shell);
++  const lip = new THREE.Mesh(new THREE.TorusGeometry(r, 0.013, 8, 40, Math.PI * 2 - OPEN * 2), frame);
++  lip.rotation.set(-Math.PI / 2, 0, EXIT + OPEN - Math.PI / 2);
++  lip.position.set(x, rim, z); g.add(lip);
++  for (const sign of [-1, 1]) {
++    const [postX, postY, postZ] = aroundDrum(r, (rim + y) / 2, EXIT + sign * OPEN);
++    box(0.026, 0.14, 0.032, frame, postX, postY, postZ, g);
+   }
+-  // Skal samlas i en dekorativ fångbricka på framsidan, inte i OUT-bufferten.
+-  const catchPan=catchTray(g,x,.921,z+r+.055,Math.min(.37,r*1.04),.16);
+-  const chute=round(g,metal,x,y-.061,z+r-.038,Math.min(.29,r*.88),.015,.15,.004);
+-  chute.rotation.x=.22;
+-  // Liten reservbräda vid utgången för visuellt sammanhang med putsningen.
+-  // Den riktiga spot-trim-tekniken använder fortfarande sina befintliga platser.
+-  round(g,boardWood,.38,.937,1.39,.13,.026,.16,.009);
+-  const knife=new THREE.Group();knife.position.set(.38,.956,1.39);knife.rotation.y=Math.PI/2;knife.scale.setScalar(.68);g.add(knife);
+-  round(knife,frame,.025,.012,0,.087,.019,.023,.009);box(.071,.004,.026,metal,-.052,.008,0,knife);
+   const route = channel(spec), hinge = new THREE.Group(), flap = new THREE.Group();
+   hinge.position.set(...route.gate); hinge.rotation.y = EXIT; g.add(hinge); hinge.add(flap);
+   box(2 * Math.sin(OPEN) * r - 0.014, 0.096, 0.019, frame, 0, 0.048, 0, flap);
+   box(0.10, 0.016, 0.024, amber, 0, 0.078, 0.018, flap);
+   // Vevänden sitter mittemot utmatningen så att den inte skymmer potatisarna.
+   const axleX = x - r - 0.06;
+-  round(g,frame,axleX+.02,1.14,z,.105,.113,.13,.012);
++  box(0.105, 0.113, 0.13, frame, axleX + 0.02, 1.14, z, g);
+   const axle = cyl(0.034, 0.034, 0.11, metal, axleX - 0.035, 1.14, z, g, 16);
+   axle.rotation.z = Math.PI / 2;
+   const crank = new THREE.Group(); crank.position.set(axleX - 0.074, 1.14, z); g.add(crank);
+   box(0.022, 0.164, 0.026, metal, 0, 0.073, 0, crank);
+-  const handle=round(crank,darkFrame,-.04,.15,0,.103,.049,.048,.022);
+-  const collar=cyl(.027,.027,.014,amber,.015,.15,0,crank,16);collar.rotation.z=Math.PI/2;
++  const handle = cyl(0.025, 0.024, 0.103, amber, -0.04, 0.15, 0, crank, 12); handle.rotation.z = Math.PI / 2;
+ 
+   p.add(g);
+-  return { g, crank, disk, flap, scraps:catchPan.scraps, ang: 0, last: 0 };
++  return { g, crank, disk, flap, ang: 0, last: 0 };
+ }
+ 
+ export const buildCrankPeelers = (p) => [SMALL, LARGE].map((v) => buildCrankPeeler(p, v));
+@@ -202,7 +126,6 @@ export function animateCrankPeeler(s, h, dt) {
+   h.ang += (turn * Math.PI * 2 - h.ang) * ease(dt, 13);
+   h.crank.rotation.x = -h.ang;
+   h.disk.rotation.y = -h.ang * 0.7;
+-  if(h.scraps)h.scraps.visible=!!s.busy&&turn>0;
+   const stepping = performance.now() / 1000 - (s.crT ?? -9) < 0.42;
+   // Alla potatisar har samma grundvinkel så att avståndet mellan dem är konstant under vevningen.
+   if (s.busy) [s.busy, ...s.more].forEach((it, i) => {
+@@ -221,20 +144,3 @@ export function animateCrankPeeler(s, h, dt) {
+   });
+   h.last = turn;
+ }
+-
+-// Endast butikens 3D-produktbilder: använd riktiga potatisgeometrier där
+-// de verkliga spelobjekten skulle stå. Ingen falsk vara i världen eller G.
+-export function populatePeelingPreview(s,p,level){
+-  const local={...s,x:0,z:0,facing:0};
+-  const item=(i,pos,progress=0,peeled=false)=>{
+-    const g=new THREE.Group();g.position.set(...pos);p.add(g);
+-    const m=new THREE.Mesh(potato(i).whole,peeled?flesh:skinFor('russet'));g.add(m);
+-    if(progress>0)peelProgress({g,stage:0,shape:i},progress);
+-  };
+-  for(const side of ['in','out']){
+-    const t=trayLayout(local,side);
+-    for(let i=0;i<3;i++)item(i, trayCell(t,i),0,side==='out');
+-  }
+-  if(level>=3){const n=spec(local).n;for(let i=0;i<n;i++)item(i+3,slot(local,i),.20+(i%3)*.18);}
+-  else item(4,[BOARD.x,BOARD.y,BOARD.z],.52);
+-}
+diff --git b/src/thumbs.js a/src/thumbs.js
+index 2da56e8..a207f67 100644
+--- b/src/thumbs.js
++++ a/src/thumbs.js
+@@ -8,7 +8,7 @@ import * as THREE from 'three';
+ import { M, mat, box, cyl } from './engine.js';
+ import { loadModel, prepare, potatoMat, potatoMesh } from './models.js';
+ import { partMesh } from './machines.js';
+-import { buildPeelerMachine, styleUsedPeeler } from './peeler-machines.js';
++import { buildPeelerMachine } from './peeler-machines.js';
+ import { buildMachineFamily } from './machine-families.js';
+ import { manualStationPreview } from './benchfx.js';
+ import { gridArmPreview } from './grid-arm-view.js';
+@@ -219,7 +219,7 @@ export async function makeThumbs(onDone) {
+     for(const d of STATIONS)for(let t=1;t<TIERS.length;t++){
+       const preview=new THREE.Group(), info={d,line:{i:-1},sp:[],preview:true};
+       if(d.id==='skal'){
+-        if(t===1&&peeler)preview.add(styleUsedPeeler(prepare(peeler.scene.clone(true))));
++        if(t===1&&peeler)preview.add(prepare(peeler.scene.clone(true)));
+         else buildPeelerMachine(preview,info,t===1?2:t);
+       }else buildMachineFamily(preview,info,t);
+       shot('m:'+d.id+':'+t,preview,.49,1.31);
+diff --git b/src/workbench.js a/src/workbench.js
+index 1c70aa3..5368506 100644
+--- b/src/workbench.js
++++ a/src/workbench.js
+@@ -102,6 +102,5 @@ export function workBench(s,p) {
+     stationLabel(p,t.side,t.bag?'OUT · SEALED':t.side.toUpperCase(),t.x,TOP-.054,front);
+   }
+   if(s.k===0)addInspectionBenchDetails(s,p);
+-  if(s.k===1)addInspectionBenchDetails(s,p,{name:"Peeling",store:"peelBenchDetails",peeling:true});
+   if (s.k===4) stationLabel(p,'refill','REFILL',-.61,TOP-.054,front);
+ }

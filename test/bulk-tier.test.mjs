@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MACHINES,CASE,BULK_TIERS,BULK_TIMINGS,bulkSpec,bulkNodeSpec,bulkMaterialQty,act,tick,audit,createProduction} from '../src/bulk-production.js';
+import {MACHINES,CASE,BULK_TIERS,BULK_TIMINGS,bulkSpec,bulkNodeSpec,bulkMaterialQty,bulkCrateHint,act,tick,audit,createProduction} from '../src/bulk-production.js';
 import {newFactoryBulk,bulkReceive,bulkInventoryCount,bulkInventoryKey,bulkBuild,normalizeFactoryBulk} from '../src/bulk-factory-rules.js';
 const kinds=Object.keys(MACHINES);
 const run=(s,t)=>{for(let i=0;i<t*4;i++)tick(s,.25);};
@@ -123,4 +123,26 @@ test('Kartong- och dispatchportar använder kartonger, inte potatisportioner i U
  assert.equal(bulkMaterialQty(24,7),'2 cartons');assert.equal(bulkMaterialQty(96,8),'8 cartons');
  assert.equal(bulkMaterialQty(48,6),'48 bags');assert.equal(bulkMaterialQty(12,4),'12 portions');
  assert.equal(bulkMaterialQty(12,2),'12 potatoes');
+});
+
+
+test('Intake accepterar exakt upp till två satser i alla fyra tiers utan materialförlust',()=>{
+ for(const tier of [1,2,3,4]){
+  const s=newFactoryBulk();bulkReceive(s,'intake',tier);assert.ok(bulkBuild(s,'place',{kind:'intake',tier,cell:[1,1]}).ok);
+  const n=s.nodes[0],cap=bulkNodeSpec(n).batch*2;
+  s.stock.potatoes=cap*2+9;
+  assert.ok(act(s,'load',{id:n.id,qty:cap+100}).ok);assert.equal(n.input,cap);assert.equal(s.loaded,cap);assert.equal(s.stock.potatoes,cap+9);
+  assert.ok(act(s,'load',{id:n.id,qty:cap-1}).ok);assert.equal(n.input,cap*2-1);assert.equal(s.stock.potatoes,10);
+  assert.ok(act(s,'load',{id:n.id,qty:10}).ok);assert.equal(n.input,cap*2);assert.equal(s.loaded,cap*2);assert.equal(s.stock.potatoes,9);
+  assert.equal(act(s,'load',{id:n.id}).ok,false);assert.equal(s.stock.potatoes,9);assert.ok(audit(s).balanced);
+  n.input-=7;s.loaded-=7;s.stock.potatoes=3;assert.ok(act(s,'load',{id:n.id}).ok);assert.equal(n.input,cap*2-4);assert.equal(s.stock.potatoes,0);assert.ok(audit(s).balanced);
+ }
+});
+
+test('Used-fritösens halva sats väntar på full tolvportionsback och får tydlig status',()=>{
+ const s=newFactoryBulk();bulkReceive(s,'fry',1);bulkReceive(s,'season',1);bulkBuild(s,'place',{kind:'fry',tier:1,cell:[1,1]});bulkBuild(s,'place',{kind:'season',tier:1,cell:[2,1]});s.beltStock=1;bulkBuild(s,'connect',{from:'M1',to:'M2'});
+ const n=s.nodes[0],e=s.edges[0];s.stock.oil=20;s.stock.power=20;n.input=12;s.loaded=12;s.running=true;
+ run(s,14.25);assert.equal(n.output,6);assert.equal(e.cargo,0);assert.match(bulkCrateHint(s,n),/6\/12 portions/);
+ run(s,14.25);assert.equal(n.output,12);assert.equal(bulkCrateHint(s,n),'');
+ run(s,.25);assert.equal(n.output,0);assert.equal(e.cargo,12);assert.ok(audit(s).balanced);
 });

@@ -1,4 +1,4 @@
-import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus,BULK_TIERS,bulkSpec,bulkTier,bulkMaterialQty} from './bulk-production.js';
+import {MACHINES as BULK_MACHINES,STOCK as BULK_SUPPLIES,CASE as BULK_CASE,statusOf as bulkStatus,BULK_TIERS,bulkSpec,bulkTier,bulkMaterialQty,bulkCrateHint} from './bulk-production.js';
 import {bulkTierRequirement} from './bulk-tier-research.js';
 import {bulkKnown,bulkUnlocked,BULK_BELT_PACK,BULK_STOCK,bulkInventoryCount} from './bulk-factory-rules.js';
 import { audioMenuHTML, effectsVolume, setEffectsVolume, toggleEffects } from './game-audio.js';
@@ -266,7 +266,7 @@ function bulkFactoryInfo(){
   if(!bulkKnown(G))return '';
   const s=G.bulk;
   if(!s?.nodes.length)return '<h3>Industrial bulk production</h3><p class="dim">No bulk modules installed yet. Use Ordering → Equipment → Machines Tier 2, then Build Mode on the floor.</p>';
-  return `<h3>Industrial bulk production · ${s.running?'running':'paused'} · ${s.flush?'flush remaining material':'full batches'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_TIERS[bulkTier(n.tier)].label} · ${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${bulkMaterialQty(n.input,Math.max(0,BULK_MACHINES[n.kind].stage-1))} / OUT ${bulkMaterialQty(n.output,BULK_MACHINES[n.kind].stage)}</td></tr>`).join('')}</table>`;
+  return `<h3>Industrial bulk production · ${s.running?'running':'paused'} · ${s.flush?'flush remaining material':'full batches'}</h3><p class="dim">${s.loaded} Russet potatoes loaded · ${s.collected} cartons collected into normal stock. No separate test funds.</p><table class="fin">${s.nodes.map(n=>`<tr><td>${BULK_TIERS[bulkTier(n.tier)].label} · ${BULK_MACHINES[n.kind].label}</td><td>${bulkStatus(s,n)} · IN ${bulkMaterialQty(n.input,Math.max(0,BULK_MACHINES[n.kind].stage-1))} / OUT ${bulkMaterialQty(n.output,BULK_MACHINES[n.kind].stage)}${bulkCrateHint(s,n)}</td></tr>`).join('')}</table>`;
 }
 function tabOrder() {
   const nDel = G.orders.length;
@@ -1644,7 +1644,7 @@ function firstBagHint(l, q, e) {
   for (let k = 5; k >= 1; k--) {
     const s = l.st[k], title = `${k+1}. ${name[k]}:`;
     if (outCount(s) || s.out.length) return `${title} aim at OUT and press ${q} to collect ${collected[k]}.`;
-    if (s.hung.length) return `${title} aim at the basket and press ${q} to empty it onto OUT.`;
+    if (s.hung.length) return `${title} the raised basket empties automatically when OUT has room.`;
     if (s.busy || s.pin?.length || s.inQ.length) {
       if (isAuto(s)) return `${title} let the machine finish, then collect from OUT.`;
       if (k === 1 && s.peelMask) return `${title} release and hold ${e} again to clean the remaining skin.`;
@@ -1757,7 +1757,7 @@ export function fryingAimPrompt(s, part) {
   }
   if (s.hung.length) {
     const pct = ` <span class="dim">(${s.hung.map(it => `${itemPct(it)} %`).join(', ')})</span>`;
-    return fryOutFull(s) ? `The chips are resting in the basket. Collect from OUT to make room${pct}` : `<b>Q</b> empty the basket onto the OUT tray${pct}`;
+    return fryOutFull(s) ? `The chips are safe above the oil. Collect from OUT; the basket empties automatically${pct}` : `Automatically emptying the basket onto OUT${pct}`;
   }
   if(v?.redip)return 'A portion is in its second dip. Aim at OUT to lift it.';
   const worn = Math.round((s.data.oil || 0) * 100);

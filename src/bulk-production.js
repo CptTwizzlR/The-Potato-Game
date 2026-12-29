@@ -112,6 +112,12 @@ export function createProduction(){
   for(let i=0;i<nodes.length-1;i++)s.edges.push(makeEdge(s,nodes[i].id,nodes[i+1].id,true));
   return s;
 }
+// En Used-fritös kan ha sex färdiga portioner men nästa back måste innehålla tolv.
+export function bulkCrateHint(s,n){
+  const d=bulkNodeSpec(n);
+  if(s.flush||d.stage>=7||n.output<=0||n.output>=CASE||!s.edges.some(e=>e.from===n.id))return '';
+  return ` · Waiting for full conveyor crate (${n.output}/${CASE} portions)`;
+}
 export function statusOf(s,n){
   if(!n.enabled)return 'Stopped';
   if(n.job)return 'Working';
@@ -197,7 +203,9 @@ export function act(s,type,p={}){
   if(type==='speed'){if(![1,2,4].includes(p.value))return fail('Invalid speed');s.speed=p.value;return pass('Speed '+s.speed+'×');}
   if(type==='load'){
     if(!n||n.kind!=='intake')return fail('Select a bulk intake.');
-    const qty=Math.min(Number.isInteger(p.qty)&&p.qty>=0&&p.qty<=48?p.qty:48,Math.floor(s.stock.potatoes),available(s,n));
+    const cap=bulkNodeSpec(n).batch*2;
+    const requested=Number.isInteger(p.qty)&&p.qty>=0?Math.min(p.qty,cap):cap;
+    const qty=Math.min(requested,Math.floor(s.stock.potatoes),available(s,n));
     if(!qty)return fail('Intake full or stock empty.');
     s.stock.potatoes-=qty;n.input+=qty;s.loaded+=qty;return pass(qty+' potatoes loaded.');
   }

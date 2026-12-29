@@ -3,6 +3,8 @@ import {neighborhoodLayout,footprint} from './neighborhood-layout.js';
 import {neighborhoodLifeLayout} from './neighborhood-life-layout.js';
 import {createNeighborhoodWalk} from './neighborhood-walk.js';
 import {buildHome2} from './neighborhood-home2.js';
+import {buildHome1} from './neighborhood-home1.js';
+import {addHome1Walk} from './neighborhood-home1-walk.js';
 import {createNeighborhoodTerrain} from './neighborhood-terrain.js';
 import {appendTerrainRect,appendTerrainBlock} from './neighborhood-terrain-mesh.js';
 // Blockout: enkla rektanglar, även för träd, trädgårdar, bilar och personer.
@@ -46,9 +48,10 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
     const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1}));
     mesh.name='Plot boundary blocks';mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
   }
-  let homeModel;
+  let homeModel,home1Model;
   const homes=[0xc3b598,0xa56c53,0x869b74,0xa8b5b4,0xc3a777];
   for(const p of plan.buildings){
+    if(p.id==='cottage-1'){home1Model=buildHome1(group,{x:p.x-p.w/2,y:terrain.padLevel[p.id],z:p.z-p.d/2});continue;}
     if(p.id==='cottage-2'){homeModel=buildHome2(group,{x:p.x+p.w/2,y:terrain.padLevel[p.id],z:p.z+p.d/2},Math.PI);continue;}
     if(p.type==='factory'||p.type==='lab'||p.type==='greenhouse'||p.type==='pub'){
       const y=terrain.padLevel[p.id];
@@ -85,6 +88,6 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
     matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));mesh.instanceMatrix.needsUpdate=true;
     mesh.name='Blockout volumes';mesh.castShadow=shadow;mesh.receiveShadow=true;group.add(mesh);
   }
-  group.userData.navigation=createNeighborhoodWalk(plan,life,terrain,homeModel);
+  group.userData.navigation=addHome1Walk(createNeighborhoodWalk(plan,life,terrain,homeModel),plan,life,terrain,home1Model);
   return group;
 }

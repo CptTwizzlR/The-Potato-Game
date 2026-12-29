@@ -23,7 +23,7 @@ npm run dev
 - Rött referenshus med två våningar, interiör och fungerande upptäcktsugn för skivad potatis. Dold upptäckt av ugnsbakade chips, sparning och research.
 - Övriga byggnader är i huvudsak blockout och dekor; inte kompletta interiörer, NPC-liv, inbrott eller questkedjor. Ingen ny fabriksugn eller försäljningsprodukt. Kvartersutforskning är inte aktiverad i multiplayer.
 
-## Home 1 – snickarens timmerstuga (gren `claude/project-thread-9k1aik`)
+## Home 1 – snickarens timmerstuga
 
 - Fristående vy: `/home-1-preview/`. Modellen ligger i `src/neighborhood-home1.js`, gång och dörr i `src/neighborhood-home1-walk.js`. I `neighborhood-world.js` finns bara inkopplingen.
 - Ett plan, 6,5 × 6,2 m: kök och vardagsrum med öppet tak, sovrum, badrum. E öppnar dörren.

@@ -106,5 +106,6 @@ export function workBench(s,p) {
   if(s.k===2)addInspectionBenchDetails(s,p,{name:"Slicing",store:"sliceBenchDetails",peeling:true});
   if(s.k===3&&s.d.id==='fry')addInspectionBenchDetails(s,p,{name:"Frying",store:"fryBenchDetails",peeling:true,steelAt3:true});
   if(s.k===4&&s.d.id==='krydd')addInspectionBenchDetails(s,p,{name:"Seasoning",store:"seasonBenchDetails",peeling:true,steelAt3:true});
+  if(s.k===5&&s.d.id==='pase')addInspectionBenchDetails(s,p,{name:'Bagging',store:'bagBenchDetails',steelAt3:true});
   if (s.k===4) stationLabel(p,'refill','REFILL',-.61,TOP-.054,front);
 }

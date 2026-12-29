@@ -13,6 +13,8 @@ import { buildMachineFamily } from './machine-families.js';
 import { manualStationPreview } from './benchfx.js';
 import { gridArmPreview } from './grid-arm-view.js';
 import { gridBeltPreview } from './grid-belts.js';
+import { buildNode as bulkNodePreview, makeBelt as bulkBeltPreview } from './bulk-production-view.js';
+import { MACHINES as BULK_MACHINES } from './bulk-production.js';
 import { PARTS, VARIETIES, STATIONS, TIERS } from './config.js';
 import { potatoSack, wovenBasket } from './inventoryfx.js';
 
@@ -224,6 +226,14 @@ export async function makeThumbs(onDone) {
       if(t===1)IMG['m:'+d.id]=IMG['m:'+d.id+':1'];
     }
     IMG.truck=IMG['m:salj:1'];
+    for(const kind of Object.keys(BULK_MACHINES)){
+      const model=bulkNodePreview({id:'preview',kind,x:6,z:2,facing:0});
+      model.g.position.set(0,0,0);model.highlight.visible=false;
+      // Samma faktiska Tier 2-modell som på fabriks- och labbgolvet, inte handverktygets bild.
+      shot('bulk:'+kind,model.g,.45,1.08);
+    }
+    const bulkBelt=bulkBeltPreview({path:[[5,2],[6,2],[7,2]]});
+    shot('bulk:belt',bulkBelt.group,.45,1.12);
     [6, 12, 20].forEach((n, i) => shot('pot:' + i, pile(n, 0.18 + i * 0.08)));
     shot('carry:1', basket()); shot('carry:2', (() => { const g = crate(); for (let i = 0; i < 5; i++) potato(g, i, -0.2 + i * 0.1, 0.3, 0); return g; })());
     [1, 2, 3].forEach((i) => shot('pack:' + i, backpack(i - 1)));

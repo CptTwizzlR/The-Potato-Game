@@ -19,7 +19,7 @@ test('upplåst, beställt och ägt verktyg visar faktisk modell',()=>{
   assert.equal(handToolOffer({level:4,next:false}),'owned');
   for(const state of ['available','pending','owned'])assert.equal(showsEquipmentImage(state),true);
 });
-import {equipmentCatalogueTabs,machineCatalogueCounts} from '../src/ordering-ui-rules.js';
+import {equipmentCatalogueTabs,machineCatalogueCounts,equipmentStationTabs,bulkModuleForStation} from '../src/ordering-ui-rules.js';
 test('bulkmaskiner har egen katalogflik efter upptäckt; handverktyg och automation är separata',()=>{
   const keys=visible=>equipmentCatalogueTabs(visible).map(([id])=>id);
   assert.deepEqual(keys(false),['upgrades','handtools','machines','automation','gear','site']);
@@ -35,4 +35,14 @@ test('gamla stationen, flera placerade exemplar, uppackat lager och order räkna
   assert.deepEqual(machineCatalogueCounts(g,0,1,2),{installed:1,unpacked:0,pending:0});
   assert.deepEqual(machineCatalogueCounts(g,0,2,1),{installed:0,unpacked:0,pending:0});
   assert.deepEqual(machineCatalogueCounts(g,1,1,1),{installed:0,unpacked:1,pending:0});
+});
+
+test('enhetliga engelska maskinflikar och arbetskategorier utan felsorterade tillbehör',()=>{
+  assert.deepEqual(equipmentCatalogueTabs(true).slice(1,4).map(t=>t[1]),['Hand Tools','Machines','Machines Tier 2']);
+  const expected=['Inspection','Peeling','Slicing','Frying','Seasoning','Bagging'];
+  for(const key of ['handtools','machines','bulkMachines'])assert.deepEqual(equipmentStationTabs(key).filter(t=>expected.includes(t[1])).map(t=>t[1]),expected);
+  assert.deepEqual(equipmentStationTabs('machines',{opening:true}),[['skiv','Slicing']]);
+  assert.deepEqual(equipmentStationTabs('bulkMachines').map(t=>bulkModuleForStation(t[0])),['intake','wash','peel','slice','fry','season','pack','carton','dispatch']);
+  assert.equal(bulkModuleForStation('supplies'),null);
+  assert.equal(bulkModuleForStation('conveyors'),null);
 });

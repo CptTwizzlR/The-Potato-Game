@@ -15,7 +15,7 @@ import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,ce
 import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
 import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
 import { counterTerms, wholesaleStock } from './selling-techniques.js';
-import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
+import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse, washEquipment } from './washing-rules.js';
 import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
 import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
 import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning, canStartSeasoningDose, releaseSeasoningDose } from './seasoning-rules.js';
@@ -61,13 +61,14 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
 import { emit, pm } from './particles.js';
 import { leverPan } from './benchfx.js';
 import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
+import { INSPECTION_PAIR } from './inspection-bench-models.js';
 import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
 import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
 import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
 import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
 import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, fryBasketSpot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
 import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
-import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
+import { STARTER_TOOLS, WASH_RINSE_RATE, manualStationLevel, starterToolActive } from './config.js';
 import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
 import { wholesaleOpen, orderBuyerOpen, orderBuyerLikes } from './sales.js';
 import { rawBuyMult, rawSellMult } from './rawindex.js';
@@ -3283,9 +3284,9 @@ export function layoutInsp(s) {
   });
 }
 function layoutWashExtras(s) {
-  for (const [it,x,z] of [[s.washAside,.39,.85],[s.washPartner,.13,.82]]) if(it){
+  for (const [it,x,y,z] of [[s.washAside,.39,1.055,.85],[s.washPartner,...INSPECTION_PAIR[1]]]) if(it){
     it.g.visible=true; it.g.rotation.set(0,stationYaw(s),0);
-    it.g.position.set(...stationPoint(s,x,1.055,z));
+    it.g.position.set(...stationPoint(s,x,y,z));
   }
 }
 function startInspection(s, it) {
@@ -3349,11 +3350,12 @@ function inspect(s, dt) {
   const w=s.cur.wash ||= startWash(), phase=washPhase(w);
   if(phase==='check' && washReady(s))return;
   claimWash(s);s.wt=.12;
-  const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * starterTime(s));
+  const equipment = washEquipment(manualStationLevel(s), STARTER_TOOLS.in.time, WASH_RINSE_RATE);
+  const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * equipment.time);
   if(phase==='brush')brush(w,step*.86);
   else {
-    if(!w.checked)rinse(w,step*.95,!!sk('wash_angle')||w.second);
-    if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95,!!sk('wash_angle'));
+    if(!w.checked)rinse(w,step*.95*equipment.rinse,!!sk('wash_angle')||w.second);
+    if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95*equipment.rinse,!!sk('wash_angle'));
   }
   s.prog = w.checked ? 1 : phase==='brush'? .5*(1-w.clumps) : .5+.5*(1-Math.min(1,w.loose+.6*(w.angle?w.underside:0)));
   if(w.checked && phase!=='check')save();

@@ -236,27 +236,112 @@ function transfer(g,arms,a,b,inGate,outGate,input,out,{inputPose=null,outputPose
   };
 }
 
+// Fyra generationer av den ordinarie automatiska tvättmaskinen.
+// Flumens överlämningspunkter och robotarnas verkliga banor är desamma.
+const washWater=paint(0x64a8b7,{metalness:.10,roughness:.22,transparent:true,opacity:.68,depthWrite:false});
+const washJets=paint(0xa6d7dc,{metalness:.04,roughness:.25,transparent:true,opacity:.50,depthWrite:false});
+const washBristle=paint(0xc3ac78,{metalness:.05,roughness:.84});
+const washSight=M(0xc7dbe0,{opacity:.13,transparent:true,depthWrite:false,roughness:.12,metalness:.06,side:T.DoubleSide});
+const sensorLens=M(0x73d9e3,{opacity:.5,transparent:true,depthWrite:false,emissive:0x237a82,emissiveIntensity:.35});
+function inspectionRollers(g,s,t,y,w){
+  // Synliga borstvalsar. Återanvänd samma rotationsobjekt som tidigare;
+  // rotorn bär borstprofilen så den faktiskt följer arbetsanimationen.
+  for(let k=0;k<5;k++){
+    const a=group(g,0,y+.15,-.28+(k-2)*.17);
+    c(a,k%3===0?dark:steel,0,0,0,.048,w*.78).rotation.z=Math.PI/2;
+    const brush=k===1||k===3;
+    for(let i=0;i<6;i++){
+      const angle=i*Math.PI/3;
+      const rib=p(a,brush?washBristle:rubber,0,.049*Math.cos(angle),.049*Math.sin(angle),w*.75,brush?.024:.013,brush?.019:.015);
+      rib.rotation.x=angle;
+    }
+    s.sp.push([a,'x',k%2?7:-7]);
+  }
+}
+function inspectionCanopy(g,t,w,y){
+  // Väderskydd sitter över och bakom flödet. Framsidan hålls öppen
+  // under skyddsglaset för samma material-/robotbana på alla nivåer.
+  const z=-.30;
+  if(t===1){
+    // Gammal öppen blå ram med framdragna ledningar och synliga drivdelar.
+    for(const x of [-w*.42,w*.42]){
+      p(g,blue,x,y+.34,z-.29,.095,.64,.105);
+      p(g,rust,x,y+.12,z+.09,.07,.07,.035);
+      c(g,steel,x,y+.15,z+.33,.07,.058).rotation.z=Math.PI/2;
+    }
+    p(g,blue,0,y+.69,z-.29,w*.89,.11,.14);
+    p(g,steel,-w*.31,y+.31,z-.32,.17,.09,.13);
+    for(const x of [-w*.42,w*.42])p(g,rubber,x,y+.04,z+.05,.035,.15,.65);
+  }else if(t===2){
+    // Låg ren kåpa, öppet under den för synliga borstar och råvarans väg.
+    rounded(g,olive,0,y+.68,z-.13,w*.96,.235,.71,.095);
+    for(const x of [-w*.43,w*.43]){
+      rounded(g,olive,x,y+.42,z-.12,.17,.49,.73,.055);
+      p(g,ivory,x,y+.63,z+.21,.13,.14,.025);
+    }
+    rounded(g,ivory,0,y+.64,z+.24,w*.77,.11,.075,.025);
+    const pane=p(g,washSight,0,y+.46,z+.21,w*.69,.21,.018);pane.castShadow=false;
+    for(const x of [-w*.39,w*.39])p(g,dark,x,y+.46,z+.221,.045,.24,.055);
+  }else if(t===3){
+    // Rostfritt förstärkt stål med genomsiktlig inspektionsfront och fri
+    // underkant, över in- och utmatningen. Inga nya kollisioner eller portar.
+    p(g,dark,0,y+.39,z-.43,w*.91,.65,.105);
+    rounded(g,steel,0,y+.74,z-.035,w*.97,.18,.91,.055);
+    for(const x of [-w*.445,w*.445]){
+      p(g,steel,x,y+.33,z-.03,.15,.66,.91);
+      rounded(g,dark,x,y+.32,z+.445,.21,.70,.09,.037);
+      p(g,amber,x,y+.18,z+.499,.18,.14,.026);
+      p(g,steel,x,y+.70,z+.49,.18,.11,.055);
+    }
+    p(g,dark,0,y+.61,z+.465,w*.84,.073,.06);
+    p(g,dark,0,y+.28,z+.465,w*.84,.065,.06);
+    const pane=p(g,washSight,0,y+.445,z+.455,w*.81,.27,.019);pane.castShadow=false;
+    for(const x of [-w*.38,w*.38])for(const yy of [y+.28,y+.61])
+      c(g,steel,x,yy,z+.506,.019,.016).rotation.x=Math.PI/2;
+    for(const x of [-w*.25,w*.25])p(g,ivory,x,y+.67,z+.32,w*.23,.025,.04);
+  }else{
+    // Fristående ivory/teal-ram så båda befintliga robotgriparna kan nå
+    // flumen. Sensorlinserna är endast dekor, aldrig en sorteringsregel.
+    rounded(g,ivory,0,y+.71,z-.12,w*.98,.22,.68,.09);
+    rounded(g,teal,0,y+.69,z+.18,w*.84,.105,.17,.04);
+    p(g,mint,0,y+.70,z+.275,w*.47,.035,.016);
+    for(const x of [-w*.43,w*.43]){
+      rounded(g,ivory,x,y+.36,z-.19,.20,.63,.36,.065);
+      p(g,teal,x,y+.39,z+.015,.13,.38,.07);
+      const pod=rounded(g,dark,x*.68,y+.60,z+.06,.22,.15,.25,.04);
+      const cover=p(g,sensorLens,x*.68,y+.58,z+.201,.13,.075,.022);cover.castShadow=false;
+      const view=p(g,washSight,x*.96,y+.37,z+.018,.10,.34,.43);view.castShadow=false;
+    }
+  }
+}
 function inspection(g,s,t){
   const w=t===3?2.98:t===1?2.39:2.62, h=.92, d=1.49;
   const hatch=base(g,s,t,w,d,h), y=1.28;
-  tray(g,brine,0,y,-.29,w*.87,.87,.19);
+  tray(g,t===1?brine:steel,0,y,-.29,w*.87,.87,.19);
+  const surface=p(g,washWater,0,y+.051,-.29,w*.82,.006,.79);surface.castShadow=false;
   for(const x of [-w*.34,w*.34]){
     p(g,enamel[t],x,(h+y)/2,-.37,.19,y-h+.045,.43);
     p(g,steel,x,y-.12,-.29,.34,.075,.69);
   }
-  rollBed(g,s,y+.15,-.28,w*.78,5);
-  header(g,t,w, .47,y+.52,-.30,.95);
+  inspectionRollers(g,s,t,y,w);
+  inspectionCanopy(g,t,w,y);
   for(const x of [-w*.36,w*.36]) c(g,steel,x,y+.52,-.47,.045,.58);
   const tube=c(g,steel,0,y+.77,-.44,.061,w*.73);tube.rotation.z=Math.PI/2;
-  for(let k=-2;k<=2;k++)c(g,brine,k*.30,y+.69,-.44,.038,.115);
+  const jets=[];
+  for(let k=-2;k<=2;k++){
+    c(g,brine,k*.30,y+.69,-.44,.038,.115);
+    // Tunna vattenlinjer, bakom den öppna transportbanan.
+    const jet=c(g,washJets,k*.30,y+.41,-.44,.009,.40);jet.castShadow=false;jet.visible=!!s.preview;jets.push(jet);
+  }
   tray(g,olive,.99,.89,.54,.63,.52,.16);
   p(g,ivory,.99,.97,.81,.19,.03,.021);
   loadArea(g,-1.23,.91,.55,.49,.56);
   const raw=potatoProp(g,false), good=potatoProp(g,false);
   const arms=t===4?twin(g,teal,1.12,1.37,.35):null;
-  s.familyAct=transfer(g,arms,pt(-1.23,1.03,.56),pt(-.63,1.52,-.12),pt(.48,1.49,.03),pt(.99,1.02,.52),raw,good,{
+  const move=transfer(g,arms,pt(-1.23,1.03,.56),pt(-.63,1.52,-.12),pt(.48,1.49,.03),pt(.99,1.02,.52),raw,good,{
     inputPose: (o,i)=>potatoPass(o,i,false),outputPose:(o,i)=>potatoPass(o,i,false),through:true
   });
+  s.familyAct=(progress,item,force)=>{for(const jet of jets)jet.visible=!!item||!!s.preview;move(progress,item,force);};
   return hatch;
 }
 function slicer(g,s,t){

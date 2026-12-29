@@ -31,3 +31,9 @@ export function rinse(w, amount, canAngle=false) {
   if(w.angle&&canAngle) w.underside=Math.max(0,w.underside-amount*.78);
   w.checked=w.loose===0 && (!(w.angle&&canAngle) || w.underside===0);
 }
+
+// Verktyget ändrar bara arbetstid; jord, skador och teknikernas kvalitetsbonus är oförändrade.
+export const washEquipment = (level, improvedTime, rinseRates) => {
+  const i = Math.max(0, Math.min(3, (Math.floor(level) || 1) - 1));
+  return { time: i === 0 ? 1 : improvedTime, rinse: rinseRates[i] };
+};

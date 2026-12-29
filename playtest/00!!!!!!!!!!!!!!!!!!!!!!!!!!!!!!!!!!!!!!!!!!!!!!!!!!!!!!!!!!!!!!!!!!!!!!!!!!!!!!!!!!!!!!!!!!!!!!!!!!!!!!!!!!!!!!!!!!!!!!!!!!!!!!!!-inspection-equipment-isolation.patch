@@ -1,0 +1,601 @@
+diff --git b/src/benchfx.js a/src/benchfx.js
+index 2d76612..a1a6355 100644
+--- b/src/benchfx.js
++++ a/src/benchfx.js
+@@ -1,8 +1,7 @@
+ import { setStage } from "./items.js";
+ import { pctColor } from './washing-rules.js';
+ import { fryTechniqueView, raisedCartonBag, washPct } from './logic.js';
+-import { starterToolActive, manualStationLevel } from './config.js';
+-import {buildInspectionModels,populateInspectionPreview,INSPECTION_RINSE,INSPECTION_PAIR} from './inspection-bench-models.js';
++import { starterToolActive } from './config.js';
+ import { stationPoint, stationYaw } from './station-space.js';
+ import { trayLayout, trayCell } from './station-space.js';
+ import { stationLabel, workBench } from './workbench.js';
+@@ -67,7 +66,7 @@ export function buildTools(s, flavorColor) {
+     s.handG.push(s.tool.g);
+     s.ht = scaleSealer(p);
+   }
+-  if (id === 'in') buildInspect(s,p);
++  if (id === 'in') { s.ht = washTub(p); buildInspect(s, p); }
+   if (s.ht) s.ht.g.visible = false;
+ }
+ 
+@@ -182,6 +181,17 @@ function scaleSealer(p) {
+   return { kind: 'sealer', g, bars, rows, disp, a: -0.6 };
+ }
+ 
++// Tvättbalja med galler bakom vågen.
++function washTub(p) {
++  const g = new THREE.Group();
++  const tub = bowlOpen(.137,.115,.098,0x8297a2,0,.969,.81,g);
++  const water = new THREE.Mesh(new THREE.CircleGeometry(.13,24), M(0x5d8fb5, { roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.8 }));
++  water.rotation.x = -Math.PI / 2; water.position.set(0,1.005,.81); g.add(water);
++  for (let i = -2; i <= 2; i++) box(.224,.007,.008,mat.steel,0,1.02,.81+i*.029,g); // gallret
++  p.add(g);
++  return { kind: 'tub', g, tub };
++}
++
+ function buildPeel(s, p) {
+   s.peelScrap = bowl(0.17, 0.13, 0.12, 0x6a8fb0, -0.488, 0.98, 1.0, p); // skålen för skalen
+   // Y-skalare: handtag längs x, en gaffel och ett tvärställt blad i spetsen. Origo = bladet.
+@@ -679,39 +689,55 @@ function drawQuality(tex, pct) {
+   g.fillStyle = '#ffffff'; g.fillRect(x0 + w * (pct + .5) / 101 - W * .012, H * .70, W * .024, H * .27);
+   tex.needsUpdate = true;
+ }
+-function buildInspect(s,p) {
+-  const I=buildInspectionModels(p); I.update(manualStationLevel(s));drawScale(I.tex,'0 g');
+-  // Samma riktiga rejecthink, samma läge och samma kastmål.
+-  const g=I.g,bin=M(0xb8322a,{roughness:.6,side:THREE.DoubleSide});
+-  const b=new THREE.Mesh(new THREE.CylinderGeometry(.20,.16,.40,20,1,true),bin);
+-  b.position.set(-1.34,.20,1.21);b.castShadow=true;g.add(b);
+-  const bot=new THREE.Mesh(new THREE.CircleGeometry(.16,20),bin);bot.rotation.x=-Math.PI/2;bot.position.set(-1.34,.01,1.21);g.add(bot);
++function buildInspect(s, p) {
++  const g = new THREE.Group(); p.add(g);
++  // vågen mitt på bordet
++  box(.34,.055,.30,M(0xe8e4da),0,.9475,1.14,g);
++  const platform = box(.28,.015,.22,mat.steel,0,.9825,1.14,g);
++  const tex = ctex(256, 96, (c, w, h) => { c.fillStyle = '#0d1a10'; c.fillRect(0, 0, w, h); });
++  const disp = new THREE.Mesh(new THREE.PlaneGeometry(.2,.074), new THREE.MeshBasicMaterial({ map: tex }));
++  box(.215,.082,.046,mat.dark,0,.965,1.301,g).rotation.x=-.58;
++  disp.position.set(0,.98,1.322); disp.rotation.x=-.58; g.add(disp);
++  drawScale(tex, '0 g');
++  // hinken för kasserade potatisar på golvet
++  const bin = M(0xb8322a, { roughness: 0.6, side: THREE.DoubleSide });
++  const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.4, 20, 1, true), bin);
++  b.position.set(-1.34,.2,1.21); b.castShadow = true; g.add(b);
++  const bot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), bin); bot.rotation.x = -Math.PI / 2; bot.position.set(-1.34,.01,1.21); g.add(bot);
+   stationLabel(g,'rejects','REJECTS',-1.34,.29,1.402);
+-  // Second Look har kvar sin egen bricka för undanlagd potatis.
+   box(.245,.023,.20,M(0xa6a7a0,{roughness:.65}),.39,1.032,.85,g);
+-  s.insG=I;
++  const brush=new THREE.Group();
++  box(.115,.023,.047,M(0xcd9f6b),0,.017,0,brush);
++  box(.094,.021,.044,M(0x53382c),0,0,0,brush);
++  g.add(brush);
++  const stream=new THREE.Mesh(new THREE.CylinderGeometry(.010,.022,.11,8),M(0x83c9df,{transparent:true,opacity:.65}));
++  stream.position.set(.03,1.14,.81);g.add(stream);
++  s.insG = {g,platform,tex,w:-1,brush,stream};
+ }
+ const scratchWash=new THREE.Vector3();
+ function animateInspect(s, dt) {
+   const I = s.insG;
+-  const level=manualStationLevel(s);I.update(level);s.insBenchDetails?.update(level);
++  I.platform.scale.x = starterToolActive(s) ? 1.20 : 1;
+   if (s.pileG) s.pileG.visible = potStock(lineRecipe(s.line.i).variety) > 0;
+   const it = s.cur;
+-  const w=it?.wash, partner=s.washPartner, rinsing=!!w&&!w.clumps&&(!w.checked||!!partner&&!partner.wash?.checked), brushing=!!w&&w.clumps>0&&s.wt>0;
+-  I.brush.position.set(brushing ? .038*Math.sin(performance.now()/43) : -.19,brushing ? 1.15: .998,brushing?1.12:1.015);
++  const w=it?.wash, rinsing=!!w&&!w.clumps&&!w.checked, brushing=!!w&&w.clumps>0&&s.wt>0;
++  I.brush.position.set(brushing ? .038*Math.sin(performance.now()/43) : -.25,brushing ? 1.15: .993,brushing?1.12:1.04);
+   I.stream.visible=rinsing&&s.wt>0;
+   I.stream.scale.x=I.stream.scale.z=1+.22*Math.sin(performance.now()/45);
++  if(s.ht?.kind==='tub'){
++    s.ht.g.visible=!s.data.tier;
++    const wide=(s.data.tool?.lv??0)>0;
++    s.ht.g.scale.x=wide?1.9:1;
++  }
+   // Färdigtvättad: kvalitet i procent. Medan man tvättar: vikten i gram.
+   const pct = w?.checked ? washPct(s,it) : null;
+   if (pct !== null && I.w !== `q${pct}`) { I.w = `q${pct}`; drawQuality(I.tex, pct); }
+-  if(I.needle)I.needle.rotation.z=2.1-(pct!==null?pct/100:it?Math.min(1,s.prog||0):0)*4.2;
+   if (it) {
+     it.g.visible = true;
+     const signature=w&&[Math.ceil(w.clumps*9),Math.ceil(w.loose*19),Math.ceil(w.underside*22)].join();
+     if(it.soilFx!==signature){it.soilFx=signature;setStage(it,0);}
+     if(session.coopRole!=='guest'){
+-      const pos=rinsing?(partner?INSPECTION_PAIR[0]:[INSPECTION_RINSE.x,INSPECTION_RINSE.y,INSPECTION_RINSE.z]):[CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z];
+-      scratchWash.set(...stationPoint(s,...pos));
++      scratchWash.set(...stationPoint(s,...(rinsing?[0,.995,.81]:[CHECK_SCALE.x,CHECK_SCALE.y,CHECK_SCALE.z])));
+       it.g.position.lerp(scratchWash,Math.min(1,10*dt));
+       it.g.rotation.y=stationYaw(s)+(w?.side?Math.PI*.77:0);
+       it.g.rotation.x=w?.angle&&rinsing?-.45:0;
+@@ -719,14 +745,6 @@ function animateInspect(s, dt) {
+     const shown = Math.round(it.w * Math.min(1, s.prog * 3)); // vågen räknar upp
+     if (pct === null && shown !== I.w) { I.w = shown; drawScale(I.tex, `${shown} g`); }
+   } else if (I.w !== 0) { I.w = 0; drawScale(I.tex, '0 g'); }
+-  if(partner){
+-    const pw=partner.wash,signature=pw&&[Math.ceil(pw.clumps*9),Math.ceil(pw.loose*19),Math.ceil(pw.underside*22)].join();
+-    if(pw&&partner.soilFx!==signature){partner.soilFx=signature;setStage(partner,0);}
+-    if(session.coopRole!=='guest'){
+-      partner.g.position.lerp(scratchWash.set(...stationPoint(s,...INSPECTION_PAIR[1])),Math.min(1,10*dt));
+-      partner.g.rotation.y=stationYaw(s);partner.g.rotation.x=pw?.angle&&rinsing?-.45:0;
+-    }
+-  }
+   // kasserade potatisar flyger i en båge ned i hinken
+   for (let i = s.toss.length - 1; i >= 0; i--) {
+     const f = s.toss[i]; f.t += dt / 0.55;
+@@ -744,19 +762,18 @@ function animateInspect(s, dt) {
+ // Inga spelare, varor eller G ändras; endast en separat 3D-grupp skapas.
+ export function manualStationPreview(id,level=2) {
+   const k=STATIONS.findIndex(d=>d.id===id);
+-  if(k<0||k>5||!(id==='in'?[1,2,3,4]:[2,3,4]).includes(level))return null;
++  if(k<0||k>5||![2,3,4].includes(level))return null;
+   const g=new THREE.Group(),has=level>=3,lv=has?level-3:0;
+-  const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:level>=2,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
++  const s={k,d:STATIONS[k],mp:g,data:{tier:0,starterTool:true,tool:has?{lv,w:0}:null},line:{i:0},busy:null,ready:null,more:[],rdy:[],hung:[],toss:[],prog:0};
+   buildTools(s,FLAVORS[0].c);
+   if(s.handG)for(const o of s.handG)o.visible=!has;
+   showStarterUpgrade(s,s.tool);
+   if(s.ht)s.ht.g.visible=has;
+   if(id==='in'){
+-    s.insG.update(level);
+-    s.insG.brush.position.set(-.19,.998,1.015);
+-    drawQuality(s.insG.tex,95);
+-    if(s.insG.needle)s.insG.needle.rotation.z=-1.85;
+-    populateInspectionPreview(s,g,level);
++    s.insG.brush.position.set(-.25,.993,1.04);
++    s.insG.stream.visible=false;
++    s.insG.platform.scale.x=level===2?1.2:1;
++    s.ht.g.visible=true; s.ht.g.scale.x=level===4?1.9:1;
+   }else if(id==='skal'){
+     s.ht.g.visible=false;
+     for(const [i,m] of s.peelerModels.entries())m.g.visible=has&&i===lv;
+diff --git b/src/config.js a/src/config.js
+index 680e823..63a121f 100644
+--- b/src/config.js
++++ a/src/config.js
+@@ -760,7 +760,7 @@ export const CONSUME = {
+ 
+ // Stationens första köp förbättrar det befintliga handarbetet, utan att ändra interaktionen.
+ export const STARTER_TOOLS = {
+-  in: { n: 'Stiff brush and digital scale', price: 4, time: 0.8, d: 'A stiffer brush and a clearer digital scale. Brush and rinse 25% faster; still inspect one potato at a time.' },
++  in: { n: 'Digital bench scale', price: 4, time: 0.8, d: 'A steadier platform and a faster reading when you check each potato.' },
+   skal: { n: 'Comfort-grip peeler', price: 6, time: 0.8, d: 'A sharper blade and a better grip. Still peel one potato by hand.' },
+   skiv: { n: 'Chef’s knife', price: 8, time: 0.8, d: 'A heavier, sharper knife. Still slice one potato by hand.' },
+   fry: { n: 'Easy-lift fry basket', price: 6, zone: 1.15, d: 'The same fryer and a single basket with a better grip. A slightly wider green timing window.' },
+@@ -777,8 +777,8 @@ export const starterToolActive = (s) => !s.data.tier && !s.data.tool && s.data.s
+ // q = kvalitetsfaktor, wear = slitage per vara (1 = helt slitet). Fritösen: max = antal extra korgar.
+ export const TOOLS = {
+   // up = bättre varianter (Otto 2026-12-13): handverktygen är mellansteget mellan händerna och de dyra maskinerna.
+-  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Submerge one potato to rinse loose dirt 25% faster than the improved station. +2% quality factor before wear.',
+-    up: [{ n: 'Rinse trough', price: 60, q: 1.05, d: 'Running water: rinse 50% faster than the improved station. +5% quality factor before wear. Batch Rinse allows two at once; inspect separately.' }] },
++  in: { n: 'Washing tub', price: 8, batch: 3, q: 1.02, wear: 1 / 240, d: 'Wash each potato while you check it: +2 % quality.',
++    up: [{ n: 'Rinse trough', price: 60, q: 1.05, d: 'Running water: +5 % quality on every potato you check.' }] },
+   skal: { n: 'Crank peeler', price: 12, batch: 3, time: 0.5, q: 1, wear: 1 / 150, d: 'Up to 3 potatoes in the drum. Crank when the line is in the green: about twice as fast as by hand.',
+     up: [{ n: 'Big crank peeler', price: 70, batch: 6, time: 0.4, d: 'Up to 6 potatoes in a bigger drum, and a bit faster.' }] },
+   skiv: { n: 'Lever slicer', price: 18, batch: 2, time: 0.6, q: 1.05, wear: 1 / 150, d: 'Two potatoes at a time, one pull per press. Even slices, +5 % quality.',
+@@ -810,8 +810,6 @@ export const SURFACES = {
+   out: [{ n: 'Starter OUT tray', cap: 3, price: 0 }, { n: 'OUT sheet pan', cap: 6, price: 45, w: 0.5, d: 0.4 }, { n: 'OUT table', cap: 12, price: 160, w: 0.8, d: 0.55 }, { n: 'Big OUT table', cap: 24, price: 480, w: 1.05, d: 0.65 }],
+ };
+ // badQ är ett spann så att skadorna blir olika stora.
+-// Provvärden: nivå 2:s befintliga tid behålls i handverktygen. Bara sköljhastigheten växer med baljan och rännan.
+-export const WASH_RINSE_RATE = [1, 1, 1.25, 1.5];
+ export const INSPECT = { bad: 0.1, badQ: [0.74, 0.86], bonus: 1.04, hold: 0.9, tray: 6, bench: 12 }; // bench = okontrollerade potatisar som får plats på bänken
+ 
+ // ---------- Next 22: råvaruindex ----------
+diff --git b/src/inspection-bench-models.js a/src/inspection-bench-models.js
+deleted file mode 100644
+index 9049114..0000000
+--- b/src/inspection-bench-models.js
++++ /dev/null
+@@ -1,197 +0,0 @@
+-import * as T from 'three';
+-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+-import {M,mat,box,cyl,mesh,ctex} from './engine.js';
+-import {CHECK_SCALE} from './handstations.js';
+-import {benchLayout,trayLayout,trayCell,TOP} from './station-space.js';
+-import {manualStationLevel} from './config.js';
+-
+-// Riktiga arbetsytor, inte nya kolliderare. Vågens siktyta och diskens
+-// IN/OUT-brickor använder fortfarande gemensamma koordinater.
+-export const INSPECTION_RINSE={x:0,y:.995,z:.81};
+-export const INSPECTION_PAIR=Object.freeze([[-.105,.995,.81],[.105,.995,.81]]);
+-const olive=M(0x687746,{metalness:.26,roughness:.65}),old=M(0x7d7a50,{metalness:.22,roughness:.8}),
+-  dark=M(0x354037,{metalness:.22}),steel=M(0xb8c4c6,{metalness:.63,roughness:.38,side:T.DoubleSide}),
+-  wornSteel=M(0x8c9794,{metalness:.47,roughness:.72,side:T.DoubleSide}),
+-  yellow=M(0xe4b436,{roughness:.6}),cream=M(0xe7d9bb,{roughness:.9}),
+-  wood=M(0xb17a43,{roughness:.83,metalness:0}),rubber=M(0x343b33,{roughness:.85}),
+-  bristle=M(0xe6cc8b,{roughness:.94,metalness:0}),stiff=M(0xd0a75c,{roughness:.82,metalness:0}),
+-  water=M(0x6daece,{roughness:.15,metalness:.05,transparent:true,opacity:.66,depthWrite:false,side:T.DoubleSide}),
+-  waterline=M(0xc5e4e9,{roughness:.3,transparent:true,opacity:.52,depthWrite:false}),
+-  streamMat=M(0xa6e1ef,{transparent:true,opacity:.50,depthWrite:false,roughness:.25}),
+-  soil=M(0x9c6e3a,{roughness:.9}),clean=M(0xd8b57d,{roughness:.75}),red=M(0xb44630);
+-const cache=new Map();
+-const geo=(k,create)=>{if(!cache.has(k))cache.set(k,create());return cache.get(k);};
+-const round=(p,m,x,y,z,w,h,d,r=.012)=>mesh(geo([w,h,d,r].join('/'),()=>new RoundedBoxGeometry(w,h,d,2,r)),m,x,y,z,p);
+-const pipe=(p,pts,r=.017,m=steel)=>mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(a=>new T.Vector3(...a))),16,r,8,false),m,0,0,0,p);
+-const torus=(p,m,x,y,z,r,t)=>{const a=mesh(geo(['torus',r,t].join('/'),()=>new T.TorusGeometry(r,t,8,32)),m,x,y,z,p);a.rotation.x=-Math.PI/2;return a;};
+-function display(p,tex,x,y,z,w,h,angle=-.58){
+-  round(p,dark,x,y-.009,z-.013,w+.025,h+.018,.025,.007).rotation.x=angle;
+-  const screen=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex,toneMapped:false}));
+-  screen.position.set(x,y,z);screen.rotation.x=angle;screen.name='Inspection quality display';p.add(screen);
+-}
+-function dial(p,x,y,z){
+-  const g=new T.Group();g.position.set(x,y,z);g.rotation.x=-.38;p.add(g);
+-  cyl(.062,.062,.025,rubber,0,0,0,g,24).rotation.x=Math.PI/2;
+-  cyl(.052,.052,.006,cream,0,0,.016,g,24).rotation.x=Math.PI/2;
+-  for(let i=0;i<9;i++){
+-    const a=-2.25+i*.56;
+-    box(.003,.009,.002,dark,Math.sin(a)*.042,Math.cos(a)*.042,.02,g).rotation.z=-a;
+-  }
+-  const needle=new T.Group();needle.position.set(0,0,.023);g.add(needle);box(.004,.045,.003,red,0,.019,0,needle);
+-  const pivot=cyl(.007,.007,.004,steel,0,0,.025,g,12);pivot.rotation.x=Math.PI/2;
+-  return {needle};
+-}
+-function scale(p,tex,level){
+-  const {x,y,z}=CHECK_SCALE,analog=level===1;
+-  const body=round(p,analog?old:dark,x,.947,z,.32,.052,.29,.012);body.name=analog?'Analog scale housing':'Digital scale housing';
+-  for(const s of [-1,1])for(const q of [-1,1])box(.04,.012,.04,rubber,s*.125,.928,z+q*.10,p);
+-  const platform=round(p,steel,x,y-.0075,z,analog?.27:.30,.015,analog?.218:.245,.006);platform.name='Inspection scale platform';
+-  if(analog){
+-    // Låg fysisk våg håller den handhållna potatisen på exakt samma höjd.
+-    // Den analoga visaren står på fronten; den lilla kvalitetsrutan försvinner aldrig.
+-    round(p,old,-.062,.992,1.303,.14,.12,.064,.012);
+-    const gauge=dial(p,-.062,1.006,1.344);
+-    display(p,tex,.096,.982,1.33,.142,.054,-.52);
+-    return {platform,needle:gauge.needle};
+-  }
+-  display(p,tex,-.026,.976,1.317,.198,.064);
+-  for(const [i,m] of [olive,yellow].entries())round(p,m,.105+i*.036,.973,1.311,.026,.018,.018,.004);
+-  return {platform,needle:null};
+-}
+-function basin(p,level){
+-  const r=level===1?.125:.139,h=level===1?.075:.088,z=INSPECTION_RINSE.z,bottom=.925;
+-  const shell=mesh(geo(['bowl',r,h].join('/'),()=>new T.CylinderGeometry(r,r*.78,h,32,1,true)),level===1?wornSteel:steel,0,bottom+h/2,z,p);
+-  mesh(geo(['bowl-bottom',r].join('/'),()=>new T.CircleGeometry(r*.78,32)),steel,0,bottom+.004,z,p).rotation.x=-Math.PI/2;
+-  torus(p,steel,0,bottom+h,z,r-.003,.006);
+-  mesh(geo(['bowl-water',r].join('/'),()=>new T.CircleGeometry(r*.9,32)),water,0,bottom+h-.013,z,p).rotation.x=-Math.PI/2;
+-  torus(p,waterline,0,bottom+h-.012,z,r*.48,.0017);
+-  torus(p,waterline,.019,bottom+h-.012,z-.008,r*.26,.0013);
+-  shell.name='Rinse basin';
+-}
+-function rectangularTub(p,level){
+-  const w=level===4?.475:.337,d=level===4?.264:.242,z=INSPECTION_RINSE.z,base=.923,rim=1.038,h=rim-base;
+-  round(p,steel,0,base+.008,z,w,.016,d,.011);
+-  for(const s of [-1,1]){
+-    round(p,steel,s*(w/2-.008),base+h/2,z,.017,h,d,.007);
+-    round(p,steel,0,base+h/2,z+s*(d/2-.008),w,h,.017,.007);
+-    round(p,steel,s*(w/2-.005),rim,z,.024,.016,d,.007);
+-    round(p,steel,0,rim,z+s*(d/2-.005),w,.016,.024,.007);
+-  }
+-  box(w-.036,.003,d-.036,water,0,1.007,z,p);
+-  for(const x of (level===4?[-.105,.105]:[0])){
+-    torus(p,waterline,x,1.009,z,.045,.0019);
+-    torus(p,waterline,x+.006,1.01,z-.007,.070,.0014);
+-  }
+-  const tapX=level===4?-.187:-.115;
+-  const maxY=level===4?1.267:1.205;
+-  cyl(.027,.027,.014,steel,tapX,rim+.006,z-.10,p,18);
+-  pipe(p,[[tapX,rim+.005,z-.10],[tapX,maxY-.042,z-.10],[tapX,maxY,z-.078],[level===4?0:-.01,maxY,z-.030],[level===4?0:-.01,maxY-.025,z]],level===4?.018:.013);
+-  const endY=maxY-.025;
+-  cyl(level===4?.043:.019,level===4?.033:.016,.026,steel,0,endY,z,p,20);
+-  if(level===4){cyl(.042,.042,.009,yellow,0,endY+.019,z,p,20);cyl(.027,.027,.012,yellow,tapX,1.15,z-.10,p,18);}
+-  else{cyl(.015,.015,.029,steel,tapX,maxY+.012,z-.08,p,16);round(p,yellow,tapX,maxY+.034,z-.08,.067,.013,.013,.006);}
+-  const stream=new T.Group();stream.name=level===4?'Trough shower':'Tub tap stream';stream.position.set(0,1.01,z);p.add(stream);
+-  if(level===4){
+-    for(let i=0;i<9;i++){
+-      const a=i*2.399963,dx=Math.sin(a)*.105,dz=Math.cos(a)*.048;
+-      const from=new T.Vector3(0,endY-1.023,0),to=new T.Vector3(dx,.005,dz);
+-      const h=from.distanceTo(to),mid=from.clone().lerp(to,.5);
+-      const drop=mesh(geo(['spray',h.toFixed(3)].join('/'),()=>new T.CylinderGeometry(.0025,.0017,h,6)),streamMat,mid.x,mid.y,mid.z,stream);
+-      drop.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),from.clone().sub(to).normalize());
+-    }
+-  }else{
+-    cyl(.005,.007,endY-1.012,streamMat,0,(endY-1.01)/2-.006,0,stream,8);
+-  }
+-  stream.visible=false;
+-  return stream;
+-}
+-function rinseSplash(p){
+-  const g=new T.Group();g.name='Basin rinse splash';g.position.set(0,1.01,INSPECTION_RINSE.z);p.add(g);
+-  for(let i=0;i<5;i++){const a=i*2.399;const d=mesh(geo('splash-drop',()=>new T.SphereGeometry(.008,8,5)),streamMat,Math.sin(a)*.051,.012+(i%3)*.008,Math.cos(a)*.051,g);d.scale.y=1.4;}
+-  g.visible=false;return g;
+-}
+-function brush(p,level){
+-  const g=new T.Group();g.name=level===1?'Wooden potato brush':'Ergonomic stiff potato brush';p.add(g);
+-  round(g,level===1?wood:olive,0,.024,0,.129,.026,.062,.009);
+-  if(level>1){
+-    const grip=pipe(g,[[-.045,.028,0],[-.038,.052,0],[.038,.052,0],[.045,.028,0]],.014,dark);
+-    round(g,cream,0,.054,0,.045,.012,.021,.005);
+-  }
+-  for(let i=0;i<7;i++)for(let j=0;j<3;j++)
+-    cyl(.0055,.0067,level===1?.019:.025,level===1?bristle:stiff,(i-3)*.016,level===1?.004:.001,(j-1)*.018,g,7);
+-  g.position.set(-.19,.998,1.015);return g;
+-}
+-export function buildInspectionModels(parent){
+-  const g=new T.Group();g.name='Manual inspection models';parent.add(g);
+-  const tex=ctex(256,96,c=>{c.fillStyle='#0d1a10';c.fillRect(0,0,256,96);});
+-  const variants=[];
+-  for(let level=1;level<=4;level++){
+-    const group=new T.Group();group.name='Inspection level '+level;g.add(group);
+-    const S=scale(group,tex,level);
+-    let stream;
+-    if(level<3){basin(group,level);stream=rinseSplash(group);}else stream=rectangularTub(group,level);
+-    variants.push({group,...S,brush:brush(group,level),stream});
+-  }
+-  const I={g,tex,w:-1,variants,level:0};
+-  I.update=level=>{
+-    level=Math.max(1,Math.min(4,level|0));if(I.level===level)return;
+-    for(let i=0;i<variants.length;i++)variants[i].group.visible=i===level-1;
+-    Object.assign(I,variants[level-1]);I.level=level;I.w=-1;
+-  };
+-  I.update(1);return I;
+-}
+-// En faktisk låg hylla, bänkskiva och skåpdetaljer. Bänkens originala
+-// IN/OUT och arbetsytor är identiska på alla fyra varianter.
+-export function addInspectionBenchDetails(s,p){
+-  const q=benchLayout(s),{x,z,w,d,front}=q;
+-  const g=new T.Group();g.name='Inspection furniture details';p.add(g);
+-  const groups=[];
+-  for(let level=1;level<=4;level++){
+-    const a=new T.Group();a.name='Inspection furniture level '+level;g.add(a);groups.push(a);
+-    if(level===2||level===4)box(w-.008,.005,d-.008,steel,x,TOP+.002,z,a);
+-    box(w-.16,.055,d-.165,level===1||level===3?wood:steel,x,.272,z,a);
+-    for(const t of [-1,1]){
+-      box(.064,.093,.069,yellow,x+t*(w/2-.025),TOP-.039,front-.022,a);
+-      cyl(.014,.014,.016,steel,x+t*(w/2-.078),.78,front-.024,a,12).rotation.x=Math.PI/2;
+-    }
+-    if(level<=2){
+-      cyl(.095,.074,.15,level===1?wornSteel:steel,x-w*.25,.374,z+.02,a,20);
+-      torus(a,steel,x-w*.25,.449,z+.02,.093,.004);
+-      round(a,cream,x-w*.02,.323,z+.04,.16,.047,.14,.013);
+-      round(a,cream,x-w*.02,.365,z+.04,.16,.041,.14,.013);
+-      box(.025,.003,.138,olive,x-w*.02,.387,z+.04,a);
+-      // Tom reservlåda under bordet, inte ett ytterligare inventory.
+-      const bx=x+w*.25;
+-      box(.25,.023,.20,wood,bx,.31,z+.03,a);
+-      for(const v of [-1,1]){
+-        for(let i=0;i<2;i++){box(.25,.038,.014,wood,bx,.347+i*.05,z+.03+v*.094,a);box(.014,.038,.20,wood,bx+v*.119,.347+i*.05,z+.03,a);}
+-      }
+-    }else{
+-      const count=level===4?2:1;
+-      for(let i=0;i<count;i++){
+-        const xx=count===1?x-w*.25:x+(i-.5)*w*.48,ww=w*.34;
+-        round(a,dark,xx,.51,front-.082,ww+.034,.41,.075,.015);
+-        round(a,olive,xx,.51,front-.032,ww,.383,.052,.013);
+-        round(a,steel,xx,.62,front+.004,.145,.024,.024,.008);
+-        for(let j=0;j<3;j++)round(a,dark,xx,.405+j*.032,front+.001,ww*.59,.013,.010,.004);
+-      }
+-      round(a,cream,x-w*.40,.57,front-.015,.13,.255,.033,.014);
+-      box(.13,.027,.035,olive,x-w*.40,.48,front+.002,a);
+-    }
+-  }
+-  const D={g,groups,level:0,update(level){level=Math.max(1,Math.min(4,level|0));if(this.level===level)return;for(let i=0;i<groups.length;i++)groups[i].visible=i===level-1;this.level=level;}};
+-  D.update(manualStationLevel(s));s.insBenchDetails=D;return D;
+-}
+-// Produktbildens exempelvaror är uteslutande lokala dekorationsmeshes.
+-// Den riktiga spelstationen använder bara sina faktiska potatisobjekt.
+-export function populateInspectionPreview(s,p,level){
+-  for(const side of ['in','out']){
+-    const t=trayLayout(s,side);
+-    for(let i=0;i<3;i++){const [x,y,z]=trayCell(t,i);mesh(geo('sample-potato',()=>new T.SphereGeometry(1,12,8)),side==='in'?soil:clean,x,y+.047,z,p).scale.set(.055,.041,.046);}
+-  }
+-  if(level>=3){
+-    const slots=level===4?INSPECTION_PAIR:[[0,.995,.81]];
+-    for(const [x,y,z] of slots)mesh(geo('sample-potato',()=>new T.SphereGeometry(1,12,8)),soil,x,y+.022,z,p).scale.set(.061,.048,.052);
+-    s.insG.stream.visible=level===4;
+-  }
+-}
+diff --git b/src/logic.js a/src/logic.js
+index 2aa36e1..8f88e15 100644
+--- b/src/logic.js
++++ a/src/logic.js
+@@ -15,7 +15,7 @@ import {CELLAR_STATIONS,CELLAR_MATERIALS,CELLAR_STAGES,cellarActive,cellarRec,ce
+ import { hatchTarget, bunkerReach, updateBunker } from './bunker-world.js';
+ import { BUNKER, bunkerBuilt, bunkerContains, bunkerBuildDue, beginRumour, noteDue, dialogueAvailable, surveyVisible } from './rumour-rules.js';
+ import { counterTerms, wholesaleStock } from './selling-techniques.js';
+-import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse, washEquipment } from './washing-rules.js';
++import { pctColor, startWash, readWash, washRecord, soil, washQuality, washPhase, brush, rinse } from './washing-rules.js';
+ import { BAG_TECH, pourResult, fillFactor, sealFactor, savedSeal, bagPercent, cartonPercent, weakestBag } from './bagging-techniques.js';
+ import { labTarget, mountSeasoningLab } from './seasoning-lab.js';
+ import { SEASONING, SEASONING_BLEND, blendFeedback, seasoningAmount, seasoningCoverage, seasoningHit, savedSeasoningBlend, validBlendRatio, stashSeasoning, scoopSeasoning, canStartSeasoningDose, releaseSeasoningDose } from './seasoning-rules.js';
+@@ -61,14 +61,13 @@ import { setStage, placeOnBelt, placeOnBench, benchSpot, fryColor, fryQuality, C
+ import { emit, pm } from './particles.js';
+ import { leverPan } from './benchfx.js';
+ import { CHECK_SCALE, BAG_TRAY } from './handstations.js';
+-import { INSPECTION_PAIR } from './inspection-bench-models.js';
+ import { toolResearchRequirement, machineResearchRequirement, packerResearchRequirement } from './skills.js';
+ import { PEEL, PEEL_PATCHES, PEEL_GRIPS, peelPatch } from './peeling-techniques.js';
+ import { peelerWorkArea, peelerCatchArea, peelerCatch, startPeelerRoll } from './peelerfx.js';
+ import { aimedSeasoning, seasonWorkArea, seasonControls, isSeasonRefill, seasonCompartments, seasonCapacity, seasonOutArea, seasonOutSpot, startSeasonSlide } from './seasonfx.js';
+ import { preciseFryer, fryWorkArea, fryDrainArea, fryDrainSlot, fryBasketSpot, startFryDrain, setFryDrainPose, FRY_WELL } from './fryerfx.js';
+ import { marketMult, satOf, marketKey, stockOf, demandOf } from './market.js';
+-import { STARTER_TOOLS, WASH_RINSE_RATE, manualStationLevel, starterToolActive } from './config.js';
++import { STARTER_TOOLS, manualStationLevel, starterToolActive } from './config.js';
+ import { qualityPct, gradeOf, gradePrice, recentPct } from './quality.js';
+ import { wholesaleOpen, orderBuyerOpen, orderBuyerLikes } from './sales.js';
+ import { rawBuyMult, rawSellMult } from './rawindex.js';
+@@ -3284,9 +3283,9 @@ export function layoutInsp(s) {
+   });
+ }
+ function layoutWashExtras(s) {
+-  for (const [it,x,y,z] of [[s.washAside,.39,1.055,.85],[s.washPartner,...INSPECTION_PAIR[1]]]) if(it){
++  for (const [it,x,z] of [[s.washAside,.39,.85],[s.washPartner,.13,.82]]) if(it){
+     it.g.visible=true; it.g.rotation.set(0,stationYaw(s),0);
+-    it.g.position.set(...stationPoint(s,x,y,z));
++    it.g.position.set(...stationPoint(s,x,1.055,z));
+   }
+ }
+ function startInspection(s, it) {
+@@ -3350,12 +3349,11 @@ function inspect(s, dt) {
+   const w=s.cur.wash ||= startWash(), phase=washPhase(w);
+   if(phase==='check' && washReady(s))return;
+   claimWash(s);s.wt=.12;
+-  const equipment = washEquipment(manualStationLevel(s), STARTER_TOOLS.in.time, WASH_RINSE_RATE);
+-  const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * equipment.time);
++  const step = dt * workSpeed() * skillSpeed('wash') * (sk('doublebasket') || 1) / (INSPECT.hold * starterTime(s));
+   if(phase==='brush')brush(w,step*.86);
+   else {
+-    if(!w.checked)rinse(w,step*.95*equipment.rinse,!!sk('wash_angle')||w.second);
+-    if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95*equipment.rinse,!!sk('wash_angle'));
++    if(!w.checked)rinse(w,step*.95,!!sk('wash_angle')||w.second);
++    if(s.washPartner&&!s.washPartner.wash.checked)rinse(s.washPartner.wash,step*.95,!!sk('wash_angle'));
+   }
+   s.prog = w.checked ? 1 : phase==='brush'? .5*(1-w.clumps) : .5+.5*(1-Math.min(1,w.loose+.6*(w.angle?w.underside:0)));
+   if(w.checked && phase!=='check')save();
+diff --git b/src/machine-families.js a/src/machine-families.js
+index 1630130..4789921 100644
+--- b/src/machine-families.js
++++ a/src/machine-families.js
+@@ -236,112 +236,27 @@ function transfer(g,arms,a,b,inGate,outGate,input,out,{inputPose=null,outputPose
+   };
+ }
+ 
+-// Fyra generationer av den ordinarie automatiska tvättmaskinen.
+-// Flumens överlämningspunkter och robotarnas verkliga banor är desamma.
+-const washWater=paint(0x64a8b7,{metalness:.10,roughness:.22,transparent:true,opacity:.68,depthWrite:false});
+-const washJets=paint(0xa6d7dc,{metalness:.04,roughness:.25,transparent:true,opacity:.50,depthWrite:false});
+-const washBristle=paint(0xc3ac78,{metalness:.05,roughness:.84});
+-const washSight=M(0xc7dbe0,{opacity:.13,transparent:true,depthWrite:false,roughness:.12,metalness:.06,side:T.DoubleSide});
+-const sensorLens=M(0x73d9e3,{opacity:.5,transparent:true,depthWrite:false,emissive:0x237a82,emissiveIntensity:.35});
+-function inspectionRollers(g,s,t,y,w){
+-  // Synliga borstvalsar. Återanvänd samma rotationsobjekt som tidigare;
+-  // rotorn bär borstprofilen så den faktiskt följer arbetsanimationen.
+-  for(let k=0;k<5;k++){
+-    const a=group(g,0,y+.15,-.28+(k-2)*.17);
+-    c(a,k%3===0?dark:steel,0,0,0,.048,w*.78).rotation.z=Math.PI/2;
+-    const brush=k===1||k===3;
+-    for(let i=0;i<6;i++){
+-      const angle=i*Math.PI/3;
+-      const rib=p(a,brush?washBristle:rubber,0,.049*Math.cos(angle),.049*Math.sin(angle),w*.75,brush?.024:.013,brush?.019:.015);
+-      rib.rotation.x=angle;
+-    }
+-    s.sp.push([a,'x',k%2?7:-7]);
+-  }
+-}
+-function inspectionCanopy(g,t,w,y){
+-  // Väderskydd sitter över och bakom flödet. Framsidan hålls öppen
+-  // under skyddsglaset för samma material-/robotbana på alla nivåer.
+-  const z=-.30;
+-  if(t===1){
+-    // Gammal öppen blå ram med framdragna ledningar och synliga drivdelar.
+-    for(const x of [-w*.42,w*.42]){
+-      p(g,blue,x,y+.34,z-.29,.095,.64,.105);
+-      p(g,rust,x,y+.12,z+.09,.07,.07,.035);
+-      c(g,steel,x,y+.15,z+.33,.07,.058).rotation.z=Math.PI/2;
+-    }
+-    p(g,blue,0,y+.69,z-.29,w*.89,.11,.14);
+-    p(g,steel,-w*.31,y+.31,z-.32,.17,.09,.13);
+-    for(const x of [-w*.42,w*.42])p(g,rubber,x,y+.04,z+.05,.035,.15,.65);
+-  }else if(t===2){
+-    // Låg ren kåpa, öppet under den för synliga borstar och råvarans väg.
+-    rounded(g,olive,0,y+.68,z-.13,w*.96,.235,.71,.095);
+-    for(const x of [-w*.43,w*.43]){
+-      rounded(g,olive,x,y+.42,z-.12,.17,.49,.73,.055);
+-      p(g,ivory,x,y+.63,z+.21,.13,.14,.025);
+-    }
+-    rounded(g,ivory,0,y+.64,z+.24,w*.77,.11,.075,.025);
+-    const pane=p(g,washSight,0,y+.46,z+.21,w*.69,.21,.018);pane.castShadow=false;
+-    for(const x of [-w*.39,w*.39])p(g,dark,x,y+.46,z+.221,.045,.24,.055);
+-  }else if(t===3){
+-    // Rostfritt förstärkt stål med genomsiktlig inspektionsfront och fri
+-    // underkant, över in- och utmatningen. Inga nya kollisioner eller portar.
+-    p(g,dark,0,y+.39,z-.43,w*.91,.65,.105);
+-    rounded(g,steel,0,y+.74,z-.035,w*.97,.18,.91,.055);
+-    for(const x of [-w*.445,w*.445]){
+-      p(g,steel,x,y+.33,z-.03,.15,.66,.91);
+-      rounded(g,dark,x,y+.32,z+.445,.21,.70,.09,.037);
+-      p(g,amber,x,y+.18,z+.499,.18,.14,.026);
+-      p(g,steel,x,y+.70,z+.49,.18,.11,.055);
+-    }
+-    p(g,dark,0,y+.61,z+.465,w*.84,.073,.06);
+-    p(g,dark,0,y+.28,z+.465,w*.84,.065,.06);
+-    const pane=p(g,washSight,0,y+.445,z+.455,w*.81,.27,.019);pane.castShadow=false;
+-    for(const x of [-w*.38,w*.38])for(const yy of [y+.28,y+.61])
+-      c(g,steel,x,yy,z+.506,.019,.016).rotation.x=Math.PI/2;
+-    for(const x of [-w*.25,w*.25])p(g,ivory,x,y+.67,z+.32,w*.23,.025,.04);
+-  }else{
+-    // Fristående ivory/teal-ram så båda befintliga robotgriparna kan nå
+-    // flumen. Sensorlinserna är endast dekor, aldrig en sorteringsregel.
+-    rounded(g,ivory,0,y+.71,z-.12,w*.98,.22,.68,.09);
+-    rounded(g,teal,0,y+.69,z+.18,w*.84,.105,.17,.04);
+-    p(g,mint,0,y+.70,z+.275,w*.47,.035,.016);
+-    for(const x of [-w*.43,w*.43]){
+-      rounded(g,ivory,x,y+.36,z-.19,.20,.63,.36,.065);
+-      p(g,teal,x,y+.39,z+.015,.13,.38,.07);
+-      const pod=rounded(g,dark,x*.68,y+.60,z+.06,.22,.15,.25,.04);
+-      const cover=p(g,sensorLens,x*.68,y+.58,z+.201,.13,.075,.022);cover.castShadow=false;
+-      const view=p(g,washSight,x*.96,y+.37,z+.018,.10,.34,.43);view.castShadow=false;
+-    }
+-  }
+-}
+ function inspection(g,s,t){
+   const w=t===3?2.98:t===1?2.39:2.62, h=.92, d=1.49;
+   const hatch=base(g,s,t,w,d,h), y=1.28;
+-  tray(g,t===1?brine:steel,0,y,-.29,w*.87,.87,.19);
+-  const surface=p(g,washWater,0,y+.051,-.29,w*.82,.006,.79);surface.castShadow=false;
++  tray(g,brine,0,y,-.29,w*.87,.87,.19);
+   for(const x of [-w*.34,w*.34]){
+     p(g,enamel[t],x,(h+y)/2,-.37,.19,y-h+.045,.43);
+     p(g,steel,x,y-.12,-.29,.34,.075,.69);
+   }
+-  inspectionRollers(g,s,t,y,w);
+-  inspectionCanopy(g,t,w,y);
++  rollBed(g,s,y+.15,-.28,w*.78,5);
++  header(g,t,w, .47,y+.52,-.30,.95);
+   for(const x of [-w*.36,w*.36]) c(g,steel,x,y+.52,-.47,.045,.58);
+   const tube=c(g,steel,0,y+.77,-.44,.061,w*.73);tube.rotation.z=Math.PI/2;
+-  const jets=[];
+-  for(let k=-2;k<=2;k++){
+-    c(g,brine,k*.30,y+.69,-.44,.038,.115);
+-    // Tunna vattenlinjer, bakom den öppna transportbanan.
+-    const jet=c(g,washJets,k*.30,y+.41,-.44,.009,.40);jet.castShadow=false;jet.visible=!!s.preview;jets.push(jet);
+-  }
++  for(let k=-2;k<=2;k++)c(g,brine,k*.30,y+.69,-.44,.038,.115);
+   tray(g,olive,.99,.89,.54,.63,.52,.16);
+   p(g,ivory,.99,.97,.81,.19,.03,.021);
+   loadArea(g,-1.23,.91,.55,.49,.56);
+   const raw=potatoProp(g,false), good=potatoProp(g,false);
+   const arms=t===4?twin(g,teal,1.12,1.37,.35):null;
+-  const move=transfer(g,arms,pt(-1.23,1.03,.56),pt(-.63,1.52,-.12),pt(.48,1.49,.03),pt(.99,1.02,.52),raw,good,{
++  s.familyAct=transfer(g,arms,pt(-1.23,1.03,.56),pt(-.63,1.52,-.12),pt(.48,1.49,.03),pt(.99,1.02,.52),raw,good,{
+     inputPose: (o,i)=>potatoPass(o,i,false),outputPose:(o,i)=>potatoPass(o,i,false),through:true
+   });
+-  s.familyAct=(progress,item,force)=>{for(const jet of jets)jet.visible=!!item||!!s.preview;move(progress,item,force);};
+   return hatch;
+ }
+ function slicer(g,s,t){
+diff --git b/src/washing-rules.js a/src/washing-rules.js
+index eab1869..69908c7 100644
+--- b/src/washing-rules.js
++++ a/src/washing-rules.js
+@@ -31,9 +31,3 @@ export function rinse(w, amount, canAngle=false) {
+   if(w.angle&&canAngle) w.underside=Math.max(0,w.underside-amount*.78);
+   w.checked=w.loose===0 && (!(w.angle&&canAngle) || w.underside===0);
+ }
+-
+-// Verktyget ändrar bara arbetstid; jord, skador och teknikernas kvalitetsbonus är oförändrade.
+-export const washEquipment = (level, improvedTime, rinseRates) => {
+-  const i = Math.max(0, Math.min(3, (Math.floor(level) || 1) - 1));
+-  return { time: i === 0 ? 1 : improvedTime, rinse: rinseRates[i] };
+-};
+diff --git b/src/workbench.js a/src/workbench.js
+index 5368506..913fdd6 100644
+--- b/src/workbench.js
++++ a/src/workbench.js
+@@ -2,7 +2,6 @@
+ import * as THREE from 'three';
+ import { M, mat, box, mesh, ctex } from './engine.js';
+ import { benchLayout, TOP } from './station-space.js';
+-import {addInspectionBenchDetails} from './inspection-bench-models.js';
+ 
+ const colors = { in:'#449ff4', out:'#37bf83', rejects:'#ed5345', refill:'#ffca45' };
+ const labels = new Map(), pans = new Map(), trim = {};
+@@ -101,6 +100,5 @@ export function workBench(s,p) {
+     createSteelTray(p,t);
+     stationLabel(p,t.side,t.bag?'OUT · SEALED':t.side.toUpperCase(),t.x,TOP-.054,front);
+   }
+-  if(s.k===0)addInspectionBenchDetails(s,p);
+   if (s.k===4) stationLabel(p,'refill','REFILL',-.61,TOP-.054,front);
+ }

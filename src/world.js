@@ -609,7 +609,7 @@ export function buildOwnedMachine(line,slot) {
 }
 export function disposeOwnedMachine(line,slot){
   const s=line.st[slot];if(!s?.data?.machineId)return;
-  s.g.removeFromParent();line.shelves[slot]?.removeFromParent();s.outSwapTray?.removeFromParent();
+  for(const g of [s.g,line.shelves[slot],s.outSwapTray])g?.parent?.remove(g);
   for(const c of [s.col,s.binCol,s.loaderCol,...(s.trayCols||[])]){const i=COL.indexOf(c);if(i>=0)COL.splice(i,1);}
   // Förhindra att ett sent GLTF-svar bygger en kolliderare åt en borttagen maskin.
   s.mg=null;line.st.splice(slot,1);line.shelves.splice(slot,1);

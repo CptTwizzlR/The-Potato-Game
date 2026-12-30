@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {BufferGeometryUtils} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {createHome,HOME_SPECS} from './neighborhood-homes-detail.js';
+import {attachHome3Visual} from './neighborhood-home3-asset.js';
 import {createHotel} from './neighborhood-hotel.js';
 import {DETAILED_BUILDINGS,detailedOrigin} from './neighborhood-layout.js';
 // Batching inom grupper behåller dörrarnas separata leder samt våningsplan.
@@ -14,6 +15,7 @@ export function buildDetailedBuilding(parent,b,terrain){
  const hotel=b.id==='hotel',model=hotel?createHotel(parent,{site:true}):createHome(parent,HOME_SPECS.find(s=>s.id===Number(b.id.split('-')[1])),{site:true});
  const origin={...detailedOrigin(b),y:terrain.padLevel[b.id]};if(!hotel){const shape=DETAILED_BUILDINGS[b.id];model.bounds={minX:shape.x0-1.6,maxX:shape.x1+1.6,minZ:shape.z0-1.6,maxZ:shape.z1+1.6};}model.root.position.set(origin.x,origin.y,origin.z);model.root.name=b.name;
  model.setView(hotel?'world':'walk');batch(model.root);model.root.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+ if(b.id==='cottage-3')model.blenderLoad=attachHome3Visual(model);
  // Ytterfasaden ska fortfarande visa taket; hotellvindsplanet visas i helhet först inne.
  return {b,origin,model,hotel};
 }

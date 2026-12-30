@@ -1,0 +1,24 @@
+<!doctype html><html><head><style>body{margin:0;overflow:hidden}canvas{display:block}nav{position:fixed;top:12px;left:12px;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#fffdf1dd;border-radius:8px}button{padding:7px;cursor:pointer}</style></head><body><nav aria-label="Review cameras"><button data-view="front">Exterior</button><button data-view="street">Entrance</button><button data-view="living">Living room</button><button data-view="kitchen">Kitchen</button><button data-view="garage">Garage</button><button data-view="bedroom">Bedroom</button></nav><script type=module>
+import * as THREE from 'three';
+import {PREMISES,ANNEX,FARM_SITE} from '../../src/config.js';
+import {yardLayout} from '../../src/yard-layout.js';
+import {neighborhoodLayout} from '../../src/neighborhood-layout.js';
+import {buildNeighborhoodBlockout} from '../../src/neighborhood-world.js';
+import {createNeighborhoodTerrain} from '../../src/neighborhood-terrain.js';
+import {makeTerrainMesh} from '../../src/neighborhood-terrain-mesh.js';
+const max=yardLayout(PREMISES.starter_extended,{field:true,land:true,annex:true,annexWidth:ANNEX.w,landWidth:FARM_SITE.width}),plan=neighborhoodLayout(max),terrain=createNeighborhoodTerrain(max,plan);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xc3dce6);scene.fog=new THREE.Fog(0xc3dce6,300,450);
+scene.add(new THREE.HemisphereLight(0xfff9eb,0x758176,.72));
+const sun=new THREE.DirectionalLight(0xfff2d9,1.1);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:100});scene.add(sun,sun.target);
+scene.add(makeTerrainMesh(terrain,new THREE.MeshStandardMaterial({color:0x73954e,roughness:1})));
+const world=buildNeighborhoodBlockout(scene,max,terrain);
+const e=world.userData.navigation.details.find(e=>e.b.id==='cottage-3'),o=e.origin;
+await e.model.blenderLoad;if(!e.model.blenderRoot)throw Error('Home 3 asset unavailable');
+sun.position.set(o.x+12,o.y+25,o.z+15);sun.target.position.set(o.x+3,o.y,o.z+2.6);
+const camera=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.05,300);
+const views={front:[[12.7,6.65,14.7],[4.8,1.7,2.4],50],street:[[1.6,1.75,10.2],[3.85,1.55,5.1],68],living:[[3.48,1.67,4.58],[1.45,1.02,3.14],79],kitchen:[[3.38,1.62,2.22],[2.43,.95,.40],75],garage:[[8.17,1.69,4.60],[8.25,.95,1.7],77],bedroom:[[5.65,1.64,1.91],[4.74,.7,.98],80],roofJoin:[[13.7,4.35,-1.7],[9.20,2.54,2.20],57],roofInterior:[[8.1,1.62,4.75],[9.4,2.65,1.75],80]};
+function draw(key){const [p,t,fov]=views[key];e.model.setView('walk');camera.position.set(o.x+p[0],o.y+p[1],o.z+p[2]);camera.lookAt(o.x+t[0],o.y+t[1],o.z+t[2]);camera.fov=fov;camera.updateProjectionMatrix();renderer.render(scene,camera);return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}}
+window.testRoofSeals=()=>{scene.updateMatrixWorld(true);const ray=new THREE.Raycaster(),samples=[];for(const z of [1.50,2.1,2.92]){ray.set(new THREE.Vector3(o.x+11.2,o.y+2.775,o.z+z),new THREE.Vector3(-1,0,0));const hit=ray.intersectObject(e.model.blenderRoot,true)[0];samples.push({side:'rake',z,hit:hit?.point.x-o.x,closed:!!hit&&hit.point.x-o.x>10.00});}for(const x of [7.3,8.42,9.52]){ray.set(new THREE.Vector3(o.x+x,o.y+2.84,o.z+.6),new THREE.Vector3(0,0,1));const hit=ray.intersectObject(e.model.blenderRoot,true)[0];samples.push({side:'rear',x,hit:hit?.point.z-o.z,closed:!!hit&&hit.point.z-o.z<1.38});}return samples;};
+window.draw=draw;document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>draw(b.dataset.view));draw('front');
+</script></body></html>

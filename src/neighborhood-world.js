@@ -4,6 +4,7 @@ import {neighborhoodLifeLayout} from './neighborhood-life-layout.js';
 import {createNeighborhoodWalk} from './neighborhood-walk.js';
 import {buildHome2} from './neighborhood-home2.js';
 import {buildHome1} from './neighborhood-home1.js';
+import {addHome3Hedges} from './neighborhood-home3-finish.js';
 import {buildDetailedBuilding} from './neighborhood-detailed-world.js';
 import {addDetailedWalk} from './neighborhood-detailed-walk.js';
 import {addHome1Walk} from './neighborhood-home1-walk.js';
@@ -42,6 +43,7 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
   // Häckar och staket är fortfarande enbart massiva skissblock.
   const boundaryBatches=new Map();
   for(const b of life.boundaries){
+    if(b.lotId==='cottage-3')continue;
     if(!boundaryBatches.has(b.color))boundaryBatches.set(b.color,[]);
     appendTerrainBlock(boundaryBatches.get(b.color),terrain,footprint(b),b.h);
   }
@@ -50,6 +52,7 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
     const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1}));
     mesh.name='Plot boundary blocks';mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
   }
+  addHome3Hedges(group,life.boundaries.filter(b=>b.lotId==='cottage-3'),terrain);
   let homeModel,home1Model;const detailed=[];
   const homes=[0xc3b598,0xa56c53,0x869b74,0xa8b5b4,0xc3a777];
   for(const p of plan.buildings){

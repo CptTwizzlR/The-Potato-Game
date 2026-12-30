@@ -48,3 +48,7 @@ De nya husen använder de godkända 3D-prototyperna i `src/neighborhood-homes-de
 ![Tidigare verifierad lokal ugnskörning](Oven_03_GoldenChips_Previous.png)
 
 Se även [ROADMAP.md](../../ROADMAP.md). Ursprunglig v12-patch SHA256: `40c88ea75bc54a2f146ab04dabe6592e2f2de89673ed939fc2d117b712d12695`.
+
+### Home 3 – kvalitetsreferens (granskningsgren 2026-12-30)
+
+Kör `npm ci` och `npm run dev`, öppna `/docs/neighborhood-preview/home3-review.html`. Sex fasta kameror visar samma objekt och omgivning, med oförändrat ljus och samma positioner som före-bilderna. Den här sidan är lokal gransknings-QA, inte ett nytt spelläge. Spelaren kan även gå in i huset via det ordinarie Singleplayer-spelet. Home 1, 2, 4 och 5 är inte förfinade i den här etappen. Invänta Ottos visuella godkännande.

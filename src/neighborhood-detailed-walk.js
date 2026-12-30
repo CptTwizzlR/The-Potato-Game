@@ -40,7 +40,7 @@ export function addDetailedWalk(base,life,terrain,entries){
     if(inside&&(!entering||e.n.occupied(e.n.floor,x,z)||Y>e.origin.y+(e.hotel?2.66+e.n.floor*2.86:e.model.ground+(e.n.floor+1)*e.model.s.story)))return Math.max(0,t-.035);
     if(!inside&&(entering||hit(blockers,X,Z,.15)||Y<terrain.sample(X,Z)+.2))return Math.max(0,t-.035);}
    return 1;},
-  model:{...base.model,get doorOpen(){return target?!!target.open:base.model.doorOpen;},updateDoor(dt){base.model.updateDoor(dt);for(let e of list)if(e.hotel)e.n.update(dt);
+  model:{...base.model,get doorOpen(){return target?!!target.open:base.model.doorOpen;},updateDoor(dt){base.model.updateDoor(dt);for(let e of list)if(e.hotel){e.n.update(dt);e.model.setInteriorLighting?.(active===e?e.n.floor:-1,e.n.x,e.n.z);}
     // Vindsplanet behöver hela väggar invändigt. Taket återställs utomhus.
     for(let e of list)if(e.hotel){let attic=active===e&&e.n.floor===2;if(e.attic!==attic){e.attic=attic;e.model.setView(attic?'walk':'world',2);e.model.grounds.visible=true;}}}}
  };

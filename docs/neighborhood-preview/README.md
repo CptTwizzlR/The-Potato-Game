@@ -52,3 +52,7 @@ Se även [ROADMAP.md](../../ROADMAP.md). Ursprunglig v12-patch SHA256: `40c88ea7
 ### Home 3 – kvalitetsreferens (granskningsgren 2026-12-30)
 
 Kör `npm ci` och `npm run dev`, öppna `/docs/neighborhood-preview/home3-review.html`. Granskningsvyn laddar samma optimerade GLB och dörrleder som det ordinarie spelet. Otto godkände Blender-varianten och vi har tätat garagets tak. Sex kontrollstrålar verifierar stängd takanslutning. Den här sidan är lokal QA, inte ett nytt spelläge. De andra bostadshusen och hotellet är oförändrade. Källskript och bygginstruktioner finns i `tools/art/home3/`.
+
+### Hotellet – kvalitetsreferens (2026-12-30)
+
+Kör `npm ci`, `npm run dev` och öppna `/docs/neighborhood-preview/hotel-review.html`. Åtta fasta kameravinklar använder samma hotellmodell och geometribatchning som det ordinarie spelet. Tre plan, tio gästrum, trappa och hiss är oförändrade i navigeringen. Modellens materialkartor genereras deterministiskt; inga externa texturer eller nya nätverksanrop. Granskningsvyn är inte en extra spelmeny.

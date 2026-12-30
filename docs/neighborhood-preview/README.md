@@ -51,4 +51,4 @@ Se även [ROADMAP.md](../../ROADMAP.md). Ursprunglig v12-patch SHA256: `40c88ea7
 
 ### Home 3 – kvalitetsreferens (granskningsgren 2026-12-30)
 
-Kör `npm ci` och `npm run dev`, öppna `/docs/neighborhood-preview/home3-review.html`. Sex fasta kameror visar samma objekt och omgivning, med oförändrat ljus och samma positioner som före-bilderna. Den här sidan är lokal gransknings-QA, inte ett nytt spelläge. Spelaren kan även gå in i huset via det ordinarie Singleplayer-spelet. Home 1, 2, 4 och 5 är inte förfinade i den här etappen. Invänta Ottos visuella godkännande.
+Kör `npm ci` och `npm run dev`, öppna `/docs/neighborhood-preview/home3-review.html`. Granskningsvyn laddar samma optimerade GLB och dörrleder som det ordinarie spelet. Otto godkände Blender-varianten och vi har tätat garagets tak. Sex kontrollstrålar verifierar stängd takanslutning. Den här sidan är lokal QA, inte ett nytt spelläge. De andra bostadshusen och hotellet är oförändrade. Källskript och bygginstruktioner finns i `tools/art/home3/`.

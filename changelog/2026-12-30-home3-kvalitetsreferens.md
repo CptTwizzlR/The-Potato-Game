@@ -4,4 +4,4 @@
 - Rättat: **Garage och gavel** – väggarna möter takets lutning, utan glapp; garaget har ett innertak.
 - Ändrat: **Optimering** – GLB komprimerad från 7,16 MB till 2,63 MB; reservmodell om laddningen misslyckas. Fyra dörrar använder befintlig spelkollision.
 
-Status: verifierad lokal spelstart, öppning av ytterdörr och promenad in i huset med ny GLB. Sex takkontroller passerade, visuella jämförelser bevarar godkänd modell. Multiplayerutforskning, fysisk kontroll och långtidsprestanda på hårdvara återstår. Inga ändringar av de andra husen, hotellet, provugnen eller ekonomin.
+Status: 168 automatiska tester, normal/Admin/bulk-build och fristående artifact godkända. Admin Playtest är byte-identisk med main och begär inte GLB. Lokal Singleplayer: Worker startade en ny fabrik, öppnade ytterdörren och gick in i huset. Lokal co-op med två oberoende webbläsarprofiler: värd och gäst laddade nya modellen utan sidfel. Sex takkontroller passerade; visuella jämförelser bevarar godkänd modell. Multiplayerutforskning, fysisk kontroll, hosted 3–5 spelare och långtidsprestanda på hårdvara återstår. Inga ändringar av de andra husen, hotellet, provugnen eller ekonomin.

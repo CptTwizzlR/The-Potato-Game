@@ -6,14 +6,16 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 const textures=new Map(),geometries=new Map();
 export function hotelTexture(kind){
  if(textures.has(kind))return textures.get(kind);
- const n=128,a=new Uint8Array(n*n*4),tau=Math.PI*2;
+ const n=256,a=new Uint8Array(n*n*4),tau=Math.PI*2;
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const u=x/n,v=y/n,f=Math.sin(tau*(u*27+v*19))*Math.cos(tau*(u*13-v*23)),coarse=Math.sin(tau*(u*3+v*2))*Math.cos(tau*(u*2-v*4));
   let g=247+3*f;
-  if(kind==='wood')g=239+6*Math.sin(tau*(u*17+.13*Math.sin(v*tau)+.06*Math.sin(v*tau*3)))+3*coarse+2*f;
+  if(kind==='wood')g=236+9*Math.sin(tau*(u*17+.13*Math.sin(v*tau)+.06*Math.sin(v*tau*3)))+7*coarse+3*f;
   if(kind==='planks'){
    const col=Math.floor(u*6),j=(v+col*.333)%1,edge=Math.min((u*6)%1,1-(u*6)%1,j,1-j);
-   g=edge<.012?185:238+9*Math.sin(col*2.7)+4*Math.sin(tau*(u*60+.18*Math.sin(v*tau)))+2*f;
+   const variation=19*Math.sin((col+1)*2.67)+7*Math.cos((col+1)*8.71),grain=5*Math.sin(tau*(u*53+.18*Math.sin(v*tau)+.08*Math.sin(v*tau*3)));
+   const knotR=Math.hypot((u-(col+.47)/6)*13,v-.57);
+   g=edge<.013?160:229+variation+grain+5*coarse+4*f+7*Math.cos(knotR*74)*Math.exp(-knotR*18);
   }
   if(kind==='fabric')g=239+4*Math.cos(x*Math.PI)+4*Math.cos(y*Math.PI)+2*f;
   if(kind==='stone')g=235+8*coarse+5*f;

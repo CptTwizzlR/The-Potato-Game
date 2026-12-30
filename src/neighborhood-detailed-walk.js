@@ -24,16 +24,16 @@ export function addDetailedWalk(base,life,terrain,entries){
  function height(p){let e=near(p);if(!e)return base.height(p);sync(e,p);if(indoors(e,p)||e.n.floor>0||(e.hotel?e.n.flight!==null:e.n.flight))return e.origin.y+e.n.y-EYE;
   if(e.n.y>EYE+.001)return e.origin.y+e.n.y-EYE;return terrain.sample(p.x,p.z);}
  function describe(p){
-  let e=near(p);if(!e)return null;sync(e,p);let a=e.hotel?e.n.action():(()=>{let d=e.n.nearest();return d?{label:d.label==='Interior'?'Interior door':d.label,open:d.open,d}:null;})();
+  let e=near(p);if(!e)return null;sync(e,p);let a=e.hotel?e.n.action(p):(()=>{let d=e.n.nearest();return d?{label:d.label==='Interior'?'Interior door':d.label,open:d.open,d}:null;})();
   if(!a)return null;
   if(a.d){let dx=e.origin.x+a.d.x-p.x,dz=e.origin.z+a.d.z-p.z,dist=Math.hypot(dx,dz);if(dist>.5&&(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)<dist*.22)return null;}
   return a;
  }
  return {...base,details:list,near:p=>!!near(p)||base.near(p),inside:p=>{let e=near(p);return e?indoors(e,p):base.inside(p);},move,height,
   ovenTarget:p=>near(p)?false:base.ovenTarget(p),
-  doorTarget(p){let e=near(p);if(!e){target=null;return base.doorTarget(p);}target=describe(p);return !!target;},
+  doorTarget(p){let e=near(p);if(!e){target=null;for(const h of list)if(h.hotel)h.model.setDrawerFocus(null);return base.doorTarget(p);}target=describe(p);for(const h of list)if(h.hotel)h.model.setDrawerFocus(h===e&&target?.drawer?target.d:null);return !!target;},
   describe(p){let a=describe(p);return a?{name:a.label,prompt:a.prompt}:{};},
-  toggle(p){let e=near(p);if(!e)return base.toggle(p);sync(e,p);const a=describe(p);if(!a)return false;return !!e.n.interact();},
+  toggle(p){let e=near(p);if(!e)return base.toggle(p);sync(e,p);const a=describe(p);if(!a)return false;return !!e.n.interact(p);},
   cycleLift(p){let e=near(p);if(!e?.hotel)return false;sync(e,p);return e.n.cycleLift();},
   cameraFraction(p,dx,dz,eye,dy){let e=near(p);if(!e)return base.cameraFraction(p,dx,dz,eye,dy);let a=local(e,p),inside=indoors(e,p);
    for(let t=.035;t<=1;t+=.035){let X=p.x+dx*t,Z=p.z+dz*t,Y=eye+dy*t,x=X-e.origin.x,z=Z-e.origin.z;const entering=indoors(e,{x:X,z:Z});

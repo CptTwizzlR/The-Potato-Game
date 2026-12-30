@@ -56,3 +56,5 @@ Kör `npm ci` och `npm run dev`, öppna `/docs/neighborhood-preview/home3-review
 ### Hotellet – kvalitetsreferens (2026-12-30)
 
 Kör `npm ci`, `npm run dev` och öppna `/docs/neighborhood-preview/hotel-review.html`. Åtta fasta kameravinklar använder samma hotellmodell och geometribatchning som det ordinarie spelet. Tre plan, tio gästrum, trappa och hiss är oförändrade i navigeringen. Modellens materialkartor genereras deterministiskt; inga externa texturer eller nya nätverksanrop. Granskningsvyn är inte en extra spelmeny.
+
+Fortsatt kvalitetslyft: Blenders materialfamilj och elva möbeltyper i `tools/art/hotel/`, samt extra kameraalternativ Nightstand och Open drawer. I vanliga spelvyn väljer spelaren låda med siktet och E. Förhandsvisningen har samma GLB/pivoter och kan visa en öppnad låda, men själva spelinteraktionen testas via vanlig start och verklig navigation.

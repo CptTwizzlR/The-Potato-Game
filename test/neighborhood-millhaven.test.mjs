@@ -13,9 +13,9 @@ const max=yardLayout({shopDivider:{},x0:-9.5,w:26,d:13.6,salesWall:{doorX:3.24,l
 const plan=neighborhoodLayout(max),life=neighborhoodLifeLayout(max,plan),terrain=createNeighborhoodTerrain(max,plan);
 const make=()=>createMillhaven(new THREE.Scene());
 const overlap=(a,b)=>a.x0<b.x1-1e-6&&a.x1>b.x0+1e-6&&a.z0<b.z1-1e-6&&a.z1>b.z0+1e-6;
-test('Millhaven har tre individuella produktionslinjer och tre separata personalrum inom samma tomt',()=>{
+test('Millhaven har tre individuella produktionslinjer och tre separata personalrum inom utökad tomt',()=>{
  const m=make(),b=plan.buildings.find(b=>b.id==='factory'),lot=footprint(plan.lots.find(l=>l.id===b.lot)),bounds=new THREE.Box3().setFromObject(m.root);
- assert.equal(m.lines.length,3);assert.equal(new Set(m.lines.map(l=>l.title)).size,3);
+ assert.equal(MILLHAVEN.w,21);assert.equal(b.w,21);assert.equal(m.lines.length,3);assert.equal(new Set(m.lines.map(l=>l.title)).size,3);
  assert.deepEqual(m.rooms.map(r=>r.name),['Manager office','Break room','Locker room']);
  assert.equal(m.doors.length,5);assert.ok(bounds.max.y<=MILLHAVEN.h+.05);
  assert.ok(b.x-b.w/2+bounds.min.x>lot.x0&&b.x-b.w/2+bounds.max.x<lot.x1&&b.z-b.d/2+bounds.min.z>lot.z0&&b.z-b.d/2+bounds.max.z<lot.z1);
@@ -30,12 +30,19 @@ test('samtliga fem stolar har minst 65 cm utdragsyta, är rättvända och lämna
  }
  for(const r of m.walkClearance){assert.ok(Math.min(r.x1-r.x0,r.z1-r.z0)>=.8);assert.ok(!m.colliders[0].some(c=>overlap(c,r)),JSON.stringify(r)+' blocked');}
 });
+test('hallens två mellanliggande gångar är minst 2,25 m breda, utan skalning av maskiner',()=>{
+ const m=make();
+ for(let i=1;i<m.lines.length;i++)assert.ok(m.lines[i].extent.x0-m.lines[i-1].extent.x1>=2.4);
+ const lanes=m.walkClearance.filter(r=>r.z1-r.z0>10&&r.x1-r.x0>=2.25);
+ assert.equal(lanes.length,2);
+ const n=createNavigation(m);for(const lane of lanes){const x=(lane.x0+lane.x1)/2;n.at(x,1.5);n.move(0,10.2);assert.ok(Math.abs(n.z-11.7)<.1);}
+});
 test('entré, lastport och personalrum öppnas med riktiga dörrar och har fri väg',()=>{
  const m=make(),n=createNavigation(m);
  function go(x,z){n.move(x-n.x,z-n.z);assert.ok(Math.hypot(x-n.x,z-n.z)<.10,JSON.stringify({want:[x,z],actual:[n.x,n.z]}));}
  n.at(MILLHAVEN.doorX,-.55);n.move(0,.95);assert.ok(n.z<.16);assert.equal(n.action({yaw:Math.PI})?.label,'Entrance');assert.ok(n.interact({yaw:Math.PI}));go(MILLHAVEN.doorX,1.10);
- for(const d of m.doors.filter(d=>d.axis==='z')){go(11.45,d.z);assert.equal(n.action({yaw:-Math.PI/2})?.label,d.label);assert.ok(n.interact({yaw:-Math.PI/2}));go(13.13,d.z);go(11.45,d.z);}
- go(11.45,1.07);go(2.6,1.07);assert.equal(n.action({yaw:0})?.label,'Loading bay');assert.ok(n.interact({yaw:0}));go(2.6,-.65);
+ for(const d of m.doors.filter(d=>d.axis==='z')){go(14.45,d.z);assert.equal(n.action({yaw:-Math.PI/2})?.label,d.label);assert.ok(n.interact({yaw:-Math.PI/2}));go(16.13,d.z);go(14.45,d.z);}
+ go(14.45,1.07);go(2.6,1.07);assert.equal(n.action({yaw:0})?.label,'Loading bay');assert.ok(n.interact({yaw:0}));go(2.6,-.65);
 });
 test('sex separata plåtskåp öppnas och stängs genom riktiga handtag och har fri ståplats',()=>{
  const m=make(),n=createNavigation(m);assert.equal(m.furniture.targets.length,6);

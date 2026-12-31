@@ -10,7 +10,7 @@ export const DETAILED_BUILDINGS={
  'farmhouse':{x0:0,x1:7,z0:0,z1:6,h:5.3,doorX:3.50,sign:-1},
  'barn':{x0:0,x1:10,z0:0,z1:9,h:6.8,doorX:5,sign:-1},
  'country-pub':{x0:0,x1:7.4,z0:0,z1:6.1,h:4.2,doorX:3.70,sign:-1},
- 'factory':{x0:0,x1:18,z0:0,z1:13.5,h:7.3,doorX:11.35,sign:-1},
+ 'factory':{x0:0,x1:21,z0:0,z1:13.5,h:7.3,doorX:14.35,sign:-1},
  'hotel':{x0:-.44,x1:15.44,z0:-.50,z1:13.04,h:11.24,doorX:7.50,sign:1}
 };
 export function detailedOrigin(b){const s=DETAILED_BUILDINGS[b.id];return s?{x:b.x-(s.x0+s.x1)/2,z:b.z-(s.z0+s.z1)/2}:null;}
@@ -39,7 +39,7 @@ export function neighborhoodLayout(max) {
     {id:'warehouse-2',type:'warehouse',x:east+25.5,z:gateRoad-33.4,w:21,d:18},
     {id:'small-office',type:'office',x:left+39.7,z:cross+13.6,w:19,d:19},
     {id:'tall-office',type:'office',x:east+49.5,z:gateRoad-14.9,w:22,d:22},
-    {id:'factory',type:'factory',x:east+49,z:gateRoad+13.5,w:23,d:19},
+    {id:'factory',type:'factory',x:east+50.5,z:gateRoad+13.5,w:26,d:19},
     {id:'robotics-lab',type:'lab',x:east+42,z:cross+14,w:23,d:20},
     {id:'vegetable-farm',type:'vegetables',x:west-16.5,z:cross+13.5,w:27,d:20},
     {id:'country-pub',type:'pub',x:east+16,z:rear+12,w:14,d:16}

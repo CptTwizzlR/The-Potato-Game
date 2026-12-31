@@ -133,7 +133,22 @@ function drawGhostItem(v,g) {
     v.item.g.rotation.set(0, 0, 0);
   }
 }
-function announce(text) {
+// Gästens besked mitt i bild när fabriken står still. Statusraden i pausmenyn syns inte under spelet.
+let holdBanner=null;
+function showHold(text) {
+  if (!holdBanner) {
+    if (!text) return;
+    holdBanner=document.createElement('div');holdBanner.id='coopHold';holdBanner.className='hud';holdBanner.setAttribute('role','status');
+    holdBanner.append(document.createElement('b'),document.createElement('span'));
+    document.body.append(holdBanner);
+  }
+  holdBanner.hidden=!text;
+  if (!text || holdBanner.firstChild.textContent===text) return;
+  holdBanner.firstChild.textContent=text;
+  holdBanner.lastChild.textContent='You can’t do any work until the host is back. To leave, open the menu and choose Exit Multiplayer.';
+}
+function announce(text,hold=false) {
+  if (coopRole==='guest') showHold(hold && begun ? text : '');
   if (status && status.textContent !== text) status.textContent = text;
   if (!session.started && lobbyMenu) lobbyMenu.setLobby({
     status: text, inviteLink: inviteHref, busy: !connected, onEnter: coopRole==='host'&&connected ? beginGame : null,
@@ -189,12 +204,12 @@ function snapshot() {
 function setHealth() {
   if (closing || !connected) return;
   if (coopRole==='host') return announce(`Co-op · ${1+activeGuests().length}/${MAX_PLAYERS} players connected`);
-  if (left) return announce('The host left. Waiting for the factory to reopen.');
+  if (left) return announce('The host left. Waiting for the factory to reopen.',true);
   if (!peer) return;
-  if (peerPaused && receiving()) return announce('The host’s browser paused this factory. Waiting for the host to return.');
+  if (peerPaused && receiving()) return announce('The host’s browser paused this factory. Waiting for the host to return.',true);
   if (!receiving() || (begun && performance.now() - snapshotAt >= STALE_MS)) {
     const expired = performance.now() - seenAt >= GRACE_MS;
-    return announce(expired ? 'Host not responding. This factory is paused.' : 'Waiting for the host to reconnect. Factory paused.');
+    return announce(expired ? 'Host not responding. This factory is paused.' : 'Waiting for the host to reconnect. Factory paused.',true);
   }
   announce(begun ? `Co-op · ${playerCount}/${MAX_PLAYERS} players connected` : 'Connected. Waiting for the host to enter the factory…');
 }
@@ -1129,7 +1144,7 @@ export function initCoop(start, backgroundStep){
       connected=up;syncHostClock();
       if(!up){
         if(hadConnection)resetStream();
-        announce('Connection interrupted. Trying to reconnect…');return;
+        announce('Connection interrupted. Trying to reconnect…',true);return;
       }
       if(hadConnection){resetStream();if(coopRole==='guest')snapshotAt=-Infinity;}
       hadConnection=true;

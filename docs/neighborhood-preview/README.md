@@ -58,3 +58,6 @@ Kör `npm ci` och `npm run dev`, öppna `/docs/neighborhood-preview/home3-review
 Kör `npm ci`, `npm run dev` och öppna `/docs/neighborhood-preview/hotel-review.html`. Åtta fasta kameravinklar använder samma hotellmodell och geometribatchning som det ordinarie spelet. Tre plan, tio gästrum, trappa och hiss är oförändrade i navigeringen. Modellens materialkartor genereras deterministiskt; inga externa texturer eller nya nätverksanrop. Granskningsvyn är inte en extra spelmeny.
 
 Fortsatt kvalitetslyft: Blenders materialfamilj och elva möbeltyper i `tools/art/hotel/`, samt extra kameraalternativ Nightstand och Open drawer. I vanliga spelvyn väljer spelaren låda med siktet och E. Förhandsvisningen har samma GLB/pivoter och kan visa en öppnad låda, men själva spelinteraktionen testas via vanlig start och verklig navigation.
+
+### Home 2 – kvalitetsgranskning (31 december)
+Starta `npm run dev` och öppna `/docs/neighborhood-preview/home2-review.html`. Samma kameravinklar kan växlas mellan föregående och förfinad modell. Testa garderob, sängbord, köksskåp och kommodlådor i ordinarie Singleplayer med E vid respektive handtag. Badrummet har granskningsvyer för kommod, dusch och utdragen kommodlåda. Provugnen använder oförändrad E/Q-logik.

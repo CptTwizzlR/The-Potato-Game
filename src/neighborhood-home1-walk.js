@@ -84,8 +84,9 @@ export function addHome1Walk(nav,plan,life,terrain,model){
     },
     doorTarget(p){
       if(!isNear(p)){active=nav.model;return nav.doorTarget(p);}
-      active=model;return atDoor(p);
+      active=model;nav.model.furniture?.focus(null);return atDoor(p);
     },
+    describe(p){return isNear(p)?{}:nav.describe?.(p)||{};},
     toggle(p){
       if(!isNear(p))return nav.toggle(p);
       if(!atDoor(p))return false;

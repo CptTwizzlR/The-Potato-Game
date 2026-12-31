@@ -44,6 +44,23 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
   const boundaryBatches=new Map();
   for(const b of life.boundaries){
     if(b.lotId==='cottage-3')continue;
+    if(b.lotId==='cottage-2'&&b.type==='plot-fence'){
+      const along=b.w>b.d,L=along?b.w:b.d;
+      const n=Math.max(1,Math.ceil(L/.24)),step=L/n;
+      for(let j=0;j<n;j++){
+        const off=-L/2+(j+.5)*step,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z);
+        box(0xd9ccb0,x,y+.42,z,along?.12:.08,.84,along?.08:.12);
+        box(0xe6d9bb,x,y+.86,z,along?.10:.08,.055,along?.08:.10);
+      }
+      const panels=Math.max(1,Math.ceil(L/1.5)),segment=L/panels;
+      for(let j=0;j<panels;j++){
+        const off=-L/2+(j+.5)*segment,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z);
+        const slope=(terrain.sample(x+(along?segment/2:0),z+(along?0:segment/2))-terrain.sample(x-(along?segment/2:0),z-(along?0:segment/2)))/segment;
+        const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(along?0:-Math.atan(slope),0,along?Math.atan(slope):0));
+        for(const h of [.23,.65])box(0xcbbd9e,x,y+h,z,along?segment:.16,.075,along?.16:segment,true,q);
+      }
+      continue;
+    }
     if(!boundaryBatches.has(b.color))boundaryBatches.set(b.color,[]);
     appendTerrainBlock(boundaryBatches.get(b.color),terrain,footprint(b),b.h);
   }

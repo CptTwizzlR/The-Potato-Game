@@ -1,5 +1,6 @@
 import {HOME_OVEN} from './home-oven-rules.js';
 import {HOME2} from './neighborhood-home2.js';
+import {home2FurnitureTarget} from './neighborhood-home2-finish.js';
 import {footprint,DETAILED_BUILDINGS} from './neighborhood-layout.js';
 
 // Kollisioner i husets lokala meter. Dörrar och trappa följer referensmodellens öppningar.
@@ -85,7 +86,10 @@ export function createNeighborhoodWalk(plan,life,terrain,model){
       }
     }
   }
+  let selected=null;
+  function furnitureTarget(p){return inside(p)?home2FurnitureTarget(model.furniture?.targets||[],toLocal(p.x,p.z),p):null;}
   function doorTarget(p){
+    selected=furnitureTarget(p);model.furniture?.focus(selected);if(selected)return true;
     const c=center(),dx=c.x-p.x,dz=c.z-p.z,dist=Math.hypot(dx,dz);
     return !p.homeFloor&&dist<1.6&&(dist<.5||(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)>dist*.35);
   }
@@ -97,6 +101,7 @@ export function createNeighborhoodWalk(plan,life,terrain,model){
   }
   function toggle(p){
     if(!doorTarget(p))return false;
+    if(selected){selected.open=!selected.open;return true;}
     const a=toLocal(p.x,p.z);
     if(model.doorOpen&&a.x>4.7&&a.x<6.1&&a.z>5.75&&a.z<6.5)return false;
     model.doorOpen=!model.doorOpen;return true;
@@ -113,5 +118,5 @@ export function createNeighborhoodWalk(plan,life,terrain,model){
     }
     return f;
   }
-  return {origin,center,within,near,inside,height,move,doorTarget,ovenTarget,toggle,cameraFraction,model};
+  return {origin,center,within,near,inside,height,move,doorTarget,ovenTarget,toggle,cameraFraction,describe(){return selected?{name:selected.label,prompt:"E "+(selected.open?"close ":"open ")+selected.label.toLowerCase(),open:selected.open}:{};},model};
 }

@@ -31,8 +31,8 @@ export function addDetailedWalk(base,life,terrain,entries){
  }
  return {...base,details:list,near:p=>!!near(p)||base.near(p),inside:p=>{let e=near(p);return e?indoors(e,p):base.inside(p);},move,height,
   ovenTarget:p=>near(p)?false:base.ovenTarget(p),
-  doorTarget(p){let e=near(p);if(!e){target=null;for(const h of list)if(h.hotel)h.model.setDrawerFocus(null);return base.doorTarget(p);}target=describe(p);for(const h of list)if(h.hotel)h.model.setDrawerFocus(h===e&&(target?.drawer||target?.wardrobe)?target.d:null);return !!target;},
-  describe(p){let a=describe(p);return a?{name:a.label,prompt:a.prompt}:{};},
+  doorTarget(p){let e=near(p);if(!e){target=null;for(const h of list)if(h.hotel)h.model.setDrawerFocus(null);return base.doorTarget(p);}target=describe(p);base.model.furniture?.focus(null);for(const h of list)if(h.hotel)h.model.setDrawerFocus(h===e&&(target?.drawer||target?.wardrobe)?target.d:null);return !!target;},
+  describe(p){let a=describe(p);return a?{name:a.label,prompt:a.prompt}:base.describe?.(p)||{};},
   toggle(p){let e=near(p);if(!e)return base.toggle(p);sync(e,p);const a=describe(p);if(!a)return false;return !!e.n.interact(p);},
   cycleLift(p){let e=near(p);if(!e?.hotel)return false;sync(e,p);return e.n.cycleLift();},
   cameraFraction(p,dx,dz,eye,dy){let e=near(p);if(!e)return base.cameraFraction(p,dx,dz,eye,dy);let a=local(e,p),inside=indoors(e,p);

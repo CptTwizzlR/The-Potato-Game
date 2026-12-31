@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import {cottageMaterial,cottageFurniture} from './neighborhood-home1-finish.js';
+import {home1Space as space} from './neighborhood-home12-space.js';
 
 // Home 1: snickarens timmerstuga, 6,5 × 6,2 m, ett plan med öppet tak och loft.
 // Lokalt z=6,2 är entrésidan (gaveln mot gatan). Verandan når 1,2 m framför huset.
 export const HOME1={w:6.5,d:6.2,h:5.1,wall:.22,ground:.16,eaves:2.9,ceiling:2.33,loft:2.45,backWall:2.75,
-  doorX:3.25,door:[2.79,3.71],porch:1.2,shed:{x0:-1.3,z0:.25,z1:3.35}};
+  doorX:3.25,door:[2.79,3.71],porch:1.2,shed:{x0:space.shed.x0,z0:.25,z1:3.35}};
 export const HOME1_OPENINGS=[
   {side:'front',start:1.00,end:2.15,bottom:.95,top:2.10,kind:'window',box:true},
   {side:'front',start:2.79,end:3.71,bottom:.16,top:2.22,kind:'door'},
@@ -243,15 +244,15 @@ export function buildHome1(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
 
   // ---- Snickarskjulet mot vänster vägg: hyvelbänk, motorsåg och ved ----
   const sx=shed.x0,sz=(shed.z0+shed.z1)/2,sd=shed.z1-shed.z0;
-  for(const z of [shed.z0+.06,shed.z1-.06])box('shed',C.oak,sx+.08,.85,z,.11,2.2,.11);
-  box('shed',C.oak,sx+.08,1.93,sz,.11,.12,sd);
-  const sang=Math.atan(.42),slen=1.62;
-  box('shed',0x8a6540,-.70,2.27,sz,slen,.06,sd+.34,0,0,sang);
+  for(const z of [shed.z0+.06,shed.z1-.06])box('shed',C.oak,sx+.08,1.00,z,.11,2.08,.11);
+  box('shed',C.oak,sx+.08,2.03,sz,.11,.12,sd);
+  const sang=Math.atan(space.shed.slope),slen=space.shed.roofLen,roofX=space.shed.roofCenter,roofY=space.shed.roofY;
+  box('shed',0x8a6540,roofX,roofY,sz,slen,.06,sd+.34,0,0,sang);
   for(let j=0;j<6;j++)for(let i=0;i<9;i++){
     const t=(j+.5)*slen/6-slen/2,cw=(sd+.34)/9;
-    box('shed',rand()<.12?C.moss:pick(C.slate),-.70+t*Math.cos(sang)-.02,2.325+t*Math.sin(sang),shed.z0-.17+(i+.5)*cw,slen/6+.03,.03,cw-.012,0,0,sang+.05);
+    box('shed',rand()<.12?C.moss:pick(C.slate),roofX+t*Math.cos(sang)-.02,roofY+.055+t*Math.sin(sang),shed.z0-.17+(i+.5)*cw,slen/6+.03,.03,cw-.012,0,0,sang+.05);
   }
-  for(let i=0;i<8;i++)block('shed',i%2?0xa67c4e:0xb0875a,sx+.06+i*.152,-.05,shed.z0,.146,1.98+i*.058,.045); // bakre plankvägg
+  for(let i=0;i<12;i++)block('shed',i%2?0xa67c4e:0xb0875a,sx+.06+i*.149,-.05,shed.z0,.144,2.14+i*.043,.045); // bakre plankvägg
   // Hyvelbänk
   box('shed',C.pine,-.46,.86,1.10,.62,.08,1.45);for(const x of [-.70,-.24])for(const z of [.50,1.70])box('shed',C.oak,x,.41,z,.08,.84,.08);
   box('shed',C.oak,-.46,.25,1.10,.52,.04,1.30);
@@ -287,7 +288,7 @@ export function buildHome1(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
     }
     box('shed',C.oak,-.38,1.87,1.14,.36,.065,1.37);
     for(let i=0;i<5;i++)cylY('shed',i%2?C.iron:C.steel,-.41,1.94,.64+i*.23,.057,.12);
-    for(let z=.44;z<3.25;z+=.55)box('shed',C.oak,-.68,2.14+(z-1.6)*.003,z,1.55,.085,.075,0,0,sang);
+    for(let z=.44;z<3.25;z+=.55)box('shed',C.oak,roofX,roofY-.090,z,slen-.095,.085,.075,0,0,sang);
     // Bräder och beslag stannar innanför det befintliga skjulområdet.
     for(let i=0;i<4;i++)box('shed',C.pine,-.21,.23+.06*i,2.66,.25,.045,.88);
   }
@@ -302,7 +303,7 @@ export function buildHome1(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
       put((o.start+o.end)/2,ground+2.05,o.end-o.start+.14,.08,.17,C.pine);
     }
   }
-  inner('x',backWall,T,w-T,ceiling,[{start:2.72,end:3.58},{start:4.22,end:5.02}]);
+  inner('x',backWall,T,w-T,ceiling,[{start:space.doors.bed[0],end:space.doors.bed[1]},{start:space.doors.bath[0],end:space.doors.bath[1]}]);
   inner('z',3.90,T,backWall-.06,ceiling);
   const F='furniture';
   function part(key,asset,x,z,scale,turn=0,tint=null){if(!finish)return F;assetParts.push({key,asset,x,z,scale,turn,tint});return key;}
@@ -357,9 +358,10 @@ export function buildHome1(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
   for(const z of [5.52,5.895])block(F,C.pine,.92,ground,z,.52,.27,.025);for(const x of [.92,1.415])block(F,C.pine,x,ground,5.52,.025,.27,.40);
   for(let i=0;i<20;i++)box(F,pick([0xb98b52,0xc79a5d,0xa97c46]),1.00+(i%5)*.085,ground+.23+(i%3)*.03,5.59+Math.floor(i/5)*.085,.10,.08,.08,i,i*.7,0);
   // Matbord
-  box(F,C.rust,1.98,ground+.008,4.42,1.70,.014,1.62);box(F,C.cream,1.98,ground+.017,4.42,1.46,.006,1.38);box(F,0x9db09a,1.98,ground+.022,4.42,1.20,.006,1.12);
-  table(1.98,4.42,.84,1.12);chair(1.98,3.62,0);chair(1.98,5.22,Math.PI);chair(2.56,4.42,-Math.PI/2);
-  cylY(F,C.cream,1.98,ground+.81,4.42,.15,.07);for(let i=0;i<4;i++)box(F,i%2?C.rust:0x91a350,1.98+Math.sin(i*1.57)*.07,ground+.86,4.42+Math.cos(i*1.57)*.07,.09,.09,.09,0,i,0);
+  const dining=space.dining;
+  box(F,C.rust,dining.x,ground+.008,dining.z,1.70,.014,1.62);box(F,C.cream,dining.x,ground+.017,dining.z,1.46,.006,1.38);box(F,0x9db09a,dining.x,ground+.022,dining.z,1.20,.006,1.12);
+  table(dining.x,dining.z,dining.w,dining.d);for(const c of dining.chairs)chair(c.x,c.z,c.turn);
+  cylY(F,C.cream,dining.x,ground+.81,dining.z,.15,.07);for(let i=0;i<4;i++)box(F,i%2?C.rust:0x91a350,dining.x+Math.sin(i*1.57)*.07,ground+.86,dining.z+Math.cos(i*1.57)*.07,.09,.09,.09,0,i,0);
   // Öppen spis i natursten
   const hx=w-T;
   const hearth=(z,Z,y,Y,D)=>{block(F,C.mortar,hx-D,y,z,D,Y-y,Z-z);stones(F,'z',hx-D,z,Z,y,Y,.05);};
@@ -383,13 +385,19 @@ export function buildHome1(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
   block(F,C.oak,5.36,ground,2.83,.88,1.55,.26); // bokhylla mot badrumsväggen
   for(let j=0;j<4;j++){block(F,C.dark,5.40,ground+.08+j*.37,2.90,.80,.32,.20);for(let i=0;i<8;i++)block(F,pick([C.rust,C.mustard,C.frame,0x6b7f92,C.cream]),5.43+i*.092,ground+.08+j*.37,2.97,.072,.20+rand()*.09,.15);}
   // Sovrum
-  const B=part('bed','BedDouble',1.10,1.26,[.94,.94,.95],0,C.rust);
-  block(B,C.oak,.32,ground,.30,1.56,.34,2.0);block(B,C.linen,.35,ground+.34,.33,1.50,.18,1.94);block(B,C.oak,.28,ground,.24,1.64,1.05,.08);
-  const quilt=[C.rust,C.mustard,C.sage,C.cream,0x6b7f92];for(let i=0;i<5;i++)for(let j=0;j<4;j++)block(B,quilt[(i*2+j)%5],.33+i*.31,ground+.52,.94+j*.34,.306,.05,.335);
-  for(const x of [.73,1.47])box(B,0xf6efe0,x,ground+.58,.60,.60,.13,.38);
-  if(!finish)block(F,C.pine,2.02,ground,.28,.40,.50,.38);cylY(F,C.brass,2.22,ground+(finish?.70:.58),.46,.04,.16);cylY(F,0xffe2a6,2.22,ground+(finish?.86:.74),.46,.11,.17,{glow:.5});
-  if(!finish){block(F,C.frame,2.86,ground,.26,.94,1.86,.52);for(let i=0;i<2;i++){block(F,0x4b7064,2.89+i*.45,ground+.08,.78,.43,1.70,.03);cylZ(F,C.brass,3.27+i*.10,ground+.95,.82,.02,.03);}}
-  box(F,C.mustard,2.55,ground+.010,1.65,1.15,.018,.95);box(F,C.cream,2.55,ground+.020,1.65,.95,.006,.75);
+  const bed=space.bed,B=part('bed','BedDouble',bed.x,bed.z,[bed.w/1.63,.94,bed.d/2.07],bed.turn,C.rust);
+  // Sängen vrids ett kvarts varv: hela fotänden är fri och ena långsidan
+  // får nära 90 cm gångyta. Samma omvandling för reservmodellen.
+  const bx=(c,x,y,z,W,H,D)=>box(B,c,bed.x+(z-1.26)*bed.d/2.07,y,bed.z-(x-1.10)*bed.w/1.64,W*bed.w/1.64,H,D*bed.d/2.07,0,bed.turn);
+  const bb=(c,x,y,z,W,H,D)=>bx(c,x+W/2,y+H/2,z+D/2,W,H,D);
+  bb(C.oak,.32,ground,.30,1.56,.34,2.0);bb(C.linen,.35,ground+.34,.33,1.50,.18,1.94);bb(C.oak,.28,ground,.24,1.64,1.05,.08);
+  const quilt=[C.rust,C.mustard,C.sage,C.cream,0x6b7f92];for(let i=0;i<5;i++)for(let j=0;j<4;j++)bb(quilt[(i*2+j)%5],.33+i*.31,ground+.52,.94+j*.34,.306,.05,.335);
+  for(const x of [.73,1.47])bx(0xf6efe0,x,ground+.58,.60,.60,.13,.38);
+  const ns=space.nightstand;
+  if(!finish)box(F,C.pine,ns.x,ground+.25,ns.z,ns.w,.50,ns.d,0,ns.turn);
+  cylY(F,C.brass,ns.x,ground+(finish?.70:.58),ns.z,.04,.16);cylY(F,0xffe2a6,ns.x,ground+(finish?.86:.74),ns.z,.11,.17,{glow:.5});
+  if(!finish){const wd=space.wardrobe;box(F,C.frame,wd.x,ground+.93,wd.z,wd.w,1.86,wd.d);for(let i=0;i<2;i++){box(F,0x4b7064,wd.x+(i-.5)*wd.w/2,ground+.93,wd.z+wd.d/2,wd.w/2-.025,1.70,.03);cylZ(F,C.brass,wd.x+(i-.5)*.10,ground+.95,wd.z+wd.d/2+.03,.02,.03);}}
+  box(F,C.mustard,3.02,ground+.010,1.65,1.15,.018,.95);box(F,C.cream,3.02,ground+.020,1.65,.95,.006,.75);
   // Badrum med trätunna till badkar
   for(let x=4.0;x<6.2;x+=.32)for(let z=T;z<2.65;z+=.32)block(F,(Math.round(x/.32)+Math.round(z/.32))%2?0x9fb3aa:0xdcd9c8,x,ground+.001,z,Math.min(.31,w-T-x),.014,Math.min(.31,2.69-z));
   if(!finish){cylY(F,C.oak,5.62,ground+.34,.84,.56,.66);for(const y of [.14,.54])cylY(F,C.brass,5.62,ground+y,.84,.57,.04);cylY(F,0x8fb6bb,5.62,ground+.675,.84,.51,.01);
@@ -422,7 +430,7 @@ export function buildHome1(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
         box('interior',0xe6dcc6,X,1.60,z+.055+(i%2)*.027,.058,1.13,.052);
       }
     }
-    for(const [[a,c],z] of [[ [T,2.72],backWall+.067],[[3.58,4.22],backWall+.067],[[5.02,w-T],backWall+.067]]){
+    for(const [[a,c],z] of [[ [T,space.doors.bed[0]],backWall+.067],[[space.doors.bed[1],space.doors.bath[0]],backWall+.067],[[space.doors.bath[1],w-T],backWall+.067]]){
       box('interior',C.pine,(a+c)/2,ground+.07,z,c-a,.13,.035);
       box('interior',C.pine,(a+c)/2,ground+.85,z,c-a,.053,.047);
       for(let x=a+.06;x<c-.02;x+=.13)box('interior',0xd1b38c,x,ground+.44,z,.122,.75,.029);
@@ -431,7 +439,7 @@ export function buildHome1(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
     for(let i=0;i<8;i++)box(F,0x9a6f45,5.81,ground+.11+i*.022,3.70,.22,.022,.19,0,i*.11);
     for(let i=0;i<2;i++)box(F,i?0x6b7f92:C.rust,5.72,ground+.54+i*.031,5.70,.15,.027,.20,0,.15);
     // Extra veck på lappverket, synliga men kvar i sängens footprint.
-    for(let i=0;i<6;i++)box(B,0xd5c8ae,.35+i*.305,ground+.576,1.63,.012,.014,1.30);
+    for(let i=0;i<6;i++)bx(0xd5c8ae,.35+i*.305,ground+.576,1.63,.012,.014,1.30);
   }
 
   for(const {shape,g,color,alpha,glow,m} of batches.values()){

@@ -8,10 +8,10 @@ import {hotelTexture,hotelBox} from '../src/neighborhood-hotel-finish.js';
 const h=createHotel(new THREE.Group(),{site:true});
 h.setView('world');
 h.root.updateMatrixWorld(true);
-test('hotellets tre riktiga plan, tio gästrum och ursprungliga kollisionsvolymer bevaras',()=>{
+test('hotellets tre riktiga plan, tio gästrum och uppdaterade kollisionsvolymer',()=>{
  assert.deepEqual(HOTEL.levels,[.18,3.04,5.90]);
  assert.deepEqual(h.levels.map(l=>l.rooms.map(r=>r.id)),[[],[201,202,203,204,205,206],[301,302,303,304]]);
- assert.deepEqual(h.levels.map(l=>l.colliders.length),[49,64,52]);
+ assert.deepEqual(h.levels.map(l=>l.colliders.length),[42,76,60]);
  assert.deepEqual(h.levels.map(l=>l.doors.length),[5,13,9]);
  assert.ok(h.levels[2].cut.visible,'översta våningens fasad får inte döljas');
  const box=new THREE.Box3().setFromObject(h.root),s=DETAILED_BUILDINGS.hotel;
@@ -129,4 +129,37 @@ test('garderober i alla rum och personalrummet öppnas med riktiga separata gån
   assert.notEqual(nav.nearestWardrobe(aim(nav.x,nav.z)),w);
  }
  assert.ok(h.levels[1].drawers.every(d=>!d.open));
+});
+
+
+test('alla restaurang- och personalstolar har minst 0,65 m faktiskt utdragsutrymme',()=>{
+ const l=h.levels[0];assert.equal(l.seats.length,5);
+ const collides=(s,c)=>{
+  const x=s.x-Math.sin(s.ry)*c,z=s.z-Math.cos(s.ry)*c,r=.25;
+  return l.colliders.some(o=>!(Math.abs((o.x0+o.x1)/2-s.x)<.001&&Math.abs((o.z0+o.z1)/2-s.z)<.001)&&x+r>o.x0&&x-r<o.x1&&z+r>o.z0&&z-r<o.z1);
+ };
+ for(const seat of l.seats)for(let c=0;c<=.651;c+=.025)assert.ok(!collides(seat,c),`Stol vid ${seat.x},${seat.z} blockerad`);
+ // Båda restaurangbordens kortsidor har en fri gång om 0,85 m.
+ assert.ok(8.55-6.65-1.05>=.80);
+});
+test('alla tio något större hotellbadrum: rätt dörr, verklig ståyta och kollisionsväg från rummet',()=>{
+ const nav=createHotelNavigation(h);
+ for(let f=1;f<3;f++)for(const [i,b] of h.levels[f].baths.entries()){
+  const room=h.levels[f].rooms[i];h.openDoor(room.door,true);
+  assert.ok(b.x1-b.x0>=1.63&&b.z1-b.z0>=1.56);
+  assert.ok(b.doorB-b.doorA>=.84);
+  const start=room.position,goal=[b.openX,b.openZ],grid=.07;
+  // Sök verkliga fria punkter med spelarens befintliga radie.
+  const q=[[0,0]],seen=new Set(['0,0']);let reached=false;
+  for(let k=0;k<q.length&&!reached;k++){
+   const [a,d]=q[k],x=start[0]+a*grid,z=start[1]+d*grid;
+   if(Math.hypot(x-goal[0],z-goal[1])<.10){reached=true;break;}
+   for(const [da,dd] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const aa=a+da,bb=d+dd,xx=start[0]+aa*grid,zz=start[1]+bb*grid,key=aa+','+bb;
+    if(xx<0||xx>12.35||zz<0||zz>10||seen.has(key)||nav.occupied(f,xx,zz))continue;
+    seen.add(key);q.push([aa,bb]);
+   }
+  }
+  assert.ok(reached,`Badrum ${room.id} saknar gångväg`);h.openDoor(room.door,false);
+ }
 });

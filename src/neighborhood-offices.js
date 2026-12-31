@@ -35,14 +35,22 @@ function plant(g,x,z,size=.8){
 }
 function contact(g,x,z,w,d){const a=mesh(g,new THREE.PlaneGeometry(w,d),hotelContactMaterial(),x,.018,z,'Furniture shadow');a.rotation.x=-Math.PI/2;a.castShadow=false;}
 function table(g,x,z,w=1.6,d=.75,color=C.oak,h=.75){const a=group(g,'Oak work surface',x,0,z);box(a,color,0,h,0,w,.075,d,'wood','Rounded top',true);for(let dx of [-1,1])for(let dz of [-1,1])box(a,C.black,dx*(w/2-.11),(h-.04)/2,dz*(d/2-.11),.055,h-.04,.055,'metal');contact(g,x,z,w+.35,d+.35);return a;}
-function chair(g,x,z,turn=0,c=C.blue){const a=group(g,'Upholstered office chair',x,0,z);a.rotation.y=turn;box(a,C.black,0,.43,0,.43,.075,.42,'metal','Seat frame',true);box(a,c,0,.49,0,.47,.12,.43,'fabric','Cushion',true);box(a,c,0,.85,-.20,.46,.51,.11,'fabric','Backrest',true);for(const X of [-.22,.22]){box(a,C.black,X,.61,0,.045,.045,.29,'metal','Arm rest');box(a,C.black,X,.53,.065,.037,.18,.037,'metal');}cyl(a,C.black,0,.23,0,.039,.41);for(let i=0;i<5;i++){const f=i*Math.PI*2/5;rail(a,0,.08,0,Math.sin(f)*.25,.06,Math.cos(f)*.25,C.black,.022);cyl(a,C.black,Math.sin(f)*.25,.045,Math.cos(f)*.25,.04,.055);}contact(g,x,z,.64,.65);}
+function chair(g,x,z,turn=0,c=C.blue){const a=group(g,'Upholstered office chair',x,0,z);a.rotation.y=turn;box(a,C.black,0,.43,0,.43,.075,.42,'metal','Seat frame',true);box(a,c,0,.49,0,.47,.12,.43,'fabric','Cushion',true);box(a,c,0,.85,-.20,.46,.51,.11,'fabric','Backrest',true);for(const X of [-.22,.22]){box(a,C.black,X,.61,0,.045,.045,.29,'metal','Arm rest');box(a,C.black,X,.53,.065,.037,.18,.037,'metal');}cyl(a,C.black,0,.23,0,.039,.41);for(let i=0;i<5;i++){const f=i*Math.PI*2/5;rail(a,0,.08,0,Math.sin(f)*.25,.06,Math.cos(f)*.25,C.black,.022);cyl(a,C.black,Math.sin(f)*.25,.045,Math.cos(f)*.25,.04,.055);}contact(g,x,z,.64,.65);return a;}
 function computer(g,x,z,turn=0,y=.80){const a=group(g,'Desktop computer',x,y,z);a.rotation.y=turn;box(a,C.black,0,.25,-.08,.44,.28,.05,'metal','Screen bezel',true);box(a,0x536e78,0,.25,-.047,.397,.23,.012,'light','Display');for(let i=0;i<3;i++)box(a,0xa9d0b9,-.08,.30-i*.057,-.038,.16+(i%2)*.08,.012,.007,'light');box(a,C.black,0,.085,-.08,.055,.16,.055,'metal');box(a,C.metal,0,.012,-.08,.23,.025,.13,'metal');box(a,C.black,0,.013,.14,.31,.025,.105,'metal','Keyboard');for(let i=0;i<5;i++)box(a,C.metal,-.10+i*.05,.028,.14,.025,.007,.08,'metal');box(a,C.black,.25,.016,.14,.073,.035,.092,'metal','Mouse',true);}
 function papers(g,x,z,y=.80){box(g,C.paper,x,y,z,.22,.025,.30,'plaster','Document stack');box(g,C.red,x+.06,y+.023,z+.05,.16,.015,.22,'fabric','Notebook');for(let j=0;j<4;j++)box(g,C.stone,x-.035,y+.018,z-.1+j*.035,.11,.004,.005,'plaster');}
 function cup(g,x,z,y){cyl(g,C.white,x,y+.055,z,.043,.11,'stone');cyl(g,0x735640,x,y+.112,z,.034,.005,'stone');const a=mesh(g,new THREE.TorusGeometry(.026,.008,8,13),mat(C.white,'stone'),x+.045,y+.057,z,'Cup handle');}
 function framed(g,x,z,y,w,title,turn){const a=group(g,'Framed office notice',x,y,z);a.rotation.y=turn;box(a,C.darkOak,0,0,0,w,.46,.045,'wood');box(a,C.white,0,0,.026,w-.08,.38,.015,'plaster');sign(a,title,'',0,0,.04,w-.12,.31,0,false);}
 function deskPrinter(g,x,z){const a=group(g,'Printer',x,.80,z);box(a,C.white,0,.088,0,.42,.18,.32,'plaster','Printer housing',true);box(a,C.deep,0,.14,.12,.34,.045,.112,'metal','Paper slot');box(a,C.paper,0,.145,.20,.25,.012,.14,'plaster','Printout');box(a,C.black,.14,.18,-.07,.08,.012,.08,'metal');}
 function shelf(g,x,z,w=1.2,d=.32,h=1.89){const a=group(g,'Office bookshelf',x,0,z);box(a,C.darkOak,0,h/2,-d/2+.022,w,h,.04,'wood');for(const x of [-w/2+.026,w/2-.026])box(a,C.oak,x,h/2,0,.052,h,d,'wood');for(let j=0;j<5;j++){const y=.10+j*(h-.15)/4;box(a,C.oak,0,y,0,w-.08,.048,d,'wood');if(j===4)continue;for(let i=0;i<Math.floor((w-.12)/.12);i++)if((i+j)%5!==0)box(a,[C.blue,C.red,C.green,C.paper][(j+i)%4],-w/2+.12+i*.115,y+.16,-.024,.095,.25,.21,'fabric','Binder');}return a;}
-function chairPair(g,x,z,c=C.teal){chair(g,x-.43,z,0,c);chair(g,x+.43,z,0,c);}
+// Fast bänk i receptionen: inga lösa stolar trängs mellan vägg och disk.
+function waitingBench(g,x,z,w=1.42){
+ const a=group(g,'Fixed reception bench',x,0,z);
+ box(a,C.darkOak,0,.24,0,w,.45,.43,'wood','Base');
+ box(a,C.teal,0,.49,.02,w,.13,.43,'fabric','Cushion',true);
+ box(a,C.teal,0,.75,-.19,w,.45,.12,'fabric','Back',true);
+ for(const side of [-1,1])box(a,C.oak,side*(w/2-.055),.65,.03,.095,.07,.37,'wood','Arm rest');
+ contact(g,x,z,w+.2,.67);
+}
 function pendant(g,x,y,z,w=.9){box(g,C.white,x,y-.02,z,w,.06,.20,'light','Ceiling fixture');box(g,C.metal,x,y+.035,z,w+.09,.035,.25,'metal');}
 function radiator(g,x,z,turn=0){const a=group(g,'Painted radiator',x,.38,z);a.rotation.y=turn;box(a,C.white,0,0,0,.94,.46,.13,'metal');for(let i=0;i<10;i++)box(a,C.limestone,-.414+i*.092,0,.085,.044,.42,.045,'metal');}
 // Samla statiska möbler och fasad per våningsplan, inklusive deras lokala
@@ -94,9 +102,18 @@ export function createOffice(parent,id,{finish=true}={}){
  const model={root,s,S,L,levels,ground,regions:[rect(s.wall,W-s.wall,s.wall,D-s.wall)],bounds:{minX:-1.6,maxX:W+1.6,minZ:-1.6,maxZ:D+1.6},setView(k){roof.visible=k!=='interior';},toggleDoor(d){d.open=!d.open;d.pivot.rotation.y=d.open?d.angle:0;}};
  if(!finish){box(root,0x688299,W/2,s.h/2,D/2,W,s.h,D,'plaster','Former office blockout');return model;}
  const furniture=createHome2Furniture(model);model.furniture=furniture;
- const obs=(l,x,z,w,d,wall=false)=>{const a=rect(x-w/2,x+w/2,z-d/2,z+d/2);l.colliders.push(a);if(wall)l.walls.push(a);};
+ const obs=(l,x,z,w,d,wall=false)=>{const a=rect(x-w/2,x+w/2,z-d/2,z+d/2);l.colliders.push(a);if(wall)l.walls.push(a);return a;};
+ // Stolens hjulbas sträcker sig nästan 0,29 m från centrum. Reserven
+ // avser faktisk plats för att kunna dra ut stolen, inte en ny animation.
+ function seat(l,x,z,turn,c=C.blue,room=''){
+  const chairModel=chair(l.inside,x,z,turn,c),bounds=new THREE.Box3().setFromObject(chairModel);
+  const visual=rect(bounds.min.x,bounds.max.x,bounds.min.z,bounds.max.z);
+  const radius=.29,pull=.65,dx=-Math.sin(turn)*pull,dz=-Math.cos(turn)*pull;
+  const body=obs(l,x,z,radius*2,radius*2);
+  l.chairClearance.push({room,x,z,turn,pull,body,visual,sweep:rect(Math.min(x,x+dx)-radius,Math.max(x,x+dx)+radius,Math.min(z,z+dz)-radius,Math.max(z,z+dz)+radius)});
+ }
  for(let f=0;f<N;f++){
-  const g=group(root,'Floor '+(f+1),0,ground+f*H,0);levels.push({g,arch:group(g,'Facade'),inside:group(g,'Furnished interior'),doors:[],colliders:[],walls:[],rooms:[]});
+  const g=group(root,'Floor '+(f+1),0,ground+f*H,0);levels.push({g,arch:group(g,'Facade'),inside:group(g,'Furnished interior'),doors:[],colliders:[],walls:[],rooms:[],chairClearance:[],walkClearance:[]});
  }
  function strip(g,axis,f,a,b,y,h,c,depth=T,kind='plaster',name='Wall'){if(b-a<.0001||h<.0001)return;return axis==='x'?box(g,c,(a+b)/2,y,f,b-a,h,depth,kind,name):box(g,c,f,y,(a+b)/2,depth,h,b-a,kind,name);}
  function window(l,axis,f,o,outer){
@@ -192,32 +209,44 @@ export function createOffice(parent,id,{finish=true}={}){
   sign(g,'FLOOR '+(f+1),modern?'BUSINESS CENTRE':'MILLHAVEN OFFICES',6.83,1.9,3.86,1.1,.37,-Math.PI/2);
   for(const x of [6.8]){plant(g,x,D-.58,.85);obs(l,x,D-.58,.39,.39);}
   // Rum har egna praktiska möbler. Stolar och skrivbord räknas fysiskt.
-  const addDesk=(x,z,turn=0)=>{table(g,x,z,1.60,.73);computer(g,x-.21,z,turn);papers(g,x+.44,z);cup(g,x+.55,z-.15,.80);obs(l,x,z,1.62,.76);const q=z+Math.cos(turn)*.71;chair(g,x,q,turn===0?Math.PI:0);obs(l,x,q,.49,.49);};
+  const addDesk=(x,z,turn=0,room='')=>{table(g,x,z,1.60,.73);computer(g,x-.21,z,turn);papers(g,x+.44,z);cup(g,x+.55,z-.15,.80);obs(l,x,z,1.62,.76);const q=z+Math.cos(turn)*.71;seat(l,x,q,turn===0?Math.PI:0,C.blue,room);};
+  // Den dörrnära ytan längs kontorsrummen förblir minst 0,8 m bred
+  // även möblerad, utan att förväxla hela golvytan med fri gångyta.
+  l.walkClearance.push({room:names[0],...rect(3.22,4.22,.55,2.88)});
   if(f===1||f===2||f===N-1){
-   box(g,modern?0x879a98:0x9d8b6b,1.9,.015,1.76,3.10,.026,2.77,'fabric','Conference rug');
-   table(g,1.91,1.76,1.45,1.28,C.oak);obs(l,1.91,1.76,1.45,1.28);
-   for(const x of [1.45,2.36])for(const side of [-1,1]){let z=1.76+side*.94;chair(g,x,z,side>0?Math.PI:0,C.teal);obs(l,x,z,.48,.48);}
-   papers(g,1.65,1.60);papers(g,2.08,1.87);cup(g,1.45,1.97,.80);cup(g,2.25,1.46,.80);box(g,C.darkOak,1.95,1.55,Z-.13,1.58,.90,.065,'wood','Board frame');box(g,C.white,1.95,1.55,Z-.17,1.48,.81,.032,'plaster','Mounted whiteboard');for(let i=0;i<4;i++)box(g,C.blue,1.87,1.76-i*.14,Z-.19,.65-i*.10,.02,.01,'plaster');
+   box(g,modern?0x879a98:0x9d8b6b,2.02,.015,1.73,3.41,.026,2.62,'fabric','Conference rug');
+   // Rotera sittningen så den använder rummets bredaste riktning.
+   // Långbordet är smalare, ändarna lämnar naturliga gångpassager.
+   table(g,2.02,1.73,.72,1.34,C.oak);obs(l,2.02,1.73,.72,1.34);
+   for(const z of [1.29,2.13])for(const side of [-1,1])seat(l,2.02+side*.81,z,-side*Math.PI/2,C.teal,names[0]);
+   papers(g,1.99,1.39);papers(g,2.02,2.00);cup(g,2.24,1.70,.80);cup(g,1.80,2.27,.80);box(g,C.darkOak,1.95,1.55,Z-.13,1.58,.90,.065,'wood','Board frame');box(g,C.white,1.95,1.55,Z-.17,1.48,.81,.032,'plaster','Mounted whiteboard');for(let i=0;i<4;i++)box(g,C.blue,1.87,1.76-i*.14,Z-.19,.65-i*.10,.02,.01,'plaster');
   }else if(f===3){
    for(const z of [.75,1.65,2.55]){const k=shelf(g,.45,z,.82,.39,1.94);k.rotation.y=Math.PI/2;obs(l,.45,z,.42,.86);}
    table(g,2.24,2.64,1.37,.64);papers(g,2.3,2.64);deskPrinter(g,1.95,2.64);obs(l,2.24,2.64,1.38,.66);
   }else{
-   addDesk(1.7,.67);shelf(g,1.14,3.0,1.55,.34,1.74).rotation.y=Math.PI;obs(l,1.14,3.0,1.55,.34);
+   addDesk(1.7,.67,0,names[0]);shelf(g,1.14,3.0,1.55,.34,1.74).rotation.y=Math.PI;obs(l,1.14,3.0,1.55,.34);
    plant(g,.62,2.23,.85);obs(l,.62,2.23,.47,.47);
   }
   if(!f){
-   // Public reception and waiting seats, oriented toward room entrance.
-   const a=group(g,'Reception counter',1.50,0,D-1.38);
-   box(a,C.darkOak,0,.49,0,1.88,.96,.58,'wood','Reception front');box(a,C.oak,0,1.02,0,1.98,.095,.75,'wood','Countertop',true);
-   for(let i=0;i<5;i++)box(a,C.oak,-.70+i*.35,.49,-.307,.30,.67,.033,'wood','Oak slats');computer(g,1.30,D-1.34,Math.PI,1.075);cup(g,1.83,D-1.35,1.075);obs(l,1.5,D-1.38,1.98,.75);
-   for(const x of [.85,1.52,2.19]){chair(g,x,3.82,Math.PI,C.teal);obs(l,x,3.82,.48,.48);}
-   framed(g,2.30,3.49,1.76,1.55,'WELCOME',0);box(g,C.carpet,2.03,.015,D-2.0,2.35,.025,1.62,'fabric','Waiting area rug');
+   // Reception med en fri, fast väntbänk och ordentlig arbetsplats
+   // bakom disken. Besökaren har en bred gång från dörren till disken.
+   const counterZ=D-2.02,a=group(g,'Reception counter',1.45,0,counterZ);
+   box(a,C.darkOak,0,.49,-.22,1.70,.96,.10,'wood','Reception front');
+   box(a,C.oak,0,1.02,-.20,1.80,.095,.25,'wood','Reception ledge',true);
+   box(a,C.oak,0,.76,.08,1.72,.075,.48,'wood','Lower staff worktop with knee space',true);
+   for(const side of [-1,1])box(a,C.darkOak,side*.80,.39,.09,.075,.72,.44,'wood','Worktop support');
+   for(let i=0;i<5;i++)box(a,C.oak,-.60+i*.30,.49,-.277,.25,.67,.033,'wood','Oak slats');computer(g,1.25,counterZ+.04,0,.80);cup(g,1.79,counterZ+.10,.80);obs(l,1.45,counterZ,1.80,.65);
+   seat(l,1.45,counterZ+.71,Math.PI,C.teal,'Reception');
+   waitingBench(g,1.25,3.72,1.45);obs(l,1.25,3.72,1.45,.49);
+   framed(g,2.30,3.49,1.76,1.55,'WELCOME',0);box(g,C.carpet,2.80,.015,D-2.0,1.3,.025,1.62,'fabric','Waiting area rug');
+   l.walkClearance.push({room:'Reception',...rect(2.53,4.16,3.70,D-.45)});
   }else{
-   addDesk(1.6,D-.74,Math.PI);
+   addDesk(1.6,D-.74,Math.PI,names[1]);
    shelf(g,1.12,3.57,1.56,.35,1.78);framed(g,3.15,3.49,1.76,.92,'STAFF',0);obs(l,1.12,3.57,1.56,.35);
    // Riktiga, tomma arkivlådor utan samlarföremål eller spelprogression.
    villaDresser(g,furniture,3.76,D-.51,.84,.42,f,Math.PI);
    obs(l,3.76,D-.51,.86,.44);
+   l.walkClearance.push({room:names[1],...rect(2.48,3.29,3.85,D-.82)});
   }
   // Trappans sido- och bakväggar, skyddsräcken, landningsmarkering.
   for(const z of [.55,1.42,2.32,3.18])box(g,C.deep,S.x0-.08,1.15,z,.065,2.30,.70,'metal','Stair enclosure panel');
@@ -236,7 +265,9 @@ export function createOffice(parent,id,{finish=true}={}){
    sign(g,'LIFT · '+(f+1),'',L.doorB-.21,2.40,L.z0-.133,.90,.20,Math.PI);
    box(g,C.deep,L.x0+.18,1.3,L.z0-.12,.105,.27,.055,'metal','Call panel');box(g,0xffd18a,L.x0+.18,1.33,L.z0-.155,.055,.055,.012,'light','Call button');
   }else{
-   const br=group(g,'Break area');box(br,C.oak,9.85,.45,D-.58,1.38,.85,.58,'wood','Tea counter');box(br,C.stone,9.85,.92,D-.58,1.43,.08,.63,'stone','Worktop');obs(l,9.85,D-.58,1.43,.63);box(br,C.black,9.5,1.07,D-.60,.32,.26,.30,'metal','Coffee machine',true);cyl(br,C.white,10.06,1.01,D-.56,.05,.1,'stone');table(g,8.53,4.94,.75,.70);obs(l,8.53,4.94,.75,.70);chair(g,8.53,5.69,Math.PI,C.teal);obs(l,8.53,5.69,.48,.48);
+   const br=group(g,'Break area');box(br,C.oak,10.14,.45,D-.58,1.02,.85,.58,'wood','Tea counter');box(br,C.stone,10.14,.92,D-.58,1.06,.08,.63,'stone','Worktop');obs(l,10.14,D-.58,1.06,.63);box(br,C.black,9.92,1.07,D-.60,.32,.26,.30,'metal','Coffee machine',true);cyl(br,C.white,10.42,1.01,D-.56,.05,.1,'stone');
+   table(g,8.50,4.88,.75,.68);obs(l,8.50,4.88,.75,.68);seat(l,8.50,5.59,Math.PI,C.teal,'Break area');
+   l.walkClearance.push({room:'Break area',...rect(8.92,9.72,4.34,5.88)});
   }
  }
  // U-trappan består av två separata lopp med faktisk mellanlandning.

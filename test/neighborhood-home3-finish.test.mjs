@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import {createHome,HOME_SPECS} from '../src/neighborhood-homes-detail.js';
 
 test('Home 3: visuell förfining bevarar planlösning, dörrleder och kollisioner från #190',()=>{
- const house=createHome(new THREE.Group(),HOME_SPECS.find(s=>s.id===3),{site:true});
+ const house=createHome(new THREE.Group(),HOME_SPECS.find(s=>s.id===3),{site:true,clearance:false});
  const geometryIndependent={colliders:house.colliders,doors:house.doors.map(({pivot,panel,...d})=>d),regions:house.regions,rooms:house.rooms,stair:house.stair,ground:house.ground,bounds:house.bounds};
  // Hash från main b7707c9, före modelländringen.
  assert.equal(createHash('sha256').update(JSON.stringify(geometryIndependent)).digest('hex'),'092f3a75d41f635f9096fdc72e330f963ab3a75a1986e7fed78da1b31217003c');
@@ -19,7 +19,7 @@ test('Home 3: visuell förfining bevarar planlösning, dörrleder och kollisione
 import {readFileSync} from 'node:fs';
 import {MeshoptDecoder} from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import {installHome3Visual} from '../src/neighborhood-home3-asset.js';
-test('Home 3: optimerad GLB innehåller dörrarnas oförändrade leder och kan avkodas med spelets Three.js',async()=>{
+test('Home 3: optimerad GLB innehåller dörrarnas aktuella leder och kan avkodas med spelets Three.js',async()=>{
  const b=readFileSync(new URL('../public/models/home3.glb',import.meta.url));
  assert.ok(b.length<3000000,'GLB budget');
  const length=b.readUInt32LE(12),j=JSON.parse(b.subarray(20,20+length)),raw=b.subarray(20+length+8);
@@ -47,7 +47,7 @@ test('Home 3: byt endast visuella grupper, synkronisera redan öppnade dörrar o
  assert.ok(Math.abs(asset.getObjectByName('Door_0').rotation.y-Math.PI/2)<.001);
  house.toggleDoor(house.doors[1],true);assert.equal(asset.getObjectByName('Door_1').scale.y,.045);
  house.toggleDoor(house.doors[1],false);assert.equal(asset.getObjectByName('Door_1').scale.y,1);
- for(let i=2;i<4;i++){house.toggleDoor(house.doors[i],true);assert.ok(Math.abs(asset.getObjectByName('Door_'+i).rotation.y-Math.PI/2)<.001);}
+ for(let i=2;i<4;i++){house.toggleDoor(house.doors[i],true);assert.ok(Math.abs(asset.getObjectByName('Door_'+i).rotation.y-house.doors[i].turn*(house.doors[i].openAngle||Math.PI/2))<.001);}
  house.setView('cutaway',0);assert.equal(asset.visible,false);assert.ok(fallback.some(c=>c.visible));
  house.setView('walk');assert.equal(asset.visible,true);assert.ok(fallback.every(c=>!c.visible));
  const bad=createHome(new THREE.Group(),HOME_SPECS.find(s=>s.id===3),{site:true});assert.throws(()=>installHome3Visual(bad,new THREE.Group()));

@@ -1,6 +1,7 @@
 import {HOME_OVEN} from './home-oven-rules.js';
 import {HOME2} from './neighborhood-home2.js';
 import {home2FurnitureTarget} from './neighborhood-home2-finish.js';
+import {home2Space as space,diningBoxes,centeredBox} from './neighborhood-home12-space.js';
 import {footprint,DETAILED_BUILDINGS} from './neighborhood-layout.js';
 
 // Kollisioner i husets lokala meter. Dörrar och trappa följer referensmodellens öppningar.
@@ -9,19 +10,19 @@ const walls=[rect(0,.20,0,6.2),rect(7.30,7.5,0,6.2),rect(0,7.5,0,.20)];
 const front=[rect(0,4.94,6,6.22),rect(5.86,7.5,6,6.22)];
 const ground=[
   rect(4.44,4.56,.2,3.50),rect(4.44,4.56,4.65,6),
-  rect(4.56,5.12,1.85,1.97),rect(5.96,7.30,1.85,1.97),
+  rect(4.56,space.bathDoor[0]+.0275,space.bathWall-.06,space.bathWall+.06),rect(space.bathDoor[1]-.0275,7.30,space.bathWall-.06,space.bathWall+.06),
   rect(.33,4.23,.33,.95),rect(.33,.96,.95,2.2),
-  rect(1.80,3.10,2.19,2.91),rect(1.18,1.64,2.32,2.78),rect(3.26,3.72,2.32,2.78),rect(1.80,2.28,2.91,3.40),rect(2.62,3.10,2.91,3.40),rect(.36,1.21,3.75,5.67),
-  rect(1.56,2.60,4.15,4.83),rect(3.74,4.16,4.67,5.75),
+  ...diningBoxes(space.dining),rect(.36,1.21,3.75,5.67),
+  centeredBox(space.coffee.x,space.coffee.z,space.coffee.w,space.coffee.d),rect(3.74,4.16,4.67,5.75),
   rect(6.32,7.15,.3,1.18),rect(4.75,5.3,.35,.77),rect(5.53,5.98,.35,1.04),
   rect(6.03,6.13,2,5.43)
 ];
 const upper=[
   rect(0,7.5,6,6.2),rect(.2,4.5,3.04,3.16),
-  rect(4.44,4.56,.2,2.1),rect(4.44,4.56,2.93,3.65),rect(4.44,4.56,4.48,6),
-  rect(.42,2.06,.43,2.5),rect(.44,1.83,3.41,5.49),rect(3.35,4.20,.35,.97),
+  rect(4.44,4.56,.2,space.bedroomDoors[0][0]+.0275),rect(4.44,4.56,space.bedroomDoors[0][1]-.0275,space.bedroomDoors[1][0]+.0275),rect(4.44,4.56,space.bedroomDoors[1][1]-.0275,6),
+  ...space.beds.map(b=>rect(b.x-.02,b.x+b.w+.02,b.z-.02,b.z+b.d)),rect(3.35,4.20,.35,.97),
   rect(2.03,3.75,5.29,5.91),rect(2.14,2.61,.44,.92),
-  rect(4.785,6.535,.35,.85),rect(5.28,5.72,1.01,1.45)
+  centeredBox(space.desk.x,space.desk.z,space.desk.w,space.desk.d),centeredBox(space.desk.chairX,space.desk.chairZ,.48,.48)
 ];
 const stairRail=rect(6.03,6.13,2,5.43);
 const stair=(x,z)=>x>6.13&&x<7.13&&z>=2&&z<=5.55;

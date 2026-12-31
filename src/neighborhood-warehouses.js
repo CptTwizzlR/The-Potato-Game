@@ -90,7 +90,7 @@ export function createWarehouse(parent,id,{finish=true}={}){
  const s=WAREHOUSES[id];if(!s)throw Error('Unknown warehouse');const {w:W,d:D,ground:Y,sign:S,old}=s,T=.24,E=old?4.75:6.15,FRONT=S<0?.16:D-.16,BACK=S<0?D-.16:.16,LEFT=.16,RIGHT=W-.16;
  const main=group(parent,id),root=s.west?group(main,'West-facing loading bays',0,0,W):main,shell=group(root,'Exterior'),inside=group(root,'Interior'),roof=group(root,'Roof'),moves=group(root,'Working doors');
  const colliders=[[]],doors=[],regions=[rect(LEFT+T/2,RIGHT-T/2,.29,D-.29)];
- const model={root:main,s:s.west?{...s,w:D,d:W,doorX:D/2}:s,ground:Y,colliders,doors,regions,stair:null,bounds:{minX:-1.6,maxX:W+1.6,minZ:-1.6,maxZ:D+1.6},setView(view){roof.visible=view!=='interior';},toggleDoor(d){d.open=!d.open;if(d.slide){d.pivot.position.y=d.open?d.slide*.91:0;d.pivot.scale.y=d.open?.09:1;}else d.pivot.rotation.y=d.open?d.angle:0;}};
+ const model={root:main,s:s.west?{...s,w:D,d:W,doorX:D/2}:s,ground:Y,colliders,doors,regions,stair:null,bounds:{minX:-1.6,maxX:(s.west?D:W)+1.6,minZ:-1.6,maxZ:(s.west?W:D)+1.6},setView(view){roof.visible=view!=='interior';},toggleDoor(d){d.open=!d.open;if(d.slide){d.pivot.position.y=d.open?d.slide*.91:0;d.pivot.scale.y=d.open?.09:1;}else d.pivot.rotation.y=d.open?d.angle:0;}};
  if(s.west)root.rotation.y=Math.PI/2;
  if(!finish){box(root,0x748782,W/2,s.h/2,D/2,W,s.h,D,'plaster','Former blockout',false);return model;}
  const face=old?0xa38572:0x8c9fa0,base=old?0x9d6450:0xa9aba1,clad=old?0xa4a29a:0x92a6a7,trim=old?0x585a55:0x52676e,roofC=old?0x505c5b:0x687a80,staff=old?0x8b6c48:0x597379;
@@ -237,12 +237,16 @@ export function createWarehouse(parent,id,{finish=true}={}){
  }
  // Håll lastportarnas passage fri. Sidopallställ och bakkantens arbetsrum
  // lämnar mittgång och alla dörrar åtkomliga även med spelarkollision.
- const rowZ=innerZ(4.50),rw=old?3.56:2.33,rd=1.20,levels=old?3:4;
- function sideRack(x,z,w,d){const a=group(inside,'Side pallet rack',x,0,z);a.rotation.y=Math.PI/2;rack(a,0,0,w,d,Y,levels,old?palette.steel:palette.blue);block(x,z,d,w);}
- sideRack(1.12,rowZ,3.30,1.18);sideRack(W-1.12,rowZ,3.30,1.18);
- rack(inside,W*.27,innerZ(5.14),rw,rd,Y,levels-1,palette.steel);block(W*.27,innerZ(5.14),rw,rd);
- rack(inside,W*.73,innerZ(5.14),rw,rd,Y,levels-1,palette.steel);block(W*.73,innerZ(5.14),rw,rd);
- for(const [x,z,n] of [[2.10,innerZ(2.56),2],[W-2.10,innerZ(2.56),1],[2.12,innerZ(D-1.30),old?2:3]]){
+ const rackStart=3.10,rackEnd=old?6.10:8.60,rowZ=innerZ((rackStart+rackEnd)/2),rowLength=rackEnd-rackStart,levels=old?3:4;
+ // Fyra parallella pallställ. Mellan väggställen och de inre ställen
+ // finns 1,16 m fria sidogångar i stället för nästan noll avstånd.
+ function sideRack(x,z,w,d,tiers=levels,metal=old?palette.steel:palette.blue){const a=group(inside,'Side pallet rack',x,0,z);a.rotation.y=Math.PI/2;rack(a,0,0,w,d,Y,tiers,metal);block(x,z,d,w);}
+ sideRack(1.12,rowZ,rowLength,1.18);sideRack(W-1.12,rowZ,rowLength,1.18);
+ sideRack(3.43,rowZ,rowLength,1.12,levels-1,palette.steel);
+ sideRack(W-3.43,rowZ,rowLength,1.12,levels-1,palette.steel);
+ // Lastpallarna ligger nära väggarna före och efter ställraderna,
+ // inte i sidogångarnas inlopp eller i passagen till expeditionsrummet.
+ for(const [x,z,n] of [[1.14,innerZ(2.15),2],[W-1.14,innerZ(2.15),1],[1.14,innerZ(D-1.30),old?2:3]]){
   crates(inside,x,z,Y,1.28,1.04,n);block(x,z,1.28,1.04);
  }
  // Bakre expeditionsrum, del av hallen men avskärmat med verklig vägg,
@@ -252,10 +256,11 @@ export function createWarehouse(parent,id,{finish=true}={}){
  door('x',officeZ,oDoor,'Dispatch office');
  box(inside,0xb7b2a1,(officeX+RIGHT)/2,Y+.016,(officeZ+BACK)/2,RIGHT-officeX-.25,.025,Math.abs(BACK-officeZ)-.24,'tile','Office floor',false);
  box(inside,0xd1cbbd,(officeX+RIGHT)/2,2.71,(officeZ+BACK)/2,RIGHT-officeX,.08,Math.abs(BACK-officeZ),'plaster','Office ceiling');
- const deskx=officeX+1.20,deskz=BACK+S*.75;
+ const deskx=officeX+1.70,deskz=BACK+S*.49;
  officeDesk(inside,deskx,deskz,Y,S>0?0:Math.PI);block(deskx,deskz,1.42,.70);
- // Chair is a real solid obstacle on the desk's outward side.
- block(deskx,deskz+(S>0?.78:-.78),.47,.45);
+ // Stolen har en fri utdragsyta från bordet; kollisionen följer dess
+ // verkliga centrum och rymmer även ryggstödet. Ingen stolinteraktion.
+ block(deskx+(S>0?-.16:.16),deskz+(S>0?.78:-.78),.47,.50);
  const cx=officeX+.39,cz=officeZ+Math.sign(BACK-officeZ)*.62;
  box(inside,palette.steel,cx,Y+.91,cz,.57,1.82,.78,'metal','Filing cabinet');block(cx,cz,.60,.82);
  for(let i=0;i<4;i++){box(inside,palette.concrete,cx+.297,Y+.24+i*.43,cz,.023,.39,.69,'metal','Filing drawer');box(inside,palette.iron,cx+.327,Y+.24+i*.43,cz,.042,.04,.16,'metal','Drawer pull');}

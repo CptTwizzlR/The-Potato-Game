@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {hotelTexture,hotelBox,hotelContactMaterial} from './neighborhood-hotel-finish.js';
 import {basinGeometry} from './neighborhood-home2-bathroom.js';
 import {createHome2Furniture} from './neighborhood-home2-finish.js';
+import {home1Space as space} from './neighborhood-home12-space.js';
 
 // Snickarens stuga: samma materialfamilj som hotellet, men handgjorda timmerdetaljer.
 const paint=c=>new THREE.Color(c).convertSRGBToLinear(),materials=new Map();
@@ -141,12 +142,18 @@ export function cottageBathroom(g,ground,furniture){
 export function cottageFurniture(model,root,ground){
   const f=createHome2Furniture(model),g=root;
   // Samma GLB som hotellet. Varje möbel passar den befintliga blockeraren.
-  f.wardrobe(g,3.33,ground,.52,.94,.52);f.targets.at(-1).floor=0;
-  f.nightstand(g,2.22,ground,.47);for(const t of f.targets.slice(-2))t.floor=0;
+  const wd=space.wardrobe;f.wardrobe(g,wd.x,ground,wd.z,wd.w,wd.d);f.targets.at(-1).floor=0;
+  const ns=space.nightstand,p=anchor(g,ns.x,0,ns.z,ns.turn);
+  f.nightstand(p,0,ground,0);
+  // Samma GLB/beslag men lådorna öppnas längs rummets nya fria långsida.
+  for(const t of f.targets.slice(-2)){
+    t.floor=0;t.dir=0;t.dirX=1;
+    Object.defineProperties(t,{x:{get(){return ns.x+.29+.23*this.amount;}},z:{get(){return ns.z;}}});
+  }
   f.targets.forEach(t=>{if(t.dirX===undefined)t.dirX=0;});
   // Två öppningsbara köksskåp, i de ursprungliga luckornas positioner.
   for(const z of [4.08,4.605,5.13,5.655])cabinet(g,f,.50,ground+.10,z,Math.PI/2,.48,.55,.68);
-  for(const [x,z,w,d] of [[3.33,.52,1.06,.72],[2.22,.47,.59,.56],[1.12,1.30,1.83,2.3],[1.98,4.42,1.16,1.5],[4.84,5.58,1.18,1.01]])shadow(g,x,ground+.009,z,w,d);
+  for(const [x,z,w,d] of [[wd.x,wd.z,wd.w+.18,wd.d+.20],[ns.x,ns.z,.59,.56],[space.bed.x,space.bed.z,space.bed.d+.24,space.bed.w+.24],[space.dining.x,space.dining.z,1.16,1.5],[4.84,5.58,1.18,1.01]])shadow(g,x,ground+.009,z,w,d);
   cottageBathroom(g,ground,f);cottageSink(g,ground);batchStatic(g,['Tub stave','Wall tile','Towel fold']);
   return f;
 }

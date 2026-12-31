@@ -42,7 +42,7 @@ function computer(g,x,z,turn=0,y=.80){const a=group(g,'Desktop computer',x,y,z);
 function papers(g,x,z,y=.80){box(g,C.paper,x,y,z,.22,.025,.30,'plaster','Document stack');box(g,C.red,x+.06,y+.023,z+.05,.16,.015,.22,'fabric','Notebook');for(let j=0;j<4;j++)box(g,C.stone,x-.035,y+.018,z-.1+j*.035,.11,.004,.005,'plaster');}
 function cup(g,x,z,y){cyl(g,C.white,x,y+.055,z,.043,.11,'stone');cyl(g,0x735640,x,y+.112,z,.034,.005,'stone');const a=mesh(g,new THREE.TorusGeometry(.026,.008,8,13),mat(C.white,'stone'),x+.045,y+.057,z,'Cup handle');}
 function framed(g,x,z,y,w,title,turn){const a=group(g,'Framed office notice',x,y,z);a.rotation.y=turn;box(a,C.darkOak,0,0,0,w,.46,.045,'wood');box(a,C.white,0,0,.026,w-.08,.38,.015,'plaster');sign(a,title,'',0,0,.04,w-.12,.31,0,false);}
-function deskPrinter(g,x,z){const a=group(g,'Printer',x,.80,z);box(a,C.white,0,.088,0,.42,.18,.32,'plaster','Printer housing',true);box(a,C.deep,0,.14,.12,.34,.045,.112,'metal','Paper slot');box(a,C.paper,0,.145,.20,.25,.012,.14,'plaster','Printout');box(a,C.black,.14,.18,-.07,.08,.012,.08,'metal');}
+function deskPrinter(g,x,z){const a=group(g,'Printer',x,.80,z);box(a,C.white,0,.088,0,.42,.18,.32,'plaster','Printer housing',true);box(a,C.deep,0,.14,.12,.34,.045,.112,'metal','Paper slot');box(a,C.paper,0,.145,.20,.25,.012,.14,'plaster','Printout');box(a,C.black,.14,.18,-.07,.08,.012,.08,'metal');return a;}
 function shelf(g,x,z,w=1.2,d=.32,h=1.89){const a=group(g,'Office bookshelf',x,0,z);box(a,C.darkOak,0,h/2,-d/2+.022,w,h,.04,'wood');for(const x of [-w/2+.026,w/2-.026])box(a,C.oak,x,h/2,0,.052,h,d,'wood');for(let j=0;j<5;j++){const y=.10+j*(h-.15)/4;box(a,C.oak,0,y,0,w-.08,.048,d,'wood');if(j===4)continue;for(let i=0;i<Math.floor((w-.12)/.12);i++)if((i+j)%5!==0)box(a,[C.blue,C.red,C.green,C.paper][(j+i)%4],-w/2+.12+i*.115,y+.16,-.024,.095,.25,.21,'fabric','Binder');}return a;}
 // Fast bänk i receptionen: inga lösa stolar trängs mellan vägg och disk.
 function waitingBench(g,x,z,w=1.42,turn=0){
@@ -279,7 +279,7 @@ export function createOffice(parent,id,{finish=true}={}){
    else if(f===1){frontMeeting('Accounts',1.60,2,true);shelf(g,1.12,3.00,1.50,.34,1.72).rotation.y=Math.PI;obs(l,1.12,3.00,1.50,.34);roomPath('Accounts',.55,2.88);}
    else if(f===2){frontMeeting('Project Room',1.33,2,false);whiteboard();roomPath('Project Room',.55,2.88);}
    else{for(const z of [.75,1.65,2.55]){const k=shelf(g,.45,z,.82,.39,1.94);k.rotation.y=Math.PI/2;obs(l,.45,z,.42,.86);}
-    table(g,2.24,2.64,1.37,.64);papers(g,2.3,2.64);deskPrinter(g,1.95,2.64);obs(l,2.24,2.64,1.38,.66);roomPath('Archive',.55,2.88);}
+    table(g,2.24,2.64,1.37,.64);papers(g,2.42,2.64);const printer=deskPrinter(g,1.95,2.64);printer.rotation.y=Math.PI;obs(l,2.24,2.64,1.38,.66);seat(l,2.24,1.96,0,C.blue,'Archive',{x:2.24,z:2.64});roomPath('Archive',.55,2.88);}
    if(modern&&f===2){addDesk(1.02,D-.74,Math.PI,'Open Office',1.15);addDesk(2.34,D-.74,Math.PI,'Open Office',1.15);}
    else addDesk(1.6,D-.74,Math.PI,names[1]);
    if(modern&&f===4){fixedBench(1.24,Z+.36,1.30,0,{x:1.6,z:D-.74});framed(g,2.92,Z+.13,1.85,1.05,'DIRECTOR',0);}

@@ -70,7 +70,7 @@ test('kvarterets ordinarie promenadkontroll kopplar E och Q till tornets hiss p�
  assert.equal(e.n.floor,4);assert.ok(nav.height(p)>e.origin.y+4*e.model.s.story-.1);walk(x,L.z0-.55);assert.equal(p.homeFloor,4);assert.equal(e.n.lift.phase,'open');
 });
 const overlapsInterior=(a,b)=>a.x0<b.x1-1e-6&&a.x1>b.x0+1e-6&&a.z0<b.z1-1e-6&&a.z1>b.z0+1e-6;
-test('alla 25 kontorsstolar har verklig plats för minst 65 cm utdrag och fria gångstråk',()=>{
+test('alla 26 kontorsstolar har verklig plats för minst 65 cm utdrag och fria gångstråk',()=>{
  let chairs=0,paths=0;
  for(const {id,model} of models)for(const [f,l] of model.levels.entries()){
   for(const s of l.chairClearance){
@@ -87,7 +87,7 @@ test('alla 25 kontorsstolar har verklig plats för minst 65 cm utdrag och fria g
    assert.ok(!l.colliders.some(r=>overlapsInterior(a,r)),id+' '+a.room+' blocked path');
   }
  }
- assert.equal(chairs,25);assert.equal(paths,22);
+ assert.equal(chairs,26);assert.equal(paths,22);
 });
 test('konferens- och styrelserummen med fyra stolar har fria ändar samt bred dörrnära gång',()=>{
  let tested=0;
@@ -167,5 +167,21 @@ test('alla stolar, fasta bänkar och skärmar är vända mot rätt funktion',()=
   for(const b of l.benches){benches++;assert.ok(toward(b.x,b.z,b.target.x,b.target.z,Math.sin(b.turn),Math.cos(b.turn))>.84);}
   for(const c of l.computers){monitors++;assert.ok(toward(c.x,c.z,c.worker.x,c.worker.z,c.dx,c.dz)>.78,c.worker.room+' monitor faces worker');}
  }
- assert.equal(chairs,25);assert.equal(benches,3);assert.ok(monitors>=10);
+ assert.equal(chairs,26);assert.equal(benches,3);assert.ok(monitors>=10);
+});
+
+test('varje faktiskt skrivbord, mötesbord och receptionsdisk har en rättvänd stol med utdragsyta',()=>{
+ let tables=0;
+ for(const id of Object.keys(OFFICE_SPECS)){
+  const model=createOffice(new THREE.Scene(),id);
+  for(const l of model.levels){
+   l.inside.traverse(o=>{
+    if(!['Oak work surface','Reception counter'].includes(o.name))return;
+    tables++;
+    const {x,z}=o.position;
+    assert.ok(l.chairClearance.some(s=>s.target&&Math.hypot(s.target.x-x,s.target.z-z)<.001&&s.pull>=.65),id+' '+o.name+' '+x+','+z+' lacks chair');
+   });
+  }
+ }
+ assert.equal(tables,16);
 });

@@ -1,3 +1,4 @@
+import {villaFurnitureTarget} from './neighborhood-home4-finish.js';
 // Local-world navigation in meters. Two floors are genuinely connected.
 export const EYE=1.64,RADIUS=.16;
 export function createNavigation(model){
@@ -32,8 +33,9 @@ export function createNavigation(model){
   return true;
  }
  function move(dx,dz){let n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.055));for(let j=0;j<n;j++){tryMove(x+dx/n,z);tryMove(x,z+dz/n);}}
- function nearest(){if(flight)return null;return model.doors.filter(d=>d.floor===floor).map(d=>({d,dist:Math.hypot(d.x-x,d.z-z)})).sort((a,b)=>a.dist-b.dist).find(e=>e.dist<1.35)?.d||null;}
- function interact(){let d=nearest();if(!d)return null;if(d.open&&Math.hypot(d.x-x,d.z-z)<.30)return null;model.toggleDoor(d);return d;}
+ function nearest(aim){if(flight)return null;return model.doors.filter(d=>d.floor===floor).map(d=>({d,dist:Math.hypot(d.x-x,d.z-z)})).filter(e=>e.dist<1.35&&(!model.furniture||!aim||e.dist<.5||-Math.sin(aim.yaw)*(e.d.x-x)-Math.cos(aim.yaw)*(e.d.z-z)>e.dist*.22)).sort((a,b)=>a.dist-b.dist)[0]?.d||null;}
+ function action(aim){if(model.furniture&&!flight){const t=villaFurnitureTarget(model.furniture.targets,floor,x,z,aim);if(t)return {label:t.label,open:t.open,prompt:'E '+(t.open?'close ':'open ')+t.label.toLowerCase(),furniture:true,d:t};}const d=nearest(aim);return d?{label:d.label==='Interior'?'Interior door':d.label,open:d.open,d}:null;}
+ function interact(aim){const a=action(aim);if(a?.furniture){a.d.open=!a.d.open;return a.d;}let d=a?.d;if(!d)return null;if(d.open&&Math.hypot(d.x-x,d.z-z)<.30)return null;model.toggleDoor(d);return d;}
  function at(nx,nz,f=0){x=nx;z=nz;floor=f;flight=false;y=floorHeight(x,z,f)+EYE;}
- return {model,tryMove,move,nearest,interact,at,occupied,within,get x(){return x},get z(){return z},get y(){return y},get floor(){return floor},get flight(){return flight},get position(){return [x,y,z]}};
+ return {model,tryMove,move,nearest,action,interact,at,occupied,within,get x(){return x},get z(){return z},get y(){return y},get floor(){return floor},get flight(){return flight},get position(){return [x,y,z]}};
 }

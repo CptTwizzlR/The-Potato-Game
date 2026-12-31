@@ -5,7 +5,7 @@ import {normalizeQuantizedPosition} from './neighborhood-home3-asset.js';
 
 // GLB innehåller endast möbler. Dörrar, rum, hiss och lådornas mekanik ägs av spelmodellen.
 let loading;
-function load(){
+export function loadHotelFurnitureScene(){
  if(!loading){
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const url=window.__MODELS?.['hotel-furniture']||(import.meta.env.DEV?'/models/hotel-furniture.glb':'models/hotel-furniture.glb');
@@ -81,7 +81,7 @@ export function installHotelFurniture(model,scene){
 }
 export function attachHotelFurniture(model){
  if(typeof window==='undefined')return Promise.resolve(false);
- return load().then(g=>{
+ return loadHotelFurnitureScene().then(g=>{
   if(!model.root.parent)return false;
   return installHotelFurniture(model,g.scene);
  }).catch(e=>{console.warn('Hotel furniture failed to load; using fallback.',e);return false;});

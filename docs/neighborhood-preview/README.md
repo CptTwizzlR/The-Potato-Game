@@ -72,3 +72,10 @@ De fyra byggnaderna har förfinats parallellt utifrån de godkända husen och ho
 - `/docs/neighborhood-preview/vegetable-farm-review.html` – växthus, odlingsrader och staket; interiör synlig genom glas, tidigare kollision kvar.
 - `/docs/neighborhood-preview/pub-review.html` – bar, servering, uteservering och toalett; riktig entré och öppningsbar förvaring.
 I ordinarie Singleplayer ligger de kvar på befintliga tomter. Ingen ny quest eller odlingsmekanik har lagts till. Gemensam utforskning i multiplayer återstår.
+
+### Kontor, lager och gård (31 december)
+Starta `npm run dev` och öppna:
+- `/docs/neighborhood-preview/offices-review.html` – litet och högt kontor, före/efter, mötesrum, reception, arkiv och hiss.
+- `/docs/neighborhood-preview/warehouse-review.html` – de båda lagerlokalerna, fasader, lastportar, pallställ och expedition.
+- `/docs/neighborhood-preview/farmstead-review.html` – gården före/efter, boningshusets rum, lada och verkstad.
+De sex modellerna använder riktiga dörrleder och lokal navigation i ordinarie Singleplayer. Högkontoret har fem plan med trappor och hiss; Q väljer våning och E startar. Förhandsvisningarna använder samma Three.js-modeller som spelet. Inga nya upptäcktsuppdrag.

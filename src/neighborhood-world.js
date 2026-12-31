@@ -48,6 +48,14 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
   const boundaryBatches=new Map();
   for(const b of life.boundaries){
     if(b.lotId==='farm'||b.lotId==='cottage-3'||(vegetableFarmDetail&&b.lotId==='vegetable-farm'))continue;
+    if(b.lotId==='factory'){
+      // Öppet stålräcke, terrängföljande paneler med stolpar och vertikala spjälor.
+      const along=b.w>b.d,L=along?b.w:b.d,n=Math.max(1,Math.ceil(L/.23)),step=L/n;
+      for(let j=0;j<=n;j++){const off=-L/2+j*step,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z);box(0x59645f,x,y+.93,z,.036,1.79,.036);}
+      const panels=Math.max(1,Math.ceil(L/2.0)),seg=L/panels;
+      for(let j=0;j<panels;j++){const off=-L/2+(j+.5)*seg,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z),slope=(terrain.sample(x+(along?seg/2:0),z+(along?0:seg/2))-terrain.sample(x-(along?seg/2:0),z-(along?0:seg/2)))/seg,q=new THREE.Quaternion().setFromEuler(new THREE.Euler(along?0:-Math.atan(slope),0,along?Math.atan(slope):0));for(const h of [.20,1.71])box(0x454e4b,x,y+h,z,along?seg:.065,.055,along?.065:seg,true,q);const px=x-(along?seg/2:0),pz=z-(along?0:seg/2);box(0x424c48,px,terrain.sample(px,pz)+.94,pz,.085,1.9,.085);}
+      continue;
+    }
     if(b.lotId==='cottage-2'&&b.type==='plot-fence'){
       const along=b.w>b.d,L=along?b.w:b.d;
       const n=Math.max(1,Math.ceil(L/.24)),step=L/n;

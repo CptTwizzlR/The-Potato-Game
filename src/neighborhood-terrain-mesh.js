@@ -15,6 +15,9 @@ export function makeTerrainMesh(terrain,material){
     const shade=.94+.055*Math.sin(x*.17+z*.08)+.045*Math.cos(z*.13-x*.055)+.055*Math.tanh(h/5);
     color.set([shade,shade+.008,shade-.012],i*3);
   }
+  // Terrängtrianglar som korsar trappschaktet måste bort även under
+  // tomtens separata beläggning. Övriga marktrianglar behålls.
+  if(terrain.excavations?.length){const old=geometry.index.array,indices=[];for(let i=0;i<old.length;i+=3){const ids=[old[i],old[i+1],old[i+2]],xx=ids.map(j=>position.getX(j)+cx),zz=ids.map(j=>position.getZ(j)+cz);if(terrain.excavations.some(r=>Math.min(...xx)<r.x1&&Math.max(...xx)>r.x0&&Math.min(...zz)<r.z1&&Math.max(...zz)>r.z0))continue;indices.push(...ids);}geometry.setIndex(indices);}
   geometry.setAttribute('color',new THREE.BufferAttribute(color,3));
   geometry.computeVertexNormals();
   material.vertexColors=true;
@@ -36,7 +39,13 @@ function clip(poly,axis,edge,sign){
   }
   return out;
 }
-export function appendTerrainRect(target,terrain,r,offset){
+export function appendTerrainRect(target,terrain,r,offset,skipExcavations=false){
+  if(!skipExcavations&&terrain.excavations?.length){
+    let parts=[r];for(const e of terrain.excavations){parts=parts.flatMap(q=>{
+      const a=Math.max(q.x0,e.x0),b=Math.min(q.x1,e.x1),c=Math.max(q.z0,e.z0),d=Math.min(q.z1,e.z1);
+      if(a>=b||c>=d)return [q];return [{...q,x1:a},{...q,x0:b},{x0:a,x1:b,z0:q.z0,z1:c},{x0:a,x1:b,z0:d,z1:q.z1}].filter(p=>p.x1>p.x0&&p.z1>p.z0);});}
+    for(const p of parts)appendTerrainRect(target,terrain,p,offset,true);return;
+  }
   const {bounds:{x0,z0},nx,nz,dx,dz,gridHeight}=terrain;
   const i0=Math.max(0,Math.floor((r.x0-x0)/dx)),j0=Math.max(0,Math.floor((r.z0-z0)/dz));
   const i1=Math.min(nx-1,Math.floor((r.x1-x0)/dx)),j1=Math.min(nz-1,Math.floor((r.z1-z0)/dz));

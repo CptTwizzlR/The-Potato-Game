@@ -24,5 +24,5 @@ export function buildDetailedBuilding(parent,b,terrain){
  if(b.id==='cottage-3')model.blenderLoad=attachHome3Visual(model);
  if(hotel)model.furnitureLoad=attachHotelFurniture(model);
  // Ytterfasaden ska fortfarande visa taket; hotellvindsplanet visas i helhet först inne.
- return {b,origin,model,hotel,office};
+ return {b,origin,model,hotel,office:office||millhaven};
 }

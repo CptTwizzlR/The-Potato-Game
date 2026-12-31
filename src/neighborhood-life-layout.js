@@ -58,6 +58,11 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
       if(occupied.some(r=>overlaps(r,f,-1e-6))||surfaces.some(s=>overlaps(footprint(s),f,.03)))continue;
       surfaces.push({...l,buildingId:b.id,type:'driveway',color:['warehouse','factory'].includes(b.type)?0x777e7a:0xb6a58e});chosen=l;break;
     }
+    // Stålfabriken får en separat körbar lastinfart och en personalinfart.
+    if(b.id==='factory'&&chosen?.axis==='z'&&chosen.sign===-1){
+      const road=plan.roads[chosen.roadIndex],x=f.x0+2.60,l={x,z:(f.z0+road.z1)/2,w:4.20,d:f.z0-road.z1,axis:'z',sign:-1,roadIndex:chosen.roadIndex};
+      if(!occupied.some(r=>overlaps(r,footprint(l),-1e-6))&&!surfaces.some(s=>overlaps(footprint(s),footprint(l),.03)))surfaces.push({...l,buildingId:b.id,type:'driveway',color:0x777e7a});
+    }
     // Små gröna tomtytor, olika sidor och indragna från gatan.
     if(b.type==='home'||b.type==='farm'||b.type==='hotel'||b.type==='pub'){
       const corners=[
@@ -75,7 +80,7 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
       }
     }
     // Parkeringsplatser och lastytor; medvetet enkla block i skissfasen.
-    if(chosen && (['warehouse','factory','office','hotel','lab'].includes(b.type)||i%2===0)){
+    if(chosen && b.id!=='factory' && (['warehouse','factory','office','hotel','lab'].includes(b.type)||i%2===0)){
       const q=chosen.axis==='z'?[{x:chosen.x+3.6,z:chosen.z},{x:chosen.x-3.6,z:chosen.z}]:[{x:chosen.x,z:chosen.z+3.6},{x:chosen.x,z:chosen.z-3.6}];
       for(const c of q){
         const lot=surface('parking',c.x,c.z,chosen.axis==='z'?4.8:3.1,chosen.axis==='z'?3.1:4.8,0x8c9188);
@@ -135,6 +140,7 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
     'farm':{type:'plot-fence',h:.99,t:.24,color:0x936e4d},
     'vegetable-farm':{type:'plot-fence',h:.88,t:.22,color:0x9c8060},
     'warehouse-2':{type:'plot-fence',h:1.15,t:.22,color:0x707c73},
+    'factory':{type:'plot-fence',h:1.85,t:.12,color:0x65706b},
   };
   const accesses=surfaces.filter(s=>s.type==='driveway'||s.type==='parking').map(footprint);
   for(const l of plan.lots){

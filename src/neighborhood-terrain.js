@@ -1,4 +1,4 @@
-import {footprint,neighborhoodLayout} from './neighborhood-layout.js';
+import {footprint,neighborhoodLayout,detailedOrigin,MILLHAVEN_STAIR} from './neighborhood-layout.js';
 import {neighborhoodLifeLayout} from './neighborhood-life-layout.js';
 
 // Hela kvarteret kan ligga i kuperad terräng. Potatisfarmen med dess
@@ -177,5 +177,9 @@ export function createNeighborhoodTerrain(max, plan=neighborhoodLayout(max)){
     const a=gridHeight(i,j),b=gridHeight(i,j+1),d=gridHeight(i+1,j);
     return u+v<=1?a+(d-a)*u+(b-a)*v:gridHeight(i+1,j+1)*(u+v-1)+b*(1-u)+d*(1-v);
   }
-  return {height,sample,bounds,nx,nz,dx,dz,gridHeight,padLevel,protectedRects};
+  // Endast den faktiska trappöppningen i fabriken grävs ur; markhöjden
+  // och alla övriga tomter bevaras oförändrade.
+  const factory=plan.buildings.find(b=>b.id==='factory'),o=factory&&detailedOrigin(factory),S=MILLHAVEN_STAIR;
+  const excavations=o?[{x0:o.x+S.x0,x1:o.x+S.x1,z0:o.z+S.z0,z1:o.z+S.z2}]:[];
+  return {height,sample,bounds,nx,nz,dx,dz,gridHeight,padLevel,protectedRects,excavations};
 }

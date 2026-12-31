@@ -6,16 +6,16 @@ const inside=(r,x,z,m=0)=>x>r.x0-m&&x<r.x1+m&&z>r.z0-m&&z<r.z1+m;
 // Lokala, fysiska trappor med två lopp och en mellanlandning; hissens
 // dörrar och kabin delar samma tillstånd som kollisionen.
 export function createOfficeNavigation(model){
- const {s,S,L,levels}=model,top=levels.length-1,ground=model.ground;
+ const {s,S,L,levels}=model,top=levels.length-1,bottom=model.minFloor??0,ground=model.ground;
  let x=s.doorX,z=s.sign===1?s.d+.65:-.65,y=EYE,floor=0,flight=null,selected=1;
  const lift=L?{floor:0,target:0,phase:'closed',amount:0,y:ground,passenger:false}:null;
  const dockOpen=()=>lift&&lift.floor===floor&&lift.phase==='open'&&lift.amount>.97;
- const insideAt=(X,Z)=>X>s.wall&&X<s.w-s.wall&&Z>s.wall&&Z<s.d-s.wall;
+ const insideAt=(X,Z,f=floor)=>model.insideAt?model.insideAt(X,Z,f):X>s.wall&&X<s.w-s.wall&&Z>s.wall&&Z<s.d-s.wall;
  const insideLift=(X=x,Z=z)=>L&&X>L.x0+.18&&X<L.x1-.18&&Z>L.z0+.12&&Z<L.z1-.18;
  const atLift=()=>L&&x>L.x0+.05&&x<L.x1-.05&&z>L.z0-1.10&&z<L.z0+.14&&flight===null;
  function occupied(f,X,Z){
   if(!levels[f])return true;
-  if(f>0&&!insideAt(X,Z))return true;
+  if(f!==0&&!insideAt(X,Z,f))return true;
   if(X<-.95||X>s.w+.95||Z<-1.15||Z>s.d+1.15)return true;
   if(levels[f].colliders.some(r=>inside(r,X,Z,R)))return true;
   if(L&&inside(L,X,Z,R)){
@@ -27,14 +27,14 @@ export function createOfficeNavigation(model){
  }
  const onStair=(X,Z)=>X>S.x0-R&&X<S.x1+R&&Z>S.z0-R&&Z<S.z2;
  const allowed=(X,Z)=>X>S.x0+R&&X<S.x1-R&&Z>S.z0+R&&(Z<=S.z1-R||X<S.split-R||X>S.split+R);
- function surface(X,Z){return floor>0||insideAt(X,Z)?ground+floor*s.story:0;}
+ function surface(X,Z){return floor!==0||insideAt(X,Z)?ground+floor*s.story:0;}
  function tryMove(X,Z){
   if(lift?.passenger&&lift.phase!=='open')return false;
   if(flight!==null){
    if(Z>=S.z2){const dest=X<S.split?flight:flight+1;if(occupied(dest,X,Z))return false;floor=dest;flight=null;}
    else if(!allowed(X,Z))return false;
   }else if(onStair(X,Z)){
-   if(!(z>=S.z2&&allowed(X,Z)&&(X<S.split?floor<top:floor>0)))return false;
+   if(!(z>=S.z2&&allowed(X,Z)&&(X<S.split?floor<top:floor>bottom)))return false;
    flight=X<S.split?floor:floor-1;
   }
   if(flight===null&&occupied(floor,X,Z))return false;

@@ -90,18 +90,43 @@ import {installHotelFurniture} from '../src/neighborhood-hotel-assets.js';
 test('Blender-möblerna delar instanser utan att lådornas pivoter eller reservmodell försvinner',()=>{
  const model=createHotel(new THREE.Group(),{site:true}),scene=new THREE.Group();
  const names=new Set(model.assetParts.map(p=>p.asset));
- assert.equal(names.size,11);
+ assert.equal(names.size,12);
  assert.throws(()=>installHotelFurniture(model,scene),/Missing hotel furniture/);
  assert.equal(model.furnitureReady,undefined);
  for(const name of names){const g=new THREE.Group();g.name=name;g.add(new THREE.Mesh(new THREE.BoxGeometry(.20,.20,.20),new THREE.MeshStandardMaterial({name:'HotelTint'})));scene.add(g);}
  assert.equal(installHotelFurniture(model,scene),true);
  assert.ok(model.furnitureInstanced>0);
- const parts=model.assetParts.filter(p=>p.asset==='NightDrawer');
- assert.equal(parts.length,20);
+ const parts=model.assetParts.filter(p=>['NightDrawer','WardrobeDoor'].includes(p.asset));
+ assert.equal(parts.length,42);
  for(const p of parts){
   assert.ok(p.visual?.visible);
   assert.ok(p.visual.children[0].visible);
  }
  const d=model.levels[1].drawers[0];model.toggleDrawer(d);model.updateDrawers(1);model.setDrawerFocus(d);
  assert.ok(d.ring.visible&&d.slide.position.z>.23);
+});
+
+
+test('garderober i alla rum och personalrummet öppnas med riktiga separata gångjärn',()=>{
+ const nav=createHotelNavigation(h);
+ assert.deepEqual(h.levels.map(l=>l.wardrobes.length),[1,6,4]);
+ for(let floor=0;floor<3;floor++)for(const w of h.levels[floor].wardrobes){
+  const aim=(X,Z)=>({yaw:Math.atan2(-(w.x-X),-(w.z-Z)),pitch:Math.atan2(w.height-1.65,Math.hypot(w.x-X,w.z-Z))});
+  // Hitta spelbara ståplatser i rummet, inte en punkt inne i en säng eller vägg.
+  let pos;for(let dz of [.32,.42,.55,.68,.82,1.0])for(let dx of [0,.28,-.28,.45,-.45,.62,-.62]){
+   const X=w.x+dx,Z=w.z+w.dir*dz;if(!pos&&!nav.occupied(floor,X,Z)){nav.at(X,Z,floor);if(nav.action(aim(X,Z))?.d===w)pos=[X,Z];}
+  }
+  assert.ok(pos,`spelbar åtkomst till garderob ${w.id}`);nav.at(...pos,floor);
+  assert.equal(nav.action(aim(...pos)).prompt,'E open wardrobe');
+  h.setDrawerFocus(w);assert.ok(w.ring.visible);
+  assert.equal(nav.interact(aim(...pos)),w);nav.update(.5);
+  assert.equal(w.amount,1);assert.ok(w.hinges[0].pivot.rotation.y < -1.5 && w.hinges[1].pivot.rotation.y > 1.5);
+  assert.equal(nav.action(aim(...pos)).prompt,'E close wardrobe');
+  assert.equal(nav.interact(aim(...pos)),w);nav.update(.5);assert.equal(w.amount,0);
+  assert.ok(w.hinges.every(v=>Math.abs(v.pivot.rotation.y)<.0001));
+  h.setDrawerFocus(null);assert.ok(!w.ring.visible);
+  nav.at(w.x,w.dir===1?w.room.z0-.2:w.room.z1+.2,floor);
+  assert.notEqual(nav.nearestWardrobe(aim(nav.x,nav.z)),w);
+ }
+ assert.ok(h.levels[1].drawers.every(d=>!d.open));
 });

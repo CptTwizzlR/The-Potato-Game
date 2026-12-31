@@ -182,17 +182,28 @@ B(g,'Inset raised face',0,0,.198,.275,.093,.017,'wood',.009,2)
 for sx in [-1,1]:CY(g,'Brass pull mounting',sx*.054,0,.219,.015,.025,'bronze',rot=(pi/2,0,0))
 T(g,'Rounded brass drawer pull',[(-.055,0,.23),(-.052,0,.253),(0,0,.263),(.052,0,.253),(.055,0,.23)],.011,'bronze')
 g=asset('Wardrobe')
-# Same 0.65 × 0.48 footprint and cabinet height.
-B(g,'Tall wardrobe',0,.95,0,.64,1.78,.44,'wood3',.018)
+# Tom stomme så att det går att se in i garderoben när dörrarna öppnas.
+for sx in [-1,1]:
+    B(g,'Tall wardrobe side',sx*.30,.99,0,.045,1.75,.46,'wood3',.012)
+B(g,'Wood back',0,.99,-.207,.56,1.75,.045,'darkwood',.009)
+B(g,'Bottom board',0,.19,0,.57,.058,.44,'wood2',.009)
+B(g,'Top board',0,1.80,0,.57,.060,.44,'wood3',.009)
 B(g,'Top cornice',0,1.89,0,.70,.09,.51,'wood2',.024)
 B(g,'Plinth',0,.12,0,.69,.15,.50,'wood3',.018)
-for sx in [-1,1]:
-    B(g,'Framed door',sx*.155,.98,.239,.296,1.52,.045,'wood2',.016)
-    for cy,hh in [(.57,.60),(1.38,.67)]:
-        B(g,'Door recessed panel',sx*.155,cy,.265,.245,hh,.016,'darkwood',.011)
-        B(g,'Raised inset door',sx*.155,cy,.276,.203,hh-.075,.020,'wood',.011)
-    CY(g,'Small brass knob',sx*.043,1.02,.302,.022,.042,'bronze',rot=(pi/2,0,0))
-B(g,'Crown inset panel',0,1.82,.247,.57,.047,.03,'wood',.009)
+B(g,'Crown inset panel',0,1.82,.227,.57,.047,.03,'wood',.009)
+for cy in [.43,1.48]:B(g,'Shelf',0,cy,0,.56,.035,.42,'wood2',.009)
+CY(g,'Brass clothing rail',0,1.36,-.015,.014,.54,'bronze',rot=(0,0,pi/2))
+for x in [-.17,.08]:
+    T(g,'Wood coat hanger',[(x-.095,1.25,-.015),(x,1.30,-.015),(x+.095,1.25,-.015),(x-.095,1.25,-.015)],.011,'wood2')
+    T(g,'Hook',[(x,1.30,-.015),(x,1.35,-.015),(x+.022,1.37,-.015),(x+.025,1.347,-.015)],.007,'steel')
+# En dörrmodell med origo vid gångjärnet, speglas till den högra.
+g=asset('WardrobeDoor')
+B(g,'Framed door',.15,.98,0,.295,1.52,.045,'wood2',.016)
+for cy,hh in [(.57,.60),(1.38,.67)]:
+    B(g,'Door recessed panel',.15,cy,.026,.245,hh,.016,'darkwood',.011)
+    B(g,'Raised inset door',.15,cy,.037,.203,hh-.075,.020,'wood',.011)
+CY(g,'Small brass knob',.261,1.02,.066,.022,.042,'bronze',rot=(pi/2,0,0))
+for cy in [.36,1.60]:B(g,'Brass hinge',.018,cy,.025,.026,.11,.025,'bronze',.005)
 g=asset('Lamp')
 CY(g,'Ceramic base',0,.075,0,.117,.11,'ceramic',r2=.083,nseg=28)
 CY(g,'Brass neck',0,.18,0,.025,.18,'bronze',nseg=20)

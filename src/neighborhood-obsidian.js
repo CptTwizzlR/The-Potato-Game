@@ -23,7 +23,7 @@ const rects=(x0,x1,z0,z1,holes)=>{let cells=[R(x0,x1,z0,z1)];for(const h of hole
 export function createObsidian(parent){
  const s=OBSIDIAN,S=OBSIDIAN_STAIR,L=OBSIDIAN_LIFT,Y=s.ground,H=s.story,root=group(parent,'Obsidian Applied Science');
  const basementCeiling=group(root,'Basement perimeter ceiling',0,Y-H,0);
- const facade=group(root,'Exterior composite panels'),roof=group(root,'Roof'),stairs=group(root,'Physical stairs'),shaft=group(root,'Elevator'),levels=[],colliders=[],doors=[],rooms=[],dyn={},flights={};
+ const facade=group(root,'Exterior steel armor-like cladding'),roof=group(root,'Roof'),stairs=group(root,'Physical stairs'),shaft=group(root,'Elevator'),levels=[],colliders=[],doors=[],rooms=[],dyn={},flights={};
  for(const f of [-1,0,1]){let g=group(root,f<0?'B1 Experimental basement':f===0?'G Security and Robotics':'01 Engineering and gallery',0,Y+f*H,0);colliders[f]=[];levels[f]={g,colliders:colliders[f],doors:[],walls:[],rooms:[]};dyn[f]=group(root,'Doors level '+f,0,Y+f*H,0);}
  const model={root,s,S,L,minFloor:-1,ground:Y,levels,colliders,doors,rooms,regions:[R(1.5,20.5,2.5,16.5)],tour:false,
  insideAt(x,z,f){if(f<0)return x>.13&&x<21.87&&z>.13&&z<18.87;return x>1.63&&x<20.37&&z>2.63&&z<16.37&&(f!==1||z<9.1||x>15.8);},
@@ -43,7 +43,7 @@ export function createObsidian(parent){
  for(const h of holes.concat([{a:b,b:b}])){seg(start,h.a,0,height,true);if(h.b>h.a){const lo=h.glass?h.lo:0,hi=h.glass?h.hi:2.26;seg(h.a,h.b,0,lo,false);seg(h.a,h.b,hi,height,false);
  if(h.glass){const x=axis==='x'?(h.a+h.b)/2:c,z=axis==='x'?c:(h.a+h.b)/2;obs(f,x,z,axis==='x'?h.b-h.a:th,axis==='x'?th:h.b-h.a,true);span(g,axis,c,h.a,h.b,base+(lo+hi)/2,hi-lo,glass,.035,'Real glazing');for(const y of [lo,hi])span(g,axis,c,h.a-.03,h.b+.03,base+y,.074,C.frame,.25,'Window frame');for(let i=0;i<=Math.ceil((h.b-h.a)/1.15);i++){const u=h.a+(h.b-h.a)*i/Math.ceil((h.b-h.a)/1.15);span(g,axis,c,u-.035,u+.035,base+(lo+hi)/2,hi-lo,C.frame,.15,'Mullion');}}
  else{const x=axis==='x'?h.a:c,z=axis==='x'?c:h.a,w=h.b-h.a,outer=group(dyn[f],h.name,x,0,z);outer.rotation.y=axis==='x'?0:-Math.PI/2;const pivot=group(outer,'Door panel');
- box(pivot,h.restricted?C.graphite:C.steel,w/2,1.13,0,w-.035,2.26,.085,'metal','Door panel');box(pivot,C.frame,w/2,1.12,-.052,w-.13,1.94,.035,'metal','Inset face');if(h.restricted){for(const zz of [-.077,.077])box(pivot,C.orange,w/2,1.68,zz,w-.25,.07,.018,'light','Restricted accent');}
+ box(pivot,h.restricted||h.name==='Entrance'?C.graphite:C.steel,w/2,1.13,0,w-.035,2.26,h.name==='Entrance'?.13:.085,'metal','Door panel');box(pivot,C.frame,w/2,1.12,-.052,w-.13,1.94,.035,'metal','Inset face');if(h.restricted){for(const zz of [-.077,.077])box(pivot,C.orange,w/2,1.68,zz,w-.25,.07,.018,'light','Restricted accent');}
  else for(const zz of [-.075,.075])box(pivot,C.steel,w-.16,1.04,zz,.21,.045,.045,'metal','Handle');
  const door={axis,fixed:c,a:h.a,q:h.b,x:axis==='x'?(h.a+h.b)/2:c,z:axis==='x'?c:(h.a+h.b)/2,floor:f,label:h.name,pivot,angle:h.angle??Math.PI*.48,slide:h.restricted?2.4:0,open:false,restricted:h.restricted};
  if(h.restricted){const lamps=[-.13,.13].map(z=>box(outer,C.red,w/2,2.45,z,.35,.075,.065,'light','Access status'));door.status=lamps[0];door.statusLights=lamps;lamps.forEach(m=>m.userData.dynamic=true);}doors.push(door);levels[f].doors.push(door);
@@ -60,25 +60,91 @@ export function createObsidian(parent){
  slab(levels[-1].g,R(0,22,0,19),C.deep); // hela underjordiska våningen
  // Tjockt undertak täcker marken utanför den mindre ovanjordiska volymen.
  for(const r of rects(0,22,0,19,[R(1.5,20.5,2.5,16.5)]))slab(basementCeiling,r,C.graphite,H-.075);
- // Ovanjordiska verkliga ytterväggar, glas i panelklädd fasad.
- wall(0,'x',2.6,1.6,20.4,[V(1.82,5.02,.58,2.7),{...O(7.10,9.20,'Entrance'),angle:-Math.PI*.48},V(15.06,19.98,1.02,2.78)],H-.16,true);
- wall(0,'x',16.4,1.6,20.4,[V(2.05,6.8,1.1,2.9),V(8.0,13.8,1.1,2.9)],H-.16,true);
- wall(0,'z',1.6,2.6,16.4,[V(3.0,4.35,.8,2.55),V(10.0,15.9,.75,2.95)],H-.16,true);
- wall(0,'z',20.4,2.6,16.4,[V(3.0,5.8,1,2.65)],H-.16,true);
- wall(1,'x',2.6,1.6,20.4,[V(2.0,5.55,.7,2.75),V(6.2,8.75,.7,2.75),V(9.45,14.4,.7,2.75),V(15.1,20,.7,2.75)],H-.14,true);
- wall(1,'x',16.4,1.6,20.4,[V(2.05,6.8,.4,2.8),V(8.0,13.8,.4,2.8)],H-.14,true);
- wall(1,'z',1.6,2.6,16.4,[V(3,5.8,.7,2.75),V(10,15.9,.4,2.8)],H-.14,true);
- wall(1,'z',20.4,2.6,16.4,[V(3,5.8,.7,2.75)],H-.14,true);
- // Fasadspråk: mörka kompositpaneler, entréportal, breda vita band och cyan.
- box(roof,C.graphite,11,Y+2*H-.03,9.5,19.22,.25,14.22,'metal','Flat roof',false);box(roof,C.frame,11,Y+2*H+.18,9.5,18.8,.18,13.8,'metal','Parapet cap',false);
- for(const z of [2.41,16.59]){box(facade,C.steel,11,Y+H-.08,z,19.12,.28,.19,'metal','Horizontal facade band');box(facade,C.frame,11,Y+2*H+.04,z,19.16,.22,.20);box(facade,C.cyan,11,Y+H-.24,z,18.5,.034,.04,'light','Cyan light strip');}
- for(const x of [1.43,20.57]){box(facade,C.steel,x,Y+H-.08,9.5,.19,.28,14.12);for(const z of [2.75,8.95,16.24])box(facade,C.frame,x,Y+H,z,.26,2*H,.32);}
- for(const x of [1.73,5.32,9.62,14.82,20.27])box(facade,C.steel,x,Y+H,2.42,.19,2*H,.28);
- box(facade,C.frame,8.15,Y+2.84,2.02,3.10,.24,1.45,'metal','Entrance canopy');box(facade,C.cyan,8.15,Y+2.70,1.50,2.86,.045,.045,'light','Portal light');
- for(const x of [6.79,9.51])box(facade,C.panel,x,Y+1.28,2.34,.19,2.56,.31);
- label(facade,'OBSIDIAN','APPLIED SCIENCE',10.95,Y+6.23,2.18,7.4,.93,Math.PI);
- label(facade,'VISITOR CHECK IN','RECEPTION',8.15,Y+2.53,2.35,2.10,.41,Math.PI);
- for(const [x,z] of [[4.5,12],[12.9,13],[17.7,6]]){box(roof,C.steel,x,Y+2*H+.28,z,1.65,.44,1.02);box(roof,C.frame,x,Y+2*H+.53,z,1.76,.12,1.13);for(let n=0;n<6;n++)box(roof,C.frame,x-.58+n*.23,Y+2*H+.40,z-.52,.11,.14,.035);}
+ // Sluten, fiktiv industribyggnad: fasad av stål, ingen yttre insyn.
+ // Entrén är enda öppningen i yttervolymen; de inre labbglasen bevaras.
+ wall(0,'x',2.6,1.6,20.4,[{...O(7.10,9.20,'Entrance'),angle:-Math.PI*.48}],H-.16,true);
+ wall(0,'x',16.4,1.6,20.4,[],H-.16,true);
+ wall(0,'z',1.6,2.6,16.4,[],H-.16,true);
+ wall(0,'z',20.4,2.6,16.4,[],H-.16,true);
+ wall(1,'x',2.6,1.6,20.4,[],H-.14,true);
+ wall(1,'x',16.4,1.6,20.4,[],H-.14,true);
+ wall(1,'z',1.6,2.6,16.4,[],H-.14,true);
+ wall(1,'z',20.4,2.6,16.4,[],H-.14,true);
+ // Tung, modulär stålarkitektur med inkapslade installationer. Ingen
+ // verklig säkerhetsutrustning eller ny säkerhetsmekanik tillkommer.
+ const steelPalette=[0x3e4c54,0x4c5a62,0x424e56,0x536069,0x39464d];
+ const shellTop=Y+2*H-.09;
+ function metalSkin(axis,f,a,b,side,isFront=false){
+  const q=(p0,p1,y,h,col,th=.105,name='Brushed steel panel')=>span(facade,axis,f,p0,p1,y,h,col,th,name);
+  const sections=isFront?[[a,6.65],[9.65,b]]:[[a,b]];
+  for(const [lo,hi] of sections){
+   const count=Math.ceil((hi-lo)/2.05),w=(hi-lo)/count;
+   for(let j=0;j<count;j++){
+    const u=lo+j*w,v=u+w;
+    for(let k=0;k<3;k++){
+     const y0=Y+.44+k*2.00,y1=Math.min(shellTop-.22,y0+1.94);
+     q(u+.06,v-.06,(y0+y1)/2,y1-y0,steelPalette[(j*3+k+(side>0?1:0))%steelPalette.length],.11,'Pressed steel facade panel');
+     // diskret skarvprofil och mörk nederkant ger materialen djup.
+     q(u+.08,v-.08,y1-.045,.04,0x25323a,.15,'Recessed panel seam');
+    }
+    q(u+.015,u+.052,Y+3.5,6.12,0x25323b,.16,'Vertical steel joint');
+   }
+  }
+  q(a,b,Y+.20,.40,0x313a3c,.13,'Concrete and steel plinth');
+  q(a,b,shellTop-.09,.21,C.frame,.18,'Upper steel fascia');
+ }
+ metalSkin('x',2.44,1.63,20.37,-1,true);
+ metalSkin('x',16.56,1.63,20.37,1);
+ metalSkin('z',1.44,2.66,16.34,-1);
+ metalSkin('z',20.56,2.66,16.34,1);
+ // Stora, sammanhängande mörka hörn och en stark silhuett, snarare än kontorsfönster.
+ for(const x of [1.50,20.50])for(const z of [2.50,16.50]){
+  box(facade,0x27343b,x,Y+3.4,z,.37,6.8,.39,'metal','Corner steel column');box(facade,0x69767a,x,Y+.20,z,.42,.4,.44,'metal','Column plinth');
+ }
+ for(const x of [5.47,15.08]){box(facade,0x293841,x,Y+3.39,2.34,.24,6.45,.29,'metal','Facade frame');box(facade,0x57646a,x,Y+3.39,2.21,.085,6.24,.06,'metal','Frame face');}
+ for(const z of [6.8,12.25])for(const x of [1.39,20.61]){box(facade,0x2d3b43,x,Y+3.39,z,.29,6.45,.29,'metal','Side steel frame');}
+ // Entréportal med tungt utskjutande plåttak och infälld varm ljuslist.
+ box(facade,0x27353e,8.15,Y+2.99,1.99,3.54,.48,1.42,'metal','Deep steel entry canopy');
+ box(facade,0x65727a,8.15,Y+3.18,1.38,3.54,.10,.10,'metal','Canopy fascia');
+ box(facade,C.white,8.15,Y+2.71,1.74,2.56,.035,.16,'light','Entry downlight');
+ for(const x of [6.60,9.70]){
+  box(facade,0x34434b,x,Y+1.48,2.23,.33,2.96,.49,'metal','Portal pillar');
+  box(facade,0x8e9ba0,x,Y+1.46,2.02,.16,2.72,.035,'metal','Pillar inset');
+  box(facade,C.orange,x,Y+1.29,1.98,.061,1.10,.046,'light','Portal accent');
+ }
+ // Identiteten är medvetet återhållsam, en metallskylt i stället för glasfasad.
+ label(facade,'OBSIDIAN','APPLIED SCIENCE',10.95,Y+5.88,2.29,5.7,1.22,Math.PI);
+ label(facade,'VISITOR CHECK IN','RECEPTION',8.15,Y+2.54,2.35,2.10,.40,Math.PI);
+ // Utvändiga indragna serviceluckor och ventilationsgaller är rent visuell rekvisita.
+ for(const [axis,f,u] of [['z',1.33,10.15],['z',20.67,10.15],['x',16.67,5.2],['x',16.67,16.8]]){
+  span(facade,axis,f,u-1.10,u+1.10,Y+5.43,.95,C.frame,.14,'Recessed opaque ventilation cover');
+  for(let i=0;i<8;i++)span(facade,axis,f,u-1.0+i*.25,u-1.0+i*.25+.16,Y+5.43,.74,0x627078,.18,'Solid ventilation rib');
+  span(facade,axis,f,u-1.13,u+1.13,Y+5.97,.10,0x69767a,.20,'Vent trim');
+ }
+ // Platt tak med separata låga installationer och mörka sarger.
+ box(roof,0x3e474b,11,Y+2*H-.03,9.5,19.22,.25,14.22,'metal','Flat steel roof',false);
+ for(const z of [2.41,16.59])box(roof,0x242f35,11,Y+2*H+.12,z,19.20,.20,.17);
+ for(const x of [1.41,20.59])box(roof,0x242f35,x,Y+2*H+.12,9.5,.17,.20,14.22);
+ for(const [x,z,w,d] of [[4.5,12,2.30,1.70],[12.9,13,3.1,1.75],[17.7,6,2.05,1.40]]){
+  box(roof,0x55646a,x,Y+2*H+.24,z,w,.36,d);
+  box(roof,0x253239,x,Y+2*H+.46,z,w+.14,.12,d+.12);
+  for(let i=0;i<Math.floor(w/.23);i++)box(roof,0x27363b,x-w/2+.18+i*.23,Y+2*H+.28,z-d/2-.012,.15,.16,.025);
+ }
+ // Invändig artificiell belysning och stål/vita paneler tar över från fönstren.
+ for(const f of [0,1]){
+  const g=levels[f].g;
+  for(const [x0,x1,z] of [[1.83,6.73,2.74],[9.47,20.16,2.74],[1.84,15.52,16.26]]){
+   for(let x=x0;x<x1-.12;x+=1.36){
+    const w=Math.min(1.23,x1-x);box(g,0x52636c,x+w/2,1.57,z,w,2.7,.048,'metal','Interior steel lining');
+   }
+  }
+  for(const x of [2.3,5.65,10.95,15.35,19.55])box(g,C.white,x,3.05,2.83,.77,.075,.13,'light','Artificial wall light');
+ }
+ // Sittgruppen är nu en sluten lounge. Vägggrafik istället för fasadfönster.
+ label(levels[0].g,'OBSIDIAN','VISITOR RECEPTION',3.65,1.92,2.77,2.50,.52,0);
+ for(const x of [2.08,5.25])box(levels[0].g,C.cyan,x,1.85,2.84,.045,1.45,.045,'light','Recessed lounge accent');
+ // Extra diffusa paneler i dubbelhöga hallen ger en mörk, teknisk känsla.
+ for(const x of [3.7,8.7,13.7]){box(roof,0x52646b,x,Y+2*H-.18,12.7,2.65,.17,.61,'metal','Suspended industrial luminaire');box(roof,C.white,x,Y+2*H-.29,12.7,2.40,.065,.37,'light','Diffuse luminaire');}
  // Markplan enligt senaste godkända entréskiss.
  wall(0,'x',4.55,1.6,3.9);wall(0,'z',3.9,4.55,6.5,[O(5.07,6.12,'Visitor WC')]);
  wall(0,'z',10.5,2.6,6.5,[V(2.8,4.45,.82,2.67),O(4.83,6.23,'Security checkpoint',true)]);

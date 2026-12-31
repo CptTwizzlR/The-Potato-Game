@@ -65,3 +65,10 @@ test('Ordinarie kvarter registrerar Obsidian, verklig entré och källarens yta 
  nav.move(p,0,-2.48);assert.equal(p.homeFloor,-1);nav.move(p,-14.5,0);nav.move(p,0,2.0);nav.move(p,0,5.2);
  assert.equal(p.homeFloor,-1);assert.ok(nav.height(p)<e.origin.y-3.1);
 });
+test('Stålfasaden saknar transparenta ytterfönster, men forskningshall och vaktbås behåller invändig glasning',()=>{
+ const m=make(),g=m.root.getObjectByName('Exterior steel armor-like cladding');assert.ok(g);
+ let transparent=0,panels=0;g.traverse(o=>{if(o.isMesh){if(o.material.transparent)transparent++;if(o.name==='Pressed steel facade panel')panels++;}});
+ assert.equal(transparent,0);assert.ok(panels>50);
+ let glazing=0;m.levels[0].g.traverse(o=>{if(o.isMesh&&o.name==='Real glazing'&&o.material.transparent)glazing++;});assert.ok(glazing>=3);
+ const door=m.levels[0].doors.find(d=>d.label==='Entrance');assert.ok(Math.abs(door.x-8.15)<1e-6&&door.fixed===2.6);
+});

@@ -10,6 +10,7 @@ export const DETAILED_BUILDINGS={
  'farmhouse':{x0:0,x1:7,z0:0,z1:6,h:5.3,doorX:3.50,sign:-1},
  'barn':{x0:0,x1:10,z0:0,z1:9,h:6.8,doorX:5,sign:-1},
  'country-pub':{x0:0,x1:7.4,z0:0,z1:6.1,h:4.2,doorX:3.70,sign:-1},
+ 'factory':{x0:0,x1:18,z0:0,z1:13.5,h:7.3,doorX:11.35,sign:-1},
  'hotel':{x0:-.44,x1:15.44,z0:-.50,z1:13.04,h:11.24,doorX:7.50,sign:1}
 };
 export function detailedOrigin(b){const s=DETAILED_BUILDINGS[b.id];return s?{x:b.x-(s.x0+s.x1)/2,z:b.z-(s.z0+s.z1)/2}:null;}

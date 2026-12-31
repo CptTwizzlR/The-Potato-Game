@@ -79,3 +79,6 @@ Starta `npm run dev` och öppna:
 - `/docs/neighborhood-preview/warehouse-review.html` – de båda lagerlokalerna, fasader, lastportar, pallställ och expedition.
 - `/docs/neighborhood-preview/farmstead-review.html` – gården före/efter, boningshusets rum, lada och verkstad.
 De sex modellerna använder riktiga dörrleder och lokal navigation i ordinarie Singleplayer. Högkontoret har fem plan med trappor och hiss; Q väljer våning och E startar. Förhandsvisningarna använder samma Three.js-modeller som spelet. Inga nya upptäcktsuppdrag.
+
+### Millhaven Manufacturing (31 december)
+Starta `npm run dev` och öppna `/docs/neighborhood-preview/millhaven-review.html`. Samma faktiska Three.js-modell som ordinarie singleplayer kan granskas utvändigt, i produktionshallen, managerkontoret, fikarummet, omklädningsrummet och ovanifrån. E öppnar entré, personaldörrar, lastport och enskilda plåtskåp vid handtaget. Maskiner är miljömodeller och ingen ny produktion eller quest har aktiverats.

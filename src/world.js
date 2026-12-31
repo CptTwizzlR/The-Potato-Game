@@ -350,7 +350,7 @@ export function buildPremises() {
   const tubeM = M(0xffffff, { emissive: 0xeef4ff, emissiveIntensity: 1.6 });
   // skjulet: dämpat dagsljus, varma glödlampor med skärm över varje station och en över gången
   if (st === 'wood') {
-    lights.set({ hemi: 0.27, sun: 0.21, exp: 1.09 }); // mest glödlampor, dagsljus och miljöljus inne
+    lights.set({ hemi: 0.40, sun: 0.21, exp: 1.09 }); // mest glödlampor; hemi fyller ut för att bara de närmaste lamporna lyser (lamp-budget.js)
     const shade = M(0x59683c, { roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide });
     const spots = STATION_X.map((x, k) => {
       const [wx, , wz] = k === 6 && P.salesWall

@@ -72,7 +72,7 @@ export function createFarmsteadBuilding(parent,id,{finish=true}={}){
  function door(axis,f,o,label,dual=false){
   const span=o.b-o.a,h=o.y1-Y,mid=(o.a+o.b)/2,turn=axis==='x'?0:-Math.PI/2;
   const outer=group(moves,label,axis==='x'?o.a:f,Y,axis==='x'?f:o.a);outer.rotation.y=turn;
-  const c=barn?P.oak3:P.sage,angle=(f===F?-1:1)*Math.PI*.48;
+  const c=barn?P.oak3:P.sage,rightHinge=label==='Farmhouse entrance',angle=rightHinge?Math.PI/2:(f===F?-1:1)*Math.PI*.48;
   function leaf(p,n,length,dir=1){
    const shell=group(p,n);
    const glazed=!barn&&label==='Farmhouse entrance';
@@ -92,7 +92,7 @@ export function createFarmsteadBuilding(parent,id,{finish=true}={}){
    }
    for(const k of [-1,1]){box(shell,P.iron,dir*(length-.13),1.02,k*.074,.06,.15,.027,'metal','Handle plate');tube(shell,P.brass,[[dir*(length-.13),1.02,k*.08],[dir*(length-.13),1.02,k*.12],[dir*(length-.24),1.02,k*.12]],.016,'Door handle');}
   }
-  const pivot=group(outer,'Hinge');leaf(pivot,'Door leaf',dual?span/2:span);
+  const pivot=group(outer,'Hinge',rightHinge?span:0);leaf(pivot,'Door leaf',dual?span/2:span,rightHinge?-1:1);
   let other;if(dual){other=group(outer,'Second hinge',span,0,0);leaf(other,'Second door leaf',span/2,-1);}
   for(const a of [o.a-.05,o.b+.05])strip(arch,axis,f,a-.05,a+.05,Y+h/2,h+.10,trim,.22,'wood','Door jamb');
   strip(arch,axis,f,o.a-.10,o.b+.10,o.y1+.055,.11,trim,.22,'wood','Header');
@@ -178,7 +178,7 @@ export function createFarmsteadBuilding(parent,id,{finish=true}={}){
   }
   mesh(bench,basinGeometry([[0,0],[.65,0],[.80,.02],[1,.23],[.98,.25],[.91,.25],[.71,.045],[0,.04]]),mat(P.iron,'metal'),8.72,1.034,3.53,'Hollow galvanized bucket').scale.set(.20,1,.20);
   tube(bench,P.iron,[[8.55,1.16,3.53],[8.56,1.38,3.53],[8.72,1.46,3.53],[8.88,1.38,3.53],[8.89,1.16,3.53]],.013,'Bucket handle');box(bench,P.oak3,8.74,1.11,2.10,.38,.16,.45,'wood','Toolbox',true);box(bench,P.iron,8.74,1.225,2.10,.17,.055,.05,'metal','Toolbox handle');
-  for(const z of [5.65,7.60]){const shelf=group(inside,'Timber storage rack');
+  for(const z of [5.57,7.80]){const shelf=group(inside,'Timber storage rack');
    for(const x of [8.16,9.49])for(const dz of [-.63,.63])box(shelf,P.oak3,x,1.31,z+dz,.10,2.4,.10,'wood','Shelf upright');
    for(const y of [.42,1.23,2.03]){box(shelf,P.oak,8.82,y,z,1.42,.09,1.38,'wood','Shelf board');for(let i=0;i<2;i++){const zz=z-.32+i*.62;box(shelf,P.oak3,8.78,y+.085,zz,.95,.054,.45,'wood','Produce crate floor');
     for(const X of [8.33,9.23])for(const Z of [zz-.20,zz+.20])box(shelf,P.oak3,X,y+.24,Z,.055,.36,.055,'wood','Crate corner');
@@ -228,41 +228,50 @@ export function createFarmsteadBuilding(parent,id,{finish=true}={}){
   for(const x of [1.02,1.25,1.48]){cyl(kitchen,P.white,x,1.17,3.37,.072,.28,'ceramic');cyl(kitchen,P.sage,x,1.318,3.37,.078,.034,'wood');}
   box(kitchen,P.oak,1.27,1.72,3.49,1.90,.075,.30,'wood','Open kitchen shelf');
   for(let i=0;i<5;i++){cyl(kitchen,P.white,.57+i*.30,1.81,3.47,.07,.11,'ceramic');cyl(kitchen,P.sage,.57+i*.30,1.87,3.47,.073,.014,'ceramic');}
-  // Matplats: linnefärgad duk, stolar och riktiga träben, man kan gå runt bordet.
+  // Den mindre matplatsen har stolarna vända mot bordet, med utdragsyta.
+  // Bordets bakre kant lämnar över 0,80 m fri arbetsyta framför köksbänken.
   const dining=group(inside,'Farmhouse dining table');
-  box(dining,P.oak,1.36,.83,1.79,1.36,.095,.85,'wood','Dining tabletop',true);for(const x of [.79,1.93])for(const z of [1.47,2.12])box(dining,P.oak3,x,.43,z,.075,.78,.075,'wood','Table leg');
-  box(dining,P.linen,1.36,.887,1.79,.62,.021,.78,'fabric','Linen table runner');
-  cyl(dining,P.sage,1.36,.99,1.79,.10,.20,'ceramic',.05,'Flower vase');for(let j=0;j<4;j++)beam(dining,0x627a4d,[1.36,.99,1.79],[1.27+j*.055,1.24,1.77+(j%2)*.07],.012,.012,'wood','Flower stem');
-  obs(1.36,1.79,1.36,.85);
-  for(const [z,turn] of [[1.12,Math.PI],[2.46,0]]){const chair=group(dining,'Dining chair',1.36,Y,z);chair.rotation.y=turn;box(chair,P.oak,0,.45,0,.43,.075,.42,'wood','Seat',true);for(const x of [-.15,.15])for(const z of [-.15,.15])box(chair,P.oak3,x,.225,z,.047,.45,.047,'wood','Chair leg');for(const x of [-.17,.17])box(chair,P.oak3,x,.71,-.18,.045,.45,.045,'wood','Back posts');box(chair,P.oak2,0,.88,-.18,.36,.15,.055,'wood','Chair back');obs(1.36,z,.44,.44);}
-  pendant(inside,1.36,E-.26,1.79);
+  const DX=1.70,DZ=1.66,TW=.72,TD=.70;
+  box(dining,P.oak,DX,.83,DZ,TW,.095,TD,'wood','Dining tabletop',true);for(const x of [DX-.29,DX+.29])for(const z of [DZ-.28,DZ+.28])box(dining,P.oak3,x,.43,z,.075,.78,.075,'wood','Table leg');
+  box(dining,P.linen,DX,.887,DZ,.54,.021,.62,'fabric','Linen table runner');
+  cyl(dining,P.sage,DX,.99,DZ,.10,.20,'ceramic',.05,'Flower vase');for(let j=0;j<4;j++)beam(dining,0x627a4d,[DX,.99,DZ],[DX-.09+j*.055,1.24,DZ-.02+(j%2)*.07],.012,.012,'wood','Flower stem');
+  obs(DX,DZ,TW,TD);
+  for(const [x,turn] of [[1.09,Math.PI/2],[2.31,-Math.PI/2]]){const chair=group(dining,'Dining chair',x,Y,DZ);chair.rotation.y=turn;box(chair,P.oak,0,.45,0,.41,.075,.42,'wood','Seat',true);for(const x of [-.15,.15])for(const z of [-.15,.15])box(chair,P.oak3,x,.225,z,.047,.45,.047,'wood','Chair leg');for(const x of [-.17,.17])box(chair,P.oak3,x,.71,-.18,.045,.45,.045,'wood','Back posts');box(chair,P.oak2,0,.88,-.18,.36,.15,.055,'wood','Chair back');obs(x,DZ,.42,.41);}
+  pendant(inside,DX,E-.26,DZ);
   // Vardagsrummet med stoppad soffa, soffbord, bokhylla och vävd matta.
   const living=group(inside,'Farmhouse living room');
-  box(living,P.oak3,6.17,.30,2.04,1.10,.38,1.9,'wood','Sofa frame',true);box(living,P.blue,6.05,.50,2.04,.94,.18,1.77,'fabric','Sofa cushions',true);box(living,P.blue,6.61,.91,2.04,.18,.84,1.90,'fabric','Sofa back',true);for(const z of [1.10,2.98])box(living,P.blue,6.10,.69,z,.99,.38,.18,'fabric','Sofa arm',true);for(const z of [1.48,2.52])box(living,P.linen,6.37,.85,z,.20,.46,.38,'fabric','Throw cushion',true);
-  obs(6.15,2.04,1.14,1.96);box(living,P.terr,4.95,Y+.018,2.20,1.75,.026,1.65,'fabric','Woven rug');for(const z of [1.43,2.97])box(living,P.cream,4.95,Y+.035,z,1.68,.012,.075,'fabric','Rug stripe');
-  box(living,P.oak2,4.86,.51,2.20,.67,.085,1.02,'wood','Coffee table',true);for(const x of [4.61,5.11])for(const z of [1.79,2.61])box(living,P.oak3,x,.29,z,.06,.42,.06,'wood','Coffee table leg');obs(4.86,2.20,.67,1.04);
-  box(living,P.cream,4.77,.57,2.32,.19,.042,.25,'fabric','Open book');cyl(living,P.white,4.99,.64,1.91,.068,.14,'ceramic');
-  const shelf=group(living,'Bookcase');for(const x of [5.46,6.54])box(shelf,P.oak3,x,.96,3.36,.065,1.7,.32,'wood','Bookshelf sides');for(const y of [.18,.51,.84,1.17,1.72])box(shelf,P.oak,6.0,y,3.36,1.10,.065,.37,'wood','Bookshelf board');for(let i=0;i<7;i++){const x=5.53+i*.13;box(shelf,[P.blue,P.terr,P.sage,P.linen][i%4],x,.64,3.34,.10,.24,.25,'fabric','Book');box(shelf,[P.sage,P.cream,P.terr][i%3],x,1.00,3.34,.10,.30,.25,'fabric','Book');}
-  obs(6,3.36,1.12,.42);
-  const lamp=group(living,'Reading lamp',5.49,Y,3.17);cyl(lamp,P.iron,0,.045,0,.145,.07,'metal');cyl(lamp,P.brass,0,.76,0,.022,1.42,'metal');cyl(lamp,P.linen,0,1.50,0,.21,.25,'fabric',.10);cyl(lamp,0xffddb4,0,1.37,0,.18,.018,'glow');
+  box(living,P.oak3,6.27,.30,2.04,.90,.38,1.9,'wood','Sofa frame',true);box(living,P.blue,6.17,.50,2.04,.76,.18,1.77,'fabric','Sofa cushions',true);box(living,P.blue,6.62,.91,2.04,.18,.84,1.90,'fabric','Sofa back',true);for(const z of [1.10,2.98])box(living,P.blue,6.23,.69,z,.85,.38,.18,'fabric','Sofa arm',true);for(const z of [1.48,2.52])box(living,P.linen,6.37,.85,z,.20,.46,.38,'fabric','Throw cushion',true);
+  obs(6.27,2.04,.92,1.96);box(living,P.terr,4.95,Y+.018,2.20,1.75,.026,1.65,'fabric','Woven rug');for(const z of [1.43,2.97])box(living,P.cream,4.95,Y+.035,z,1.68,.012,.075,'fabric','Rug stripe');
+  box(living,P.oak2,4.47,.51,2.20,.48,.085,.76,'wood','Coffee table',true);for(const x of [4.29,4.65])for(const z of [1.90,2.50])box(living,P.oak3,x,.29,z,.06,.42,.06,'wood','Coffee table leg');obs(4.47,2.20,.48,.76);
+  box(living,P.cream,4.39,.57,2.32,.19,.042,.25,'fabric','Open book');cyl(living,P.white,4.58,.64,2.01,.068,.14,'ceramic');
+  const shelf=group(living,'Bookcase');for(const x of [5.07,5.65])box(shelf,P.oak3,x,.96,3.36,.065,1.7,.32,'wood','Bookshelf sides');for(const y of [.18,.51,.84,1.17,1.72])box(shelf,P.oak,5.36,y,3.36,.63,.065,.37,'wood','Bookshelf board');for(let i=0;i<5;i++){const x=5.11+i*.106;box(shelf,[P.blue,P.terr,P.sage,P.linen][i%4],x,.64,3.34,.10,.24,.25,'fabric','Book');box(shelf,[P.sage,P.cream,P.terr][i%3],x,1.00,3.34,.10,.30,.25,'fabric','Book');}
+  obs(5.36,3.36,.66,.42);
+  const lamp=group(living,'Reading lamp',5.51,Y,1.02);cyl(lamp,P.iron,0,.045,0,.145,.07,'metal');cyl(lamp,P.brass,0,.76,0,.022,1.42,'metal');cyl(lamp,P.linen,0,1.50,0,.21,.25,'fabric',.10);cyl(lamp,0xffddb4,0,1.37,0,.18,.018,'glow');
   pendant(inside,5.32,E-.26,2.4);
-  // Sovrummet, bäddad säng och en riktig öppningsbar byrå.
-  const bedroom=group(inside,'Farmhouse bedroom');box(bedroom,P.oak3,1.15,.32,4.79,1.30,.36,1.95,'wood','Bed frame',true);box(bedroom,P.linen,1.15,.57,4.79,1.22,.19,1.84,'fabric','Mattress',true);box(bedroom,P.sage,1.15,.69,4.58,1.23,.13,1.36,'fabric','Quilt',true);box(bedroom,P.cream,1.15,.76,5.42,.98,.18,.41,'fabric','Pillow',true);box(bedroom,P.oak3,1.15,.92,5.69,1.36,.96,.08,'wood','Headboard',true);obs(1.15,4.79,1.31,1.98);
-  const dresser=group(bedroom,'Dresser furniture',0,Y,0);villaDresser(dresser,furniture,2.97,5.44,1.12,.48,0,Math.PI);obs(2.97,5.44,1.15,.48);
-  cyl(bedroom,P.sage,2.58,1.185,5.44,.075,.22,'ceramic',.048,'Bedside lamp base');cyl(bedroom,P.cream,2.58,1.38,5.44,.17,.22,'fabric',.08,'Bedside lamp shade');
-  for(let i=0;i<3;i++)box(bedroom,[P.blue,P.terr,P.linen][i],3.16,1.05+i*.039,5.42,.26,.034,.18,'fabric','Bedside book');
-  box(bedroom,P.blue,2.41,Y+.018,4.57,.79,.026,1.42,'fabric','Bedroom rag rug');pendant(inside,2.25,E-.26,4.65);
+  // Sängen står med huvudända mot västväggen så att en hel långsida kan nås.
+  // Byrån står mot östväggen med cirka 0,90 m fri yta även när lådan är utdragen.
+  const bedroom=group(inside,'Farmhouse bedroom');
+  const bed=group(bedroom,'Bed',1.31,0,5.21);bed.rotation.y=-Math.PI/2;
+  box(bed,P.oak3,0,.32,0,1.01,.36,1.90,'wood','Bed frame',true);box(bed,P.linen,0,.57,0,.95,.19,1.82,'fabric','Mattress',true);box(bed,P.sage,0,.69,-.21,.96,.13,1.34,'fabric','Quilt',true);box(bed,P.cream,0,.76,.63,.79,.18,.40,'fabric','Pillow',true);box(bed,P.oak3,0,.92,.89,1.05,.96,.08,'wood','Headboard',true);obs(1.31,5.21,1.92,1.05);
+  const dresser=group(bedroom,'Dresser furniture',0,Y,0);villaDresser(dresser,furniture,3.56,5.08,1.12,.40,0,-Math.PI/2);const oldShadow=dresser.getObjectByName('Furniture contact shadow');if(oldShadow)oldShadow.parent.remove(oldShadow);shadow(dresser,3.56,5.08,.59,1.31,.023);obs(3.56,5.08,.41,1.15);
+  cyl(bedroom,P.sage,3.56,1.185,4.70,.075,.22,'ceramic',.048,'Bedside lamp base');cyl(bedroom,P.cream,3.56,1.38,4.70,.17,.22,'fabric',.08,'Bedside lamp shade');
+  for(let i=0;i<3;i++)box(bedroom,[P.blue,P.terr,P.linen][i],3.56,1.05+i*.039,5.28,.26,.034,.18,'fabric','Bedside book');
+  box(bedroom,P.blue,1.70,Y+.018,4.14,2.05,.026,.55,'fabric','Bedroom rag rug');pendant(inside,2.25,E-.26,4.65);
   // Badrummet: riktigt ihåliga keramikkärl, spegel, dusch och kakel.
   const bath=group(inside,'Farmhouse bathroom');
   box(bath,0xc4c5b8,5.38,Y+.008,4.78,2.77,.018,2.05,'tile','Bathroom tile floor');
   for(let i=0;i<10;i++)for(let j=0;j<5;j++)box(bath,[0xddd8c7,0xc8d1c5,0xd4d7cc][(i+j)%3],4.03+i*.265,Y+.14+j*.25,B-.094,.253,.240,.025,'tile','Bathroom wall tile');
-  const tx=6.38,tz=5.34;box(bath,P.white,tx,.56,B-.22,.35,.62,.21,'ceramic','Toilet cistern');
-  mesh(bath,basinGeometry([[0,0],[.8,0],[.94,.035],[.62,.16],[.9,.25],[0,.25]]),mat(P.white,'ceramic'),tx,Y,tz,'Toilet pedestal').scale.set(.13,1,.155);
-  mesh(bath,basinGeometry([[0,0],[.52,0],[.8,.05],[1,.155],[.98,.20],[.85,.204],[.74,.17],[.57,.087],[.25,.04],[0,.04]]),mat(P.white,'ceramic'),tx,Y+.26,tz,'Hollow toilet bowl').scale.set(.195,1,.23);obs(tx,tz,.41,.51);
+  const toilet=group(bath,'Toilet',6.32,0,4.17);toilet.rotation.y=-Math.PI/2;
+  // Cistern mot östväggen, skålen och den användbara fria ytan vända västerut.
+  box(toilet,P.white,0,.56,-.30,.35,.62,.21,'ceramic','Toilet cistern');
+  mesh(toilet,basinGeometry([[0,0],[.8,0],[.94,.035],[.62,.16],[.9,.25],[0,.25]]),mat(P.white,'ceramic'),0,Y,0,'Toilet pedestal').scale.set(.13,1,.155);
+  mesh(toilet,basinGeometry([[0,0],[.52,0],[.8,.05],[1,.155],[.98,.20],[.85,.204],[.74,.17],[.57,.087],[.25,.04],[0,.04]]),mat(P.white,'ceramic'),0,Y+.26,0,'Hollow toilet bowl').scale.set(.195,1,.23);obs(6.42,4.17,.65,.41);
   const vx=4.40,vz=5.42;box(bath,P.oak,vx,.42,vz,.62,.62,.45,'wood','Vanity cabinet',true);box(bath,P.oak2,vx,.77,vz,.67,.08,.47,'wood','Vanity countertop');
   mesh(bath,basinGeometry([[0,0],[.55,0],[.85,.043],[1,.11],[.94,.137],[.83,.13],[.67,.073],[.36,.028],[0,.025]]),mat(P.white,'ceramic'),vx,.82,vz,'Hollow wash basin').scale.set(.24,1,.18);
   tube(bath,P.iron,[[vx,.84,vz+.15],[vx,.99,vz+.15],[vx,1.025,vz+.06],[vx,.99,vz-.04]],.016,'Vanity tap');box(bath,P.oak2,vx,1.51,B-.10,.57,.65,.05,'wood','Mirror frame');box(bath,0x9eb7b5,vx,1.51,B-.13,.49,.56,.018,'ceramic','Mirror glass');obs(vx,vz,.65,.48);
-  box(bath,P.white,6.37,Y+.06,4.21,.88,.12,.87,'ceramic','Shower base',true);box(bath,glass,5.92,1.03,4.21,.024,1.80,.86,'wood','Glass shower screen');box(bath,P.iron,5.92,1.93,4.21,.045,.05,.90,'metal','Shower rail');tube(bath,P.iron,[[6.72,.92,4.20],[6.72,1.89,4.20],[6.51,2.03,4.20]],.024,'Shower riser');cyl(bath,P.iron,6.50,2.02,4.20,.10,.055,'metal');obs(6.37,4.21,.90,.88);
+  box(bath,P.white,6.26,Y+.06,5.22,.88,.12,.87,'ceramic','Shower base',true);
+  // Öppen sida åt den centrala gången; den fasta skärmen står mot WC:n.
+  box(bath,glass,6.26,1.03,4.79,.86,1.80,.024,'wood','Glass shower screen');box(bath,P.iron,6.26,1.93,4.79,.90,.05,.045,'metal','Shower rail');tube(bath,P.iron,[[6.71,.92,5.22],[6.71,1.89,5.22],[6.50,2.03,5.22]],.024,'Shower riser');cyl(bath,P.iron,6.49,2.02,5.22,.10,.055,'metal');obs(6.26,5.22,.90,.88);
   pendant(inside,5.35,E-.26,4.73);
  }
  return model;

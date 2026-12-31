@@ -1,6 +1,7 @@
 import {HOME1,home1Roof} from './neighborhood-home1.js';
 import {footprint} from './neighborhood-layout.js';
 import {cottageTarget} from './neighborhood-home1-finish.js';
+import {home1Space as space,diningBoxes,turnedBox,centeredBox} from './neighborhood-home12-space.js';
 
 // Gör Home 1 besökbart. Lägger sig runt den befintliga kvartersnavigeringen
 // (Home 2) och skickar vidare allt som inte händer vid Home 1.
@@ -8,17 +9,17 @@ const rect=(x0,x1,z0,z1)=>({x0,x1,z0,z1});
 const {w,d,wall:T,ground,backWall,porch,door}=HOME1,F=d+porch;
 const shell=[rect(-.12,T,-.12,d+.12),rect(w-T,w+.12,-.12,d+.12),rect(0,w,-.12,T),rect(0,door[0],d-T,d+.12),rect(door[1],w,d-T,d+.12)];
 const inside=[
-  rect(T,2.72,backWall-.06,backWall+.06),rect(3.58,4.22,backWall-.06,backWall+.06),rect(5.02,w-T,backWall-.06,backWall+.06),
+  rect(T,space.doors.bed[0]+.035,backWall-.06,backWall+.06),rect(space.doors.bed[1]-.035,space.doors.bath[0]+.035,backWall-.06,backWall+.06),rect(space.doors.bath[1]-.035,w-T,backWall-.06,backWall+.06),
   rect(3.84,3.96,T,backWall),
-  rect(T,.86,2.86,6),rect(.90,1.46,5.50,6),rect(1.56,2.40,3.86,4.98),rect(1.78,2.18,3.42,3.82),rect(1.78,2.18,5.02,5.42),rect(2.40,2.76,4.22,4.62), // kök och matplats
+  rect(T,.86,2.86,6),rect(.90,1.46,5.50,6),...diningBoxes(space.dining), // kök och matplats
   rect(5.36,w-T,3.55,5.25),rect(4.34,5.34,5.18,5.98),rect(5.50,5.94,5.40,5.84),rect(5.36,6.24,2.8,3.09), // spis, fåtölj, bord, bokhylla
-  rect(.28,1.92,.24,2.30),rect(2.02,2.42,.28,.66),rect(2.86,3.80,.26,.82), // sovrum
+  turnedBox(space.bed.x,space.bed.z,space.bed.w,space.bed.d,space.bed.turn),turnedBox(space.nightstand.x,space.nightstand.z,space.nightstand.w,space.nightstand.d,space.nightstand.turn),centeredBox(space.wardrobe.x,space.wardrobe.z,space.wardrobe.w,space.wardrobe.d), // sovrum
   rect(5.06,6.18,.28,1.40),rect(4.10,4.52,.26,.96),rect(5.76,w-T,1.90,2.52) // badrum
 ];
 const outside=[
   rect(w,w+.62,3.82,4.98),rect(w+.14,w+.70,.72,1.28), // skorsten, regntunna
   rect(0,2.03,F-.20,F-.04),rect(4.47,w,F-.20,F-.04),rect(.35,1.84,d+.12,d+.56),rect(4.16,6.18,d+.12,d+.52), // veranda
-  rect(-1.3,0,.25,.32),rect(-.78,0,.36,1.84),rect(-.66,0,2.0,3.26),rect(-1.30,-1.14,3.2,3.35),rect(-1.98,-1.52,3.52,3.98) // skjul, bänk, ved, kubbe
+  rect(space.shed.x0,0,.25,.32),rect(-.78,0,.36,1.84),rect(-.66,0,2.0,3.26),rect(space.shed.x0+.025,space.shed.x0+.135,3.2,3.35),rect(-1.98,-1.52,3.52,3.98) // skjul, bänk, ved, kubbe
 ];
 const closed=rect(door[0],door[1],d-T,d+.05);
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));

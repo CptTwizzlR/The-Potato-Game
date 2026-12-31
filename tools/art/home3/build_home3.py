@@ -1,5 +1,5 @@
 import bpy, bmesh, math, random, os, sys
-from mathutils import Vector, Quaternion
+from mathutils import Vector, Quaternion, Matrix
 from mathutils.bvhtree import BVHTree
 from pathlib import Path
 from collections import defaultdict
@@ -39,7 +39,7 @@ def conv(v):return (v[0],-v[2],v[1])
 root=bpy.data.objects.new('Home3_Blender',None);S.collection.objects.link(root)
 def empty(name,position=(0,0,0)):
     o=bpy.data.objects.new(name,None);S.collection.objects.link(o);o.parent=root;o.location=conv(position);return o
-STATIC=empty('Static shell and furnishings');FRONT=empty('Door_0',(3.285,.24,5.2));GARAGE=empty('Door_1',(7.095,.24,5.18));BATH=empty('Door_2',(.5,.24,1.79));BED=empty('Door_3',(5.19,.24,2.22))
+STATIC=empty('Static shell and furnishings');FRONT=empty('Door_0',(3.285,.24,5.2));GARAGE=empty('Door_1',(7.095,.24,5.18));BATH=empty('Door_2',(.5,.24,1.98));BED=empty('Door_3',(5.19,.24,2.22))
 groups=[STATIC,FRONT,GARAGE,BATH,BED]
 def setuv(mesh,scale=1.0,offset=(0,0)):
     uv=mesh.uv_layers.new(name='UVMap')
@@ -314,7 +314,7 @@ def doorleaf(group,a,fix,width,height,col,garage=False):
             box('Handle backing',(a+width-.14,G+1.00,z+sg*.078),(.075,.19,.028),'bronze',.01,group)
             box('Lever handle',(a+width-.14,G+1.03,z+sg*.116),(.12,.035,.057),'bronze',.015,group,seg=2)
 doorleaf(FRONT,3.285,5.2,.93,2.09,'door');doorleaf(GARAGE,7.095,5.18,2.66,2.07,'wood',True)
-doorleaf(BATH,.5,1.79,.86,2.03,'wood2');doorleaf(BED,5.19,2.22,.86,2.03,'wood2')
+doorleaf(BATH,.5,1.98,.86,2.03,'wood2');doorleaf(BED,5.19,2.22,.86,2.03,'wood2')
 # Entrélykta med ram, kåpa och glas.
 lx=4.53;ly=G+1.56;lz=D+.23
 box('Lantern mount',(lx,ly,lz-.08),(.11,.23,.08),'blackmetal',.015)
@@ -373,7 +373,7 @@ def partition(axis,fix,a,b,door=None):
         piece(axis,fix,door,(2.03+H)/2,.86,H-2.03,.13,'plaster',0,0)
         for q in [door-.48,door+.48]:piece(axis,fix,q,1.035,.10,2.07,.21,'cream',0,.012)
         piece(axis,fix,door,2.08,.96,.10,.21,'cream',0,.012)
-partition('z',1.65,0,1.79);partition('x',1.79,0,1.65,.93);partition('x',2.22,3.88,W,5.62);partition('z',3.88,0,2.22)
+partition('z',1.80,0,1.98);partition('x',1.98,0,1.80,.93);partition('x',2.22,3.88,W,5.62);partition('z',3.88,0,2.22)
 box('Ceiling',(W/2,E-.055,D/2),(W,.10,D),'plaster',0)
 # Taklist runt rummen.
 for side in [0,D]:box('Ceiling cornice',(W/2,E-.11,side+(.09 if side==0 else -.09)),(W,.09,.10),'creamshade',.015)
@@ -399,7 +399,7 @@ def chair(x,z):
     for sg in [-1,1]:furniture_box('Chair back upright',x+sg*.16,.67,z-.17,.057,.55,.055,'wood3',.012)
     furniture_box('Chair back',x,.81,z-.17,.37,.22,.065,'wood2',.032)
 def sofa():
-    x=1.45;z=3.14;w=1.8
+    x=1.45;z=3.22;w=1.8
     for a in [-1,1]:
         for b in [-1,1]:furniture_box('Oak sofa feet',x+a*.72,.09,z+b*.27,.10,.18,.10,'wood3',.02)
     furniture_box('Upholstered base',x,.34,z,w,.32,.76,'sofa',.085,3)
@@ -410,15 +410,15 @@ def sofa():
         furniture_box('Back cushion',x+sg*.32,.78,z-.19,.63,.36,.15,'sofalight',.068,3)
         box('Scatter cushion',(x+sg*.43,G+.77,z-.115),(.32,.33,.13),'pillow' if sg<0 else 'throw',.063,STATIC,rot=(-.10,0,sg*.17),smooth=True,seg=3)
     furniture_box('Folded knitted throw',x+.37,.69,z+.20,.31,.045,.25,'throw',.018)
-sofa();rug(1.53,3.87,2.25,1.5);table(1.45,3.95,.83,.50,.43)
+sofa();rug(1.53,4.02,2.25,1.74);table(1.45,4.25,.83,.50,.43)
 # Mugg, bok och detaljer; boken har pärm och papper.
-furniture_box('Book cover',1.32,.497,3.97,.31,.044,.23,'bookblue',.005)
-furniture_box('Book paper',1.32,.523,3.97,.285,.027,.21,'paper',.003)
-cylinder('Mug',(1.66,G+.54,3.96),.064,.12,'ceramic',n=18)
-cylinder('Coffee',(1.66,G+.603,3.96),.052,.008,'darkwood',n=18)
-tube('Cup handle',[(1.72,G+.58,3.96),(1.77,G+.575,3.96),(1.785,G+.54,3.96),(1.76,G+.50,3.96),(1.72,G+.505,3.96)],.012,'ceramic',segments=8)
+furniture_box('Book cover',1.32,.497,4.27,.31,.044,.23,'bookblue',.005)
+furniture_box('Book paper',1.32,.523,4.27,.285,.027,.21,'paper',.003)
+cylinder('Mug',(1.66,G+.54,4.26),.064,.12,'ceramic',n=18)
+cylinder('Coffee',(1.66,G+.603,4.26),.052,.008,'darkwood',n=18)
+tube('Cup handle',[(1.72,G+.58,4.26),(1.77,G+.575,4.26),(1.785,G+.54,4.26),(1.76,G+.50,4.26),(1.72,G+.505,4.26)],.012,'ceramic',segments=8)
 # Bokhylla med hyllplan och varierade bokstorlekar.
-x=.32;z=2.34
+x=.32;z=2.41
 for sgn in [-1,1]:furniture_box('Bookshelf side',x+sgn*.18,.85,z,.045,1.7,.30,'wood3',.008)
 furniture_box('Bookshelf back',x,.85,z-.13,.40,1.7,.045,'wood3',.008)
 for j in range(5):
@@ -426,12 +426,13 @@ for j in range(5):
     if j<4:
         for k in range(4):furniture_box('Book',x-.12+k*.073,yy+.15+(k%2)*.02,z+.019,.062,.27+(k%2)*.035,.21,['wine','bookblue','paper','green'][(j+k)%4],.006)
 # Matbord och stol.
-table(5.55,4.42,1.05,.68);chair(5.55,3.64)
+table(5.38,4.42,1.05,.68);chair(5.38,3.64)
 for j in range(2):
-    cylinder('Ceramic plate',(5.34+j*.38,G+.775,4.42),.125,.025,'ceramic')
-furniture_box('Linen table runner',5.55,.771,4.42,.19,.012,.60,'linen',.004)
-cylinder('Vase',(5.55,G+.85,4.43),.075,.15,'terracotta',r2=.065);plant(5.55,G+.93,4.43,.42,17)
+    cylinder('Ceramic plate',(5.17+j*.38,G+.775,4.42),.125,.025,'ceramic')
+furniture_box('Linen table runner',5.38,.771,4.42,.19,.012,.60,'linen',.004)
+cylinder('Vase',(5.38,G+.85,4.43),.075,.15,'terracotta',r2=.065);plant(5.38,G+.93,4.43,.42,17)
 # Köksstommar, spegeldörrar och en detaljerad dekorugn.
+kitchen_previous=set(STATIC.children)
 for j in range(3):
     x=2.15+j*.65
     furniture_box('Kitchen carcass',x,.46,.38,.64,.90,.60,'cabinetshade',.016)
@@ -457,35 +458,45 @@ for dx in [-.145,.145]:
         cylinder('Cooktop ring',(2.80+dx,G+1.035,.38+dz),.104,.020,'blackmetal',n=18)
 for j in range(3):cylinder('Pantry jar',(3.37+j*.102,G+1.075,.27),.045,.16,['ceramic','terracotta','green'][j]);cylinder('Jar lid',(3.37+j*.102,G+1.16,.27),.052,.025,'wood2')
 furniture_box('Chopping board',3.52,1.007,.52,.26,.025,.21,'wood2',.013)
+for o in set(STATIC.children)-kitchen_previous:o.location.x+=.10
 # Sovrum med ekram, mjuk madrass, sängkläder och byrå.
-x=4.78;z=1.13
-furniture_box('Bed frame',x,.22,z,1.25,.30,1.95,'wood3',.035)
-furniture_box('Mattress',x,.465,z,1.24,.22,1.92,'linen',.07,3)
-furniture_box('Quilt',x,.60,z+.31,1.235,.17,1.20,'duvet',.075,3)
+x=4.98;z=.71
+bed_previous=set(STATIC.children)
+furniture_box('Bed frame',x,.22,z,1.05,.30,1.95,'wood3',.035)
+furniture_box('Mattress',x,.465,z,1.04,.22,1.92,'linen',.07,3)
+furniture_box('Quilt',x,.60,z+.31,1.035,.17,1.20,'duvet',.075,3)
 for j in range(4):
-    furniture_box('Quilt stitching',x,.686,z-.12+j*.29,1.16,.012,.020,'sofalight',.003)
-furniture_box('Folded blanket',x,.695,z+.78,1.19,.045,.29,'linen',.024)
-furniture_box('Pillow',x,.642,z-.65,.70,.17,.43,'linen',.074,3)
-furniture_box('Oak headboard',x,.62,z-.99,1.35,.97,.105,'wood2',.032)
-rug(5.08,1.36,2.12,1.78,'rug')
+    furniture_box('Quilt stitching',x,.686,z-.12+j*.29,.96,.012,.020,'sofalight',.003)
+furniture_box('Folded blanket',x,.695,z+.78,.99,.045,.29,'linen',.024)
+furniture_box('Pillow',x,.642,z-.65,.68,.17,.43,'linen',.074,3)
+furniture_box('Oak headboard',x,.62,z-.99,1.15,.97,.105,'wood2',.032)
+# Spielmeterrotation +90° om sängens mittpunkt: huvudgaveln pekar mot vänster väggen.
+bed_center=Vector(conv((x,0,z)))
+rot=Quaternion((0,0,1),pi/2)
+for o in set(STATIC.children)-bed_previous:
+    o.location=bed_center+rot@(o.location-bed_center)
+    o.rotation_quaternion=rot@o.rotation_quaternion
+rug(5.08,1.22,2.12,1.64,'rug')
 def dresser(x,z,w=.78,d=.42):
     furniture_box('Drawer cabinet',x,.46,z,w,.92,d,'wood2',.022)
     for j in range(3):
         furniture_box('Drawer face',x,.20+j*.27,z+d/2+.011,w-.05,.233,.035,'wood',.012)
         furniture_box('Drawer pull',x,.20+j*.27,z+d/2+.048,.14,.038,.042,'bronze',.012)
-dresser(W-.44,.46)
+dresser(W-.44,.46,.65)
 # Badrum med handfat och porslinsdetaljer.
-for j in range(6):
-    for k in range(6):furniture_box('Bathroom floor tile',.15+j*.25,.026,.15+k*.25,.243,.023,.243,['tile1','tile2'][j%2],.004,1)
+for j in range(7):
+    for k in range(8):
+        x=.07+j*.245;z=.07+k*.245;wx=min(1.73-x,.239);wz=min(1.91-z,.239)
+        if wx>0 and wz>0:furniture_box('Bathroom floor tile',x+wx/2,.026,z+wz/2,wx,.023,wz,['tile1','tile2'][j%2],.004,1)
 furniture_box('Toilet cistern',.37,.64,.30,.39,.45,.25,'ceramic',.045)
 ellipsoid('Toilet bowl',(.37,G+.39,.51),(.19,.21,.27),'ceramic',sub=3)
 ellipsoid('Toilet seat',(.37,G+.55,.53),(.20,.038,.25),'ceramic',sub=2)
-furniture_box('Vanity',1.31,.45,.47,.47,.68,.39,'cabinet',.027)
-furniture_box('Ceramic bathroom basin',1.31,.79,.47,.52,.12,.43,'ceramic',.045)
-tube('Bathroom faucet',[(1.31,G+.85,.29),(1.31,G+.99,.29),(1.31,G+1.01,.38),(1.31,G+.95,.41)],.017,'steel')
-furniture_box('Mirror frame',1.31,1.39,.14,.45,.60,.050,'wood2',.022)
-furniture_box('Mirror',1.31,1.39,.18,.39,.54,.025,'garageglass',.012)
-furniture_box('Shower base',.42,.11,1.35,.60,.13,.64,'ceramic',.032);furniture_box('Shower glass',.77,1.13,1.35,.018,1.71,.59,'glass',.005);tube('Shower rail',[(.2,G+1.15,1.1),(.2,G+1.90,1.1),(.35,G+1.90,1.1)],.014,'steel')
+furniture_box('Vanity',1.46,.45,.47,.47,.68,.39,'cabinet',.027)
+furniture_box('Ceramic bathroom basin',1.46,.79,.47,.52,.12,.43,'ceramic',.045)
+tube('Bathroom faucet',[(1.46,G+.85,.29),(1.46,G+.99,.29),(1.46,G+1.01,.38),(1.46,G+.95,.41)],.017,'steel')
+furniture_box('Mirror frame',1.46,1.39,.14,.45,.60,.050,'wood2',.022)
+furniture_box('Mirror',1.46,1.39,.18,.39,.54,.025,'garageglass',.012)
+furniture_box('Shower base',.42,.11,1.54,.60,.13,.64,'ceramic',.032);furniture_box('Shower glass',.77,1.13,1.54,.018,1.71,.59,'glass',.005);tube('Shower rail',[(.2,G+1.15,1.29),(.2,G+1.90,1.29),(.35,G+1.90,1.29)],.014,'steel')
 # Väggdetaljer med veckade gardiner, ramar och taklampor.
 for x in [1.30,5.64]:
     for sg in [-1,1]:

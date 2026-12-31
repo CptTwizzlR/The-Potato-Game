@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {home2Material,createHome2Furniture} from './neighborhood-home2-finish.js';
 import {hotelContactMaterial} from './neighborhood-hotel-finish.js';
 import {buildHome2Bathroom} from './neighborhood-home2-bathroom.js';
+import {home2Space as space} from './neighborhood-home12-space.js';
 
 // Referenshus Home 2: 7,5 × 6,2 m, två våningar, utan spelmekanik.
 // Lokalt z=6,2 är entrésidan. Alla öppningar följer planritningen.
@@ -234,9 +235,9 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
     }
   }
   wall('interior0','z',4.5,.2,6,ground,upper-.18,[{start:3.50,end:4.65}]);
-  wall('interior0','x',1.91,4.56,7.3,ground,upper-.18,[{start:5.12,end:5.96}]);
+  wall('interior0','x',space.bathWall,4.56,7.3,ground,upper-.18,[{start:space.bathDoor[0],end:space.bathDoor[1]}]);
   wall('interior1','x',3.10,.2,4.5,upper,eaves);
-  wall('interior1','z',4.5,.2,6,upper,eaves,[{start:2.10,end:2.93},{start:3.65,end:4.48}]);
+  wall('interior1','z',4.5,.2,6,upper,eaves,space.bedroomDoors.map(([start,end])=>({start,end})));
   // Trappan ligger i samma öppning på båda våningarna; stigning 2,39 m.
   for(let i=0;i<14;i++){
     const stepH=(upper-ground)*(i+1)/14,z=5.55-(i+.5)*3.55/14;
@@ -283,9 +284,9 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
   for(let i=0;i<4;i++){const m=new THREE.Mesh(new THREE.CylinderGeometry(.087,.087,.015,18),new THREE.MeshStandardMaterial({color:paint(0x626762)}));m.position.set(2.90+(i%2)*.29,ground+.972,.52+Math.floor(i/2)*.24);group(f0).add(m)}
   block(f0,0xdedacc,.48,ground,.98,.46,1.84,.76);
   box(f0,C.metal,.959,ground+1.02,1.53,.022,.38,.04);
-  table(f0,2.45,2.55,1.30,.72,ground,0xb88b60);
-  chair(f0,1.41,2.55,ground,-Math.PI/2);chair(f0,3.49,2.55,ground,Math.PI/2);
-  for(const x of [2.04,2.86])chair(f0,x,3.15,ground,0);
+  const dining=space.dining;
+  table(f0,dining.x,dining.z,dining.w,dining.d,ground,0xb88b60);
+  for(const c of dining.chairs)chair(f0,c.x,c.z,ground,c.turn);
   // Integrerad ugn under spishällen. E manövrerar luckan; plåten glider ut.
   const ovenGroup=group('oven'),ovenDoor=new THREE.Group(),tray=new THREE.Group();
   ovenGroup.add(ovenDoor,tray);
@@ -341,15 +342,16 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
   for(const z of [4.18,4.75,5.22])box(sofaG,0x94a9ae,.82,ground+.43,z,.57,.13,.50);
   box(sofaG,0xd3c0a3,.60,ground+.82,4.08,.23,.27,.25,0,0,.15);
   box(sofaG,0x9f6549,.61,ground+.82,5.36,.23,.27,.25,0,0,-.17);
-  box(f0,C.wood,2.08,ground+.40,4.49,1.04,.08,.67);
-  for(const x of [1.65,2.51])for(const z of [4.24,4.74])box(f0,C.oak,x,ground+.20,z,.07,.4,.07);
+  const coffee=space.coffee;
+  box(f0,C.wood,coffee.x,ground+.40,coffee.z,coffee.w,.08,coffee.d);
+  for(const x of [coffee.x-coffee.w/2+.065,coffee.x+coffee.w/2-.065])for(const z of [coffee.z-coffee.d/2+.065,coffee.z+coffee.d/2-.065])box(f0,C.oak,x,ground+.20,z,.07,.4,.07);
   block(f0,0x8d6c4a,3.74,ground,4.67,.42,.52,1.08);
   box(f0,0x2d3536,3.89,ground+.88,5.21,.055,.60,1.0);
   box(f0,0x709299,3.85,ground+.89,5.21,.009,.50,.88);
   // Badrummet har urgröpt porslin, rundade snickerier, riktigt glas och synliga beslag.
   if(finish)buildHome2Bathroom(group(f0),ground,furniture);
   else{
-    for(let x=4.57;x<7.28;x+=.34)for(let z=.21;z<1.84;z+=.34)box(f0,((Math.round(x/.34)+Math.round(z/.34))%2)?0xb2c5bd:0xc3d3cc,x+.16,ground+.012,z+.16,Math.min(.33,7.3-x),.022,Math.min(.33,1.85-z));
+    for(let x=4.57;x<7.28;x+=.34)for(let z=.21;z<space.bathEnd-.01;z+=.34)box(f0,((Math.round(x/.34)+Math.round(z/.34))%2)?0xb2c5bd:0xc3d3cc,x+.16,ground+.012,z+.16,Math.min(.33,7.3-x),.022,Math.min(.33,space.bathEnd-z));
     block(f0,C.white,6.32,ground,.30,.83,.11,.88);
     box(f0,0xabc4c3,6.32,ground+.98,.74,.035,1.80,.88,0,0,0,.28);
     box(f0,0xabc4c3,6.74,ground+.98,1.18,.83,1.80,.035,0,0,0,.28);
@@ -370,7 +372,7 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
     for(let p=0;p<(W>1.45?2:1);p++){const n=W>1.45?2:1;box(bedG,0xf0e8d6,x+(p+.5)*W/n,upper+.625,z+.33,W/n-.12,.13,.46);}
     box(bedG,0xd1bb93,x+W/2,upper+.665,z+L-.26,W-.06,.045,.42);
   }
-  bed(.44,.45,1.60,2.05,0x80977c);bed(.46,3.43,1.35,2.06,0x7894a7);
+  space.beds.forEach((b,i)=>bed(b.x,b.z,b.w,b.d,[0x80977c,0x7894a7][i]));
   if(finish){
     furniture.wardrobe(group(f1),3.775,upper,.63,.85,.56);
     furniture.wardrobe(group(f1),2.89,upper,5.57,1.72,.56,Math.PI);
@@ -386,7 +388,7 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
   }
   rug(f1,2.85,2.11,1.92,1.18,0xc6a27c,upper);
   rug(f1,2.88,4.36,1.84,1.20,0xb5c6bf,upper);
-  table(f1,5.66,.60,1.75,.50,upper);chair(f1,5.50,1.23,upper,0);
+  const desk=space.desk;table(f1,desk.x,desk.z,desk.w,desk.d,upper);chair(f1,desk.chairX,desk.chairZ,upper,0);
   box(f1,0x4c5754,5.90,upper+1.04,.46,.60,.39,.055);
   box(f1,0x92a7a4,5.90,upper+1.04,.50,.54,.33,.014);
   box(f1,C.metal,5.90,upper+.84,.53,.10,.10,.12);
@@ -394,7 +396,7 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
   if(finish){
     box(f1,0x4c5754,5.90,upper+.804,.66,.42,.025,.14);
     for(let i=0;i<8;i++)for(let j=0;j<3;j++)box(f1,0x626e6b,5.72+i*.045,upper+.82,.615+j*.04,.036,.010,.030);
-    box(f1,0xa87c50,6.32,upper+.81,.54,.18,.055,.20);
+    box(f1,0xa87c50,6.02,upper+.81,.54,.16,.055,.20);
   }
 
   if(finish){
@@ -415,7 +417,7 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
     // Matta med kant, böcker på soffbord och textildetaljer på de verkliga sängarna.
     for(const z of [3.47,5.77])box(f0,0x92734e,1.88,ground+.027,z,2.70,.012,.038);
     for(const x of [.55,3.21])box(f0,0x92734e,x,ground+.027,4.62,.038,.012,2.29);
-    for(let j=0;j<3;j++)box(f0,[0x986b54,0x6e8799,0xc3b08a][j],2.20,ground+.455+j*.027,4.48,.29-j*.03,.027,.19,0,j*.06);
+    for(let j=0;j<3;j++)box(f0,[0x986b54,0x6e8799,0xc3b08a][j],coffee.x,ground+.455+j*.027,coffee.z,.29-j*.03,.027,.19,0,j*.06);
     // Textilier och gardinstänger, avfasade profiler och rundade kabinett.
     for(const o of HOME2_OPENINGS.filter(o=>o.kind==='window')){
       if(!o.floor&&o.side==='back')continue;
@@ -426,22 +428,22 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
         for(let i=0;i<4;i++)face(g,i%2?0xd4c19e:0xe4d2b1,o.side,u+(i-1.5)*.045,(o.bottom+o.top)/2,.049,H+.06,.045+(i%2)*.02,-.31);
       }
     }
-    const shadows=[[f0,.78,4.71,ground,1.30,2.14],[f0,2.45,2.55,ground,1.75,1.45],[f0,2.08,4.49,ground,1.4,.95],[f1,1.24,1.475,upper,1.96,2.39],[f1,1.135,4.46,upper,1.68,2.40],[f1,2.375,.68,upper,.72,.72]];
+    const shadows=[[f0,.78,4.71,ground,1.30,2.14],[f0,dining.x,dining.z,ground,dining.w+.35,1.45],[f0,coffee.x,coffee.z,ground,coffee.w+.36,coffee.d+.28],...space.beds.map(b=>[f1,b.x+b.w/2,b.z+b.d/2,upper,b.w+.30,b.d+.34]),[f1,2.375,.68,upper,.72,.72]];
     for(const [g,x,z,y,w,d] of shadows){const m=new THREE.Mesh(new THREE.PlaneGeometry(w,d),hotelContactMaterial());m.position.set(x,y+.033,z);m.rotation.x=-Math.PI/2;group(g).add(m);}
     // Rund lampkupa, keramisk fruktskål och en tavla i vardagsrummet.
-    for(const [x,z] of [[2.45,2.55],[2.12,4.52]]){
+    for(const [x,z] of [[dining.x,dining.z],[coffee.x,coffee.z]]){
       const shade=new THREE.Mesh(new THREE.CylinderGeometry(.13,.25,.24,24,1,true),new THREE.MeshStandardMaterial({color:paint(0xd3be96),roughness:.89,side:THREE.DoubleSide}));shade.position.set(x,2.075,z);group(f0).add(shade);
       const cap=new THREE.Mesh(new THREE.SphereGeometry(.10,16,8),new THREE.MeshStandardMaterial({color:paint(0xffdf9a),emissive:0xffbb67,emissiveIntensity:.3}));cap.position.set(x,1.995,z);group(f0).add(cap);
     }
-    const bowl=new THREE.Mesh(new THREE.SphereGeometry(.13,24,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:paint(0xd1bb93),roughness:.38,side:THREE.DoubleSide}));bowl.rotation.x=Math.PI;bowl.scale.y=.4;bowl.position.set(2.45,ground+.91,2.55);group(f0).add(bowl);
-    for(let i=0;i<5;i++){const fruit=new THREE.Mesh(new THREE.SphereGeometry(.041,12,8),home2Material([0xab5941,0xc9a05d,0x779755][i%3]));fruit.position.set(2.45+Math.sin(i*2.4)*.066,ground+.936,2.55+Math.cos(i*2.4)*.066);group(f0).add(fruit);}
+    const bowl=new THREE.Mesh(new THREE.SphereGeometry(.13,24,12,0,Math.PI*2,0,Math.PI/2),new THREE.MeshStandardMaterial({color:paint(0xd1bb93),roughness:.38,side:THREE.DoubleSide}));bowl.rotation.x=Math.PI;bowl.scale.y=.4;bowl.position.set(dining.x,ground+.91,dining.z);group(f0).add(bowl);
+    for(let i=0;i<5;i++){const fruit=new THREE.Mesh(new THREE.SphereGeometry(.041,12,8),home2Material([0xab5941,0xc9a05d,0x779755][i%3]));fruit.position.set(dining.x+Math.sin(i*2.4)*.066,ground+.936,dining.z+Math.cos(i*2.4)*.066);group(f0).add(fruit);}
     face('wall0-left',0x9e7954,'left',3.13,1.58,.44,.55,.032,-.226);
     face('wall0-left',0xdeceb1,'left',3.13,1.58,.37,.48,.034,-.247);
     face('wall0-left',0x879a73,'left',3.13,1.49,.31,.16,.036,-.268);
     // Dekor stannar inom befintliga möbelfotavtryck.
-    for(const [x,z,y] of [[3.48,5.75,ground],[5.16,.62,upper]]){
-      const name=(y===ground?f0:f1)+'/plant-'+x;part(name,'Plant',x,y,z,[.70,.85,.70],0);
-    }
+    // Små växter på möblerna i stället för i gångstråken.
+    part(f0+'/plant-console','Plant',3.95,ground+.52,5.60,[.43,.50,.43],0);
+    part(f1+'/plant-desk','Plant',4.93,upper+.79,.51,[.34,.40,.34],0);
   }
 
   // Små detaljer som ger samma varma stil som verkstaden.
@@ -460,7 +462,7 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
     }
   }
   // Taklampor, tavlor och enkel dukning. Ljuskällor är bara geometri i spelvärlden.
-  for(const [x,z] of [[2.45,2.55],[2.12,4.52]]){
+  for(const [x,z] of [[dining.x,dining.z],[coffee.x,coffee.z]]){
     box(f0,0x89724d,x,2.24,z,.045,.30,.045);
     if(!finish){box(f0,0xa28458,x,2.06,z,.38,.16,.38);
     box(f0,0xf2dda4,x,1.985,z,.30,.025,.30);}

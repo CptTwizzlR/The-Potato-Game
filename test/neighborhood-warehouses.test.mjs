@@ -7,6 +7,7 @@ import {neighborhoodLifeLayout} from '../src/neighborhood-life-layout.js';
 import {createNeighborhoodTerrain} from '../src/neighborhood-terrain.js';
 import {buildNeighborhoodBlockout} from '../src/neighborhood-world.js';
 import {createWarehouse,WAREHOUSES} from '../src/neighborhood-warehouses.js';
+import {createNavigation} from '../src/neighborhood-homes-navigation.js';
 
 const max=yardLayout({shopDivider:{},x0:-9.5,w:26,d:13.6,salesWall:{doorX:3.24,laneX:3.6,exitX:4.96}},{field:true,land:true,annex:true});
 const plan=neighborhoodLayout(max),life=neighborhoodLifeLayout(max,plan),terrain=createNeighborhoodTerrain(max,plan);
@@ -43,5 +44,28 @@ test('lagrens glas, fyra oberoende dörrar och fällbara rullportar håller sig 
   const model=createWarehouse(new THREE.Scene(),id),s=model.s;
   assert.equal(model.doors.length,4);let panes=0,racks=0;model.root.traverse(m=>{if(m.name==='Real glass pane'&&m.material.transparent)panes++;if(m.name==='Heavy-duty pallet rack')racks++;});assert.ok(panes>=8);assert.equal(racks,4);
   for(const d of model.doors){assert.ok(d.pivot.parent);model.toggleDoor(d);assert.ok(d.open);if(d.slide){assert.ok(d.pivot.scale.y<.10);const q=new THREE.Box3().setFromObject(d.pivot);assert.ok(q.max.y<s.h);}else assert.ok(Math.abs(d.pivot.rotation.y)>1);model.toggleDoor(d);assert.equal(d.pivot.position.y,0);assert.equal(d.pivot.scale.y,1);assert.equal(d.pivot.rotation.y,0);}
+ }
+});
+
+test('pallställ, kontorsstol och arkiv har fysisk användningsyta i båda lagren',()=>{
+ for(const [id,s] of Object.entries(WAREHOUSES)){
+  const model=createWarehouse(new THREE.Scene(),id);model.root.updateMatrixWorld(true);
+  // Mät verkliga visualiseringar i den lokala planlösningen, även det vridna lagret.
+  const rectOf=m=>{const b=new THREE.Box3().setFromObject(m);return s.west?{x0:s.w-b.max.z,x1:s.w-b.min.z,z0:b.min.x,z1:b.max.x}:{x0:b.min.x,x1:b.max.x,z0:b.min.z,z1:b.max.z};};
+  const racks=[];model.root.traverse(m=>{if(m.name==='Heavy-duty pallet rack')racks.push(rectOf(m));});racks.sort((a,b)=>a.x0-b.x0);
+  assert.equal(racks.length,4);
+  for(let i=1;i<racks.length;i++)assert.ok(racks[i].x0-racks[i-1].x1>=.80,id+' fri pallställsgång '+i);
+  const chair=rectOf(model.root.getObjectByName('Desk chair')),desk=rectOf(model.root.getObjectByName('Desk top')),file=rectOf(model.root.getObjectByName('Filing cabinet'));
+  assert.ok(chair.z0-(s.d-2.93+.12)>=.75,id+' utdragsyta bakom stolen'); // innerkant av expeditionsväggen
+  assert.ok(chair.x0-file.x1>=.85,id+' fri yta framför arkivskåpet även med utdragen stol');
+  assert.ok(s.w-.28-desk.x1>=.80,id+' passage på höger sida om skrivbordet');
+  assert.ok(desk.z0-chair.z1>=.20,id+' knäutrymme vid skrivbordet');
+  // Verifiera sidogångarna i faktisk spelarkollision, inte bara på en bild.
+  for(const d of model.doors)if(!d.open)model.toggleDoor(d);
+  const n=createNavigation(model),point=(x,z)=>s.west?{x:z,z:s.w-x}:{x,z};
+  const follow=(path)=>{const a=point(...path[0]);n.at(a.x,a.z);assert.ok(!n.occupied(0,n.x,n.z));for(const p of path.slice(1)){const b=point(...p);n.move(b.x-n.x,b.z-n.z);assert.ok(Math.hypot(n.x-b.x,n.z-b.z)<.06,id+' fri gång '+p);}};
+  const z0=racks[0].z0-.30,z1=racks[0].z1+.30,left=(racks[0].x1+racks[1].x0)/2,right=(racks[2].x1+racks[3].x0)/2;
+  for(const x of [left,right])follow([[s.w/2,z0],[x,z0],[x,z1],[s.w/2,z1]]);
+  follow([[s.w-1.17,s.d-3.63],[s.w-1.17,s.d-1.45],[s.w-1.17,s.d-.70]]);
  }
 });

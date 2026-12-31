@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {home2Space as space} from './neighborhood-home12-space.js';
 import {BufferGeometryUtils} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {hotelBox,hotelTexture,hotelContactMaterial} from './neighborhood-hotel-finish.js';
 
@@ -54,10 +55,10 @@ export function buildHome2Bathroom(parent,ground,furniture=null){
  const root=new THREE.Group();root.name='Home 2 · refined bathroom';root.position.y=ground;parent.add(root);
  const g=root;
  // Sätt klinker mellan väggarna utan att gå utanför befintlig rumsgräns.
- b(g,grout,5.935,.005,1.025,2.73,.012,1.65,'Grout subfloor',false);
+ b(g,grout,5.935,.005,(.20+space.bathEnd)/2,2.73,.012,space.bathEnd-.20,'Grout subfloor',false);
  const tiles=[0xa8afa5,0xa0aaa1,0xb0b5ac,0x9da79f,0xabb1a6].map(c=>make(c,.84,{map:hotelTexture('stone')}));
- for(let i=0,x=4.57;x<7.30-.008;x+=.275,i++)for(let j=0,z=.20;z<1.85-.008;z+=.275,j++){
-  const W=Math.min(.270,7.30-x),D=Math.min(.270,1.85-z);
+ for(let i=0,x=4.57;x<7.30-.008;x+=.275,i++)for(let j=0,z=.20;z<space.bathEnd-.008;z+=.275,j++){
+  const W=Math.min(.270,7.30-x),D=Math.min(.270,space.bathEnd-z);
   b(g,tiles[(i*3+j*2)%tiles.length],x+W/2,.017,z+D/2,W,.016,D,'Stone floor tile',false);
  }
  const wallTiles=[0xdcd9cc,0xe3ded0,0xd4d5c9,0xd9d8cd].map(c=>make(c,.58,{map:hotelTexture('plaster')}));
@@ -67,11 +68,11 @@ export function buildHome2Bathroom(parent,ground,furniture=null){
  for(const [a,c,y0,y1] of [[6.16,6.45,1.19,2.17],[7.03,7.3,1.19,2.17],[6.45,7.03,2.10-ground,2.17]]){
   b(g,grout,(a+c)/2,(y0+y1)/2,.239,c-a,y1-y0,.014,'Grout around real window',false);
  }
- b(g,grout,7.263,.597,1.06,.014,1.19,1.55,'Grout backing',false);
+ b(g,grout,7.263,.597,(.27+space.bathEnd)/2,.014,1.19,space.bathEnd-.27,'Grout backing',false);
  b(g,grout,7.263,1.68,.73,.014,.98,.92,'Wet wall grout',false);
- b(g,grout,4.583,.597,1.03,.014,1.19,1.64,'Side wall grout',false);
- for(let i=0,z=.23;z<1.85-.008;z+=.23,i++)for(let j=0,y=.02;y<1.18;y+=.20,j++){
-  const zz=Math.min(1.85,z+.224),yy=Math.min(1.19,y+.194);
+ b(g,grout,4.583,.597,(.21+space.bathEnd)/2,.014,1.19,space.bathEnd-.21,'Side wall grout',false);
+ for(let i=0,z=.23;z<space.bathEnd-.008;z+=.23,i++)for(let j=0,y=.02;y<1.18;y+=.20,j++){
+  const zz=Math.min(space.bathEnd,z+.224),yy=Math.min(1.19,y+.194);
   b(g,j===5?stripe[i%3]:wallTiles[(i*3+j)%4],4.598,(y+yy)/2,(z+zz)/2,.022,yy-y,zz-z,'Shower wall tile',false);
  }
 
@@ -85,8 +86,8 @@ export function buildHome2Bathroom(parent,ground,furniture=null){
   if(xx>6.45&&x<7.03&&yy>1.35-ground&&y<2.10-ground)continue;
   backTile(x,xx,y,yy,j===5?stripe[i%3]:wallTiles[(i+j*2)%4]);
  }
- for(let i=0,z=.27;z<1.85-.008;z+=.23,i++)for(let j=0,y=.02;y<2.17-.008;y+=.20,j++){
-  const zz=Math.min(1.85,z+.224),yy=Math.min(2.17,y+.194);if(z>1.19&&y>1.16)continue;
+ for(let i=0,z=.27;z<space.bathEnd-.008;z+=.23,i++)for(let j=0,y=.02;y<2.17-.008;y+=.20,j++){
+  const zz=Math.min(space.bathEnd,z+.224),yy=Math.min(2.17,y+.194);if(z>1.19&&y>1.16)continue;
   b(g,j===5?stripe[i%3]:wallTiles[(i*3+j)%4],7.247,(y+yy)/2,(z+zz)/2,.022,yy-y,zz-z,'Shower wall tile',false);
  }
  // Den lilla kommoden är anpassad till samma 55 × 42 cm kollisionsyta.

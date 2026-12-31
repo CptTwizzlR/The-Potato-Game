@@ -68,3 +68,52 @@ test('kvarterets ordinarie promenadkontroll kopplar E och Q till tornets hiss p�
  walk(x,L.z0+.70);assert.ok(nav.cycleLift(p));assert.ok(nav.cycleLift(p));assert.ok(nav.cycleLift(p));assert.match(nav.describe(p).prompt,/floor 5/);assert.ok(nav.doorTarget(p));assert.ok(nav.toggle(p));for(let i=0;i<400;i++)nav.model.updateDoor(.05);
  assert.equal(e.n.floor,4);assert.ok(nav.height(p)>e.origin.y+4*e.model.s.story-.1);walk(x,L.z0-.55);assert.equal(p.homeFloor,4);assert.equal(e.n.lift.phase,'open');
 });
+const overlapsInterior=(a,b)=>a.x0<b.x1-1e-6&&a.x1>b.x0+1e-6&&a.z0<b.z1-1e-6&&a.z1>b.z0+1e-6;
+test('alla 27 kontorsstolar har verklig plats för minst 65 cm utdrag och fria gångstråk',()=>{
+ let chairs=0,paths=0;
+ for(const {id,model} of models)for(const [f,l] of model.levels.entries()){
+  for(const s of l.chairClearance){
+   chairs++;
+   const label=id+' floor '+(f+1)+' '+s.room;
+   assert.ok(s.pull>=.65,label+' pullback');
+   // Konservativ fysisk kolliderare omsluter verklig roterad hjulbas.
+   for(const [a,b] of [['x0','x1'],['z0','z1']])assert.ok(s.visual[a]>=s.body[a]-1e-6&&s.visual[b]<=s.body[b]+1e-6,label+' wheelbase');
+   assert.ok(!l.colliders.some(r=>r!==s.body&&overlapsInterior(s.sweep,r)),label+' swept footprint intersects furniture/wall');
+   assert.ok(!l.chairClearance.some(t=>t!==s&&overlapsInterior(s.sweep,t.sweep)),label+' collides with another pulled chair');
+  }
+  for(const a of l.walkClearance){
+   paths++;assert.ok(Math.min(a.x1-a.x0,a.z1-a.z0)>=.8-1e-6,id+' '+a.room+' path width');
+   assert.ok(!l.colliders.some(r=>overlapsInterior(a,r)),id+' '+a.room+' blocked path');
+  }
+ }
+ assert.equal(chairs,27);assert.equal(paths,16);
+});
+test('konferensrummens bord har fria ändar samt bred dörrnära gång i alla fyra plan',()=>{
+ let tested=0;
+ for(const {model} of models)for(const l of model.levels){
+  const seats=l.chairClearance.filter(s=>['Conference','Project Room','Boardroom'].includes(s.room));
+  if(!seats.length)continue;
+  tested++;assert.equal(seats.length,4);
+  // Ändgångarna är fria från bord, stolar och vägg, även om samtliga stolar dragits ut.
+  for(const r of [{x0:.30,x1:4.20,z0:.26,z1:1.06},{x0:.30,x1:4.20,z0:2.40,z1:3.20}]){
+   assert.ok(!l.colliders.some(b=>!seats.some(s=>s.body===b)&&overlapsInterior(r,b)));
+   // Stolarna får inte stänga en bredd på 0,8 m för ändpassagen.
+   const minZ=Math.min(...seats.map(s=>s.sweep.z0)),maxZ=Math.max(...seats.map(s=>s.sweep.z1));
+   assert.ok(minZ-.25>=.74 && 3.26-maxZ>=.74); // kvarvarande passager efter hjulbas
+  }
+  assert.ok(l.walkClearance.some(r=>r.room===seats[0].room&&r.x1-r.x0>=.99));
+ }
+ assert.equal(tested,4);
+});
+test('samtliga 15 arkivlådor har fri ståplats för att öppnas och stängas från sin rätta våning',()=>{
+ let tested=0;
+ for(const {model} of models){const n=createOfficeNavigation(model);
+  for(const t of model.furniture.targets){
+   tested++;n.at(t.x,t.z-.70,t.floor);const aim=()=>({yaw:Math.PI,pitch:Math.atan2(t.y-1.64,t.z-n.z)});
+   assert.ok(!n.occupied(t.floor,n.x,n.z));assert.equal(n.action(aim())?.d,t);assert.equal(n.interact(aim()),t);n.update(1);assert.equal(t.amount,1);
+   // Spelaren står kvar när lådan når sitt utsträckta läge.
+   assert.ok(!n.occupied(t.floor,n.x,n.z));assert.equal(n.action(aim())?.d,t);assert.equal(n.interact(aim()),t);n.update(1);assert.equal(t.amount,0);
+  }
+ }
+ assert.equal(tested,15);
+});

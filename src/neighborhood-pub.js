@@ -116,7 +116,11 @@ export function createCountryPub(parent,{finish=true}={}){
   box(root,0x93724f,W/2,.12,-1,5.5,.24,1.9,'plaster');return model;
  }
  const furniture=createHome2Furniture(model);model.furniture=furniture;
- const obs=(x,z,a,d)=>colliders[0].push(rect(x-a/2,x+a/2,z-d/2,z+d/2));
+ const obs=(x,z,a,d,label)=>{const r=rect(x-a/2,x+a/2,z-d/2,z+d/2);if(label)r.label=label;colliders[0].push(r);return r;};
+ const pullbacks=[];model.pullbacks=pullbacks;
+ // Möblernas fysiska fotavtryck och plats för att kunna dra stolen 60 cm.
+ // Detta är avsiktligt bara planeringsdata, inga rörliga stolar.
+ function seatSpace(x,z,w,d,dir,label){const occupied=obs(x,z,w,d,label),distance=.60;const pulled=rect(x+dir*distance-w/2,x+dir*distance+w/2,z-d/2,z+d/2);pullbacks.push({label,occupied,pulled,dir,distance});}
  function strip(g,axis,f,a,b,y,h,c=palette.plaster,depth=T,kind='plaster',name='Wall'){
   if(b-a<.0001||h<.0001)return;
   if(axis==='x')box(g,c,(a+b)/2,y,f,b-a,h,depth,kind,name,false);else box(g,c,f,y,(a+b)/2,depth,h,b-a,kind,name,false);
@@ -189,8 +193,10 @@ export function createCountryPub(parent,{finish=true}={}){
  for(let i=0;i<17;i++){const a=box(grounds,i%2?palette.greenLight:palette.green,.22+i*.435,2.55,.72,.42,.035,1.38,'metal','Canopy seam',false);a.rotation.x=-.14;}
  sign(grounds,'COUNTRY PUB','EST. 1968  ·  MILLHAVEN',W/2,2.32,.08,2.85,.40);
  wallLamp(grounds,2.88,2.10,F-.18);wallLamp(grounds,4.53,2.10,F-.18);
- for(const [x,z] of [[1.50,.66],[5.90,.66]]){table(grounds,x,z,true);obs(x,z,.85,.78);for(const s of [-1,1]){chair(grounds,x+s*.68,z,-s*Math.PI/2);obs(x+s*.68,z,.45,.45);}}
- for(const x of [.55,6.86]){planter(grounds,x,.81);obs(x,.81,.64,.35);}
+ // Borden står centrerade i sina egna 3 m-bås. Stolarna kan dras åt sidan,
+ // utan att överlappa entréns fria mittgång. Krukorna står mot fasaden.
+ for(const [x,z] of [[1.65,.62],[5.75,.62]]){table(grounds,x,z,true);obs(x,z,.85,.84,'Terrace table');for(const s of [-1,1]){chair(grounds,x+s*.68,z,-s*Math.PI/2);seatSpace(x+s*.68,z,.45,.45,s,'Terrace chair');}}
+ for(const x of [.55,6.86]){planter(grounds,x,1.10);obs(x,1.10,.64,.35,'Terrace planter');}
  // Pubgolv, innertak, lister och balkar. Belysningen är varm men inte ett nattfilter.
  box(inside,palette.oakLight,W/2,.064,(F+BACK)/2,W-.34,.075,BACK-F,'planks','Wide oak floor',false);
  box(inside,0xd4c19e,W/2,E-.13,(F+BACK)/2,W-.31,.10,BACK-F,'plaster','Closed ceiling',false);
@@ -203,27 +209,38 @@ export function createCountryPub(parent,{finish=true}={}){
  }
  // Bardisk och bakomliggande hyllor; den fria passagen bakom disken ligger vid bakväggen.
  const bar=group(inside,'Oak public bar');
- box(bar,palette.oakDark,1.94,.58,3.50,.46,.94,2.83,'wood','Bar structure',true,true);
- box(bar,palette.oak,1.94,1.08,3.50,.68,.10,2.97,'wood','Rounded counter',true,true);
- for(let i=0;i<6;i++){const z=2.31+i*.47;box(bar,palette.oak,2.185,.60,z,.040,.67,.39,'wood');box(bar,palette.woodDark,2.211,.60,z,.033,.51,.28,'wood');}
- tube(bar,palette.brass,[[2.33,.22,2.10],[2.37,.22,2.16],[2.37,.22,4.85],[2.33,.22,4.91]],.026);
- for(let i=0;i<4;i++)tube(bar,palette.brass,[[2.17,.19,2.25+i*.82],[2.37,.22,2.25+i*.82]],.019);
- obs(1.94,3.50,.69,2.97);
- box(bar,palette.oakDark,.58,.52,3.61,.62,.84,3.07,'wood','Back bar cabinets');box(bar,palette.oak,.58,.96,3.61,.70,.08,3.10,'wood');
- obs(.58,3.61,.71,3.12);
+ box(bar,palette.oakDark,2.04,.58,3.50,.46,.94,2.83,'wood','Bar structure',true,true);
+ box(bar,palette.oak,2.04,1.08,3.50,.60,.10,2.97,'wood','Rounded counter',true,true);
+ for(let i=0;i<6;i++){const z=2.31+i*.47;box(bar,palette.oak,2.285,.60,z,.040,.67,.39,'wood');box(bar,palette.woodDark,2.311,.60,z,.033,.51,.28,'wood');}
+ tube(bar,palette.brass,[[2.33,.22,2.10],[2.38,.22,2.16],[2.38,.22,4.85],[2.33,.22,4.91]],.026);
+ for(let i=0;i<4;i++)tube(bar,palette.brass,[[2.28,.19,2.25+i*.82],[2.38,.22,2.25+i*.82]],.019);
+ obs(2.04,3.50,.60,2.97,'Bar counter');
+ box(bar,palette.oakDark,.53,.52,3.61,.54,.84,3.07,'wood','Back bar cabinets');box(bar,palette.oak,.53,.96,3.61,.58,.08,3.10,'wood');
+ obs(.53,3.61,.58,3.10,'Back bar counter');
  for(const y of [1.35,1.83,2.24]){box(bar,palette.oak,.53,y,3.61,.52,.057,3.06,'wood','Bottle shelf');for(let i=0;i<11;i++){const z=2.20+i*.27;if((i+Math.round(y*10))%4!==0)bottle(bar,.67,y+.035,z,[0x658362,0x865640,0xa48d63][i%3]);}}
  for(const z of [2.12,3.61,5.10])box(bar,palette.oakDark,.36,1.68,z,.14,1.38,.10,'wood','Back shelf upright');
- for(const z of [2.60,3.55,4.50]){stool(bar,2.58,z);obs(2.58,z,.44,.44);}
- for(const z of [2.86,3.08,3.30]){const x=1.88;cyl(bar,palette.brass,x,1.31,z,.024,.34,'metal');tube(bar,palette.brass,[[x,1.45,z],[x+.07,1.49,z],[x+.14,1.43,z]],.022);box(bar,palette.oakDark,x,1.49,z,.045,.10,.05,'wood');}
- for(const z of [3.84,4.04])mug(bar,1.87,1.13,z);
+ for(const z of [2.60,3.55,4.50]){stool(bar,2.64,z);seatSpace(2.64,z,.44,.44,1,'Bar stool');}
+ for(const z of [2.86,3.08,3.30]){const x=1.98;cyl(bar,palette.brass,x,1.31,z,.024,.34,'metal');tube(bar,palette.brass,[[x,1.45,z],[x+.07,1.49,z],[x+.14,1.43,z]],.022);box(bar,palette.oakDark,x,1.49,z,.045,.10,.05,'wood');}
+ for(const z of [3.84,4.04])mug(bar,1.97,1.13,z);
  sign(bar,'HOUSE SPECIALS','POTATO CHIPS · TODAY',1.55,1.85,BACK-.095,1.38,.54,Math.PI);
- // Två sittgrupper med stoppad långbänk, bord samt riktiga stolsben.
+ // Ett fyrsitsigt bord i stället för två runda trånga bord. Bänken nås
+ // runt båda kortändarna och de lösa stolarna har fria bakåtytor.
  const dining=group(inside,'Dining alcove');
- box(dining,palette.oakDark,6.79,.30,2.85,.54,.42,2.35,'wood','Bench base');
- box(dining,palette.burgundy,6.76,.53,2.85,.55,.15,2.36,'fabric','Upholstered seat',true,true);
- for(let j=0;j<4;j++)box(dining,palette.burgundy,6.99,.81,1.99+j*.57,.16,.54,.54,'fabric','Vertical tuft',true,true);
- obs(6.76,2.85,.58,2.36);
- for(const z of [2.23,3.49]){table(dining,5.91,z);obs(5.91,z,.84,.84);chair(dining,5.12,z,Math.PI/2);obs(5.12,z,.45,.45);hangingLamp(dining,5.91,E-.22,z,.44);}
+ const tableX=5.91,tableZ=2.90;
+ box(dining,palette.oakDark,6.79,.30,tableZ,.54,.42,1.50,'wood','Bench base');
+ box(dining,palette.burgundy,6.76,.53,tableZ,.55,.15,1.50,'fabric','Upholstered seat',true,true);
+ for(let j=0;j<2;j++)box(dining,palette.burgundy,6.99,.81,tableZ-.375+j*.75,.16,.54,.73,'fabric','Vertical tuft',true,true);
+ obs(6.76,tableZ,.58,1.50,'Banquette');
+ box(dining,palette.oak,tableX,Y+.75,tableZ,.84,.09,1.08,'wood','Rounded dining tabletop',true,true);
+ for(const z of [tableZ-.33,tableZ+.33]){cyl(dining,palette.woodDark,tableX,Y+.37,z,.065,.66,'wood');cyl(dining,palette.iron,tableX,Y+.04,z,.16,.07,'metal');}
+ shadow(dining,tableX,tableZ,1.10,1.34);obs(tableX,tableZ,.84,1.08,'Dining table');
+ for(const z of [2.52,3.28]){
+  chair(dining,5.15,z,Math.PI/2);seatSpace(5.15,z,.45,.45,-1,'Dining chair');
+  for(const x of [tableX-.23,tableX+.23])cyl(dining,palette.white,x,Y+.808,z,.105,.025,'ceramic');
+  mug(dining,tableX+.21,Y+.80,z+.14);
+ }
+ cyl(dining,palette.brass,tableX,Y+.85,tableZ,.048,.095,'metal');sphere(dining,0xffc97f,tableX,Y+.925,tableZ,.028,'light');
+ hangingLamp(dining,tableX,E-.22,tableZ,.44);
  sign(inside,'COUNTRY PUB','GOOD FOOD · GOOD COMPANY',6.26,1.82,4.43-.13,1.54,.56,Math.PI);
  // Värdshusets röda textilier och lokala konst. Målarnas och gardinernas
  // ytor ligger utanpå väggarna, inte i fönstrens öppningar.
@@ -233,28 +250,28 @@ export function createCountryPub(parent,{finish=true}={}){
  box(painting,0xc0c6b0,0,0,-.028,.54,.36,.025);
  if(typeof document!=='undefined'){const c=document.createElement('canvas');c.width=256;c.height=172;const ctx=c.getContext('2d');ctx.fillStyle='#b9c9bd';ctx.fillRect(0,0,256,172);for(let n=0;n<3;n++){ctx.beginPath();ctx.moveTo(0,104-n*13);ctx.bezierCurveTo(58,38+n*24,104,144-n*18,256,65+n*25);ctx.lineTo(256,172);ctx.lineTo(0,172);ctx.closePath();ctx.fillStyle=['#a2ad80','#748865','#52704e'][n];ctx.fill();}ctx.fillStyle='#d2c2a0';ctx.fillRect(159,108,32,19);ctx.beginPath();ctx.moveTo(154,108);ctx.lineTo(175,96);ctx.lineTo(196,108);ctx.fillStyle='#855e42';ctx.fill();const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;const pic=mesh(painting,new THREE.PlaneGeometry(.53,.35),new THREE.MeshStandardMaterial({map:t,roughness:.92}),0,0,-.045);pic.rotation.y=Math.PI;}
  for(let j=0;j<5;j++)box(inside,palette.oakDark,5.43+j*.34,.50,4.43-.105,.31,.74,.05,'wood','Dining partition panel');box(inside,palette.oak,6.27,.91,4.43-.125,1.77,.085,.08,'wood');
- const drawers=group(inside,'Oak sideboard',0,Y,0);villaDresser(drawers,furniture,3.73,5.48,1.1,.45,0,Math.PI);obs(3.73,5.48,1.10,.45);
+ const drawers=group(inside,'Oak sideboard',0,Y,0);villaDresser(drawers,furniture,3.73,5.48,.96,.45,0,Math.PI);obs(3.73,5.48,.96,.45,'Sideboard');
  // Toalett med verkligt ihåligt porslin, spegel, kakel, handfat och fungerande dörr.
  const WC=5.28,WCZ=4.43;
  wall('z',WC,WCZ,BACK,[wc],true);wall('x',WCZ,WC,RIGHT,[],true);door('z',WC,wc,'Restroom',1);
  box(inside,0xd6d2c4,(WC+RIGHT)/2,.106,(WCZ+BACK)/2,RIGHT-WC-.18,.025,BACK-WCZ-.16,'tile','Restroom tile floor',false);
  for(let i=0;i<7;i++)for(let j=0;j<6;j++){const x=WC+.13+i*.25,y=Y+.16+j*.245;if(x<RIGHT-.08)box(inside,(i+j)%5===0?0xc1cabf:0xe1dbcb,x,y,BACK-.094,.238,.238,.025,'tile','Restroom wall tile',false);}
  for(let i=0;i<6;i++)for(let j=0;j<6;j++){const z=WCZ+.13+i*.245,y=Y+.16+j*.245;if(z<BACK-.08)box(inside,(i+j)%5===0?0xc1cabf:0xe1dbcb,RIGHT-.094,y,z,.025,.235,.235,'tile','Restroom wall tile',false);}
- const tx=6.75,tz=5.53;
+ const tx=6.75,tz=5.575;
  function oval(profile,x,y,z,rx,rz,name){const m=mesh(inside,basinGeometry(profile),white,x,y,z,name);m.scale.set(rx,1,rz);return m;}
  oval([[0,0],[.8,0],[.92,.025],[.62,.16],[.90,.24],[0,.24]],tx,Y+.02,tz,.13,.15,'WC pedestal');
  box(inside,white,tx,Y+.49,BACK-.18,.35,.65,.16,'ceramic','WC cistern');
  oval([[0,0],[.52,0],[.80,.05],[1,.155],[.98,.20],[.85,.204],[.74,.17],[.57,.087],[.25,.04],[0,.04]],tx,Y+.26,tz,.194,.232,'Open toilet bowl');
  oval([[.92,0],[1,.014],[.98,.036],[.78,.036],[.74,.018],[.92,0]],tx,Y+.463,tz,.197,.235,'Oval seat');
  const water=mesh(inside,new THREE.CircleGeometry(.098,24),mat(0xb7c9c4,'ceramic'),tx,Y+.317,tz);water.rotation.x=-Math.PI/2;water.scale.y=1.13;cyl(inside,chrome,tx,Y+.825,BACK-.18,.025,.013,'metal');
- tube(inside,palette.iron,[[RIGHT-.12,.72,5.11],[RIGHT-.23,.72,5.11],[RIGHT-.23,.72,5.29]],.013);cyl(inside,palette.white,RIGHT-.23,.72,5.21,.06,.12,'fabric').rotation.x=Math.PI/2;obs(tx,tz,.39,.49);
+ tube(inside,palette.iron,[[RIGHT-.12,.72,5.11],[RIGHT-.23,.72,5.11],[RIGHT-.23,.72,5.29]],.013);cyl(inside,palette.white,RIGHT-.23,.72,5.21,.06,.12,'fabric').rotation.x=Math.PI/2;obs(tx,tz,.39,.49,'WC');
  const vx=5.77,vz=5.66;
  box(inside,palette.oakLight,vx,.40,vz,.49,.59,.35,'wood','Wash basin vanity');
  box(inside,palette.oak,vx,.72,vz,.54,.06,.39,'wood');
  oval([[0,0],[.55,.006],[.85,.043],[1,.11],[.94,.137],[.83,.13],[.67,.073],[.36,.028],[0,.025]],vx,.75,vz,.241,.190,'Hollow wash basin');
  cyl(inside,chrome,vx,.778,vz,.021,.008,'metal');cyl(inside,palette.green,vx+.20,.815,vz+.12,.036,.13,'ceramic');cyl(inside,chrome,vx+.20,.89,vz+.12,.018,.035,'metal');
  tube(inside,chrome,[[vx,.84,vz+.11],[vx,.95,vz+.11],[vx,.98,vz+.035],[vx,.95,vz-.025]],.016);
- box(inside,palette.oak,vx,1.46,BACK-.085,.47,.59,.05,'wood','Mirror frame');box(inside,0x8aa7a7,vx,1.46,BACK-.12,.415,.53,.025,'ceramic','Mirror glass');obs(vx,vz,.55,.37);
+ box(inside,palette.oak,vx,1.46,BACK-.085,.47,.59,.05,'wood','Mirror frame');box(inside,0x8aa7a7,vx,1.46,BACK-.12,.415,.53,.025,'ceramic','Mirror glass');obs(vx,vz,.55,.39,'WC vanity');
  tube(inside,palette.brass,[[5.47,1.10,WCZ+.13],[5.47,1.06,WCZ+.18],[5.82,1.06,WCZ+.18],[5.82,1.10,WCZ+.13]],.013);box(inside,0xd4c4a0,5.645,.92,WCZ+.19,.28,.31,.044,'fabric','Hand towel',true,true);
  sign(inside,'WC','',WC-.095,2.30,(wc.a+wc.b)/2,.37,.22,-Math.PI/2);
  hangingLamp(inside,6.42,E-.23,5.30,.16);

@@ -114,10 +114,17 @@ function signTexture(){
  ctx.font='25px sans-serif';ctx.fillText('FRESH  •  LOCAL  •  GROWN',256,133);
  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;
 }
+// Arbetsbänkarna bildar tre sektioner per sida. Tvärgång vid skjutdörren,
+// cirka 0,85 m längs väggarna och sammanhängande mittgång.
+export const GREENHOUSE_WORK_LAYOUT={
+ benchWidth:1.28,benchDepth:2.20,benchX:1.87,benchZ:[-4.50,-1.45,3.10],
+ pottingWidth:2.70,pottingDepth:.87,pottingEndOffset:.80,
+ cratesX:[-1.65,1.65],cratesEndOffset:.43,crateWidth:.66,crateDepth:.49
+};
 function makeGreenhouse(group,b,terrain,drive){
  const origin=terrain.padLevel[b.id],shell=new THREE.Group();shell.name='Glazed working greenhouse';shell.position.set(b.x,origin,b.z);group.add(shell);
  const batch=makeBatcher(shell),{box,beam,item}=batch;
- const W=b.w/2-.10,D=b.d/2-.08,E=2.40,R=3.74;
+ const W=b.w/2-.10,D=b.d/2-.08,E=2.40,R=3.74,work=GREENHOUSE_WORK_LAYOUT;
  const aX=drive?.axis==='x'?(drive.sign>0?W:-W):0,aZ=drive?.axis==='z'?(drive.sign>0?D:-D):0;
  const sideDoor=aX!==0,doorDir=sideDoor?Math.sign(aX):Math.sign(aZ)||-1;
  const roofY=x=>R-(R-E)*Math.abs(x)/W;
@@ -207,10 +214,12 @@ function makeGreenhouse(group,b,terrain,drive){
 
  // Separata gångar och planteringsbänkar under genomskinligt glas.
  for(let z=-D+.36;z<D-.18;z+=.52){
-  box(0xc9bfab,0,.142,z,1.52,.045,.48,'stone');
+  box(0xc9bfab,0,.142,z,2.38,.045,.48,'stone');
  }
+ // Tvärgång mellan båda bänkraderna ligger fri direkt innanför sidoentrén.
+ for(let x=-W+.36;x<W-.18;x+=.52)box(0xc9bfab,x,.143,.65,.48,.045,1.70,'stone');
  for(const s of [-1,1])for(let n=0;n<3;n++){
-  const x=s*2.06,z=-4.1+n*3.1,w=1.69,d=2.54;
+  const x=s*work.benchX,z=work.benchZ[n],w=work.benchWidth,d=work.benchDepth;
   box(palette.wood,x,.68,z,w,.16,d,'wood');
   box(palette.soil,x,.80,z,w-.19,.18,d-.19);
   for(const xx of [x-w/2+.065,x+w/2-.065])for(const zz of [z-d/2+.10,z+d/2-.10]){
@@ -249,8 +258,8 @@ function makeGreenhouse(group,b,terrain,drive){
   }
  }
  // Potting bench, trädgårdsredskap, krukor och skördekorgar.
- const tz=D-.80;
- box(palette.woodLight,0,.91,tz,2.7,.12,.87,'wood');
+ const tz=D-work.pottingEndOffset;
+ box(palette.woodLight,0,.91,tz,work.pottingWidth,.12,work.pottingDepth,'wood');
  for(const x of [-1.22,1.22])for(const z of [tz-.33,tz+.33])box(palette.end,x,.45,z,.12,.90,.12,'wood');
  box(palette.wood,0,.27,tz,2.55,.09,.75,'wood');
  for(let i=0;i<5;i++){
@@ -270,7 +279,7 @@ function makeGreenhouse(group,b,terrain,drive){
   }
   for(let j=0;j<6;j++)item('fruit','solid',j%2?0xb75c3f:0x879653,x-.20+j%3*.19,.39,z+(j>2?.10:-.10),.17,.14,.16);
  };
- crate(-.70,-D+.61);crate(.70,-D+.61);
+ for(const x of work.cratesX)crate(x,-D+work.cratesEndOffset);
  item('cylinder','metal',0x617c6e,2.7,.38,D-.50,.40,.65,.40);
  item('cylinder','metal',palette.rim,2.7,.69,D-.50,.43,.075,.43);
  beam(palette.steel,[2.7,.47,D-.47],[2.28,.65,D-.47],.090,.090,'metal');

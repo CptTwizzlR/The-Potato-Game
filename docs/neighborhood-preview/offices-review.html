@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block}nav{position:fixed;top:10px;left:10px;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#fffdf1dd;border-radius:8px}button{padding:7px;cursor:pointer}</style></head><body><nav><button data-view="small-ext">Small office</button><button data-view="small-room">Consultation</button><button data-view="small-meeting">Conference</button><button data-view="tower-ext">Office tower</button><button data-view="tower-reception">Reception</button><button data-view="tower-archive">Archive</button><button data-view="tower-board">Boardroom</button><button data-view="tower-lift">Elevator</button><button id="switch">Before/after</button></nav><script type=module>
+import * as THREE from 'three';
+import {createOffice} from '../../src/neighborhood-offices.js';
+import {batchDetailedGeometry} from '../../src/neighborhood-detailed-world.js';
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xc3dce6);scene.add(new THREE.HemisphereLight(0xfff9eb,0x758176,.92));
+const sun=new THREE.DirectionalLight(0xfff2d9,1.3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:1,far:90});scene.add(sun,sun.target);
+const land=new THREE.Mesh(new THREE.PlaneGeometry(200,200),new THREE.MeshStandardMaterial({color:0x829e65,roughness:1}));land.rotation.x=-Math.PI/2;land.position.y=-.035;land.receiveShadow=true;scene.add(land);
+const models={};for(const [kind,id] of [['small','small-office'],['tower','tall-office']]){models[kind]=[createOffice(scene,id),createOffice(scene,id,{finish:false})];for(const m of models[kind]){batchDetailedGeometry(m.root);m.root.traverse(x=>{if(x.isMesh){x.castShadow=!x.material.transparent;x.receiveShadow=true;}});}}
+const cam=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.05,300);
+const y=(f,s)=>.12+s*f;
+const views={
+ 'small-ext':['small',[-7.5,5.1,-13],[5.5,3.0,3.4],41,-1],
+ 'small-room':['small',[3.65,1.78,1.45],[1.0,1.13,1.83],77,0],
+ 'small-meeting':['small',[3.68,y(1,2.86)+1.64,1.44],[1.43,y(1,2.86)+1.05,1.86],78,1],
+ 'tower-ext':['tower',[-11,10.4,26],[5.6,8.0,3.8],47,-1],
+ 'tower-reception':['tower',[3.65,1.76,4.90],[1.40,1.15,6.32],76,0],
+ 'tower-archive':['tower',[3.64,y(3,3.18)+1.64,1.43],[.57,y(3,3.18)+1.05,1.86],77,3],
+ 'tower-board':['tower',[3.65,y(4,3.18)+1.64,1.45],[1.28,y(4,3.18)+.93,1.93],78,4],
+ 'tower-lift':['tower',[9.58,1.76,4.02],[9.60,1.2,6.6],77,0]
+};
+let legacy=false,current='small-ext';
+function draw(k,b=legacy){current=k;legacy=b;const [kind,p,t,fov,f]=views[k];for(const [a,arr] of Object.entries(models))for(let i=0;i<2;i++)arr[i].root.visible=a===kind&&i===Number(b);const model=models[kind][0];model.setInteriorLighting?.(f,p[0],p[2]);if(k==='tower-lift')model.setLift(.12,0,1);else if(kind==='tower')model.setLift(.12,0,0);sun.position.set(kind==='small'?-8:-8,25,kind==='small'?-16:16);sun.target.position.set(5.5,kind==='small'?3:7,3.6);cam.position.set(...p);cam.lookAt(...t);cam.fov=fov;cam.updateProjectionMatrix();renderer.render(scene,cam);return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles}}
+window.draw=draw;window.ready=true;document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>draw(b.dataset.view,false));document.querySelector('#switch').onclick=()=>draw(current,!legacy);draw('small-ext',false);
+</script></body></html>

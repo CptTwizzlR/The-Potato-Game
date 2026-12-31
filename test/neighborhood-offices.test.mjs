@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {yardLayout} from '../src/yard-layout.js';
+import {neighborhoodLayout,footprint} from '../src/neighborhood-layout.js';
+import {neighborhoodLifeLayout} from '../src/neighborhood-life-layout.js';
+import {createNeighborhoodTerrain} from '../src/neighborhood-terrain.js';
+import {buildNeighborhoodBlockout} from '../src/neighborhood-world.js';
+import {createOffice,OFFICE_SPECS} from '../src/neighborhood-offices.js';
+import {batchDetailedGeometry} from '../src/neighborhood-detailed-world.js';
+import {createOfficeNavigation} from '../src/neighborhood-office-walk.js';
+const max=yardLayout({shopDivider:{},x0:-9.5,w:26,d:13.6,salesWall:{doorX:3.24,laneX:3.6,exitX:4.96}},{field:true,land:true,annex:true});
+const plan=neighborhoodLayout(max),life=neighborhoodLifeLayout(max,plan),terrain=createNeighborhoodTerrain(max,plan);
+const models=Object.keys(OFFICE_SPECS).map(id=>({id,model:createOffice(new THREE.Scene(),id)}));
+function go(nav,x,z){nav.move(x-nav.x,z-nav.z);assert.ok(Math.hypot(x-nav.x,z-nav.z)<.10,JSON.stringify({want:[x,z],actual:[nav.x,nav.z],floor:nav.floor,flight:nav.flight}));}
+test('kontorsbyggnaderna har ursprungliga tomter, glas, riktiga våningar, rum och höjd',()=>{
+ for(const {id,model} of models){const b=plan.buildings.find(b=>b.id===id),s=model.s,lot=footprint(plan.lots.find(l=>l.id===b.lot)),bounds=new THREE.Box3().setFromObject(model.root),origin={x:b.x-b.w/2,z:b.z-b.d/2};
+ assert.ok(bounds.min.x+origin.x>lot.x0&&bounds.max.x+origin.x<lot.x1);assert.ok(bounds.min.z+origin.z>lot.z0&&bounds.max.z+origin.z<lot.z1);
+ assert.ok(bounds.max.y<=s.h+.04);assert.equal(model.levels.length,id==='small-office'?2:5);
+ assert.equal(model.levels.flatMap(l=>l.rooms).length,2*s.count);let transparent=0;model.root.traverse(m=>{if(m.isMesh&&m.material.transparent&&m.name==='Transparent glazing')transparent+=m.geometry.attributes.position.count/36;});assert.ok(transparent>=10*s.count);
+ const p=life.surfaces.find(a=>a.buildingId===id&&a.type==='driveway');assert.ok(p,id+' driveway');assert.equal(p.sign,s.sign);assert.equal(p.axis,'z');assert.ok(Math.abs(p.x-(origin.x+s.doorX))<1e-8);
+ }
+});
+test('båda realistiska entréerna blockerar stängd dörr, öppnas med E och har gångbar korridor',()=>{
+ for(const {model} of models){const s=model.s,n=createOfficeNavigation(model),front=s.sign>0?s.d-.16:.16,aim={yaw:s.sign>0?0:Math.PI};
+ n.at(s.doorX,front+s.sign*.75);n.move(0,-s.sign*.98);assert.ok(!n.insideAt(n.x,n.z));assert.equal(n.action(aim)?.label,'Entrance');assert.ok(n.interact(aim));go(n,s.doorX,front-s.sign*.75);assert.ok(n.insideAt(n.x,n.z));go(n,5.75,3.98);
+ go(n,4.90,1.47);assert.ok(n.interact({yaw:Math.PI/2}));go(n,3.65,1.47);
+ go(n,4.90,1.47);go(n,5.75,3.98);go(n,s.doorX,front-s.sign*.75);go(n,s.doorX,front+s.sign*.75);
+ }
+});
+test('trappor når alla kontorsplan och förhindrar att kliva ned genom hålen från sidan',()=>{
+ for(const {model} of models){const n=createOfficeNavigation(model),{S,s}=model,a=(S.x0+S.split)/2,b=(S.x1+S.split)/2,landing=(S.z0+S.z1)/2;
+ n.at(6.6,4.15);
+ for(let f=0;f<s.count-1;f++){go(n,a,4.15);go(n,a,landing);assert.equal(n.flight,f);go(n,b,landing);go(n,b,4.15);assert.equal(n.floor,f+1);assert.ok(Math.abs(n.y-(model.ground+(f+1)*s.story+1.64))<.001);go(n,6.6,4.15);}
+ for(let f=s.count-1;f>0;f--){go(n,b,4.15);go(n,b,landing);assert.equal(n.flight,f-1);go(n,a,landing);go(n,a,4.15);assert.equal(n.floor,f-1);go(n,6.6,4.15);}
+ }
+});
+test('statiska kontorsmöbler och fönster batchas per våning, rörliga dörrar och lådor behåller leder',()=>{
+ for(const {model} of models){
+  batchDetailedGeometry(model.root);let count=0;model.root.traverse(m=>{if(m.isMesh)count++;});
+  assert.ok(count<model.s.count*100,JSON.stringify({name:model.s.name,count}));
+  assert.ok(model.levels.every(l=>l.doors.every(d=>d.pivot.parent&&d.pivot.children.length)));
+  assert.ok(model.furniture.targets.every(t=>t.slide.parent&&t.ring.parent===t.slide));
+  assert.ok(model.levels.filter(l=>l.liftDoors).every(l=>l.liftDoors.p1.parent&&l.liftDoors.p2.parent));
+ }
+});
+test('femvåningskontorets hiss kan kallas, väljas, köras och lämnas utan fall eller dubblett',()=>{
+ const model=models[1].model,n=createOfficeNavigation(model),{L}=model,x=(L.doorA+L.doorB)/2;n.at(x,L.z0-.55);
+ assert.ok(n.action()?.lift);assert.ok(n.interact());for(let i=0;i<80;i++)n.update(.05);assert.equal(n.lift.phase,'open');go(n,x,L.z0+.70);
+ assert.ok(n.cycleLift());assert.ok(n.cycleLift());assert.ok(n.cycleLift());
+ assert.match(n.action().prompt,/floor 5/);assert.ok(n.interact());assert.equal(n.tryMove(x,L.z0-.3),false);for(let i=0;i<400;i++)n.update(.05);assert.equal(n.floor,4);assert.equal(n.lift.phase,'open');go(n,x,L.z0-.55);assert.ok(n.insideAt(n.x,n.z));assert.equal(n.floor,4);
+});
+test('tomma arkivlådor kan öppnas och stängas från korrekt våning och handtag',()=>{
+ for(const {model} of models){const n=createOfficeNavigation(model),target=model.furniture.targets.find(v=>v.floor===1&&v.label==='Top dresser drawer');assert.ok(target);n.at(target.x,target.z-.58,1);const aim=()=>({yaw:Math.PI,pitch:Math.atan2(target.y-1.64,target.z-n.z)});
+ assert.equal(n.action(aim())?.d,target);assert.equal(n.interact(aim()),target);n.update(1);assert.equal(target.amount,1);assert.equal(n.interact(aim()),target);n.update(1);assert.equal(target.amount,0);n.at(target.x,target.z-.58,0);assert.notEqual(n.action(aim())?.d,target);
+ }
+});
+test('ordinarie kvarter registrerar båda kontoren som besöksbara byggnader',()=>{
+ const world=buildNeighborhoodBlockout(new THREE.Scene(),max,terrain),nav=world.userData.navigation;
+ for(const id of Object.keys(OFFICE_SPECS)){const e=nav.details.find(e=>e.b.id===id);assert.ok(e?.office);const sign=e.model.s.sign,z=sign===1?e.shape.z1+.5:e.shape.z0-.5,p={x:e.origin.x+e.model.s.doorX,z:e.origin.z+z,yaw:sign===1?0:Math.PI,homeFloor:0};
+ assert.ok(nav.doorTarget(p));assert.ok(nav.toggle(p));nav.move(p,0,-sign*1.35);assert.ok(nav.inside(p));assert.ok(nav.height(p)>e.origin.y+.1);}
+});
+test('kvarterets ordinarie promenadkontroll kopplar E och Q till tornets hiss på rätt våning',()=>{
+ const world=buildNeighborhoodBlockout(new THREE.Scene(),max,terrain),nav=world.userData.navigation,e=nav.details.find(e=>e.b.id==='tall-office'),L=e.model.L,x=(L.doorA+L.doorB)/2;
+ const p={x:e.origin.x+6.6,z:e.origin.z+4.40,yaw:Math.PI,homeFloor:0};
+ const walk=(x,z)=>{nav.move(p,e.origin.x+x-p.x,e.origin.z+z-p.z);assert.ok(Math.hypot(p.x-e.origin.x-x,p.z-e.origin.z-z)<.1);};
+ walk(x,L.z0-.55);assert.ok(nav.doorTarget(p));assert.equal(nav.describe(p).name,'Elevator');assert.match(nav.describe(p).prompt,/call/);assert.ok(nav.toggle(p));for(let i=0;i<80;i++)nav.model.updateDoor(.05);
+ walk(x,L.z0+.70);assert.ok(nav.cycleLift(p));assert.ok(nav.cycleLift(p));assert.ok(nav.cycleLift(p));assert.match(nav.describe(p).prompt,/floor 5/);assert.ok(nav.doorTarget(p));assert.ok(nav.toggle(p));for(let i=0;i<400;i++)nav.model.updateDoor(.05);
+ assert.equal(e.n.floor,4);assert.ok(nav.height(p)>e.origin.y+4*e.model.s.story-.1);walk(x,L.z0-.55);assert.equal(p.homeFloor,4);assert.equal(e.n.lift.phase,'open');
+});

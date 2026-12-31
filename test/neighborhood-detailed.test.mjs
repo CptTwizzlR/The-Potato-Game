@@ -10,8 +10,8 @@ const max=yardLayout({shopDivider:{},x0:-9.5,w:26,d:13.6,salesWall:{doorX:3.24,l
 const plan=neighborhoodLayout(max),life=neighborhoodLifeLayout(max,plan),terrain=createNeighborhoodTerrain(max,plan),world=new THREE.Scene();
 const group=buildNeighborhoodBlockout(world,max,terrain),nav=group.userData.navigation,entries=nav.details;
 test('fyra detaljerade byggnader i egna tomter, med rätt husgrund och infart',()=>{
- assert.equal(entries.filter(e=>e.b.id!=='country-pub').length,4);
- for(const e of entries.filter(e=>e.b.id!=='country-pub')){const bounds=new THREE.Box3().setFromObject(e.model.root),lot=footprint(plan.lots.find(l=>l.id===e.b.lot)),surface=life.surfaces.find(s=>s.buildingId===e.b.id&&s.type==='driveway');
+ assert.equal(entries.filter(e=>['cottage-3','cottage-4','cottage-5','hotel'].includes(e.b.id)).length,4);
+ for(const e of entries.filter(e=>['cottage-3','cottage-4','cottage-5','hotel'].includes(e.b.id))){const bounds=new THREE.Box3().setFromObject(e.model.root),lot=footprint(plan.lots.find(l=>l.id===e.b.lot)),surface=life.surfaces.find(s=>s.buildingId===e.b.id&&s.type==='driveway');
   assert.ok(bounds.min.x>=lot.x0&&bounds.max.x<=lot.x1,e.b.id+' x');assert.ok(bounds.min.z>=lot.z0&&bounds.max.z<=lot.z1,e.b.id+' z');assert.equal(e.origin.y,terrain.padLevel[e.b.id]);assert.ok(surface,e.b.id+' driveway');assert.equal(surface.axis,'z');assert.equal(surface.sign,1);assert.ok(Math.abs(surface.x-(e.origin.x+DETAILED_BUILDINGS[e.b.id].doorX))<1e-8);
   assert.ok(Math.abs(terrain.sample(e.b.x,e.b.z)-e.origin.y)<1e-7);
  }
@@ -20,7 +20,7 @@ test('fyra detaljerade byggnader i egna tomter, med rätt husgrund och infart',(
 const pos=(e,x,z,yaw=0)=>({x:e.origin.x+x,z:e.origin.z+z,yaw,homeFloor:0});
 function walk(e,p,x,z,tol=.08){nav.move(p,e.origin.x+x-p.x,e.origin.z+z-p.z);assert.ok(Math.hypot(p.x-e.origin.x-x,p.z-e.origin.z-z)<tol,JSON.stringify({house:e.b.id,target:[x,z],actual:[p.x-e.origin.x,p.z-e.origin.z]}));}
 test('tre hus nås från riktiga infarter, frontdörrar och trappor är fysiska',()=>{
- for(const e of entries.filter(e=>!e.hotel&&e.b.id!=='country-pub')){
+ for(const e of entries.filter(e=>!e.hotel&&['cottage-3','cottage-4','cottage-5','hotel'].includes(e.b.id))){
   let s=e.model.s,p=pos(e,s.doorX,e.shape.z1+1.1);nav.move(p,0,-1.8);
   assert.ok(!nav.inside(p),e.b.id+' stängd');
   assert.ok(nav.doorTarget(p),e.b.id);assert.ok(nav.toggle(p));nav.move(p,0,-1.15);assert.ok(nav.inside(p),e.b.id+' öppen');assert.ok(Math.abs(nav.height(p)-e.origin.y-.24)<.02);

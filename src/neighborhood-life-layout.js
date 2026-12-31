@@ -38,18 +38,19 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
   for(const [i,b] of plan.buildings.entries()){
     const f=footprint(b), lot=footprint(plan.lots.find(l=>l.id===b.lot)), links=[];
     const entryX=b.entryX??(b.id==='cottage-2'?b.x-1.65:b.x);
+    const entryZ=b.entryZ??b.z;
     const width=['warehouse','factory','greenhouse'].includes(b.type)?2.35:['office','hotel','lab'].includes(b.type)?1.65:1.15;
     for(const [roadIndex,r] of plan.roads.entries()){
       if(entryX-width/2>=r.x0&&entryX+width/2<=r.x1){
         if(f.z0>r.z1+.12)links.push({x:entryX,z:(f.z0+r.z1)/2,w:width,d:f.z0-r.z1,axis:'z',sign:-1,roadIndex});
         if(f.z1<r.z0-.12)links.push({x:entryX,z:(f.z1+r.z0)/2,w:width,d:r.z0-f.z1,axis:'z',sign:1,roadIndex});
       }
-      if(b.z-width/2>=r.z0&&b.z+width/2<=r.z1){
-        if(f.x0>r.x1+.12)links.push({x:(f.x0+r.x1)/2,z:b.z,w:f.x0-r.x1,d:width,axis:'x',sign:-1,roadIndex});
-        if(f.x1<r.x0-.12)links.push({x:(f.x1+r.x0)/2,z:b.z,w:r.x0-f.x1,d:width,axis:'x',sign:1,roadIndex});
+      if(entryZ-width/2>=r.z0&&entryZ+width/2<=r.z1){
+        if(f.x0>r.x1+.12)links.push({x:(f.x0+r.x1)/2,z:entryZ,w:f.x0-r.x1,d:width,axis:'x',sign:-1,roadIndex});
+        if(f.x1<r.x0-.12)links.push({x:(f.x1+r.x0)/2,z:entryZ,w:r.x0-f.x1,d:width,axis:'x',sign:1,roadIndex});
       }
     }
-    if(b.frontSign)for(let k=links.length-1;k>=0;k--)if(links[k].axis!=='z'||links[k].sign!==b.frontSign)links.splice(k,1);
+    if(b.frontSign)for(let k=links.length-1;k>=0;k--)if(links[k].axis!==(b.frontAxis||'z')||links[k].sign!==b.frontSign)links.splice(k,1);
     links.sort((a,c)=>(a.axis==='x'?a.w:a.d)-(c.axis==='x'?c.w:c.d));
     let chosen=null;
     for(const l of links){

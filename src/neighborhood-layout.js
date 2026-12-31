@@ -3,6 +3,12 @@ export const DETAILED_BUILDINGS={
  'cottage-3':{x0:-.36,x1:10.33,z0:-.38,z1:6.71,h:5.11,doorX:3.75,sign:1},
  'cottage-4':{x0:-2.84,x1:12.06,z0:-.38,z1:8.33,h:7.62,doorX:4.55,sign:1},
  'cottage-5':{x0:-.38,x1:11.28,z0:-.36,z1:8.34,h:7.09,doorX:4.60,sign:1},
+ 'warehouse-1':{x0:0,x1:13,z0:0,z1:10,h:6.4,doorX:6.5,sign:-1},
+ 'warehouse-2':{x0:0,x1:14,z0:0,z1:11,h:7.8,doorX:7,doorZ:5.5,axis:'x',sign:-1},
+ 'small-office':{x0:0,x1:11,z0:0,z1:6.8,h:6.6,doorX:5.35,sign:-1},
+ 'tall-office':{x0:0,x1:11,z0:0,z1:7.4,h:17,doorX:5.35,sign:1},
+ 'farmhouse':{x0:0,x1:7,z0:0,z1:6,h:5.3,doorX:3.50,sign:-1},
+ 'barn':{x0:0,x1:10,z0:0,z1:9,h:6.8,doorX:5,sign:-1},
  'country-pub':{x0:0,x1:7.4,z0:0,z1:6.1,h:4.2,doorX:3.70,sign:-1},
  'hotel':{x0:-.44,x1:15.44,z0:-.50,z1:13.04,h:11.24,doorX:7.50,sign:1}
 };
@@ -59,7 +65,7 @@ export function neighborhoodLayout(max) {
     house('vegetable-greenhouse','Vegetable farm','greenhouse',7,13,3.8,7.5,0,'vegetable-farm'),
     house('country-pub','Country Pub','pub',7.4,6.1,4.2,0,1.3)
   ];
-  for(const b of buildings){const m=DETAILED_BUILDINGS[b.id];if(m){b.w=m.x1-m.x0;b.d=m.z1-m.z0;b.h=m.h;b.frontSign=m.sign;b.entryX=detailedOrigin(b).x+m.doorX;}}
+  for(const b of buildings){const m=DETAILED_BUILDINGS[b.id];if(m){b.w=m.x1-m.x0;b.d=m.z1-m.z0;b.h=m.h;b.frontSign=m.sign;b.frontAxis=m.axis||'z';b.entryX=detailedOrigin(b).x+m.doorX;if(m.axis==='x')b.entryZ=detailedOrigin(b).z+m.doorZ;}}
   return {roads,lots,buildings,gateRoad,junction,cross,rear,west};
 }
 export function footprint({x,z,w,d}) {return {x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2};}

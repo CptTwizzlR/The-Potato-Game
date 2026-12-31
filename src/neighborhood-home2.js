@@ -2,6 +2,7 @@ import {HOME_OVEN,ovenProgress} from './home-oven-rules.js';
 import * as THREE from 'three';
 import {home2Material,createHome2Furniture} from './neighborhood-home2-finish.js';
 import {hotelContactMaterial} from './neighborhood-hotel-finish.js';
+import {buildHome2Bathroom} from './neighborhood-home2-bathroom.js';
 
 // Referenshus Home 2: 7,5 × 6,2 m, två våningar, utan spelmekanik.
 // Lokalt z=6,2 är entrésidan. Alla öppningar följer planritningen.
@@ -345,45 +346,18 @@ export function buildHome2(parent,position={x:0,y:0,z:0},rotation=0,{finish=true
   block(f0,0x8d6c4a,3.74,ground,4.67,.42,.52,1.08);
   box(f0,0x2d3536,3.89,ground+.88,5.21,.055,.60,1.0);
   box(f0,0x709299,3.85,ground+.89,5.21,.009,.50,.88);
-  // Badrum: klinker, dusch, handfat, toalett.
-  for(let x=4.57;x<7.28;x+=.34)for(let z=.21;z<1.84;z+=.34)box(f0,((Math.round(x/.34)+Math.round(z/.34))%2)?0xb2c5bd:0xc3d3cc,x+.16,ground+.012,z+.16,Math.min(.33,7.3-x),.022,Math.min(.33,1.85-z));
-  block(f0,C.white,6.32,ground,.30,.83,.11,.88);
-  box(f0,0xabc4c3,6.32,ground+.98,.74,.035,1.80,.88,0,0,0,.28);
-  box(f0,0xabc4c3,6.74,ground+.98,1.18,.83,1.80,.035,0,0,0,.28);
-  block(f0,0xe5ded0,4.75,ground,.35,.55,.78,.42);
-  box(f0,C.white,5.025,ground+.81,.56,.58,.09,.47);
-  box(f0,0x92b0b0,5.025,ground+1.36,.23,.53,.55,.035);
-  if(!finish){
+  // Badrummet har urgröpt porslin, rundade snickerier, riktigt glas och synliga beslag.
+  if(finish)buildHome2Bathroom(group(f0),ground,furniture);
+  else{
+    for(let x=4.57;x<7.28;x+=.34)for(let z=.21;z<1.84;z+=.34)box(f0,((Math.round(x/.34)+Math.round(z/.34))%2)?0xb2c5bd:0xc3d3cc,x+.16,ground+.012,z+.16,Math.min(.33,7.3-x),.022,Math.min(.33,1.85-z));
+    block(f0,C.white,6.32,ground,.30,.83,.11,.88);
+    box(f0,0xabc4c3,6.32,ground+.98,.74,.035,1.80,.88,0,0,0,.28);
+    box(f0,0xabc4c3,6.74,ground+.98,1.18,.83,1.80,.035,0,0,0,.28);
+    block(f0,0xe5ded0,4.75,ground,.35,.55,.78,.42);
+    box(f0,C.white,5.025,ground+.81,.56,.58,.09,.47);
+    box(f0,0x92b0b0,5.025,ground+1.36,.23,.53,.55,.035);
     block(f0,C.white,5.56,ground,.35,.38,.76,.22);
     box(f0,C.white,5.75,ground+.41,.77,.43,.14,.53);
-  }else{
-    // Badrummets porslin: faktisk oval sits, cisterntopp och mjuk fot.
-    const porcelain=new THREE.MeshStandardMaterial({color:paint(0xf0e9d8),roughness:.27});
-    const ell=(x,y,z,sx,sy,sz,mat=porcelain)=>{const a=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),mat);a.position.set(x,y,z);a.scale.set(sx,sy,sz);a.castShadow=a.receiveShadow=true;group(f0).add(a);};
-    box(f0,C.white,5.75,ground+.45,.46,.38,.68,.22);
-    box(f0,0xe5ded0,5.75,ground+.80,.46,.40,.05,.23);
-    ell(5.75,ground+.16,.77,.14,.18,.18);ell(5.75,ground+.355,.78,.218,.153,.254);
-    const seat=new THREE.Mesh(new THREE.TorusGeometry(.164,.029,12,32),porcelain);seat.rotation.x=-Math.PI/2;seat.scale.set(1,1.30,1);seat.position.set(5.75,ground+.484,.79);group(f0).add(seat);
-    ell(5.75,ground+.450,.79,.135,.022,.171,new THREE.MeshStandardMaterial({color:paint(0x92b0b0),roughness:.30}));
-    box(f0,0x626e6b,5.75,ground+.835,.46,.09,.013,.046);
-    // Handfat med upphöjd oval skål, blandare och inramad spegel.
-    ell(5.025,ground+.885,.56,.248,.082,.182);
-    ell(5.025,ground+.947,.56,.185,.021,.124,new THREE.MeshStandardMaterial({color:paint(0xc3d3cc),roughness:.28}));
-    box(f0,C.metal,5.025,ground+1.04,.39,.042,.15,.042);
-    box(f0,C.metal,5.025,ground+1.11,.45,.042,.042,.14);
-    for(const x of [4.75,5.30])box(f0,0xb18458,x,ground+1.36,.253,.036,.59,.041);
-    for(const y of [ground+1.07,ground+1.65])box(f0,0xb18458,5.025,y,.253,.59,.036,.041);
-    // Duschens metallprofiler och duschhuvud uppåt, i den befintliga duschvolymen.
-    for(const z of [.32,1.17])box(f0,C.metal,6.32,ground+.985,z,.035,1.80,.038);
-    for(const x of [6.32,7.15])box(f0,C.metal,x,ground+.985,1.18,.038,1.80,.035);
-    box(f0,C.metal,6.73,ground+1.22,.31,.033,1.18,.033);
-    box(f0,C.metal,6.73,ground+1.82,.47,.03,.035,.34);
-    const head=new THREE.Mesh(new THREE.CylinderGeometry(.104,.104,.032,20),home2Material(C.metal));head.position.set(6.73,ground+1.79,.61);group(f0).add(head);
-    box(f0,C.metal,6.39,ground+.98,1.18,.035,.19,.055);
-    // Handduk och tvål, utan att skapa blockerande föremål.
-    box(f0,0xb99b61,6.26,ground+1.24,.28,.49,.032,.06);
-    box(f0,0x7894a7,6.25,ground+1.02,.315,.35,.43,.053);
-    box(f0,0xece1c9,5.24,ground+.89,.40,.10,.045,.08);
   }
   // Övervåningen: sovrum med bäddade sängar, garderober och skrivbord.
   function bed(x,z,W,L,c){

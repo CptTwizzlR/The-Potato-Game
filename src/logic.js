@@ -1149,7 +1149,7 @@ function lineRec(line, persistent = false) {
       return o;
     }),
     belt: line.items.filter((it) => !it.inside && !it.done).map((it) => ({ ...itemRec(it), x: +it.x.toFixed(3) })),
-    crate: (session.coopRole === 'host'
+    crate: (persistent || session.coopRole === 'host' // kundernas obetalda påsar står på hyllan igen efter omladdning
       ? line.crate.concat((line.cust?.list || []).flatMap(c=>c.paid ? [] : c.bags.map(b=>b.c)))
       : line.crate).map(c=>({...c})),
     box: boxOf(line).map((c) => ({ ...c })), // påsarna i den öppna kartongen på packbordet
@@ -3076,6 +3076,22 @@ const starterTime = (s) => starterToolActive(s) ? STARTER_TOOLS[s.d.id]?.time ??
 export const starterToolPending = (s) => G.orders.find((o) => o.kind === 'starterTool' && o.line === s.line.i && o.k === s.k);
 export const toolPending = (s) => G.orders.find((o) => o.kind === 'tool' && o.line === s.line.i && o.k === s.k);
 const onBench = (st) => (st.insp ? st.insp.length : 0) + (st.cur ? 1 : 0) + (st.washAside ? 1 : 0) + (st.washPartner ? 1 : 0) + (st.back ? st.back.length : 0) + (st.busy ? 1 : 0) + (st.ready ? 1 : 0) + (st.more ? st.more.length : 0) + (st.rdy ? st.rdy.length : 0) + (st.hung ? st.hung.length : 0) + (st.bk ? st.bk.filter((b) => b.it).length : 0);
+// Varorna i produktionen vid flytt till en ny lokal: färdiga påsar följer med (i handen eller till golvet vid
+// ingången) och allt annat blir potatis igen. Set: en vara kan ligga både på bandet och i en maskin.
+function goodsForMove() {
+  const rest = new Set(loose);
+  for (const l of lines) if (l) {
+    for (const it of l.items) rest.add(it);
+    for (const st of l.st) for (const it of [...stationItems(st), ...(st.bk || []).flatMap((b) => b.it || [])]) rest.add(it);
+  }
+  for (const it of session.carry) rest.delete(it);
+  const all = [...session.carry, ...rest], bag = (it) => it.stage === 5;
+  return {
+    carry: session.carry.filter(bag).map(itemRec),
+    floor: [...rest].filter(bag).map((it) => ({ ...itemRec(it), x: 0, z: 0 })), // restoreWorld ställer dem vid ingången
+    back: all.filter((it) => !bag(it)).length,
+  };
+}
 function wearTool(s, n) {
   const t = toolOf(s);
   if (!t || !n) return;
@@ -3586,11 +3602,14 @@ export function gridBeltBlock() {
 }
 const logisticsWorkshop=()=>['workshop','hall'].includes(G.premises);
 export const gridGroupsOpen=logisticsWorkshop;
+// Borttagna armar i lagret, med och utan sorteringssensor: { plain, sensor }.
+export const storedArms=sensor=>{const n=G.armStock?.[sensor?'sensor':'plain'];return Number.isSafeInteger(n)&&n>0?n:0;};
+const stockArm=(sensor,d)=>{G.armStock={plain:storedArms(false),sensor:storedArms(true)};G.armStock[sensor?'sensor':'plain']+=d;};
 export function gridArmOrderBlock() {
   if (!logisticsWorkshop()) return 'Move into a Workshop first.';
   if (!hasResearch('robotic_handling')) return 'Complete Robotic Handling at the Prototype Bench.';
-  if (gridArms().length + G.orders.filter((o) => o.kind === 'gridArm').length >= TRANSFER_ARMS.max)
-    return 'All arm slots are in use or on order.';
+  if (gridArms().length + storedArms(false) + storedArms(true) + G.orders.filter((o) => o.kind === 'gridArm').length >= TRANSFER_ARMS.max)
+    return 'All arm slots are in use, in storage or on order.';
   return '';
 }
 const gridArmOpen=()=>gridGroupsOpen()&&hasResearch('robotic_handling');
@@ -3609,7 +3628,7 @@ export function gridInputPoint(s,i=0){
   return traySpot(s,'in',i);
 }
 // Paket öppnas vid kontoret, men får aldrig blockera platsen framför datorn.
-export function unpackGridArm() {
+export function unpackGridArm(sensor=false) {
   if (!gridArmOpen() || gridArms().length>=TRANSFER_ARMS.max) return false;
   if(!officeFurniture||officeFurniture.carried)return false;
   const tileNear=[tile(officeFurniture.sx),tile(officeFurniture.sz)];
@@ -3622,7 +3641,7 @@ export function unpackGridArm() {
   const players=gridPlayers();
   const base=candidates.find(({t})=>!gridArmBaseProblem(t,0)&&!playerOnGrid(t,players,.7)&&freeAt(t))?.t;
   if(!base)return false;
-  (G.gridArms ||= []).push({id:Math.max(0,...gridArms().map(r=>r.id))+1,base,sensor:false,variety:''});
+  (G.gridArms ||= []).push({id:Math.max(0,...gridArms().map(r=>r.id))+1,base,sensor,variety:''});
   syncGridHardware();
   return true;
 }
@@ -4113,7 +4132,7 @@ export function applyCoopStationVisuals(dt = 0) {
 }
 const COOP_SHARED = ['stock','seasoningBlueprints','seasoningLegacyBlend','storage','storagePositions','spiceRacks','potatoBins','pq','orders','time','money','intro','sold','checked','equip','research',
   'found','unlocked','varieties','field','seeds','news','recipes','soldR','supplier','rep','days','flooring','shedDeed','chipPotatoes','cartons','today','shopSales','shopBagsSold','bonusPts','market','offers','deals','orderRepPeak','office','contracts','rules',
-  'export','licenses','annex','earned','grown','loose','beltTiles','machineStock','nextMachineId','retiredMachineIds','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
+  'export','licenses','annex','earned','grown','loose','beltTiles','armStock','machineStock','nextMachineId','retiredMachineIds','inventor','bulk','rumour','cellar','mashFactory','convertFactory','cellarExtras','cellarPacking','cellarSales'];
 function snapshotCoopLine(line) {
   const data = G.lines[line.i];
   return { plan: data.plan, recipe: data.recipe, product: productOf(line.i), crateMode: data.crateMode, packer:!!data.packer,
@@ -4299,13 +4318,11 @@ function stageCoopPremisesMove(next,cost) {
     if(draft.players.p1.at)draft.players.p1.at.prem = next;
   } else {
     // Vanliga flyttregler: maskinerna, avsatta påsar och kartonger följer med,
-    // men varorna som finns i produktionen går tillbaka som potatis.
-    let back = session.carry.length + loose.filter(it=>it.stage===0).length;
-    for(const l of lines) if(l) back += l.items.length +
-      l.st.reduce((n,st)=>n+st.inQ.length+machineOutCount(st)+onBench(st),0);
-    draft.floor = [];
+    // liksom färdiga påsar. Övriga varor i produktionen går tillbaka som potatis.
+    const {carry,floor,back} = goodsForMove();
+    draft.floor = floor;
     draft.benches = draft.benches.map(b=>({...b,st:[],belt:[]}));
-    draft.players.p1.carry = [];
+    draft.players.p1.carry = carry;
     if(back) {
       const q = draft.pq.russet || 1;
       distributePotatoes(draft,Array.from({length:back},()=>({v:'russet',base:q})));
@@ -4466,7 +4483,18 @@ export function act(type, a = {}) {
     }
     case 'removeGridArm': {
       if(gridArmVisualBusy(a.id))return toast('Wait for the arm to finish.');
-      G.gridArms=gridArms().filter(r=>r.id!==a.id);syncGridHardware();save();return true;
+      const r=gridArms().find(r=>r.id===a.id);
+      if(!r)return false;
+      stockArm(r.sensor,1);
+      G.gridArms=gridArms().filter(r=>r.id!==a.id);syncGridHardware();save();
+      toast('Robot arm stored. Place it again from Grid logistics on the office computer.');return true;
+    }
+    case 'placeStoredArm': {
+      const sensor=a.sensor===true;
+      if(!gridArmOpen()||!storedArms(sensor))return false;
+      if(!unpackGridArm(sensor)){toast('No room for the arm near the office. Clear the floor there and try again.');return false;}
+      stockArm(sensor,-1);save();
+      toast('Robot arm placed near the office. Move it in Build Mode, then program it.');return true;
     }
     case 'gridArmSensor': {
       const r=gridArms().find(r=>r.id===a.id),c=price(TRANSFER_ARMS.sensorPrice);
@@ -4734,7 +4762,7 @@ export function act(type, a = {}) {
     }
     case 'move': {
       if(PLACE.next!==SHED_EXPANSION.to&&G.lines.some(l=>l.st.length>STATIONS.length))return toast('Store your independent machines before moving premises.');
-      if (freeBelts().length || gridArms().length) return toast('Dismantle free belts and grid arms before moving premises.'); // Maskinerna följer med; varor i produktion blir potatis igen.
+      if (freeBelts().length || gridArms().length) return toast('Dismantle free belts and store robot arms before moving premises. They come with you.'); // Maskinerna och färdiga påsar följer med; övriga varor blir potatis igen.
       const nx = PREMISES[PLACE.next], cost = nx && price(nx.price);
       if (!nx || G.money < cost || session.moving) return;
       const block = extensionBlock();
@@ -4759,12 +4787,11 @@ export function act(type, a = {}) {
         setTimeout(() => location.reload(), 650);
         break;
       }
-      let back = session.carry.length + loose.filter((it) => it.stage === 0).length; // obearbetade potatisar på golvet går också tillbaka
+      const { carry, floor, back } = goodsForMove();
       for (const it of [...session.carry, ...loose]) scene.remove(it.g);
       session.carry.length = 0; loose.length = 0; restored = false; // annars sparas de en gång till (bänkarna och bandet räknades in ovan)
-      G.floor = []; G.benches = []; G.players[session.pid].carry = [];
+      G.floor = floor; G.benches = []; G.players[session.pid].carry = carry;
       for (const l of lines) if (l) {
-        back += l.items.length + l.st.reduce((a, st) => a + st.inQ.length + machineOutCount(st) + onBench(st), 0);
         G.benches.push({ i: l.i, st: [], crate: l.crate.concat(l.cust?.list.filter(c => !c.paid).flatMap(c => c.bags.map(b => b.c)) || []), box: boxOf(l) });
       }
       if (back) addPotatoes('russet', back, potatoQ('russet'));

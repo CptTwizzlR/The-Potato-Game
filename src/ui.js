@@ -26,7 +26,7 @@ import { officeVersion, validOfficeVersion } from './coop-office.js';
 import { FLOORING, floorLevel } from './config.js';
 import { peelingHint } from './logic.js';
 import { aimedGridPort } from './factory-grid-editor.js';
-import { freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock, gridArmOrderBlock, BELT_PACK_SIZES, beltPackPrice, availableBeltTiles } from './logic.js';
+import { storedArms, freeBelts, gridArms, gridDropLabel, gridGroupsOpen, gridBeltBlock, gridArmOrderBlock, BELT_PACK_SIZES, beltPackPrice, availableBeltTiles } from './logic.js';
 import { TRANSFER_ARMS } from './config.js';
 // HUD, uppmaningar, toast-meddelanden och köp-/kontorspaneler.
 import { TRAY_CAP, CRATE_SIZE } from './config.js';
@@ -137,9 +137,9 @@ const coopOfficeButtons=new Set(['tab','sub','calmonth','caltoday','chipresearch
   'orderresearch','var','node','tnode','skstep','skgo','rsstep','rsclose','rsgroup','rsnode','research',
   'pot','supply','part','carry','bpack','starterTool','tool','surf','fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub',
   'startdeed','paydeed','plan','recipe','cmode','scvar','scsup','scsize','rpack',
-  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
+  'buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','placeArm','gridSensor','recoverLegacyBeltItem','checkoffer','draftcounter','confirmcounter','accept','deliverdeal']);
 const coopOfficeCommitButtons=new Set(['research','pot','supply','part','carry','bpack','starterTool','tool','surf',
-  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','gridSensor','recoverLegacyBeltItem']);
+  'fixtool','floor','field','fexpand','fland','fshelter','fmach','seeds','fvar','newssub','startdeed','paydeed','plan','recipe','cmode','buy','up','line','move','annex','office','packer','stor','srack','buyGridBeltPack','buyGridArm','buyBulkModule','buyBulkBeltPack','buyBulkSupply','delGridBelt','delGridArm','placeArm','gridSensor','recoverLegacyBeltItem']);
 function lockUnavailableCoopOfficeControls(el){
   if(!session.coopRole)return;
   for(const button of el.querySelectorAll('button[data-a]')){
@@ -707,7 +707,9 @@ function gridLogistics(){
     ${belts.length?'<h4>Free belts</h4>':''}${belts.map(b=>`<p>Belt ${b.id} · ${((b.path.length-1)*.25).toFixed(2)} m <button data-a="delGridBelt" data-v="${b.id}">Dismantle</button></p>`).join('')}
     ${arms.length?'<h4>Grid arms</h4>':''}${arms.map(r=>`<div class="mrow"><div><b>Grid arm ${r.id}</b><small>${r.pick&&r.drop?`Tile ${r.pick.join(', ')} → ${gridDropLabel(r.drop)}`:'Not programmed'}</small></div>
       ${r.sensor?`<label>Pick variety <select data-grid-filter="${r.id}"><option value="">All varieties</option>${Object.entries(VARIETIES).map(([v,d])=>`<option value="${v}" ${v===r.variety?'selected':''}>${d.n}</option>`).join('')}</select></label>`:hasResearch('variety_sorting')?`<button data-a="gridSensor" data-v="${r.id}">Install sorting sensor · ${money(price(TRANSFER_ARMS.sensorPrice))}</button>`:''}
-      <button data-a="delGridArm" data-v="${r.id}">Remove</button></div>`).join('')}`;
+      <button data-a="delGridArm" data-v="${r.id}">Store</button></div>`).join('')}
+    ${storedArms(false)||storedArms(true)?'<h4>Robot arms in storage</h4>':''}${[false,true].filter(storedArms).map(sensor=>`<div class="mrow"><div><b>${storedArms(sensor)} × robot arm${sensor?' with sorting sensor':''}</b><small>Placed near the office. Move and program it afterwards.</small></div>
+      <button data-a="placeArm" data-v="${sensor?1:0}" ${canArm?'':'disabled'}>Place</button></div>`).join('')}`;
 }
 
 // Factory: se och sköta fabriken. Köp sker under Ordering.
@@ -744,7 +746,7 @@ function premisesBox() {
     return h + shop([card('prem:1', 'Extend the shed', nx.d1, action, 'In-place expansion', block)]);
   }
   const c = price(nx.price);
-  return h + shop([card('prem:' + idx.indexOf(PLACE.next), nx.name, `${nx.d1} Your machines, lines and belts come with you.`, `<button data-a="move" ${G.money < c ? 'disabled' : ''}>🛒 Move · ${money(c)}</button>`, 'Bigger')]);
+  return h + shop([card('prem:' + idx.indexOf(PLACE.next), nx.name, `${nx.d1} Your machines, lines and finished bags come with you. Other goods in production turn back into potatoes.`, `<button data-a="move" ${G.money < c ? 'disabled' : ''}>🛒 Move · ${money(c)}</button>`, 'Bigger')]);
 }
 
 // Recept: vad linjerna tillverkar, receptbutik och testkök.
@@ -1135,7 +1137,7 @@ const SCROLL_QUIET = 350;
 function renderOffice() {
   const ticking = (pcTab === 'order' || pcTab === 'factory' || pcTab === 'sales') ? Math.floor(G.time) : 0;
   const active = pcTab === 'research' ? research().active : null;
-  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.flush,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.module,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
+  const ns = JSON.stringify(['o', pad.active, pad.family, pcTab, G.rumour, G.seasoningBlueprints, G.flooring, ['factory','order'].includes(pcTab)?[G.retiredBeltCargo?.length,G.machineStock,G.inventor?.bulkBlueprint,G.bulk&&[G.bulk.version,G.bulk.inventory,G.bulk.beltStock,G.bulk.stock,G.bulk.running,G.bulk.flush,G.bulk.loaded,G.bulk.collected],freeBelts().map(b=>[b.id,b.path.length]),gridArms(),G.armStock,availableBeltTiles(),G.orders.map(o=>[o.kind,o.machineId,o.line,o.k,o.module,o.tier,!!o.arrived])]:null, pcTab === 'fin' ? [G.shedDeed, G.chipPotatoes] : 0, pcTab === 'calendar' ? [calendarISO(calendarDate(G.time)), calendarOffset] : null, G.research, me().nodes, pcTab === 'rnd' ? skillsSig() : 0, G.stock.spice, G.spiceRacks, G.annex, jarOf(), G.stock.oil, G.stock.filters, pcTab === 'rnd' || pcTab === 'prod' ? me().xp : 0, G.lines.length, G.money, G.stock.potatoes, G.orders.length, G.today, G.stock.pv, G.recipes.length, G.cartons, G.loose, G.offers.length, G.deals.length, G.rep, G.lines.map((l) => [l.crateMode, l.packer]), G.lines.map((l) => [l.recipe, l.plan, l.product, l.st[4] && [l.st[4].hop, l.st[4].tubs, l.st[4].sel]]), G.licenses, G.found, G.soldR, G.varieties, pcTab === 'research' ? [researchSig(),session.coopResearchSummary] : 0, pcTab === 'order' && sub.order === 'varieties' ? [G.checked, G.sold] : 0, buyVar, G.sold >= TEST_KITCHEN.unlockSold, G.stock.parts, G.equip, G.lines.map((l) => l.belt), confirmReset, canGoBankrupt(), ticking, G.office, G.supplier, G.rules, G.contracts, G.field && G.field.plots.map((d) => (d.v ? (growth(d) >= 1 ? 2 : 1) : 0)), G.field && [G.field.v,G.field.land,G.field.shelter,...Object.keys(FARM_GEAR).map(k=>G.field[k])], G.seeds, G.storage, G.export && [G.export.trucks, G.export.trips.length, G.export.trips.map((t) => t.paid)], pcTab === 'sales' ? [G.shopSales, G.shopBagsSold, G.orderRepPeak, G.offers, G.deals, recentPct(), G.market.today, sub.sales, checkedOffer, draftCounter, checkedOffer===null?null:Math.floor(G.time/5), lines.map(l => (l?.crate || []).map(x => x.rid)),lines.map(l=>l?customersWaiting(l):0)] : 0, pcTab === 'inv' ? [carried(), G.potatoBins.map((items) => items.map((it) => it.v))] : 0, sub.order, sub.workshop, sub.machine, gameDay(), scVar, scSup, scSize, rulePack, pcTab === 'sc' ? Math.floor(G.time / 5) : 0, gameDay(), G.news, knownEvents().map((e) => e.key + phaseOf(e)), pcTab === 'news' ? Math.floor(G.time / 5) : 0,
     lines.map((l) => l && l.st.map((s) => [s.data.machineId,s.data.tier, s.data.lvl, s.broken, s.part, s.data.starterTool, s.data.tool && [Math.round(s.data.tool.w * 20), s.data.tool.n]]))]);
   // Laggig skroll (Otto): vänta med omritning, men håll Research-mätaren levande.
   if (ns === sig || performance.now() - lastScroll < SCROLL_QUIET) {
@@ -1530,6 +1532,7 @@ export function initUI() {
     const target = b.dataset.l !== undefined ? lines[+b.dataset.l].st[+b.dataset.k] : s;
     if(a==='delGridBelt')act('removeGridBelt',{id:v});
     if(a==='delGridArm')act('removeGridArm',{id:v});
+    if(a==='placeArm')act('placeStoredArm',{sensor:+v===1});
     if(a==='gridSensor')act('gridArmSensor',{id:v});
     if (a === 'tab') { pcTab = b.dataset.t; confirmReset = false; if (pcTab === 'calendar') calendarOffset = 0; }
     if (a === 'calmonth') calendarOffset += v;

@@ -204,6 +204,7 @@ Den tidigare enkla så/skörda-loopen har ersatts av skötsel och personlig tekn
 - [x] Upp till fem spelare (en värd och fyra gäster), gemensamma pengar, lager, research, kunder och byggstatus; individuell XP, Skills och sparad gästprogression. Gäster har tillgång till kontorets Ordering, Research, Sales och Supply chain samt Build Mode, vanliga maskiner/band/armar, Repairing, Farming och källaren.
 - [x] Pausmeny med rumskod och avslut; bakgrundsklocka minskar frysning vid flikbyte. Värden initierar större lokalflytt.
 - [x] Lokala tvåklienttester har körts för centrala flöden, bl.a. leverans, kassa, byggläge, reparation och källare. Första versionen är byggd, men inte slutverifierad.
+- [x] Gästen ser ett besked mitt i bild när värden lämnar, pausar eller tappar anslutningen. Färdiga påsar följer med vid värdens lokalflytt.
 - [ ] Gäster får fortfarande Worker; valfri klass vid anslutning och avsedd gemensam Manager-bonus återstår att verifiera/bygga.
 - [ ] Hosted verkligt 3–5-spelartest, längre sessioner, återanslutning och hela kedjan med stora maskiner, robotarmar, flytt/utbyggnad och ny bulkproduktion utan desynk/dubletter. En stängd eller suspenderad värd kan fortfarande stoppa simuleringen.
 - **Klart när:** två spelare kan arbeta i samma fabrik i olika webbläsare (grundversion lokalt verifierad); först efter verkliga flerspelartest kan utökad co-op betraktas som slutverifierad.
@@ -435,6 +436,7 @@ Otto 2026-12-16: dagens träd (Next 23) är otydligt, en stor graf där receptli
 - [x] Rutnätsband ersätter de gamla förbebyggda transportbanden. Beställ band och armar via Ordering, ta emot leveransen och placera fysiskt i byggläge. Bandens IN/OUT har gula siktringar på ytan.
 - [x] Programmera robotarmars pickup/dropoff i vanlig spelvy på giltiga IN/OUT-ytor, med 1/2-markeringar och räckvidd. Grundräckvidd 9 rutor, Extended Arm Reach 12; Robotics/Sorting-forskning låser upp avancerad hantering.
 - [x] Golvuppgraderingar med tre golvnivåer och rörelsebonus. Delad byggstatus i co-op; enskilda lagerbehållare och återläggning av obearbetade potatisar.
+- [x] Borttagna robotarmar läggs i lagret med sin sensor och placeras igen gratis från kontorsdatorn.
 - [ ] Verkligt längre multiplayer-/byggtest och den nya separata bulklinjen i Next fokus 1.
 - **Klart när:** spelaren kan forma en egen fungerande produktionskedja i byggläget utan att fysiska varor försvinner; första versionen finns i main.
 

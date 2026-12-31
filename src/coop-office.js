@@ -20,7 +20,7 @@ const plans={variety:VARIETIES,cut:CUTS,fry:FRIES,bag:BAGS};
 export const coopOfficeActions=new Set([...plain,'buyPotatoes','pickParcels','buyCarry','buyPack','buySurf',
   'buyStarterTool','buyTool','fixTool','buySupply','buyPart','buyFarmMachine','startResearch','buyFloor','payShedDeed',
   'plan','recipe','crateMode','buySeeds','fieldVar','testRecipe','seasoningLabTest','seasoningLabSave','acceptOffer','deliverDeal','counterOffer','buy','upgrade','buyPacker',
-  'buyStorage','buySpiceRack','buyGridBeltPack','buyBulkModule','buyBulkBeltPack','buyBulkSupply','removeGridBelt','removeGridArm','gridArmSensor','gridArmFilter']);
+  'buyStorage','buySpiceRack','buyGridBeltPack','buyBulkModule','buyBulkBeltPack','buyBulkSupply','removeGridBelt','removeGridArm','placeStoredArm','gridArmSensor','gridArmFilter']);
 
 // En kort version av den gemensamma orderbild gästen klickade på.
 // Samma saldo eller paket får aldrig spenderas två gånger via en gammal vy.
@@ -78,6 +78,7 @@ export function officeArgs(type,a={}){
     case 'buyBulkBeltPack': return {};
     case 'buyGridBeltPack': return [10,25,50].includes(a.n)?{n:a.n}:null;
     case 'removeGridBelt': case 'removeGridArm': case 'gridArmSensor': return hardware(a);
+    case 'placeStoredArm': return {sensor:a.sensor===true};
     case 'gridArmFilter': return hardware(a)&&(a.variety===''||owns(VARIETIES,a.variety))?{id:a.id,variety:a.variety}:null;
     case 'startResearch': return key(a.id)?{id:a.id}:null;
     case 'payShedDeed':

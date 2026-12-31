@@ -49,7 +49,7 @@ export function installHotelFurniture(model,scene){
  model.root.updateMatrixWorld(true);
  const parents=new Set([...model.levels.map(l=>l.g),model.grounds]),batches=new Map();
  for(const {part,visual} of visuals){
-  if(part.asset==='NightDrawer')continue;
+  if(['NightDrawer','WardrobeDoor'].includes(part.asset))continue;
   let parent=part.group.parent;while(parent&&!parents.has(parent))parent=parent.parent;
   if(!parent)continue;
   const inv=parent.matrixWorld.clone().invert();

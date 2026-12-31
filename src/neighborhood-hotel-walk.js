@@ -51,6 +51,18 @@ export function createHotelNavigation(hotel){
   }
   return best?.d||null;
  }
+ function nearestWardrobe(aim){
+  if(!aim||flight!==null||!Number.isFinite(aim.pitch)||!Number.isFinite(aim.yaw))return null;
+  const dir=[-Math.sin(aim.yaw)*Math.cos(aim.pitch),Math.sin(aim.pitch),-Math.cos(aim.yaw)*Math.cos(aim.pitch)];let best=null;
+  for(const w of hotel.levels[floor].wardrobes||[]){
+   const r=w.room;if(x<r.x0+.06||x>r.x1-.06||z<r.z0+.06||z>r.z1-.06||(z-w.z)*w.dir<-.05)continue;
+   const dx=w.x-x,dy=w.height-EYE,dz=w.z-z,dist=Math.hypot(dx,dy,dz);
+   if(Math.hypot(dx,dz)>1.35||dist<.05)continue;
+   const score=(dir[0]*dx+dir[1]*dy+dir[2]*dz)/dist;
+   if(score<.954)continue;
+   if(!best||score>best.score)best={w,score};
+  }return best?.w||null;
+ }
  function requestLift(dest,passenger=false){if(!['closed','open'].includes(lift.phase))return false;lift.target=dest;lift.passenger=passenger;lift.phase=lift.amount>0?'closing':dest===lift.floor?'opening':'moving';return true;}
  function cycleLift(){if(!insideLift()||!dockOpen())return false;do{selected=(selected+1)%3;}while(selected===floor);return true;}
  function action(aim){
@@ -58,9 +70,10 @@ export function createHotelNavigation(hotel){
   if(nearLift()&&!dockOpen()&&['closed','open'].includes(lift.phase))return {label:'Elevator',prompt:'E call elevator',open:false,lift:true};
   if(nearLift()||insideLift())return null;
   const drawer=nearestDrawer(aim);if(drawer)return {label:drawer.label,prompt:'E '+(drawer.open?'close':'open')+' '+drawer.label.toLowerCase(),open:drawer.open,drawer:true,d:drawer};
+  const wardrobe=nearestWardrobe(aim);if(wardrobe)return {label:wardrobe.label,prompt:'E '+(wardrobe.open?'close':'open')+' wardrobe',open:wardrobe.open,wardrobe:true,d:wardrobe};
   let d=nearest(aim);return d?{label:d.label&&d.label!=='Door'?'Room '+d.label:'Door',open:d.open,d}:null;
  }
- function interact(aim){const a=action(aim);if(!a)return null;if(a.lift){return requestLift(insideLift()?selected:floor,insideLift())?a:null;}if(a.drawer)return hotel.toggleDrawer(a.d);let d=a.d;if(d.open&&Math.hypot(d.x-x,d.z-z)<.30)return null;hotel.openDoor(d);return d;}
+ function interact(aim){const a=action(aim);if(!a)return null;if(a.lift){return requestLift(insideLift()?selected:floor,insideLift())?a:null;}if(a.drawer)return hotel.toggleDrawer(a.d);if(a.wardrobe)return hotel.toggleWardrobe(a.d);let d=a.d;if(d.open&&Math.hypot(d.x-x,d.z-z)<.30)return null;hotel.openDoor(d);return d;}
  function update(dt){
   if(lift.phase==='closing'){lift.amount=Math.max(0,lift.amount-dt*1.65);if(lift.amount===0)lift.phase=lift.target===lift.floor?'opening':'moving';}
   else if(lift.phase==='moving'){let target=HOTEL.levels[lift.target],dy=target-lift.y;lift.y+=Math.sign(dy)*Math.min(Math.abs(dy),dt*1.2);if(Math.abs(lift.y-target)<.00001){lift.floor=lift.target;lift.y=target;lift.phase='opening';if(lift.passenger)floor=lift.floor;}}
@@ -68,5 +81,5 @@ export function createHotelNavigation(hotel){
   if(lift.passenger)y=lift.y+EYE;
   hotel.setLift(lift.y,lift.phase==='moving'?-1:lift.floor,lift.amount);hotel.updateDrawers?.(dt);
  }
- return {tryMove,move,at,occupied,nearest,nearestDrawer,interact,action,cycleLift,update,insideAt,surface,lift,requestLift,get x(){return x},get z(){return z},get y(){return y},get floor(){return floor},get flight(){return flight},get position(){return [x,y,z]}};
+ return {tryMove,move,at,occupied,nearest,nearestDrawer,nearestWardrobe,interact,action,cycleLift,update,insideAt,surface,lift,requestLift,get x(){return x},get z(){return z},get y(){return y},get floor(){return floor},get flight(){return flight},get position(){return [x,y,z]}};
 }

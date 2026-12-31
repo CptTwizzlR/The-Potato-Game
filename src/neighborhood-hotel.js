@@ -5,7 +5,7 @@ const C={cream:0xe5d1ac,brick:0xa45136,brick2:0xb45e41,stone:0x9b9180,trim:0xf0d
 const sphereGeo=new THREE.SphereGeometry(1,9,6),cylGeo=new THREE.CylinderGeometry(1,1,1,10);
 export function createHotel(parent,{site=false}={}){
  const root=new THREE.Group();root.name='Country Hotel (3 floors)';parent.add(root);
- const levels=HOTEL.levels.map((y,i)=>{const g=new THREE.Group();g.name='Floor '+(i+1);g.position.y=y;root.add(g);let cut=new THREE.Group();cut.name='Upper wall sections';g.add(cut);let ceiling=new THREE.Group();ceiling.name='Ceiling';g.add(ceiling);return {g,cut,ceiling,doors:[],drawers:[],colliders:[],rooms:[]};});
+ const levels=HOTEL.levels.map((y,i)=>{const g=new THREE.Group();g.name='Floor '+(i+1);g.position.y=y;root.add(g);let cut=new THREE.Group();cut.name='Upper wall sections';g.add(cut);let ceiling=new THREE.Group();ceiling.name='Ceiling';g.add(ceiling);return {g,cut,ceiling,doors:[],drawers:[],wardrobes:[],colliders:[],rooms:[]};});
  const roof=new THREE.Group();roof.name='Slate roof and dormers';root.add(roof);
  const vertical=new THREE.Group();vertical.name='Connected stairwell & elevator';root.add(vertical);const flights=[];const liftDoors=[];
  const grounds=new THREE.Group();grounds.name='Terrace and grounds';root.add(grounds);
@@ -96,13 +96,41 @@ b(g,C.wood,0,.61,-.95,wide+.09,1.08,.12);
 b(g,C.white,0,.49,0,wide-.05,.24,1.86);b(g,cover,0,.63,.36,wide-.05,.15,1.13);b(g,0xe3d3b9,0,.715,-.21,wide-.08,.045,.18);
   for(let j=0;j<5;j++)b(g,0xe3d3b9,0,.712,-.10+j*.22,wide-.15,.012,.014);
   for(let dx of [-1,1])b(g,cover,dx*(wide/2-.055),.51,.40,.075,.29,1.04);let n=wide>1.2?2:1;for(let i=0;i<n;i++)b(g,C.white,(i-(n-1)/2)*.60,.70,-.65,.55,.14,.40,0,0,.02);collider(l,x,z,wide,1.92);part(g,wide<1?'BedSingle':'BedDouble',[wide/(wide<1?.78:1.50),1,1],cover);}
- function cupboard(l,x,z,w=.62,depth=.46){
-  shadow(l,x,z,w+.4,depth+.35);collider(l,x,z,w,depth);const g=pivot(l.g,x,0,z);
-  b(g,C.wood,0,.95,0,w,1.9,depth);b(g,C.dark,0,1.0,depth/2,w-.12,1.74,.025);b(g,C.oak,0,1.0,depth/2+.02,w-.17,1.68,.025);
-  for(let y of [.50,1.42]){b(g,C.dark,0,y,depth/2+.032,w-.18,.66,.018);b(g,C.wood,0,y,depth/2+.046,w-.25,.56,.022);}
-  b(g,C.oak,0,1.91,0,w+.07,.09,depth+.07);ball(g,0xc9a05d,w*.29,.94,depth/2+.07,.035);
-  part(g,'Wardrobe',[w/.65,1,depth/.48]);
+ // Garderoben har en verklig tom stomme och två dörrar på gångjärn.
+ function cupboard(l,x,z,w=.62,depth=.46,front=true,room={id:'staff',x0:5.7,x1:9.4,z0:0,z1:4.05}){
+  const dir=front?1:-1;shadow(l,x,z,w+.4,depth+.35);collider(l,x,z,w,depth);
+  const g=pivot(l.g,x,0,z,dir===1?0:Math.PI),shell=pivot(g,0,0,0),sx=w/.65,sz=depth/.48;
+  shell.scale.set(sx,1,sz);
+  for(const side of [-1,1])b(shell,C.wood,side*.30,.99,0,.045,1.75,.46);
+  b(shell,C.dark,0,.99,-.207,.56,1.75,.045);
+  b(shell,C.wood,0,.19,0,.57,.058,.44);b(shell,C.wood,0,1.80,0,.57,.060,.44);
+  b(shell,C.oak,0,1.89,0,.70,.09,.51);b(shell,C.dark,0,.12,0,.69,.15,.50);
+  b(shell,C.wood,0,1.48,0,.56,.035,.42);b(shell,C.wood,0,.43,0,.56,.035,.42);
+  mesh(shell,cylGeo,0xb58a48,0,1.36,-.015,.014,.54,.014,0,0,Math.PI/2);
+  // Tomma hyllor, klädstång och galgar – inget plockbart innehåll ännu.
+  for(let px of [-.17,.08]){
+   b(shell,C.oak,px,1.27,-.015,.19,.018,.023);b(shell,C.oak,px-.045,1.30,-.015,.102,.018,.023,0,0,.5);b(shell,C.oak,px+.045,1.30,-.015,.102,.018,.023,0,0,-.5);
+   b(shell,C.metal,px,1.345,-.015,.013,.075,.013);
+  }
+  // Separat skalgrupp: Blender-ersättningen ska inte dubbelskala procedurreserven.
+  const fallback=pivot(g,0,0,0);fallback.add(shell);part(fallback,'Wardrobe',[sx,1,sz]);
+  const hinges=[];
+  for(const side of [-1,1]){
+   const hinge=pivot(g,side*.305*sx,0,.239*sz),body=pivot(hinge,0,0,0),panel=pivot(body,0,0,0);
+   panel.scale.set(-side*sx,1,sz);
+   b(panel,C.wood,.15,.98,0,.295,1.52,.045);
+   for(const [cy,hh] of [[.57,.60],[1.38,.67]]){
+    b(panel,C.dark,.15,cy,.026,.245,hh,.016);b(panel,C.oak,.15,cy,.037,.203,hh-.075,.020);
+   }
+   ball(panel,0xc9a05d,.261,1.02,.066,.023);
+   for(const y of [.36,1.60])b(panel,0xb58a48,.018,y,.025,.026,.11,.025);
+   part(body,'WardrobeDoor',[-side*sx,1,sz]);hinges.push({pivot:hinge,side});
+  }
+  const ring=new THREE.Mesh(new THREE.RingGeometry(.064,.076,32),new THREE.MeshBasicMaterial({color:0xffd477,transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide}));
+  ring.position.set(0,1.07,.335*sz);ring.visible=false;ring.name='Wardrobe focus';g.add(ring);
+  l.wardrobes.push({id:room.id,room,hinges,ring,open:false,amount:0,height:1.07,dir,label:'Wardrobe',x,z:z+dir*.335*sz});
  }
+ function toggleWardrobe(w){w.open=!w.open;return w;}
  // Ett riktigt sängbord med två öppningsbara, ihåliga lådor.
  // Lådornas förflyttning är helt lokal till hotellet, som befintliga rumsdörrar.
  function nightstand(l,x,z,front,room){
@@ -131,12 +159,16 @@ b(g,C.white,0,.49,0,wide-.05,.24,1.86);b(g,cover,0,.63,.36,wide-.05,.15,1.13);b(
   }
  }
  function toggleDrawer(drawer){drawer.open=!drawer.open;return drawer;}
- function setDrawerFocus(drawer){for(const l of levels)for(const d of l.drawers)d.ring.visible=d===drawer;}
+ function setDrawerFocus(drawer){for(const l of levels)for(const d of [...l.drawers,...l.wardrobes])d.ring.visible=d===drawer;}
  let drawerPulse=0;
 
  function updateDrawers(dt){drawerPulse+=dt;for(const l of levels)for(const d of l.drawers){
   const target=d.open?1:0;d.amount+=Math.sign(target-d.amount)*Math.min(Math.abs(target-d.amount),dt*4.5);
   d.slide.position.z=.014+.23*d.amount;if(d.ring.visible)d.ring.scale.setScalar(1+.12*Math.sin(drawerPulse*5));
+ }for(const l of levels)for(const w of l.wardrobes){
+  const target=w.open?1:0;w.amount+=Math.sign(target-w.amount)*Math.min(Math.abs(target-w.amount),dt*3.2);
+  const ease=w.amount*w.amount*(3-2*w.amount);for(const h of w.hinges)h.pivot.rotation.y=h.side*ease*Math.PI*.56;
+  if(w.ring.visible)w.ring.scale.setScalar(1+.12*Math.sin(drawerPulse*5));
  }}
  function sofa(l,x,z,w=1.7,rot=0,c=C.blue){shadow(l,x,z,rot?1.12:w+.45,rot?w+.45:1.12);const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=rot;l.g.add(g);b(g,C.dark,0,.16,0,w,.22,.65);b(g,c,0,.36,0,w-.12,.31,.67);b(g,c,0,.65,-.27,w,.65,.16);
   for(let t of [-1,1]){b(g,c,t*(w/2-.11),.57,0,.22,.40,.72);b(g,c,t*w*.18,.55,.055,w*.36,.16,.50);b(g,c,t*w*.18,.79,-.18,w*.36,.30,.15);b(g,0xe3d3b9,t*w*.22,.79,-.065,.25,.25,.13,-.1,0,t*.13);}
@@ -307,7 +339,7 @@ b(g,C.white,0,.49,0,wide-.05,.24,1.86);b(g,cover,0,.63,.36,wide-.05,.15,1.13);b(
 
    cyl(l.cut,C.dark,winX,2.52,front?7.9:2.15,.07,.07);cyl(l.cut,C.wood,winX,2.40,front?7.9:2.15,.025,.18);
    mesh(l.cut,new THREE.CylinderGeometry(.15,.23,.20,20),C.light,winX,2.25,front?7.9:2.15,1,1,1,0,0,0,true);
-   cupboard(l,x0+1.86,front?6.58:3.46,.65,.48);
+   cupboard(l,x0+1.86,front?6.58:3.46,.65,.48,front,{id:nr,x0,x1,z0,z1});
    if(i===2){sofa(l,x1-1.10,front?8.15:1.89,1.35,Math.PI/2,cv);table(l,x1-2.0,front?8.2:1.80,.58,.62,C.wood,.40);}else if(k===2){chair(l,x1-.69,front?8.15:1.86,Math.PI/2,cv);}
    l.rooms.push({id:nr,position:[x1-.54,front?6.75:3.22],door:l.doors.find(d=>d.label===String(nr))});
  }
@@ -455,5 +487,5 @@ b(g,C.white,0,.49,0,wide-.05,.24,1.86);b(g,cover,0,.63,.36,wide-.05,.15,1.13);b(
  for(let x of [3,6,9,12])b(grounds,C.white,x,-.09,-2.16,.05,.018,3.6);
  for(let [x,z] of [[-2.2,2.8],[17.1,1.2]]){cyl(grounds,C.wood,x,1.2,z,.17,2.4);for(let i=0;i<7;i++)ball(grounds,C.green,x+Math.sin(i*2.4)*.7,2.6+Math.cos(i)*.45,z+Math.cos(i*2.4)*.65,.92,.91);}
  }
- return {root,levels,roof,grounds,stair,shaft,car,flights,liftDoors,assetParts,toggleDrawer,updateDrawers,setDrawerFocus,setLift,setInteriorLighting,openDoor(d,yes=!d.open){d.open=yes;d.pivot.rotation.y=d.rot+(yes?d.side*Math.PI/2:0);},setView(mode,index=0){let world=mode==='world',exterior=mode==='exterior'||world,walk=mode==='walk',section=mode==='section';grounds.visible=exterior;roof.visible=exterior;vertical.visible=true;flights.forEach((g,i)=>g.visible=mode!=='plan'||i===index||i===index-1);car.visible=mode!=='plan'||Math.abs(car.position.y-HOTEL.levels[index])<.1;levels.forEach((l,i)=>{l.g.visible=exterior||walk||section||i===index;l.cut.visible=exterior||walk;for(let m of l.g.children)if(m.isMesh&&m.position.x>=14.95)m.visible=!section;l.ceiling.visible=walk||(world&&i<2);l.doors.forEach(d=>d.panel.visible=exterior||walk);});}};
+ return {root,levels,roof,grounds,stair,shaft,car,flights,liftDoors,assetParts,toggleDrawer,toggleWardrobe,updateDrawers,setDrawerFocus,setLift,setInteriorLighting,openDoor(d,yes=!d.open){d.open=yes;d.pivot.rotation.y=d.rot+(yes?d.side*Math.PI/2:0);},setView(mode,index=0){let world=mode==='world',exterior=mode==='exterior'||world,walk=mode==='walk',section=mode==='section';grounds.visible=exterior;roof.visible=exterior;vertical.visible=true;flights.forEach((g,i)=>g.visible=mode!=='plan'||i===index||i===index-1);car.visible=mode!=='plan'||Math.abs(car.position.y-HOTEL.levels[index])<.1;levels.forEach((l,i)=>{l.g.visible=exterior||walk||section||i===index;l.cut.visible=exterior||walk;for(let m of l.g.children)if(m.isMesh&&m.position.x>=14.95)m.visible=!section;l.ceiling.visible=walk||(world&&i<2);l.doors.forEach(d=>d.panel.visible=exterior||walk);});}};
 }

@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><style>body{margin:0;overflow:hidden}canvas{display:block}nav{position:fixed;top:10px;left:10px;display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:#fffdf1dd;border-radius:8px}button{padding:7px;cursor:pointer}</style>
+<body><nav><button data-view="overview">Farm overview</button><button data-view="entry">Greenhouse entrance</button><button data-view="indoors">Through the glass</button><button data-view="field">Vegetable rows</button><button id="switch">Before/after</button></nav>
+<script type="module">
+import * as THREE from 'three';
+import {yardLayout} from '../../src/yard-layout.js';
+import {neighborhoodLayout} from '../../src/neighborhood-layout.js';
+import {createNeighborhoodTerrain} from '../../src/neighborhood-terrain.js';
+import {makeTerrainMesh} from '../../src/neighborhood-terrain-mesh.js';
+import {buildNeighborhoodBlockout} from '../../src/neighborhood-world.js';
+import {hotelTexture} from '../../src/neighborhood-hotel-finish.js';
+const starter={shopDivider:{},x0:-9.5,w:26,d:13.6,salesWall:{doorX:3.24,laneX:3.6,exitX:4.96}},max=yardLayout(starter,{field:true,land:true,annex:true});
+const plan=neighborhoodLayout(max),terrain=createNeighborhoodTerrain(max,plan);
+const b=plan.buildings.find(b=>b.id==='vegetable-greenhouse'),lot=plan.lots.find(l=>l.id==='vegetable-farm'),Y=terrain.padLevel[b.id];
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(1);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.95;document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xbbd8e7);scene.add(new THREE.HemisphereLight(0xfff8e9,0x758676,.72));
+const sun=new THREE.DirectionalLight(0xffeac5,1.30);sun.position.set(lot.x+13,Y+21,lot.z-14);sun.target.position.set(lot.x,Y,lot.z);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:90});sun.shadow.bias=-.0002;scene.add(sun,sun.target);
+const terrainMat=new THREE.MeshStandardMaterial({color:new THREE.Color(0x779052).convertSRGBToLinear(),map:hotelTexture('stone'),roughness:1});scene.add(makeTerrainMesh(terrain,terrainMat));
+const after=buildNeighborhoodBlockout(scene,max,terrain),before=buildNeighborhoodBlockout(scene,max,terrain,{vegetableFarmDetail:false});
+const camera=new THREE.PerspectiveCamera(54,innerWidth/innerHeight,.05,300);
+const views={
+ overview:[[lot.x+18,Y+15,lot.z+21],[lot.x,Y+.5,lot.z],48],
+ entry:[[b.x+10,Y+3.1,b.z-6.8],[b.x,Y+1.6,b.z],55],
+ indoors:[[b.x+5.0,Y+1.8,b.z+2.6],[b.x-.65,Y+1.16,b.z+1.45],65],
+ field:[[lot.x-8.5,terrain.sample(lot.x-8.5,lot.z-7.9)+2.5,lot.z-7.9],[lot.x-2.7,Y+.12,lot.z+1],65],
+};
+let current='overview',legacy=false;
+function draw(k,b=legacy){current=k;legacy=b;after.visible=!b;before.visible=b;const [p,t,fov]=views[k];camera.position.set(...p);camera.lookAt(...t);camera.fov=fov;camera.updateProjectionMatrix();renderer.render(scene,camera);return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,farm:!b};}
+window.draw=draw;window.ready=true;window.farm=after.userData.vegetableFarm;
+document.querySelectorAll('[data-view]').forEach(x=>x.onclick=()=>draw(x.dataset.view));document.querySelector('#switch').onclick=()=>draw(current,!legacy);draw('overview');
+</script></body></html>

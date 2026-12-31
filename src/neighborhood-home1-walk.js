@@ -1,5 +1,6 @@
 import {HOME1,home1Roof} from './neighborhood-home1.js';
 import {footprint} from './neighborhood-layout.js';
+import {cottageTarget} from './neighborhood-home1-finish.js';
 
 // Gör Home 1 besökbart. Lägger sig runt den befintliga kvartersnavigeringen
 // (Home 2) och skickar vidare allt som inte händer vid Home 1.
@@ -55,7 +56,7 @@ export function addHome1Walk(nav,plan,life,terrain,model){
   function move(p,dx,dz){
     const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.07));
     for(let i=0;i<n;i++){
-      if(!isNear(p)){nav.move(p,dx/n,dz/n);continue;}
+      if(!isNear(p)){model.furniture?.focus(null);nav.move(p,dx/n,dz/n);continue;}
       const q=walkHome1(local(p.x,p.z),dx/n,dz/n,model.doorOpen,(x,z)=>hit(blockers,x+origin.x,z+origin.z,.30));
       if(nav.within(q.x+origin.x,q.z+origin.z)){p.x=q.x+origin.x;p.z=q.z+origin.z;}
       p.homeFloor=0;
@@ -74,8 +75,16 @@ export function addHome1Walk(nav,plan,life,terrain,model){
     }
     return 1;
   }
-  let active=nav.model;
-  return {...nav,origin1:origin,center1:center,move,cameraFraction,
+  let active=nav.model,selected=null;
+  function furnitureTarget(p){
+    if(!isInside(p))return null;
+    const a=local(p.x,p.z);
+    // Handtag i grannrummet får inte väljas genom timmer eller innervägg.
+    const room=(x,z)=>z>=backWall?'main':x<3.90?'bedroom':'bathroom';
+    const current=room(a.x,a.z),targets=(model.furniture?.targets||[]).filter(t=>room(t.x,t.z)===current);
+    return cottageTarget(targets,a.x,a.z,p,ground);
+  }
+  return {...nav,origin1:origin,center1:center,model1:model,move,cameraFraction,
     near:p=>isNear(p)||nav.near(p),
     inside:p=>isInside(p)||nav.inside(p),
     height(p){
@@ -83,12 +92,13 @@ export function addHome1Walk(nav,plan,life,terrain,model){
       const a=local(p.x,p.z);return home1Height(a.x,a.z)===null?terrain.sample(p.x,p.z):origin.y+home1Height(a.x,a.z);
     },
     doorTarget(p){
-      if(!isNear(p)){active=nav.model;return nav.doorTarget(p);}
-      active=model;nav.model.furniture?.focus(null);return atDoor(p);
+      if(!isNear(p)){active=nav.model;selected=null;model.furniture?.focus(null);return nav.doorTarget(p);}
+      active=model;nav.model.furniture?.focus(null);selected=furnitureTarget(p);model.furniture?.focus(selected);return !!selected||atDoor(p);
     },
-    describe(p){return isNear(p)?{}:nav.describe?.(p)||{};},
+    describe(p){if(!isNear(p))return nav.describe?.(p)||{};const t=furnitureTarget(p);return t?{name:t.label,prompt:'E '+(t.open?'close ':'open ')+t.label.toLowerCase()}:{};},
     toggle(p){
       if(!isNear(p))return nav.toggle(p);
+      const t=furnitureTarget(p);if(t){t.open=!t.open;selected=t;return true;}
       if(!atDoor(p))return false;
       const a=local(p.x,p.z);
       // Stäng inte dörren om någon står i öppningen.
@@ -96,6 +106,6 @@ export function addHome1Walk(nav,plan,life,terrain,model){
       model.doorOpen=!model.doorOpen;return true;
     },
     model:{...nav.model,
-      get doorOpen(){return active.doorOpen;},
+      get doorOpen(){return active===model&&selected?selected.open:active.doorOpen;},
       updateDoor(dt){nav.model.updateDoor(dt);model.updateDoor(dt);}}};
 }

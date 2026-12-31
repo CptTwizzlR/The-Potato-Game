@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {BufferGeometryUtils} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {createHome,HOME_SPECS} from './neighborhood-homes-detail.js';
 import {attachHome3Visual} from './neighborhood-home3-asset.js';
+import {createCountryPub} from './neighborhood-pub.js';
 import {createHotel} from './neighborhood-hotel.js';
 import {attachHotelFurniture} from './neighborhood-hotel-assets.js';
 import {DETAILED_BUILDINGS,detailedOrigin} from './neighborhood-layout.js';
@@ -13,9 +14,9 @@ export function batchDetailedGeometry(g){
 }
 export function buildDetailedBuilding(parent,b,terrain){
  if(!DETAILED_BUILDINGS[b.id])return null;
- const hotel=b.id==='hotel',model=hotel?createHotel(parent,{site:true}):createHome(parent,HOME_SPECS.find(s=>s.id===Number(b.id.split('-')[1])),{site:true});
+ const hotel=b.id==='hotel',pub=b.id==='country-pub',model=hotel?createHotel(parent,{site:true}):pub?createCountryPub(parent):createHome(parent,HOME_SPECS.find(s=>s.id===Number(b.id.split('-')[1])),{site:true});
  const origin={...detailedOrigin(b),y:terrain.padLevel[b.id]};if(!hotel){const shape=DETAILED_BUILDINGS[b.id];model.bounds={minX:shape.x0-1.6,maxX:shape.x1+1.6,minZ:shape.z0-1.6,maxZ:shape.z1+1.6};}model.root.position.set(origin.x,origin.y,origin.z);model.root.name=b.name;
- model.setView(hotel?'world':'walk');batchDetailedGeometry(model.root);model.root.traverse(m=>{if(m.isMesh){m.castShadow=(!hotel&&b.id!=='cottage-4')||!m.material.transparent;m.receiveShadow=true;}});
+ model.setView(hotel?'world':'walk');batchDetailedGeometry(model.root);model.root.traverse(m=>{if(m.isMesh){m.castShadow=(!hotel&&!pub&&!['cottage-4','cottage-5'].includes(b.id))||!m.material.transparent;m.receiveShadow=true;}});
  if(b.id==='cottage-3')model.blenderLoad=attachHome3Visual(model);
  if(hotel)model.furnitureLoad=attachHotelFurniture(model);
  // Ytterfasaden ska fortfarande visa taket; hotellvindsplanet visas i helhet först inne.

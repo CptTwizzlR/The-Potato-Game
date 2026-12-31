@@ -10,11 +10,13 @@ import {addDetailedWalk} from './neighborhood-detailed-walk.js';
 import {addHome1Walk} from './neighborhood-home1-walk.js';
 import {createNeighborhoodTerrain} from './neighborhood-terrain.js';
 import {appendTerrainRect,appendTerrainBlock} from './neighborhood-terrain-mesh.js';
+import {buildVegetableFarm,vegetableCropRows} from './neighborhood-vegetable-farm.js';
 // Blockout: enkla rektanglar, även för träd, trädgårdar, bilar och personer.
 export const BLOCK_COLORS={home:0xc2b295,hotel:0xaf8354,farm:0x92573e,warehouse:0x748782,office:0x688299,factory:0xa38369,lab:0x526d7c,greenhouse:0x9ab998,pub:0xb28b56};
-export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodTerrain(max)) {
+export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodTerrain(max),{vegetableFarmDetail=true}={}) {
   const group=new THREE.Group();group.name='Neighborhood blockout';parent.add(group);
   const plan=neighborhoodLayout(max),life=neighborhoodLifeLayout(max,plan);
+  const farmRows=vegetableFarmDetail?new Set(vegetableCropRows(life)):new Set();
   const geo=new THREE.BoxGeometry(1,1,1),batches=new Map(),tmp=new THREE.Object3D();
   function box(color,x,y,z,w,h,d,shadow=true,rotation=null){
     const key=color+'|'+shadow;if(!batches.has(key))batches.set(key,{color,shadow,matrices:[]});
@@ -43,7 +45,7 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
   // Häckar och staket är fortfarande enbart massiva skissblock.
   const boundaryBatches=new Map();
   for(const b of life.boundaries){
-    if(b.lotId==='cottage-3')continue;
+    if(b.lotId==='cottage-3'||(vegetableFarmDetail&&b.lotId==='vegetable-farm'))continue;
     if(b.lotId==='cottage-2'&&b.type==='plot-fence'){
       const along=b.w>b.d,L=along?b.w:b.d;
       const n=Math.max(1,Math.ceil(L/.24)),step=L/n;
@@ -73,6 +75,7 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
   let homeModel,home1Model;const detailed=[];
   const homes=[0xc3b598,0xa56c53,0x869b74,0xa8b5b4,0xc3a777];
   for(const p of plan.buildings){
+    if(vegetableFarmDetail&&p.id==='vegetable-greenhouse')continue;
     if(p.id==='cottage-1'){home1Model=buildHome1(group,{x:p.x-p.w/2,y:terrain.padLevel[p.id],z:p.z-p.d/2});continue;}
     if(p.id==='cottage-2'){homeModel=buildHome2(group,{x:p.x+p.w/2,y:terrain.padLevel[p.id],z:p.z+p.d/2},Math.PI);continue;}
     const detail=buildDetailedBuilding(group,p,terrain);if(detail){detailed.push(detail);continue;}
@@ -87,7 +90,9 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
       continue;
     }
     box(p.type==='home'?homes[Number(p.id.split('-')[1])-1]:BLOCK_COLORS[p.type],p.x,p.h/2+terrain.padLevel[p.id],p.z,p.w,p.h,p.d);}
+  if(vegetableFarmDetail)group.userData.vegetableFarm=buildVegetableFarm(group,plan,life,terrain);
   for(const o of life.objects){
+    if(farmRows.has(o))continue;
     const {x,z,w,d,h,color,type}=o;
     const y=terrain.sample(x,z);
     const slopeAligned=['car','bench','crate','crop','hedge'].includes(type);

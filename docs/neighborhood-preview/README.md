@@ -64,3 +64,11 @@ Starta `npm run dev` och öppna `/docs/neighborhood-preview/home2-review.html`. 
 
 ### Home 4 – kvalitetsgranskning (31 december)
 Starta `npm run dev` och öppna `/docs/neighborhood-preview/home4-review.html`. Växla mellan tidigare och förfinad modell vid samma kameravinklar. Uterum, veranda, kök, badrum, sovrum och öppningsbar förvaring har egna granskningsvyer. Ordinarie Singleplayer använder riktiga E-interaktioner och oförändrade dörrar/trappa.
+
+### Home 1, Home 5, grönsaksgården och Country Pub (31 december)
+De fyra byggnaderna har förfinats parallellt utifrån de godkända husen och hotellet. Starta `npm run dev`, öppna respektive granskningsvy och jämför samma kameravinklar:
+- `/docs/neighborhood-preview/home1-review.html` – timmerstugan, veranda, kök, badrum, loft och verkstadsdetaljer.
+- `/docs/neighborhood-preview/home5-review.html` – gula huset med verkstad, separat skjul, två våningar och öppningsbar förvaring.
+- `/docs/neighborhood-preview/vegetable-farm-review.html` – växthus, odlingsrader och staket; interiör synlig genom glas, tidigare kollision kvar.
+- `/docs/neighborhood-preview/pub-review.html` – bar, servering, uteservering och toalett; riktig entré och öppningsbar förvaring.
+I ordinarie Singleplayer ligger de kvar på befintliga tomter. Ingen ny quest eller odlingsmekanik har lagts till. Gemensam utforskning i multiplayer återstår.

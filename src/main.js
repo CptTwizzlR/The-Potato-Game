@@ -30,6 +30,7 @@ import { animateHatch, animatePotato, syncChipDispatch } from './machines.js';
 import { animateTools, animatePack } from './benchfx.js';
 import { updateCustomers } from './customers.js';
 import { aimedSeasoning } from './seasonfx.js';
+import { createLampBudget } from './lamp-budget.js';
 import { updateSpiceDisplay } from './spicedisplay.js';
 import { updateCutBoard } from './cutboard.js';
 import { updateFryBoard } from './fryboard.js';
@@ -59,6 +60,7 @@ const $ = (id) => document.getElementById(id);
 document.getElementById('c').appendChild(renderer.domElement);
 addEventListener('resize', resize);
 resize();
+const lampBudget = createLampBudget(scene); // bara de närmaste lamporna lyser
 
 let last = performance.now(), flash = 0, emitT = 0, saveT = 0;
 
@@ -175,6 +177,7 @@ function tick(now) {
   if (saveT > 5) { saveT = 0; if (session.started) save(); }
   // Skuggorna ritas om varannan bildruta. Går spelet trögt sänks upplösningen automatiskt en gång.
   frameN++; if (frameN % 2 === 0) renderer.shadowMap.needsUpdate = true;
+  if (session.started) lampBudget.update(dt, P.x, (P.groundY || 0) + 1.6, P.z);
   perfT += dt; perfN++;
   if (perfT > 4) { if (perfN / perfT < 40 && renderer.getPixelRatio() > 1) { renderer.setPixelRatio(1); resize(); } perfT = 0; perfN = 0; }
   if (session.started) renderView(renderer);

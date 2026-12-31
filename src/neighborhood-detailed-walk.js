@@ -24,14 +24,14 @@ export function addDetailedWalk(base,life,terrain,entries){
  function height(p){let e=near(p);if(!e)return base.height(p);sync(e,p);if(indoors(e,p)||e.n.floor>0||(e.hotel?e.n.flight!==null:e.n.flight))return e.origin.y+e.n.y-EYE;
   if(e.n.y>EYE+.001)return e.origin.y+e.n.y-EYE;return terrain.sample(p.x,p.z);}
  function describe(p){
-  let e=near(p);if(!e)return null;sync(e,p);let a=e.hotel?e.n.action(p):(()=>{let d=e.n.nearest();return d?{label:d.label==='Interior'?'Interior door':d.label,open:d.open,d}:null;})();
+  let e=near(p);if(!e)return null;sync(e,p);let a=e.n.action(p);
   if(!a)return null;
   if(a.d){let dx=e.origin.x+a.d.x-p.x,dz=e.origin.z+a.d.z-p.z,dist=Math.hypot(dx,dz);if(dist>.5&&(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)<dist*.22)return null;}
   return a;
  }
  return {...base,details:list,near:p=>!!near(p)||base.near(p),inside:p=>{let e=near(p);return e?indoors(e,p):base.inside(p);},move,height,
   ovenTarget:p=>near(p)?false:base.ovenTarget(p),
-  doorTarget(p){let e=near(p);if(!e){target=null;for(const h of list)if(h.hotel)h.model.setDrawerFocus(null);return base.doorTarget(p);}target=describe(p);base.model.furniture?.focus(null);for(const h of list)if(h.hotel)h.model.setDrawerFocus(h===e&&(target?.drawer||target?.wardrobe)?target.d:null);return !!target;},
+  doorTarget(p){let e=near(p);if(!e){target=null;for(const h of list){if(h.hotel)h.model.setDrawerFocus(null);else h.model.furniture?.focus(null);}return base.doorTarget(p);}target=describe(p);base.model.furniture?.focus(null);for(const h of list){if(h.hotel)h.model.setDrawerFocus(h===e&&(target?.drawer||target?.wardrobe)?target.d:null);else h.model.furniture?.focus(h===e&&target?.furniture?target.d:null);}return !!target;},
   describe(p){let a=describe(p);return a?{name:a.label,prompt:a.prompt}:base.describe?.(p)||{};},
   toggle(p){let e=near(p);if(!e)return base.toggle(p);sync(e,p);const a=describe(p);if(!a)return false;return !!e.n.interact(p);},
   cycleLift(p){let e=near(p);if(!e?.hotel)return false;sync(e,p);return e.n.cycleLift();},
@@ -40,7 +40,7 @@ export function addDetailedWalk(base,life,terrain,entries){
     if(inside&&(!entering||e.n.occupied(e.n.floor,x,z)||Y>e.origin.y+(e.hotel?2.66+e.n.floor*2.86:e.model.ground+(e.n.floor+1)*e.model.s.story)))return Math.max(0,t-.035);
     if(!inside&&(entering||hit(blockers,X,Z,.15)||Y<terrain.sample(X,Z)+.2))return Math.max(0,t-.035);}
    return 1;},
-  model:{...base.model,get doorOpen(){return target?!!target.open:base.model.doorOpen;},updateDoor(dt){base.model.updateDoor(dt);for(let e of list)if(e.hotel){e.n.update(dt);e.model.setInteriorLighting?.(active===e?e.n.floor:-1,e.n.x,e.n.z);}
+  model:{...base.model,get doorOpen(){return target?!!target.open:base.model.doorOpen;},updateDoor(dt){base.model.updateDoor(dt);for(let e of list)if(e.hotel){e.n.update(dt);e.model.setInteriorLighting?.(active===e?e.n.floor:-1,e.n.x,e.n.z);}else e.model.furniture?.update(dt);
     // Vindsplanet behöver hela väggar invändigt. Taket återställs utomhus.
     for(let e of list)if(e.hotel){let attic=active===e&&e.n.floor===2;if(e.attic!==attic){e.attic=attic;e.model.setView(attic?'walk':'world',2);e.model.grounds.visible=true;}}}}
  };

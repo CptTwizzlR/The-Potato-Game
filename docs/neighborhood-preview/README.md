@@ -61,3 +61,6 @@ Fortsatt kvalitetslyft: Blenders materialfamilj och elva möbeltyper i `tools/ar
 
 ### Home 2 – kvalitetsgranskning (31 december)
 Starta `npm run dev` och öppna `/docs/neighborhood-preview/home2-review.html`. Samma kameravinklar kan växlas mellan föregående och förfinad modell. Testa garderob, sängbord, köksskåp och kommodlådor i ordinarie Singleplayer med E vid respektive handtag. Badrummet har granskningsvyer för kommod, dusch och utdragen kommodlåda. Provugnen använder oförändrad E/Q-logik.
+
+### Home 4 – kvalitetsgranskning (31 december)
+Starta `npm run dev` och öppna `/docs/neighborhood-preview/home4-review.html`. Växla mellan tidigare och förfinad modell vid samma kameravinklar. Uterum, veranda, kök, badrum, sovrum och öppningsbar förvaring har egna granskningsvyer. Ordinarie Singleplayer använder riktiga E-interaktioner och oförändrade dörrar/trappa.

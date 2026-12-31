@@ -48,7 +48,7 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
   const boundaryBatches=new Map();
   for(const b of life.boundaries){
     if(b.lotId==='farm'||b.lotId==='cottage-3'||(vegetableFarmDetail&&b.lotId==='vegetable-farm'))continue;
-    if(b.lotId==='factory'){
+    if(b.lotId==='factory'||b.lotId==='robotics-lab'){
       // Öppet stålräcke, terrängföljande paneler med stolpar och vertikala spjälor.
       const along=b.w>b.d,L=along?b.w:b.d,n=Math.max(1,Math.ceil(L/.23)),step=L/n;
       for(let j=0;j<=n;j++){const off=-L/2+j*step,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z);box(0x59645f,x,y+.93,z,.036,1.79,.036);}

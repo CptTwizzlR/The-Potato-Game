@@ -9,7 +9,7 @@ export function addDetailedWalk(base,life,terrain,entries){
  const list=entries.map(e=>{let shape=DETAILED_BUILDINGS[e.b.id];let n=e.hotel?createHotelNavigation(e.model):e.office?createOfficeNavigation(e.model):createNavigation(e.model);return {...e,shape,n,box:footprint(e.b)};});
  const blockers=[...life.boundaries.map(footprint),...life.objects.filter(o=>['tree','car','crate','bench','hedge'].includes(o.type)).map(o=>footprint(o.type==='tree'?{...o,w:.28,d:.28}:o))];
  let active=null,target=null;
- const near=(p,m=.65)=>list.find(e=>inRect(e.box,p.x,p.z,m));
+ const near=(p,m=.65)=>{if(active?.b.id==='robotics-lab'&&(active.n.floor<0||active.n.flight!==null)&&inRect({x0:active.origin.x,x1:active.origin.x+22,z0:active.origin.z,z1:active.origin.z+19},p.x,p.z,m))return active;return list.find(e=>inRect(e.box,p.x,p.z,m));};
  const local=(e,p)=>({x:p.x-e.origin.x,z:p.z-e.origin.z});
  const indoors=(e,p)=>{let a=local(e,p);if(e.hotel||e.office)return e.n.insideAt(a.x,a.z);return e.model.regions.some(r=>inRect(r,a.x,a.z));};
  function sync(e,p){let a=local(e,p);if(active!==e||Math.hypot(e.n.x-a.x,e.n.z-a.z)>.10){e.n.at(a.x,a.z,0);p.homeFloor=0;}active=e;}

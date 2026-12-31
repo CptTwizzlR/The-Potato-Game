@@ -140,6 +140,7 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
     'farm':{type:'plot-fence',h:.99,t:.24,color:0x936e4d},
     'vegetable-farm':{type:'plot-fence',h:.88,t:.22,color:0x9c8060},
     'warehouse-2':{type:'plot-fence',h:1.15,t:.22,color:0x707c73},
+    'robotics-lab':{type:'plot-fence',h:1.85,t:.12,color:0x39464d},
     'factory':{type:'plot-fence',h:1.85,t:.12,color:0x65706b},
   };
   const accesses=surfaces.filter(s=>s.type==='driveway'||s.type==='parking').map(footprint);

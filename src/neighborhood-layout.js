@@ -3,7 +3,7 @@ export const DETAILED_BUILDINGS={
  'cottage-3':{x0:-.36,x1:10.33,z0:-.38,z1:6.71,h:5.11,doorX:3.75,sign:1},
  'cottage-4':{x0:-2.84,x1:12.06,z0:-.38,z1:8.33,h:7.62,doorX:4.55,sign:1},
  'cottage-5':{x0:-.38,x1:11.28,z0:-.36,z1:8.34,h:7.09,doorX:4.60,sign:1},
- 'hotel':{x0:-.35,x1:15.35,z0:-.34,z1:12.88,h:9.68,doorX:7.50,sign:1}
+ 'hotel':{x0:-.44,x1:15.44,z0:-.50,z1:13.04,h:11.24,doorX:7.50,sign:1}
 };
 export function detailedOrigin(b){const s=DETAILED_BUILDINGS[b.id];return s?{x:b.x-(s.x0+s.x1)/2,z:b.z-(s.z0+s.z1)/2}:null;}
 // Blockout: mått i spelmeter. Separata tomter, med plats för trädgårdar och parkering.

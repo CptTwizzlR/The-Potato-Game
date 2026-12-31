@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {createHotel,HOTEL} from '../src/neighborhood-hotel.js';
+import {DETAILED_BUILDINGS} from '../src/neighborhood-layout.js';
+import {hotelTexture,hotelBox} from '../src/neighborhood-hotel-finish.js';
+
+const h=createHotel(new THREE.Group(),{site:true});
+h.setView('world');
+h.root.updateMatrixWorld(true);
+test('hotellets tre riktiga plan, tio gästrum och ursprungliga kollisionsvolymer bevaras',()=>{
+ assert.deepEqual(HOTEL.levels,[.18,3.04,5.90]);
+ assert.deepEqual(h.levels.map(l=>l.rooms.map(r=>r.id)),[[],[201,202,203,204,205,206],[301,302,303,304]]);
+ assert.deepEqual(h.levels.map(l=>l.colliders.length),[49,64,52]);
+ assert.deepEqual(h.levels.map(l=>l.doors.length),[5,13,9]);
+ assert.ok(h.levels[2].cut.visible,'översta våningens fasad får inte döljas');
+ const box=new THREE.Box3().setFromObject(h.root),s=DETAILED_BUILDINGS.hotel;
+ assert.ok(box.min.x>=s.x0&&box.max.x<=s.x1&&box.min.z>=s.z0&&box.max.z<=s.z1);
+ assert.ok(box.max.y<=s.h+.001);
+});
+test('taket möter fasaden och ligger ovanför rummen i tredje våningen',()=>{
+ const ray=new THREE.Raycaster();
+ for(const x of [1.5,4.2,10.5,13]){
+  for(const z of [1,3,7,9]){
+   ray.set(new THREE.Vector3(x,8.48,z),new THREE.Vector3(0,1,0));
+   assert.ok(ray.intersectObject(h.roof,true).some(hit=>hit.point.y>=8.56),'tak ovanför rum');
+  }
+  for(const side of [-1,1]){
+   ray.set(new THREE.Vector3(x,8.60,side===-1?-.7:10.7),new THREE.Vector3(0,0,-side));
+   assert.ok(ray.intersectObject(h.roof,true).some(hit=>Math.abs(hit.point.z-(side===-1?0:10))<.6),'takfot tät');
+  }
+ }
+ for(const x of [-.70,15.70])for(const z of [1,5,9]){
+  ray.set(new THREE.Vector3(x,8.65,z),new THREE.Vector3(x<0?1:-1,0,0));
+  assert.ok(ray.intersectObject(h.roof,true).some(hit=>Math.abs(hit.point.x-(x<0?0:15))<.6),'gavel tät');
+ }
+});
+test('interiörljus är lokalt och avstängt när spelaren är utanför hotellet',()=>{
+ const l=h.root.getObjectByName('Hotel room warm light');
+ h.setInteriorLighting(1,2.1,2.1);assert.equal(l.visible,true);assert.equal(l.position.y,HOTEL.levels[1]+2.18);
+ h.setInteriorLighting(1,2.1,12);assert.equal(l.visible,false);
+ h.setInteriorLighting(-1);assert.equal(l.visible,false);
+});
+test('materialkartor och fasade geometrier återanvänds',()=>{
+ assert.equal(hotelTexture('wood'),hotelTexture('wood'));
+ assert.notEqual(hotelTexture('wood'),hotelTexture('fabric'));
+ assert.equal(hotelBox(.3,.4,.5),hotelBox(.3,.4,.5));
+});
+
+import {createHotelNavigation} from '../src/neighborhood-hotel-walk.js';
+test('alla tio sängbord har två egna lådor som kan öppnas och stängas separat',()=>{
+ const nav=createHotelNavigation(h);
+ assert.deepEqual(h.levels.map(l=>l.drawers.length),[0,12,8]);
+ const aim=(d,X,Z)=>({yaw:Math.atan2(-(d.x-X),-(d.z-Z)),pitch:Math.atan2(d.height-1.65,Math.hypot(d.x-X,d.z-Z))});
+ for(let floor=1;floor<3;floor++){
+  const drawers=h.levels[floor].drawers;
+  for(let i=0;i<drawers.length;i+=2){
+   const top=drawers[i],bottom=drawers[i+1],X=top.x,Z=top.z+top.dir*.67;
+   nav.at(X,Z,floor);
+   assert.equal(nav.nearestDrawer(aim(top,X,Z)),top);
+   h.setDrawerFocus(top);assert.ok(top.ring.visible&&!bottom.ring.visible);
+   const other=top.slide.position.z;
+   assert.equal(nav.interact(aim(top,X,Z)),top);
+   for(let j=0;j<20;j++)nav.update(.03);
+   assert.equal(top.open,true);assert.equal(top.amount,1);assert.ok(top.slide.position.z-other>.225);
+   assert.equal(bottom.open,false);assert.equal(bottom.amount,0);
+   // Översta lådan får vara kvar öppen medan nedre lådan öppnas.
+   assert.equal(nav.interact(aim(bottom,X,Z)),bottom);
+   for(let j=0;j<20;j++)nav.update(.03);
+   assert.ok(top.open&&bottom.open);
+   assert.equal(nav.interact(aim(top,X,Z)),top);
+   for(let j=0;j<20;j++)nav.update(.03);
+   assert.ok(!top.open&&bottom.open);
+   assert.equal(nav.interact(aim(bottom,X,Z)),bottom);
+   for(let j=0;j<20;j++)nav.update(.03);
+   assert.equal(bottom.amount,0);assert.equal(top.amount,0);
+   h.setDrawerFocus(null);
+   assert.ok(!top.ring.visible&&!bottom.ring.visible);
+  }
+ }
+ nav.at(7.5,5,0);assert.equal(nav.nearestDrawer({yaw:0,pitch:-1}),null);
+});
+test('siktet väljer rätt hotellrum på andra sidan korridoren',()=>{
+ const nav=createHotelNavigation(h),door=h.levels[1].doors.find(d=>d.label==='201');
+ nav.at(door.x,5.1,1);
+ assert.equal(nav.action({yaw:0,pitch:0})?.d,door);
+ assert.equal(nav.action({yaw:Math.PI,pitch:0})?.d.label,'204');
+});
+import {installHotelFurniture} from '../src/neighborhood-hotel-assets.js';
+test('Blender-möblerna delar instanser utan att lådornas pivoter eller reservmodell försvinner',()=>{
+ const model=createHotel(new THREE.Group(),{site:true}),scene=new THREE.Group();
+ const names=new Set(model.assetParts.map(p=>p.asset));
+ assert.equal(names.size,11);
+ assert.throws(()=>installHotelFurniture(model,scene),/Missing hotel furniture/);
+ assert.equal(model.furnitureReady,undefined);
+ for(const name of names){const g=new THREE.Group();g.name=name;g.add(new THREE.Mesh(new THREE.BoxGeometry(.20,.20,.20),new THREE.MeshStandardMaterial({name:'HotelTint'})));scene.add(g);}
+ assert.equal(installHotelFurniture(model,scene),true);
+ assert.ok(model.furnitureInstanced>0);
+ const parts=model.assetParts.filter(p=>p.asset==='NightDrawer');
+ assert.equal(parts.length,20);
+ for(const p of parts){
+  assert.ok(p.visual?.visible);
+  assert.ok(p.visual.children[0].visible);
+ }
+ const d=model.levels[1].drawers[0];model.toggleDrawer(d);model.updateDrawers(1);model.setDrawerFocus(d);
+ assert.ok(d.ring.visible&&d.slide.position.z>.23);
+});

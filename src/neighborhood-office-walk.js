@@ -25,31 +25,33 @@ export function createOfficeNavigation(model){
   }
   return levels[f].doors.some(d=>!d.open&&(d.axis==='x'?X>d.a-R&&X<d.q+R&&Math.abs(Z-d.fixed)<.065+R:Z>d.a-R&&Z<d.q+R&&Math.abs(X-d.fixed)<.065+R));
  }
- const onStair=(X,Z)=>X>S.x0-R&&X<S.x1+R&&Z>S.z0-R&&Z<S.z2;
- const allowed=(X,Z)=>X>S.x0+R&&X<S.x1-R&&Z>S.z0+R&&(Z<=S.z1-R||X<S.split-R||X>S.split+R);
+ const stairZ=Z=>S.mirrorZ?S.z0+S.z2-Z:Z;
+ const onStair=(X,Z)=>X>S.x0-R&&X<S.x1+R&&stairZ(Z)>S.z0-R&&stairZ(Z)<S.z2;
+ const allowed=(X,Z)=>X>S.x0+R&&X<S.x1-R&&stairZ(Z)>S.z0+R&&(stairZ(Z)<=S.z1-R||X<S.split-R||X>S.split+R);
  function surface(X,Z){return floor!==0||insideAt(X,Z)?ground+floor*s.story:0;}
  function tryMove(X,Z){
   if(lift?.passenger&&lift.phase!=='open')return false;
   if(flight!==null){
-   if(Z>=S.z2){const dest=X<S.split?flight:flight+1;if(occupied(dest,X,Z))return false;floor=dest;flight=null;}
+   if(stairZ(Z)>=S.z2){const dest=X<S.split?flight:flight+1;if(occupied(dest,X,Z))return false;floor=dest;flight=null;}
    else if(!allowed(X,Z))return false;
   }else if(onStair(X,Z)){
-   if(!(z>=S.z2&&allowed(X,Z)&&(X<S.split?floor<top:floor>bottom)))return false;
+   if(!(stairZ(z)>=S.z2&&allowed(X,Z)&&(X<S.split?floor<top:floor>bottom)))return false;
    flight=X<S.split?floor:floor-1;
   }
   if(flight===null&&occupied(floor,X,Z))return false;
   x=X;z=Z;
-  if(flight!==null){const t=clamp((S.z2-z)/(S.z2-S.z1),0,1);y=ground+(flight+(z<=S.z1?.5:x<S.split?t/2:1-t/2))*s.story+EYE;}
+  if(flight!==null){const t=clamp((S.z2-stairZ(z))/(S.z2-S.z1),0,1);y=ground+(flight+(stairZ(z)<=S.z1?.5:x<S.split?t/2:1-t/2))*s.story+EYE;}
   else y=surface(x,z)+EYE;
   return true;
  }
  function move(dx,dz){const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.055));for(let i=0;i<n;i++){tryMove(x+dx/n,z);tryMove(x,z+dz/n);}}
  function at(X,Z,f=0){x=X;z=Z;floor=f;flight=null;y=surface(x,z)+EYE;}
  function nearest(aim){return flight!==null?null:levels[floor].doors.map(d=>({d,dist:Math.hypot(d.x-x,d.z-z)})).filter(a=>a.dist<1.38&&(!aim||!Number.isFinite(aim.yaw)||a.dist<.48||-Math.sin(aim.yaw)*(a.d.x-x)-Math.cos(aim.yaw)*(a.d.z-z)>a.dist*.22)).sort((a,b)=>a.dist-b.dist)[0]?.d||null;}
- function cycleLift(){if(!insideLift()||!dockOpen())return false;do{selected=(selected+1)%levels.length;}while(selected===floor);return true;}
+ const nextFloor=f=>f>=top?bottom:f+1;
+ function cycleLift(){if(!insideLift()||!dockOpen())return false;do{selected=nextFloor(selected);}while(selected===floor);return true;}
  function action(aim){
   if(flight!==null)return null;
-  if(insideLift()&&dockOpen()){if(selected===floor)selected=(floor+1)%levels.length;return {label:'Elevator',open:true,lift:true,prompt:'Q select floor · E ride to floor '+(selected+1)};}
+  if(insideLift()&&dockOpen()){if(selected===floor)selected=nextFloor(floor);return {label:'Elevator',open:true,lift:true,prompt:'Q select floor · E ride to '+(selected<0?'B1':'floor '+(selected+1))};}
   if(atLift()){
    if(!dockOpen()&&['closed','open'].includes(lift.phase))return {label:'Elevator',lift:true,open:false,prompt:'E call elevator'};
    return null;
@@ -58,7 +60,8 @@ export function createOfficeNavigation(model){
    const t=villaFurnitureTarget(model.furniture.targets,floor,x,z,aim);
    if(t&& !obscured(t))return {label:t.label,open:t.open,furniture:true,d:t,prompt:'E '+(t.open?'close ':'open ')+t.label.toLowerCase()};
   }
-  const d=nearest(aim);return d?{label:d.label,open:d.open,d}:null;
+  const access=model.accessAction?.(floor,x,z,aim);if(access)return access;
+  const d=nearest(aim);return d?{label:d.label,open:d.open,d,...(!d.open&&model.canOpen&&!model.canOpen(d)?{prompt:'Access restricted · check in at reception'}:{})}:null;
  }
  function obscured(t){
   // Förvaring kan inte nås genom vägg, stängd dörr eller från annat rum.
@@ -66,14 +69,14 @@ export function createOfficeNavigation(model){
   return false;
  }
  function requestLift(dest,passenger){if(!lift||!['closed','open'].includes(lift.phase))return false;lift.target=dest;lift.passenger=passenger;lift.phase=lift.amount>0?'closing':dest===lift.floor?'opening':'moving';return true;}
- function interact(aim){const a=action(aim);if(!a)return null;if(a.lift)return requestLift(insideLift()?selected:floor,insideLift())?a:null;if(a.furniture){a.d.open=!a.d.open;return a.d;}const d=a.d;if(d.open&&Math.hypot(d.x-x,d.z-z)<.30)return null;model.toggleDoor(d);return d;}
+ function interact(aim){const a=action(aim);if(!a)return null;if(a.access){model.grantAccess();return a;}if(a.lift)return requestLift(insideLift()?selected:floor,insideLift())?a:null;if(a.furniture){a.d.open=!a.d.open;return a.d;}const d=a.d;if(!d.open&&model.canOpen&&!model.canOpen(d))return null;if(d.open&&Math.hypot(d.x-x,d.z-z)<.30)return null;model.toggleDoor(d);return d;}
  function update(dt){
   if(lift){
    if(lift.phase==='closing'){lift.amount=Math.max(0,lift.amount-dt*1.65);if(lift.amount===0)lift.phase=lift.target===lift.floor?'opening':'moving';}
    else if(lift.phase==='moving'){const target=ground+lift.target*s.story,dy=target-lift.y;lift.y+=Math.sign(dy)*Math.min(Math.abs(dy),dt*2);if(Math.abs(lift.y-target)<1e-5){lift.y=target;lift.floor=lift.target;if(lift.passenger)floor=lift.floor;lift.phase='opening';}}
    else if(lift.phase==='opening'){lift.amount=Math.min(1,lift.amount+dt*1.65);if(lift.amount===1){lift.phase='open';lift.passenger=false;}}
    if(lift.passenger)y=lift.y+EYE;
-   model.setLift(lift.y,lift.phase==='moving'?-1:lift.floor,lift.amount);
+   model.setLift(lift.y,lift.phase==='moving'?null:lift.floor,lift.amount);
   }
   model.furniture?.update(dt);
  }

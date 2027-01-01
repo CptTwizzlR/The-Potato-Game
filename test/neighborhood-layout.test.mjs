@@ -109,7 +109,7 @@ test('tomtgränser i form av häckar och staket lämnar fria uppfarter',()=>{
  const plan=neighborhoodLayout(max),life=neighborhoodLifeLayout(max,plan);
  assert.ok(life.boundaries.filter(b=>b.type==='plot-hedge').length>=10);
  assert.ok(life.boundaries.filter(b=>b.type==='plot-fence').length>=10);
- assert.equal(new Set(life.boundaries.map(b=>b.lotId)).size,9);
+ assert.equal(new Set(life.boundaries.map(b=>b.lotId)).size,10);
  for(const b of life.boundaries){
    const f=footprint(b),lot=footprint(plan.lots.find(l=>l.id===b.lotId));
    assert.ok(f.x0>=lot.x0-1e-7&&f.x1<=lot.x1+1e-7&&f.z0>=lot.z0-1e-7&&f.z1<=lot.z1+1e-7);

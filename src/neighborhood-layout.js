@@ -1,4 +1,6 @@
 export const MILLHAVEN_STAIR={x0:19.02,x1:22.28,split:20.65,z0:1.35,z1:2.35,z2:5.35};
+export const OBSIDIAN_STAIR={x0:15.92,x1:18.43,split:17.175,z0:12.4,z1:13.45,z2:16.4,mirrorZ:true};
+export const OBSIDIAN_LIFT={x0:18.55,x1:20.33,z0:12.4,z1:16.4,doorA:18.85,doorB:20.03};
 // Uppmätta yttermått för prototyper inklusive tak, veranda och tillbyggnader.
 export const DETAILED_BUILDINGS={
  'cottage-3':{x0:-.36,x1:10.33,z0:-.38,z1:6.71,h:5.11,doorX:3.75,sign:1},
@@ -12,6 +14,7 @@ export const DETAILED_BUILDINGS={
  'barn':{x0:0,x1:10,z0:0,z1:9,h:6.8,doorX:5,sign:-1},
  'country-pub':{x0:0,x1:7.4,z0:0,z1:6.1,h:4.2,doorX:3.70,sign:-1},
  'factory':{x0:0,x1:23,z0:0,z1:13.5,h:8.55,doorX:18.05,sign:-1},
+ 'robotics-lab':{x0:1.5,x1:20.5,z0:2.5,z1:16.5,h:7.45,doorX:8.15,sign:-1},
  'hotel':{x0:-.44,x1:15.44,z0:-.50,z1:13.04,h:11.24,doorX:7.50,sign:1}
 };
 export function detailedOrigin(b){const s=DETAILED_BUILDINGS[b.id];return s?{x:b.x-(s.x0+s.x1)/2,z:b.z-(s.z0+s.z1)/2}:null;}
@@ -27,7 +30,7 @@ export function neighborhoodLayout(max) {
     {x0:west-half,x1:west+half,z0:cross-half,z1:rear+half},
     {x0:west-half,x1:east+24,z0:rear-half,z1:rear+half}
   ];
-  // Tomter mellan 224 och 540 m², samtliga mindre än spelaren redan från start.
+  // Tomter mellan 224 och 588 m², samtliga mindre än spelaren redan från start.
   const lots=[
     {id:'cottage-1',type:'home',x:left+1.5,z:cross-9.6,w:16,d:14},
     {id:'cottage-2',type:'home',x:left+20.7,z:cross+11.1,w:15,d:17},
@@ -41,7 +44,7 @@ export function neighborhoodLayout(max) {
     {id:'small-office',type:'office',x:left+39.7,z:cross+13.6,w:19,d:19},
     {id:'tall-office',type:'office',x:east+49.5,z:gateRoad-14.9,w:22,d:22},
     {id:'factory',type:'factory',x:east+51.25,z:gateRoad+13.5,w:27.5,d:19},
-    {id:'robotics-lab',type:'lab',x:east+42,z:cross+14,w:23,d:20},
+    {id:'robotics-lab',type:'lab',x:east+42,z:cross+15.6,w:22.8,d:25.8},
     {id:'vegetable-farm',type:'vegetables',x:west-16.5,z:cross+13.5,w:27,d:20},
     {id:'country-pub',type:'pub',x:east+16,z:rear+12,w:14,d:16}
   ];
@@ -63,7 +66,7 @@ export function neighborhoodLayout(max) {
     house('small-office','Office','office',11,6.8,6.6,-.8,1.5),
     house('tall-office','Office tower','office',11,7.4,17,1,-1.6),
     house('factory','Millhaven Manufacturing','factory',15,10,7,0,1.3),
-    house('robotics-lab','Obsidian Applied Science','lab',14,9,7.8,0,1.7),
+    house('robotics-lab','Obsidian Applied Science','lab',19,14,7.45,0,2.9),
     house('vegetable-greenhouse','Vegetable farm','greenhouse',7,13,3.8,7.5,0,'vegetable-farm'),
     house('country-pub','Country Pub','pub',7.4,6.1,4.2,0,1.3)
   ];

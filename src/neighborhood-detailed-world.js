@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {BufferGeometryUtils} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {createHome,HOME_SPECS} from './neighborhood-homes-detail.js';
 import {attachHome3Visual} from './neighborhood-home3-asset.js';
+import {createObsidian} from './neighborhood-obsidian.js';
 import {createMillhaven} from './neighborhood-millhaven.js';
 import {createWarehouse,WAREHOUSES} from './neighborhood-warehouses.js';
 import {createOffice,OFFICE_SPECS} from './neighborhood-offices.js';
@@ -18,11 +19,11 @@ export function batchDetailedGeometry(g){
 }
 export function buildDetailedBuilding(parent,b,terrain){
  if(!DETAILED_BUILDINGS[b.id])return null;
- const millhaven=b.id==='factory',hotel=b.id==='hotel',pub=b.id==='country-pub',warehouse=!!WAREHOUSES[b.id],office=!!OFFICE_SPECS[b.id],farmstead=!!FARMSTEAD_SPECS[b.id],model=millhaven?createMillhaven(parent):hotel?createHotel(parent,{site:true}):pub?createCountryPub(parent):warehouse?createWarehouse(parent,b.id):office?createOffice(parent,b.id):farmstead?createFarmsteadBuilding(parent,b.id):createHome(parent,HOME_SPECS.find(s=>s.id===Number(b.id.split('-')[1])),{site:true});
+ const obsidian=b.id==='robotics-lab',millhaven=b.id==='factory',hotel=b.id==='hotel',pub=b.id==='country-pub',warehouse=!!WAREHOUSES[b.id],office=!!OFFICE_SPECS[b.id],farmstead=!!FARMSTEAD_SPECS[b.id],model=obsidian?createObsidian(parent):millhaven?createMillhaven(parent):hotel?createHotel(parent,{site:true}):pub?createCountryPub(parent):warehouse?createWarehouse(parent,b.id):office?createOffice(parent,b.id):farmstead?createFarmsteadBuilding(parent,b.id):createHome(parent,HOME_SPECS.find(s=>s.id===Number(b.id.split('-')[1])),{site:true});
  const origin={...detailedOrigin(b),y:terrain.padLevel[b.id]};if(!hotel){const shape=DETAILED_BUILDINGS[b.id];model.bounds={minX:shape.x0-1.6,maxX:shape.x1+1.6,minZ:shape.z0-1.6,maxZ:shape.z1+1.6};}model.root.position.set(origin.x,origin.y,origin.z);model.root.name=b.name;
- model.setView(hotel?'world':'walk');model.batchStatics?.();batchDetailedGeometry(model.root);model.root.traverse(m=>{if(m.isMesh){m.castShadow=(!millhaven&&!hotel&&!pub&&!warehouse&&!office&&!farmstead&&!['cottage-4','cottage-5'].includes(b.id))||!m.material.transparent;m.receiveShadow=true;}});
+ model.setView(hotel?'world':'walk');model.batchStatics?.();batchDetailedGeometry(model.root);model.root.traverse(m=>{if(m.isMesh){m.castShadow=(!obsidian&&!millhaven&&!hotel&&!pub&&!warehouse&&!office&&!farmstead&&!['cottage-4','cottage-5'].includes(b.id))||!m.material.transparent;m.receiveShadow=true;}});
  if(b.id==='cottage-3')model.blenderLoad=attachHome3Visual(model);
  if(hotel)model.furnitureLoad=attachHotelFurniture(model);
  // Ytterfasaden ska fortfarande visa taket; hotellvindsplanet visas i helhet först inne.
- return {b,origin,model,hotel,office:office||millhaven};
+ return {b,origin,model,hotel,office:office||millhaven||obsidian};
 }

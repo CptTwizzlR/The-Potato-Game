@@ -39,7 +39,7 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
     const f=footprint(b), lot=footprint(plan.lots.find(l=>l.id===b.lot)), links=[];
     const entryX=b.entryX??(b.id==='cottage-2'?b.x-1.65:b.x);
     const entryZ=b.entryZ??b.z;
-    const width=['warehouse','factory','greenhouse'].includes(b.type)?2.35:['office','hotel','lab'].includes(b.type)?1.65:1.15;
+    const width=b.id==='robotics-lab'?4.0:['warehouse','factory','greenhouse'].includes(b.type)?2.35:['office','hotel','lab'].includes(b.type)?1.65:1.15;
     for(const [roadIndex,r] of plan.roads.entries()){
       if(entryX-width/2>=r.x0&&entryX+width/2<=r.x1){
         if(f.z0>r.z1+.12)links.push({x:entryX,z:(f.z0+r.z1)/2,w:width,d:f.z0-r.z1,axis:'z',sign:-1,roadIndex});
@@ -56,12 +56,26 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
     for(const l of links){
       const f=footprint(l);
       if(occupied.some(r=>overlaps(r,f,-1e-6))||surfaces.some(s=>overlaps(footprint(s),f,.03)))continue;
-      surfaces.push({...l,buildingId:b.id,type:'driveway',color:['warehouse','factory'].includes(b.type)?0x777e7a:0xb6a58e});chosen=l;break;
+      surfaces.push({...l,buildingId:b.id,type:'driveway',color:['warehouse','factory','lab'].includes(b.type)?0x777e7a:0xb6a58e});chosen=l;break;
     }
     // Stålfabriken får en separat körbar lastinfart och en personalinfart.
     if(b.id==='factory'&&chosen?.axis==='z'&&chosen.sign===-1){
       const road=plan.roads[chosen.roadIndex],x=f.x0+2.60,l={x,z:(f.z0+road.z1)/2,w:4.20,d:f.z0-road.z1,axis:'z',sign:-1,roadIndex:chosen.roadIndex};
       if(!occupied.some(r=>overlaps(r,footprint(l),-1e-6))&&!surfaces.some(s=>overlaps(footprint(s),footprint(l),.03)))surfaces.push({...l,buildingId:b.id,type:'driveway',color:0x777e7a});
+    }
+    // Obsidian: fyra markerade bilplatser och en gemensam körbar gårdsplan innanför gallret.
+    if(b.id==='robotics-lab'&&chosen?.axis==='z'&&chosen.sign===-1){
+      const x0=chosen.x+chosen.w/2,x1=lot.x1-1.10,z0=lot.z0+1.15,z1=f.z0-.32;
+      const apron={type:'parking',buildingId:b.id,x:(x0+x1)/2,z:(z0+z1)/2,w:x1-x0,d:z1-z0,color:0x777e7a};
+      surfaces.push(apron);
+      const bayWidth=2.40,bayDepth=4.05,first=x0+.20+bayWidth/2,bayZ=z1-bayDepth/2;
+      for(let j=0;j<4;j++){
+        const x=first+j*bayWidth;
+        const car=object('car',x,bayZ,1.67,3.55,1.34,[0x48565e,0x89969b,0x354653,0x656969][j]);
+        if(car)Object.assign(car,{lotId:b.id,detail:true});
+        surfaces.push({type:'parking-mark',x:x-bayWidth/2,z:bayZ,w:.075,d:bayDepth,color:0xd9d8bd});
+        if(j===3)surfaces.push({type:'parking-mark',x:x+bayWidth/2,z:bayZ,w:.075,d:bayDepth,color:0xd9d8bd});
+      }
     }
     // Små gröna tomtytor, olika sidor och indragna från gatan.
     if(b.type==='home'||b.type==='farm'||b.type==='hotel'||b.type==='pub'){
@@ -80,7 +94,7 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
       }
     }
     // Parkeringsplatser och lastytor; medvetet enkla block i skissfasen.
-    if(chosen && b.id!=='factory' && (['warehouse','factory','office','hotel','lab'].includes(b.type)||i%2===0)){
+    if(chosen && b.id!=='factory' && b.id!=='robotics-lab' && (['warehouse','factory','office','hotel','lab'].includes(b.type)||i%2===0)){
       const q=chosen.axis==='z'?[{x:chosen.x+3.6,z:chosen.z},{x:chosen.x-3.6,z:chosen.z}]:[{x:chosen.x,z:chosen.z+3.6},{x:chosen.x,z:chosen.z-3.6}];
       for(const c of q){
         const lot=surface('parking',c.x,c.z,chosen.axis==='z'?4.8:3.1,chosen.axis==='z'?3.1:4.8,0x8c9188);
@@ -118,6 +132,7 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
   let seed=9034;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   for(let i=0;i<110;i++){
     const x=max.x0-9+rand()*(max.x1-max.x0+69),z=max.z0-9+rand()*(max.z1-max.z0+70);
+    if(containsRect(footprint(plan.lots.find(l=>l.id==='robotics-lab')),footprint({x,z,w:2.5,d:2.5})))continue;
     if(surfaces.some(s=>overlaps(footprint(s),footprint({x,z,w:2.5,d:2.5}),.45)))continue;
     if(i%3===0){const w=1.7+rand()*.95;object('tree',x,z,w,w,3.1+rand()*2.2,[0x41652d,0x587b39,0x718e43][i%3]);}
     else if(i%3===1)object('hedge',x,z,1.8,.8,.75,0x456f32);
@@ -140,6 +155,7 @@ export function neighborhoodLifeLayout(max, plan=neighborhoodLayout(max)) {
     'farm':{type:'plot-fence',h:.99,t:.24,color:0x936e4d},
     'vegetable-farm':{type:'plot-fence',h:.88,t:.22,color:0x9c8060},
     'warehouse-2':{type:'plot-fence',h:1.15,t:.22,color:0x707c73},
+    'robotics-lab':{type:'plot-fence',h:2.85,t:.12,color:0x39464d},
     'factory':{type:'plot-fence',h:1.85,t:.12,color:0x65706b},
   };
   const accesses=surfaces.filter(s=>s.type==='driveway'||s.type==='parking').map(footprint);

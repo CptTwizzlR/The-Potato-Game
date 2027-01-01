@@ -39,7 +39,7 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
     const horizontal=r.x1-r.x0>r.z1-r.z0, from=horizontal?r.x0:r.z0,to=horizontal?r.x1:r.z1;
     for(let n=from+3;n<to-2;n+=4.5)rect(0xd8c6a1,footprint({x:horizontal?n:(r.x0+r.x1)/2,z:horizontal?(r.z0+r.z1)/2:n,w:horizontal?1.6:.07,d:horizontal?.07:1.6}),.088);
   }
-  for(const s of life.surfaces)rect(s.color,footprint(s),.084);
+  for(const s of life.surfaces)rect(s.color,footprint(s),s.type==='parking-mark'?.097:.084);
   for(const [color,positions] of surfaces){
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.computeVertexNormals();
     const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color,roughness:1}));mesh.receiveShadow=true;mesh.name='Terrain-following streets and plots';group.add(mesh);
@@ -50,10 +50,10 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
     if(b.lotId==='farm'||b.lotId==='cottage-3'||(vegetableFarmDetail&&b.lotId==='vegetable-farm'))continue;
     if(b.lotId==='factory'||b.lotId==='robotics-lab'){
       // Öppet stålräcke, terrängföljande paneler med stolpar och vertikala spjälor.
-      const along=b.w>b.d,L=along?b.w:b.d,n=Math.max(1,Math.ceil(L/.23)),step=L/n;
-      for(let j=0;j<=n;j++){const off=-L/2+j*step,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z);box(0x59645f,x,y+.93,z,.036,1.79,.036);}
+      const along=b.w>b.d,L=along?b.w:b.d,n=Math.max(1,Math.ceil(L/.23)),step=L/n,H=b.h;
+      for(let j=0;j<=n;j++){const off=-L/2+j*step,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z);box(0x59645f,x,y+H/2,z,.036,H-.06,.036);}
       const panels=Math.max(1,Math.ceil(L/2.0)),seg=L/panels;
-      for(let j=0;j<panels;j++){const off=-L/2+(j+.5)*seg,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z),slope=(terrain.sample(x+(along?seg/2:0),z+(along?0:seg/2))-terrain.sample(x-(along?seg/2:0),z-(along?0:seg/2)))/seg,q=new THREE.Quaternion().setFromEuler(new THREE.Euler(along?0:-Math.atan(slope),0,along?Math.atan(slope):0));for(const h of [.20,1.71])box(0x454e4b,x,y+h,z,along?seg:.065,.055,along?.065:seg,true,q);const px=x-(along?seg/2:0),pz=z-(along?0:seg/2);box(0x424c48,px,terrain.sample(px,pz)+.94,pz,.085,1.9,.085);}
+      for(let j=0;j<panels;j++){const off=-L/2+(j+.5)*seg,x=b.x+(along?off:0),z=b.z+(along?0:off),y=terrain.sample(x,z),slope=(terrain.sample(x+(along?seg/2:0),z+(along?0:seg/2))-terrain.sample(x-(along?seg/2:0),z-(along?0:seg/2)))/seg,q=new THREE.Quaternion().setFromEuler(new THREE.Euler(along?0:-Math.atan(slope),0,along?Math.atan(slope):0));for(const h of (b.lotId==='robotics-lab'?[.20,H/2,H-.14]:[.20,H-.14]))box(0x454e4b,x,y+h,z,along?seg:.065,.055,along?.065:seg,true,q);const px=x-(along?seg/2:0),pz=z-(along?0:seg/2);box(0x424c48,px,terrain.sample(px,pz)+H/2,pz,.085,H+.05,.085);}
       continue;
     }
     if(b.lotId==='cottage-2'&&b.type==='plot-fence'){
@@ -115,7 +115,17 @@ export function buildNeighborhoodBlockout(parent,max,terrain=createNeighborhoodT
       placed(color,x,h*.70,z,w,h*.6,d);
       placed(color===0x41652d?0x5b7c3d:0x436d31,x+.18,h*.81,z-.12,w*.75,h*.38,d*.83);
     }else if(type==='car'){
-      placed(color,x,.37,z,w,.73,d);placed(0x718994,x,.86,z,w*.74,.47,d*.64);
+      if(o.detail){
+        placed(0x20262b,x,.30,z,w*.96,.24,d*.90);
+        placed(color,x,.58,z,w,.51,d*.96);
+        placed(color,x,1.14,z,w*.78,.21,d*.50);
+        placed(0x30414d,x,.98,z,w*.76,.35,d*.54);
+        placed(color,x,.83,z,w*.99,.11,d*.98);
+        for(const dx of [-.72,.72])for(const dz of [-1.12,1.12])placed(0x202427,x+dx,.28,z+dz,.26,.54,.48);
+        for(const dx of [-.53,.53]){placed(0xe4ddbb,x+dx,.63,z-d*.48,.30,.15,.06);placed(0x9b3632,x+dx,.63,z+d*.48,.28,.14,.06);}
+        placed(0x9d9f9e,x,.37,z-d*.48,w*.91,.10,.08);
+        placed(0x9d9f9e,x,.37,z+d*.48,w*.91,.10,.08);
+      }else{placed(color,x,.37,z,w,.73,d);placed(0x718994,x,.86,z,w*.74,.47,d*.64);}
     }else if(type==='person'){
       placed(color,x,1.08,z,w,.66,d);placed(0xb58d6d,x,1.55,z,.24,.25,.24);
       placed(0x4c5352,x-.10,.37,z,.15,.74,.18);placed(0x4c5352,x+.10,.37,z,.15,.74,.18);

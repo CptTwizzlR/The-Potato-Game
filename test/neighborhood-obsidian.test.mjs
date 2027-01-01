@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import {createObsidian,OBSIDIAN} from '../src/neighborhood-obsidian.js';
 import {createOfficeNavigation} from '../src/neighborhood-office-walk.js';
 import {yardLayout} from '../src/yard-layout.js';
-import {neighborhoodLayout,footprint,detailedOrigin,OBSIDIAN_STAIR as S,OBSIDIAN_LIFT as L} from '../src/neighborhood-layout.js';
+import {neighborhoodLayout,footprint,containsRect,overlaps,detailedOrigin,OBSIDIAN_STAIR as S,OBSIDIAN_LIFT as L} from '../src/neighborhood-layout.js';
 import {neighborhoodLifeLayout} from '../src/neighborhood-life-layout.js';
 import {createNeighborhoodTerrain} from '../src/neighborhood-terrain.js';
 import {makeTerrainMesh} from '../src/neighborhood-terrain-mesh.js';
@@ -71,4 +71,18 @@ test('Stålfasaden saknar transparenta ytterfönster, men forskningshall och vak
  assert.equal(transparent,0);assert.ok(panels>50);
  let glazing=0;m.levels[0].g.traverse(o=>{if(o.isMesh&&o.name==='Real glazing'&&o.material.transparent)glazing++;});assert.ok(glazing>=3);
  const door=m.levels[0].doors.find(d=>d.label==='Entrance');assert.ok(Math.abs(door.x-8.15)<1e-6&&door.fixed===2.6);
+});
+
+test('Obsidian har fyra bilplatser innanför ett högre galler och fri gång från gatan',()=>{
+ const b=plan.buildings.find(b=>b.id==='robotics-lab'),lot=plan.lots.find(x=>x.id===b.lot),f=footprint(lot);
+ const parking=life.surfaces.find(s=>s.buildingId===b.id&&s.type==='parking'),drive=life.surfaces.find(s=>s.buildingId===b.id&&s.type==='driveway');
+ const cars=life.objects.filter(o=>o.lotId===b.id&&o.type==='car'),fence=life.boundaries.filter(o=>o.lotId===b.id);
+ assert.ok(lot.w*lot.d>23*20);assert.equal(cars.length,4);assert.ok(fence.every(o=>o.h===2.85));
+ assert.ok(life.boundaries.filter(o=>o.lotId==='factory').every(o=>o.h===1.85));
+ for(const c of cars){assert.ok(containsRect(f,footprint(c),.5));assert.ok(containsRect(footprint(parking),footprint(c),.15));assert.ok(!overlaps(footprint(c),footprint(drive),.3));assert.ok(fence.every(o=>!overlaps(footprint(o),footprint(c),.3)));}
+ assert.equal(life.surfaces.filter(o=>o.type==='parking-mark').length,5);
+ const world=buildNeighborhoodBlockout(new THREE.Scene(),max,terrain),nav=world.userData.navigation,o=detailedOrigin(b);
+ const p={x:drive.x,z:plan.roads[drive.roadIndex].z1-.25,yaw:Math.PI,pitch:0,homeFloor:0};
+ nav.move(p,0,o.z+2.05-p.z);assert.ok(Math.abs(p.z-(o.z+2.05))<.11,'fri väg från gatan');
+ assert.ok(nav.toggle(p));nav.move(p,0,1.8);assert.ok(nav.inside(p));
 });

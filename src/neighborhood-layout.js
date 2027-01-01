@@ -30,7 +30,7 @@ export function neighborhoodLayout(max) {
     {x0:west-half,x1:west+half,z0:cross-half,z1:rear+half},
     {x0:west-half,x1:east+24,z0:rear-half,z1:rear+half}
   ];
-  // Tomter mellan 224 och 540 m², samtliga mindre än spelaren redan från start.
+  // Tomter mellan 224 och 588 m², samtliga mindre än spelaren redan från start.
   const lots=[
     {id:'cottage-1',type:'home',x:left+1.5,z:cross-9.6,w:16,d:14},
     {id:'cottage-2',type:'home',x:left+20.7,z:cross+11.1,w:15,d:17},
@@ -44,7 +44,7 @@ export function neighborhoodLayout(max) {
     {id:'small-office',type:'office',x:left+39.7,z:cross+13.6,w:19,d:19},
     {id:'tall-office',type:'office',x:east+49.5,z:gateRoad-14.9,w:22,d:22},
     {id:'factory',type:'factory',x:east+51.25,z:gateRoad+13.5,w:27.5,d:19},
-    {id:'robotics-lab',type:'lab',x:east+42,z:cross+14,w:23,d:20},
+    {id:'robotics-lab',type:'lab',x:east+42,z:cross+15.6,w:22.8,d:25.8},
     {id:'vegetable-farm',type:'vegetables',x:west-16.5,z:cross+13.5,w:27,d:20},
     {id:'country-pub',type:'pub',x:east+16,z:rear+12,w:14,d:16}
   ];
@@ -66,7 +66,7 @@ export function neighborhoodLayout(max) {
     house('small-office','Office','office',11,6.8,6.6,-.8,1.5),
     house('tall-office','Office tower','office',11,7.4,17,1,-1.6),
     house('factory','Millhaven Manufacturing','factory',15,10,7,0,1.3),
-    house('robotics-lab','Obsidian Applied Science','lab',19,14,7.45,0,0),
+    house('robotics-lab','Obsidian Applied Science','lab',19,14,7.45,0,2.9),
     house('vegetable-greenhouse','Vegetable farm','greenhouse',7,13,3.8,7.5,0,'vegetable-farm'),
     house('country-pub','Country Pub','pub',7.4,6.1,4.2,0,1.3)
   ];
